@@ -1,0 +1,118 @@
+:root {
+	color-scheme: light;
+
+	--admin-bg: #ffffff;
+	--admin-bg-subtle: #f6f8fa;
+	--admin-fg: #1f2328;
+	--admin-fg-muted: #59636e;
+	--admin-border: #d1d9e0;
+	--admin-accent: #0969da;
+	--admin-accent-fg: #ffffff;
+	--admin-accent-subtle: #ddf4ff;
+
+	--admin-radius-sm: 4px;
+	--admin-radius-md: 8px;
+	--admin-radius-lg: 12px;
+
+	--admin-space-1: 0.25rem;
+	--admin-space-2: 0.5rem;
+	--admin-space-3: 1rem;
+	--admin-space-4: 1.5rem;
+	--admin-space-5: 2rem;
+
+	--admin-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+.admin-page :is(input, textarea, select, button) {
+	font-family: inherit;
+}
+
+.admin-auth-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--admin-space-3);
+}
+
+.admin-auth-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--admin-space-1);
+	font-size: 0.85rem;
+	color: var(--admin-fg-muted);
+}
+
+.admin-auth-field :is(input, textarea, select) {
+	padding: var(--admin-space-2);
+	border: 1px solid var(--admin-border);
+	border-radius: var(--admin-radius-sm);
+	background: var(--admin-bg);
+	color: var(--admin-fg);
+	font-size: 0.95rem;
+}
+
+.admin-auth-field :is(input, textarea, select):focus {
+	outline: 2px solid var(--admin-accent-subtle);
+	border-color: var(--admin-accent);
+}
+
+.admin-auth-submit {
+	padding: var(--admin-space-2) var(--admin-space-3);
+	border: 1px solid var(--admin-accent);
+	border-radius: var(--admin-radius-sm);
+	background: var(--admin-accent);
+	color: var(--admin-accent-fg);
+	font-size: 0.95rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.admin-auth-submit:hover:not(:disabled) {
+	filter: brightness(0.95);
+}
+
+.admin-auth-submit:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.admin-auth-error {
+	margin: 0;
+	padding: var(--admin-space-2);
+	border: 1px solid #f0b0b0;
+	border-radius: var(--admin-radius-sm);
+	background: #fff5f5;
+	color: #b42318;
+	font-size: 0.85rem;
+}
+
+.admin-auth-success {
+	margin: 0;
+	padding: var(--admin-space-2);
+	border: 1px solid #b7e0c0;
+	border-radius: var(--admin-radius-sm);
+	background: #f2fbf4;
+	color: #1a7f37;
+	font-size: 0.85rem;
+}
+
+.admin-auth-note {
+	margin: 0;
+	color: var(--admin-fg-muted);
+	font-size: 0.9rem;
+}
+
+.admin-auth-link {
+	margin: var(--admin-space-3) 0 0;
+	text-align: center;
+	font-size: 0.85rem;
+}
+
+.admin-auth-link a {
+	color: var(--admin-accent);
+}

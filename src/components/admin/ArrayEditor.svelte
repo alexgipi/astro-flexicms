@@ -1,0 +1,388 @@
+<script lang="ts">
+	import { rowKey } from '../../lib/admin/path';
+	import { formatDraftValue } from '../../lib/admin/field-form';
+	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import FieldRenderer from './FieldRenderer.svelte';
+
+	interface Props {
+		field: FormFieldMeta;
+		path: string;
+		value: Array<Record<string, unknown>>;
+		data: Record<string, unknown>;
+		mode: 'create' | 'edit';
+		id?: unknown;
+		disabled: boolean;
+		errors: Record<string, string>;
+		oninput: (path: string, rows: Array<Record<string, unknown>>) => void;
+		onvalidate: (
+			nestedPath: string,
+			nestedField: FormFieldMeta,
+			nestedValue: unknown,
+			row: Record<string, unknown>,
+		) => void;
+	}
+
+	let {
+		field,
+		path,
+		value,
+		data,
+		mode,
+		id = undefined,
+		disabled,
+		errors,
+		oninput,
+		onvalidate,
+	}: Props = $props();
+
+	const singular = $derived(field.labels?.singular ?? field.label ?? 'Fila');
+	const plural = $derived(field.labels?.plural ?? field.label ?? 'filas');
+	const addLabel = $derived(field.addRowLabel ?? `Añadir ${plural.toLowerCase()}`);
+	const minRows = $derived(field.minRows ?? 0);
+	const maxRows = $derived(field.maxRows);
+	const sortable = $derived(field.isSortable !== false);
+	const defaultCollapsed = $derived(field.initCollapsed === true);
+
+	const rows = $derived(
+		value.map((row) => (typeof row._key === 'string' ? row : { ...row, _key: rowKey() })),
+	);
+	const collapsed = $state<Record<string, boolean>>({});
+
+	function isCollapsed(row: Record<string, unknown>): boolean {
+		const key = String(row._key ?? '');
+		return collapsed[key] ?? defaultCollapsed;
+	}
+
+	function toggle(index: number) {
+		const row = rows[index];
+		const key = String(row._key ?? '');
+		collapsed[key] = !isCollapsed(row);
+	}
+
+	function commit(next: Array<Record<string, unknown>>) {
+		oninput(path, next);
+	}
+
+	function blankRow(): Record<string, unknown> {
+		const row: Record<string, unknown> = { _key: rowKey() };
+		for (const nested of field.fields ?? []) {
+			row[nested.name] = formatDraftValue(nested, undefined, mode, {
+				stringify: (v) => String(v ?? ''),
+				resolveDefault: (v) => String(v ?? ''),
+			}, false);
+		}
+		return row;
+	}
+
+	function addRow() {
+		if (maxRows !== undefined && rows.length >= maxRows) return;
+		commit([...rows, blankRow()]);
+	}
+
+	function removeRow(index: number) {
+		if (rows.length <= minRows) return;
+		commit(rows.filter((_, i) => i !== index));
+	}
+
+	function duplicateRow(index: number) {
+		if (maxRows !== undefined && rows.length >= maxRows) return;
+		const clone: Record<string, unknown> = {};
+		for (const [k, v] of Object.entries(rows[index])) {
+			if (k === '_key') continue;
+			clone[k] = Array.isArray(v)
+				? (v as unknown[]).map((item) =>
+						item && typeof item === 'object' ? { ...(item as Record<string, unknown>) } : item,
+					)
+				: v;
+		}
+		const next = [...rows];
+		next.splice(index + 1, 0, { ...clone, _key: rowKey() });
+		commit(next);
+	}
+
+	function moveRow(index: number, dir: -1 | 1) {
+		const target = index + dir;
+		if (target < 0 || target >= rows.length) return;
+		const next = [...rows];
+		const [row] = next.splice(index, 1);
+		next.splice(target, 0, row);
+		commit(next);
+	}
+
+	function handleRowInput(
+		rowIndex: number,
+		nestedName: string,
+		nestedValue: unknown,
+	) {
+		const next = rows.map((row, i) =>
+			i === rowIndex ? { ...row, [nestedName]: nestedValue } : row,
+		);
+		commit(next);
+	}
+
+	function collapseAll() {
+		for (const row of rows) collapsed[String(row._key)] = true;
+	}
+
+	function showAll() {
+		for (const row of rows) collapsed[String(row._key)] = false;
+	}
+</script>
+
+<div class="ae" class:ae-disabled={disabled}>
+	{#if rows.length > 0}
+		<div class="ae-header">
+			<span class="ae-label">{field.label}</span>
+			<span class="ae-bulk">
+				<button
+					type="button"
+					class="ae-btntext"
+					disabled={rows.every((row) => isCollapsed(row))}
+					onclick={collapseAll}
+				>
+					Collapse All
+				</button>
+				<button
+					type="button"
+					class="ae-btntext"
+					disabled={rows.every((row) => !isCollapsed(row))}
+					onclick={showAll}
+				>
+					Show All
+				</button>
+			</span>
+		</div>
+	{/if}
+
+	{#each rows as row, i (row._key as string)}
+		<fieldset class="ae-row" disabled={disabled}>
+			<div class="ae-head">
+				<button
+					type="button"
+					class="ae-toggle"
+					aria-label={isCollapsed(row) ? 'Expandir' : 'Colapsar'}
+					onclick={() => toggle(i)}
+				>
+					{isCollapsed(row) ? '▸' : '▾'}
+				</button>
+				<span class="ae-title">
+					{singular} {i + 1}
+				</span>
+				<span class="ae-tools">
+					{#if sortable}
+						<button
+							type="button"
+							class="ae-btn"
+							disabled={i === 0}
+							aria-label="Subir"
+							onclick={() => moveRow(i, -1)}
+						>↑</button>
+						<button
+							type="button"
+							class="ae-btn"
+							disabled={i === rows.length - 1}
+							aria-label="Bajar"
+							onclick={() => moveRow(i, 1)}
+						>↓</button>
+					{/if}
+					<button
+						type="button"
+						class="ae-btn"
+						aria-label="Duplicar"
+						onclick={() => duplicateRow(i)}
+					>⧉</button>
+					<button
+						type="button"
+						class="ae-btn ae-btn-danger"
+						disabled={rows.length <= minRows}
+						aria-label="Eliminar"
+						onclick={() => removeRow(i)}
+					>✕</button>
+				</span>
+			</div>
+			{#if !isCollapsed(row)}
+				<div class="ae-body">
+					{#each field.fields ?? [] as nested (nested.name)}
+						<FieldRenderer
+							field={nested}
+							path={`${path}.${i}.${nested.name}`}
+							value={row[nested.name]}
+							data={data}
+							sibling={row}
+							errors={errors}
+							mode={mode}
+							id={id}
+							disabled={Boolean(disabled || nested.readOnly)}
+							oninput={(nestedPath, nestedValue) => {
+								const fieldName = nestedPath.split('.').pop() ?? nested.name;
+								handleRowInput(i, fieldName, nestedValue);
+								onvalidate(nestedPath, nested, nestedValue, row);
+							}}
+						/>
+					{/each}
+				</div>
+			{/if}
+		</fieldset>
+	{/each}
+
+	<div class="ae-footer">
+		<button
+			type="button"
+			class="ae-add"
+			disabled={maxRows !== undefined && rows.length >= maxRows}
+			onclick={addRow}
+		>
+			{addLabel}
+		</button>
+		{#if minRows > 0}
+			<span class="ae-hint">mínimo {minRows}</span>
+		{/if}
+		{#if maxRows !== undefined}
+			<span class="ae-hint">máximo {maxRows}</span>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.ae {
+		display: grid;
+		gap: var(--admin-space-2);
+	}
+
+	.ae-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-2);
+	}
+
+	.ae-label {
+		font-weight: 600;
+		font-size: 1.05rem;
+	}
+
+	.ae-bulk {
+		display: flex;
+		gap: var(--admin-space-1);
+	}
+
+	.ae-btntext {
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		padding: 0.25rem var(--admin-space-2);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	.ae-btntext:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.ae-row {
+		margin: 0;
+		padding: var(--admin-space-2);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		display: grid;
+		gap: var(--admin-space-2);
+	}
+
+	.ae-row:disabled {
+		opacity: unset;
+	}
+
+	.ae-head {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+
+	.ae-title {
+		font-weight: 600;
+		font-size: 0.9rem;
+	}
+
+	.ae-tools {
+		margin-inline-start: auto;
+		display: flex;
+		gap: var(--admin-space-1);
+	}
+
+	.ae-btn,
+	.ae-toggle {
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		width: 1.6rem;
+		height: 1.6rem;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.ae-btn:disabled,
+	.ae-toggle:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.ae-btn-danger {
+		border-color: #cf222e;
+		color: #cf222e;
+	}
+
+	.ae-body {
+		display: grid;
+		gap: var(--admin-space-2);
+		padding-inline-start: var(--admin-space-4);
+		border-inline-start: 2px solid var(--admin-border);
+	}
+
+	.ae-add {
+		padding: var(--admin-space-2) var(--admin-space-3);
+		border: none;
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-accent);
+		color: var(--admin-accent-fg);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.ae-add:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.ae-footer {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+
+	.ae-hint {
+		font-size: 0.8rem;
+		color: var(--admin-fg-muted);
+	}
+
+	.ae-input {
+		width: 100%;
+		padding: var(--admin-space-2);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+	}
+
+	.ae-input:focus {
+		outline: none;
+		border-color: var(--admin-accent);
+	}
+
+	.ae-input:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+</style>

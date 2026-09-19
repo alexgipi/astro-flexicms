@@ -1,0 +1,68 @@
+# Tasks List View de Colección (tabla) — FlexiCMS
+
+Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
+
+- **Última actualización:** 2026-09-11
+- **Estado:** sin empezar.
+
+## Fase 1 — Config admin (R1) ✅
+
+- [x] `src/lib/flexi/types.ts`: añadir `admin?: { useAsTitle?: string; defaultColumns?: string[] }` a `Collection`
+- [x] `src/lib/flexi/config-helpers.ts`: validar que `useAsTitle` y cada `defaultColumns` sean campos top-level existentes
+- [x] `src/lib/flexi/types.ts`: exportar `CollectionAdmin` (o el tipo equivalente) desde `src/lib/flexi/index.ts`
+
+## Fase 2 — Endpoint duplicar (R4) ✅
+
+- [x] `src/pages/api/[col]/[id]/duplicate.ts` (`POST`)
+- [x] Copia del doc con id nuevo (uuid) conservando relaciones
+- [x] Sufijo ` (Duplicated)` en campos `type: 'slug'`, `unique: true` y `admin.useAsTitle`; reintento ` (Duplicated N)` hasta 10
+- [x] Colisión persistente → `409 Conflict`; éxito → `201 { message, doc }`
+- [x] `findInvalidRelations` antes de insertar
+
+## Fase 3 — Vista tabla y props (R2) ✅
+
+- [x] `CollectionView.svelte` recibe `fields`, `useAsTitle`, `defaultColumns` y `relatedUseAsTitle` desde la página Astro
+- [x] `src/pages/admin/c/[collection].astro` deriva y pasa esos props desde `flexicms.config` (fallback: id + 3)
+- [x] Render `<table>` en vez del `<pre>`; columnas: checkbox + visibles + acciones
+- [x] Primera columna visible enlaza a `/admin/c/{col}/{id}`
+- [x] Celda por tipo: string/boolean ✓✗/datetime/relation (useAsTitle del relacionado, fallback id; hasMany ", ")
+- [x] Mensajes ok/error y recarga tras acciones
+
+## Fase 4 — Panel columnas (R3) ✅
+
+- [x] Botón "Columnas" con panel de todas las columnas (incl. id)
+- [x] Checkbox por columna: mostrar/ocultar (id incluido); mínimo 1 visible
+- [x] Reordenar con drag & drop y flechas ↑/↓
+- [x] Persistencia `flexicms-admin-columns-{slug}` en `localStorage` y restauración
+- [x] Default = `admin.defaultColumns` o id + primeros 3 campos
+
+## Fase 5 — Eliminar y editar placeholder (R5, R6) ✅
+
+- [x] Botón eliminar por fila → `DELETE /api/[col]/[id]` con confirmación
+- [x] Checkbox header select-all + botón "Eliminar seleccionados" → `DELETE /api/[col]?where[id][in]=…` con confirmación y conteo
+- [x] Recarga y estados tras cada borrado
+- [x] `src/pages/admin/c/[collection]/[id].astro` placeholder dentro del `AdminLayout` (sin 404)
+
+## Fase 6 — Estilos y verificación (R7, DoD) ✅
+
+- [x] Estilos scoped con variables `--admin-*` para tabla, panel y botones
+- [x] Scroll horizontal de la tabla en móvil
+- [x] Duplicado de un doc con slug único crea copia con ` (Duplicated)` y se puede guardar sin error
+- [x] Eliminar individual y en lote funcionan; el create sigue funcionando (sin regresión)
+- [x] Navegación: clic en el primer campo lleva a `/admin/c/{slug}/{id}` (placeholder)
+- [x] Columnas reordenadas/ocultas persisten tras recargar
+
+## Fase 7 — Paginación (R8) ✅
+
+- [x] `CollectionView.svelte` consume `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` de la API y la página Astro pasa `page` inicial desde `window.location.search`
+- [x] Barra de paginación al pie de la tabla: «Anterior»/«Siguiente» (deshabilitados en extremos), números de página y "Mostrando X–Y de Z"
+- [x] Cambio de página → fetch `?page=N&limit=10` + actualización de la URL con `history.replaceState` (preservando otros query params, sin recargar)
+- [x] Tras eliminar (individual/lote), clamp a última página válida (`Math.max(1, totalPages)`) si la página queda vacía
+- [x] Selección en lote se limpia al cambiar de página (con aviso)
+- [x] Deep-link `?page=2` restaura la página correcta al montar
+
+## Notas de verificación
+
+- Rutas: `/admin/c/posts` (tabla), `/admin/c/posts/{id}` (placeholder), paginación en `/admin/c/posts?page=2`.
+- Duplicar un post: el `slug` (y `title`) deben quedar como `… (Duplicated)` y el nuevo doc listarse con el slug modificado.
+- Editar columnas en `posts`, recargar, y comprobar que la configuración se mantiene.

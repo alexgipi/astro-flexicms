@@ -1,0 +1,100 @@
+<script lang="ts">
+	type Item = {
+		slug: string;
+		label: string;
+	};
+
+	let {
+		collections = [],
+		globals = [],
+	}: {
+		collections: Item[];
+		globals: Item[];
+	} = $props();
+</script>
+
+<div class="admin-home">
+	<h1 class="admin-home-title">Dashboard</h1>
+
+	{#if collections.length > 0}
+		<h2 class="admin-home-subtitle">Collections</h2>
+		<div class="admin-cards">
+			{#each collections as col (col.slug)}
+				<a class="admin-card" href={`/admin/c/${col.slug}`}>
+					<span class="admin-card-label">{col.label}</span>
+					<span class="admin-card-add" aria-hidden="true">+</span>
+				</a>
+			{/each}
+		</div>
+	{/if}
+
+	{#if globals.length > 0}
+		<h2 class="admin-home-subtitle">Globals</h2>
+		<div class="admin-cards">
+			{#each globals as g (g.slug)}
+				<a class="admin-card" href={`/admin/g/${g.slug}`}>
+					<span class="admin-card-label">{g.label}</span>
+					<span class="admin-card-add" aria-hidden="true">+</span>
+				</a>
+			{/each}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.admin-home-title {
+		margin: 0 0 var(--admin-space-2);
+		font-size: 1.5rem;
+	}
+
+	.admin-home-subtitle {
+		margin: var(--admin-space-4) 0 var(--admin-space-2);
+		color: var(--admin-fg-muted);
+		font-size: 0.85rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+
+	.admin-cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: var(--admin-space-3);
+	}
+
+	.admin-card {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-2);
+		padding: var(--admin-space-3);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-md);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		text-decoration: none;
+		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+
+	.admin-card:hover {
+		border-color: var(--admin-accent);
+		box-shadow: 0 0 0 2px var(--admin-accent-subtle);
+	}
+
+	.admin-card-label {
+		font-weight: 600;
+	}
+
+	.admin-card-add {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		background: var(--admin-accent);
+		color: var(--admin-accent-fg);
+		font-size: 1.1rem;
+		font-weight: 700;
+		line-height: 1;
+	}
+</style>

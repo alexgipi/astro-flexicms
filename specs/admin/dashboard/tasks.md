@@ -1,0 +1,50 @@
+# Tasks Admin Dashboard — FlexiCMS
+
+Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
+
+- **Última actualización:** 2026-09-11
+- **Estado:** completado.
+
+## Fase 1 — Layout y estilos (R1, R5)
+
+- [x] `src/styles/admin.css` con variables del tema (`--admin-bg`, `--admin-fg`, `--admin-border`, `--admin-accent`, `--admin-radius-*`, `--admin-space-*`)
+- [x] `src/layouts/AdminLayout.astro`: header con brand (`flexicmsConfig.name`) + sidebar + `<slot />`
+- [x] `src/pages/admin/index.astro` pasa a usar `AdminLayout`
+- [x] Pasa labels (no solo slugs) de collections y globals a los componentes
+
+## Fase 2 — Home con cards (R3)
+
+- [x] `src/components/admin/Dashboard.svelte` (reemplaza/refactor de `Dashboard.svelte`): renderiza solo las cards de home
+- [x] Card por colección: `label` + botón "+" → `/admin/c/[slug]`
+- [x] Card por global: `label` + botón "+" → `/admin/g/[slug]`
+- [x] Bloques separados "Collections" y "Globals"
+- [x] Grid responsive de cards (auto-fill)
+
+## Fase 3 — Sidebar (R2)
+
+- [x] `src/components/admin/Sidebar.svelte` (island `client:load`)
+- [x] Secciones "Collections" y "Globals" colapsables independientemente (abiertas por defecto)
+- [x] Persistencia del estado de colapso en `localStorage` (clave `flexicms-admin-sidebar`)
+- [x] Item activo según `window.location.pathname`
+- [x] Enlace por entrada: `/admin/c/[slug]` y `/admin/g/[slug]`
+
+## Fase 4 — Rutas funcionales (R4) — migración sin pérdida
+
+- [x] `src/pages/admin/c/[collection].astro`: listado de docs + formulario de create (comportamiento actual extraído del `Dashboard.svelte` original)
+- [x] `src/pages/admin/g/[global].astro`: formulario de edición de global con cast por tipo y `PUT /api/globals/{slug}`
+- [x] Slug inexistente → estado "no encontrado" dentro del `AdminLayout`
+- [x] Limpieza de los tipos/código antiguo del `Dashboard.svelte`
+
+## Fase 5 — Responsive y verificación (R6, DoD)
+
+- [x] Sidebar colapsable a botón en pantallas estrechas
+- [x] Cards apiladas verticalmente en móvil
+- [x] Navegación completa: home → colección, home → global, sidebar → cualquier entidad
+- [x] El "+" de una colección llega a crear un doc; el de un global abre su edición
+- [x] El guardado de globals funciona igual que antes (sin regresión)
+- [x] El estado de colapso persiste tras recargar
+
+## Notas de verificación
+
+- Rutas: `/admin` (home), `/admin/c/posts`, `/admin/g/site_settings`.
+- La edición de globals (`boolean`/`datetime`/`relation` como IDs por coma) mantiene el mismo resultado que antes del refactor.

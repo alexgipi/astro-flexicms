@@ -1,0 +1,93 @@
+import { getCollection, getDb } from './collections';
+import type { Collection, CollectionField } from './flexi/types';
+import type { Where } from './db';
+
+export type NestedWhereResult = { where: Where } | { error: string };
+
+const MAX_RELATION_DEPTH = 5;
+
+interface RelatedGroup {
+	field: CollectionField;
+	where: Where;
+}
+
+function findRelation(collection: Collection, name: string): CollectionField | undefined {
+	return collection.fields.find((f) => f.name === name && f.type === 'relationship' && f.relationTo);
+}
+
+const isNestedKey = (key: string): boolean => key.includes('.');
+
+async function resolveNode(
+	collection: Collection,
+	node: Where,
+	depth: number,
+): Promise<{ node: Where } | { error: string }> {
+	if (depth > MAX_RELATION_DEPTH) {
+		return { error: `Profundidad máxima de relaciones excedida (${MAX_RELATION_DEPTH})` };
+	}
+
+	const next: Record<string, unknown> = {};
+	const groups = new Map<string, RelatedGroup>();
+	const ands: Where[] = [];
+	const ors: Where[] = [];
+
+	for (const [key, value] of Object.entries(node)) {
+		if (key === 'and' || key === 'or') continue;
+		if (!isNestedKey(key)) {
+			next[key] = value;
+			continue;
+		}
+
+		const relationName = key.slice(0, key.indexOf('.'));
+		const subKey = key.slice(key.indexOf('.') + 1);
+		const field = findRelation(collection, relationName);
+		if (!field) {
+			return { error: `Campo no relacional para nested property: ${relationName}` };
+		}
+
+		let group = groups.get(relationName);
+		if (!group) {
+			group = { field, where: {} };
+			groups.set(relationName, group);
+		}
+		(group.where as Record<string, unknown>)[subKey] = value;
+	}
+
+	for (const group of groups.values()) {
+		const related = getCollection(group.field.relationTo ?? '');
+		if (!related) {
+			return { error: `Colección relacionada desconocida: ${group.field.relationTo}` };
+		}
+
+		const resolved = await resolveNode(related, group.where, depth + 1);
+		if ('error' in resolved) return resolved;
+
+		const rows = await getDb().list(related.slug, { where: resolved.node });
+		const ids = rows.map((r) => String(r.id));
+		next[group.field.name] = { in: ids };
+	}
+
+	for (const sub of node.and ?? []) {
+		const resolved = await resolveNode(collection, sub, depth);
+		if ('error' in resolved) return resolved;
+		ands.push(resolved.node);
+	}
+
+	for (const sub of node.or ?? []) {
+		const resolved = await resolveNode(collection, sub, depth);
+		if ('error' in resolved) return resolved;
+		ors.push(resolved.node);
+	}
+
+	if (ands.length > 0) next.and = ands;
+	if (ors.length > 0) next.or = ors;
+
+	return { node: next as Where };
+}
+
+export async function resolveNestedWhere(col: string, where: Where | undefined): Promise<NestedWhereResult> {
+	const collection = getCollection(col);
+	if (!collection) return { error: `Unknown collection: ${col}` };
+	const resolved = await resolveNode(collection, where ?? {}, 0);
+	return 'error' in resolved ? resolved : { where: resolved.node };
+}

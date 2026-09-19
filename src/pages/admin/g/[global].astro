@@ -1,0 +1,46 @@
+---
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import GlobalView from "../../../components/admin/GlobalView.svelte";
+import flexicmsConfig from "../../../../flexicms.config";
+import { getGlobal } from "../../../lib/flexi/config-helpers";
+import { sanitizeFields } from "../../../lib/flexi/client-field";
+import { toNestedFieldMeta } from "../../../lib/admin/form-meta";
+
+const { global } = Astro.params as { global?: string };
+const g = global ? getGlobal(flexicmsConfig, global) : undefined;
+const title = g?.label ?? (global ? global : "No encontrado");
+const fields = g ? sanitizeFields(g.fields).map((f) => toNestedFieldMeta(f)) : [];
+---
+
+<AdminLayout title={title}>
+	{g ? (
+		<GlobalView slug={g.slug} label={g.label} fields={fields} client:load />
+	) : (
+		<section class="admin-notfound">
+			<h1>No encontrado</h1>
+			<p>No existe el global <code>{global}</code>.</p>
+			<a href="/admin">← Volver al dashboard</a>
+		</section>
+	)}
+</AdminLayout>
+
+<style>
+	.admin-notfound h1 {
+		margin: 0 0 var(--admin-space-2);
+		font-size: 1.5rem;
+	}
+
+	.admin-notfound p {
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-notfound code {
+		padding: 0 0.25rem;
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg-subtle);
+	}
+
+	.admin-notfound a {
+		color: var(--admin-accent);
+	}
+</style>

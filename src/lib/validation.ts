@@ -1,0 +1,391 @@
+import type { CollectionField, ValidateContext } from './flexi/types';
+import { resolveBlocks } from './flexi/blocks';
+
+export interface FieldError {
+	field: string;
+	message: string;
+}
+
+export interface ValidateArgs {
+	data: Record<string, unknown>;
+	siblingData?: Record<string, unknown>;
+	operation: 'create' | 'update';
+	path?: string;
+	id?: string | number;
+	req?: Request;
+	event?: 'onChange' | 'submit';
+}
+
+export interface DefaultValueArgs {
+	user?: Record<string, unknown> | null;
+	locale?: string;
+	req?: Request;
+}
+
+/**
+ * Regex de email de FlexiCMS (email/spec R3.2): simple y coherente, sin
+ * depender de librerías externas.
+ */
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
+/** Helper reutilizable de formato de email (email/spec R3.2, desviación). */
+export function email(value: unknown): boolean {
+	return typeof value === 'string' && value.trim() !== '' && EMAIL_REGEX.test(value.trim());
+}
+
+const label = (field: CollectionField): string => field.label ?? field.name;
+const requiredMsg = (field: CollectionField): string =>
+	`El campo ${label(field)} es obligatorio`;
+const emptyString = (value: unknown): boolean =>
+	value === null || value === undefined || String(value).trim() === '';
+
+/**
+ * Validación default del tipo (R5.5). Cobertura por tipo:
+ * - string (`text`/`textarea`/`slug`/`upload`/`email`/`code`): required → minLength → maxLength (+ formato email);
+ * - `radio`/`select`: required + valor entre los `values` de `options` (en `select` con `hasMany`, array);
+ * - `number`: required + `min`/`max`;
+ * - `date`: required + parseable como fecha;
+ * - `json`: required + JSON serializable (round-trip);
+ * - `checkbox`: required = presencia (`false` es válido).
+ */
+export function defaultValidateType(
+	field: CollectionField,
+	value: unknown,
+): true | string {
+	switch (field.type) {
+		case 'checkbox': {
+			if (field.required === true && (value === null || value === undefined)) {
+				return requiredMsg(field);
+			}
+			return true;
+		}
+		case 'number': {
+			const range = field as { min?: number; max?: number };
+			if (
+				field.required === true &&
+				(value === null ||
+					value === undefined ||
+					value === '' ||
+					Number.isNaN(Number(value)))
+			) {
+				return requiredMsg(field);
+			}
+			if (value === null || value === undefined || value === '') return true;
+			const n = Number(value);
+			if (Number.isNaN(n)) return `El campo ${label(field)} debe ser un número válido`;
+			if (range.min !== undefined && n < range.min) {
+				return `El campo ${label(field)} debe ser mayor o igual que ${range.min}`;
+			}
+			if (range.max !== undefined && n > range.max) {
+				return `El campo ${label(field)} debe ser menor o igual que ${range.max}`;
+			}
+			return true;
+		}
+		case 'date': {
+			if (field.required === true && emptyString(value)) return requiredMsg(field);
+			if (emptyString(value)) return true;
+			const date = new Date(String(value));
+			if (Number.isNaN(date.getTime())) {
+				return `El campo ${label(field)} debe ser una fecha válida (ISO 8601 o timestamp)`;
+			}
+			return true;
+		}
+		case 'json': {
+			if (field.required === true && (value === null || value === undefined)) {
+				return requiredMsg(field);
+			}
+			if (value === null || value === undefined) return true;
+			const text = typeof value === 'string' ? value.trim() : '';
+			if (typeof value === 'string') {
+				if (text === '') return true;
+				try {
+					JSON.parse(text);
+				} catch {
+					return `El campo ${label(field)} debe ser JSON válido`;
+				}
+			} else {
+				try {
+					JSON.stringify(value);
+				} catch {
+					return `El campo ${label(field)} debe ser JSON serializable`;
+				}
+			}
+			return true;
+		}
+		case 'radio':
+		case 'select':
+			return validateOptionsField(field, value);
+		case 'array': {
+			const arrayField = field as CollectionField & { minRows?: number; maxRows?: number };
+			const rows = Array.isArray(value) ? value : value === null || value === undefined ? [] : null;
+			if (rows === null) {
+				return `El campo ${label(field)} debe ser un array de filas`;
+			}
+			if (field.required === true && rows.length === 0) {
+				return requiredMsg(field);
+			}
+			if (arrayField.minRows !== undefined && rows.length < arrayField.minRows) {
+				return `El campo ${label(field)} debe tener al menos ${arrayField.minRows} filas`;
+			}
+			if (arrayField.maxRows !== undefined && rows.length > arrayField.maxRows) {
+				return `El campo ${label(field)} no puede superar ${arrayField.maxRows} filas`;
+			}
+			return true;
+		}
+		case 'blocks': {
+			const blocksField = field as CollectionField & { minRows?: number; maxRows?: number };
+			const rows = Array.isArray(value) ? value : value === null || value === undefined ? [] : null;
+			if (rows === null) {
+				return `El campo ${label(field)} debe ser un array de bloques`;
+			}
+			if (field.required === true && rows.length === 0) {
+				return requiredMsg(field);
+			}
+			if (blocksField.minRows !== undefined && rows.length < blocksField.minRows) {
+				return `El campo ${label(field)} debe tener al menos ${blocksField.minRows} bloques`;
+			}
+			if (blocksField.maxRows !== undefined && rows.length > blocksField.maxRows) {
+				return `El campo ${label(field)} no puede superar ${blocksField.maxRows} bloques`;
+			}
+			const resolved = resolveBlocks(field);
+			for (const item of rows) {
+				if (!item || typeof item !== 'object' || Array.isArray(item)) {
+					return `El campo ${label(field)} contiene un bloque mal formado`;
+				}
+				const slug = String((item as Record<string, unknown>).blockType ?? '');
+				if (slug === '' || !resolved.some((b) => b.slug === slug)) {
+					return `El campo ${label(field)} contiene un bloque con blockType '${slug}' no permitido`;
+				}
+			}
+			return true;
+		}
+		case 'group': {
+			const groupValue = value === null || value === undefined ? null : value;
+			if (field.required === true && groupValue === null) {
+				return requiredMsg(field);
+			}
+			if (groupValue !== null && (typeof groupValue !== 'object' || Array.isArray(groupValue))) {
+				return `El campo ${label(field)} debe ser un objeto`;
+			}
+			return true;
+		}
+		default:
+			break;
+	}
+
+	const stringValue = value === null || value === undefined ? '' : String(value);
+
+	if (field.required === true && stringValue.trim() === '') {
+		return requiredMsg(field);
+	}
+
+	const minLength = (field as { minLength?: number }).minLength;
+	if (minLength !== undefined && stringValue.length < minLength) {
+		return `El campo ${label(field)} debe tener al menos ${minLength} caracteres`;
+	}
+
+	const maxLength = (field as { maxLength?: number }).maxLength;
+	if (maxLength !== undefined && stringValue.length > maxLength) {
+		return `El campo ${label(field)} no puede superar ${maxLength} caracteres`;
+	}
+
+	if (field.type === 'email' && stringValue.trim() !== '' && !email(stringValue)) {
+		return `El campo ${label(field)} no es una dirección de email válida`;
+	}
+
+	return true;
+}
+
+const validateOptionsField = (
+	field: CollectionField,
+	value: unknown,
+): true | string => {
+	const options = (field as { options?: { label: string; value: string }[] }).options ?? [];
+	if (field.hasMany) {
+		if (field.required === true && (!Array.isArray(value) || value.length === 0)) {
+			return requiredMsg(field);
+		}
+		if (!Array.isArray(value)) {
+			if (value === null || value === undefined || value === '') return true;
+			return `El campo ${label(field)} debe ser un array de valores`;
+		}
+		for (const item of value) {
+			if (!options.some((o) => o.value === String(item))) {
+				return `El campo ${label(field)} contiene un valor no permitido`;
+			}
+		}
+		return true;
+	}
+	if (field.required === true && emptyString(value)) return requiredMsg(field);
+	if (emptyString(value)) return true;
+	const stringValue = String(value);
+	if (options.length > 0 && !options.some((o) => o.value === stringValue)) {
+		return `El campo ${label(field)} contiene un valor no permitido`;
+	}
+	return true;
+};
+
+/** Resultado de validar un campo: `true` o mensaje de error (R5.1/R5.3). */
+export function validateFieldValue(
+	field: CollectionField,
+	value: unknown,
+	ctx: ValidateContext,
+): true | string {
+	if (field.validate !== undefined) {
+		const result = field.validate(value, ctx);
+		if (result === true || typeof result === 'string') return result;
+		return `El campo ${field.label ?? field.name} no es válido`;
+	}
+	return defaultValidateType(field, value);
+}
+
+/**
+ * Valida los campos de `data` (R5.4 server). En `create` valida todos los
+ * declarados: los presentes con sus reglas y los ausentes solo por `required`
+ * (los ocultos por `condition` no se envían desde el Admin; los `defaultValue`
+ * ya se aplicaron con `applyFieldDefaults`). En `update` solo los presentes.
+ */
+export function validateFieldsData(
+	fields: readonly CollectionField[],
+	data: Record<string, unknown>,
+	args: ValidateArgs,
+): FieldError[] {
+	const ctx: ValidateContext = {
+		data: args.data,
+		siblingData: args.siblingData ?? args.data,
+		operation: args.operation,
+		path: args.path,
+		id: args.id,
+		req: args.req,
+		event: args.event,
+	};
+	const errors: FieldError[] = [];
+	for (const field of fields) {
+		if (field.hidden === true || field.writeProtected === true) continue;
+		if (field.admin?.condition) {
+			const visible = field.admin.condition(
+				args.data ?? {},
+				args.siblingData ?? args.data ?? {},
+				{ operation: args.operation, path: field.name, user: null },
+			);
+			if (!visible) continue;
+		}
+		const present = field.name in data;
+		if (!present) {
+			if (args.operation === 'create' && field.required === true) {
+				errors.push({
+					field: field.name,
+					message: `El campo ${field.label ?? field.name} es obligatorio`,
+				});
+			}
+			continue;
+		}
+		const value = data[field.name];
+		const result = validateFieldValue(field, value, ctx);
+		if (result !== true) {
+			errors.push({ field: field.name, message: result });
+			continue;
+		}
+		if (field.type === 'array' && Array.isArray(value)) {
+			const rowFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
+			for (let i = 0; i < value.length; i += 1) {
+				const row = value[i];
+				if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+				const record = row as Record<string, unknown>;
+				const rowErrors = validateFieldsData(rowFields, record, {
+					...args,
+					data: args.data,
+					siblingData: record,
+					path: `${field.name}.${i}`,
+				});
+				for (const err of rowErrors) {
+					errors.push({ field: `${field.name}.${i}.${err.field}`, message: err.message });
+				}
+			}
+		}
+		if (field.type === 'group' && value && typeof value === 'object' && !Array.isArray(value)) {
+			const groupField = field as CollectionField & { fields?: CollectionField[] };
+			const groupErrors = validateFieldsData(groupField.fields ?? [], value as Record<string, unknown>, {
+				...args,
+				data: args.data,
+				siblingData: value as Record<string, unknown>,
+				path: field.name,
+			});
+			for (const err of groupErrors) {
+				errors.push({ field: `${field.name}.${err.field}`, message: err.message });
+			}
+		}
+		if (field.type === 'blocks' && Array.isArray(value)) {
+			const blocksField = field as CollectionField & {
+				filterOptions?: (args: { siblingData: Record<string, unknown> }) => string[] | true;
+			};
+			if (typeof blocksField.filterOptions === 'function') {
+				const allowed = (() => {
+					try {
+						return blocksField.filterOptions!({ siblingData: args.siblingData ?? args.data });
+					} catch {
+						return true;
+					}
+				})();
+				if (allowed !== true && Array.isArray(allowed)) {
+					const bad = value.find(
+						(v) =>
+							v &&
+							typeof v === 'object' &&
+							!Array.isArray(v) &&
+							!allowed.includes(String((v as Record<string, unknown>).blockType ?? '')),
+					);
+					if (bad !== undefined) {
+						errors.push({
+							field: field.name,
+							message: `El campo ${label(field)} contiene un bloque no permitido según filterOptions`,
+						});
+					}
+				}
+			}
+			const resolved = resolveBlocks(field);
+			for (let i = 0; i < value.length; i += 1) {
+				const item = value[i];
+				if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+				const record = item as Record<string, unknown>;
+				const block = resolved.find((b) => b.slug === String(record.blockType ?? ''));
+				if (!block) continue;
+				const blockErrors = validateFieldsData(block.fields, record, {
+					...args,
+					data: args.data,
+					siblingData: record,
+					path: `${field.name}.${i}`,
+				});
+				for (const err of blockErrors) {
+					errors.push({ field: `${field.name}.${i}.${err.field}`, message: err.message });
+				}
+			}
+		}
+	}
+	return errors;
+}
+
+/**
+ * Aplica `defaultValue` en `create` a los campos ausentes del body (R6.2).
+ * Estático o función `({ user, locale, req }) => value` (R6.1).
+ */
+export function applyFieldDefaults(
+	fields: readonly CollectionField[],
+	data: Record<string, unknown>,
+	args: DefaultValueArgs,
+): void {
+	for (const field of fields) {
+		if (data[field.name] !== undefined) continue;
+		const defaultValue = (field as { defaultValue?: unknown }).defaultValue;
+		if (defaultValue === undefined || defaultValue === null) continue;
+		if (typeof defaultValue === 'function') {
+			data[field.name] = (defaultValue as (dv: DefaultValueArgs) => unknown)({
+				user: args.user,
+				locale: args.locale,
+				req: args.req,
+			});
+		} else {
+			data[field.name] = defaultValue;
+		}
+	}
+}

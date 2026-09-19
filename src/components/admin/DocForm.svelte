@@ -1,0 +1,439 @@
+<script lang="ts">
+	import { defaultSlugify } from '../../lib/slugify';
+	import {
+		collectErrors,
+		formatDraftValue,
+		serializeDraftValue,
+		validateFieldMeta,
+		type DraftFmt,
+	} from '../../lib/admin/field-form';
+	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/client-field';
+	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import FieldRenderer from './FieldRenderer.svelte';
+
+	let {
+		slug,
+		label,
+		mode,
+		fields = [],
+		initial = null,
+		isAuth = false,
+		verifyEnabled = false,
+		canSave = true,
+		canDelete = false,
+		canDuplicate = false,
+		announce = '',
+		generate = {},
+	}: {
+		slug: string;
+		label: string;
+		mode: 'create' | 'edit';
+		fields: FormFieldMeta[];
+		initial?: Record<string, unknown> | null;
+		isAuth?: boolean;
+		verifyEnabled?: boolean;
+		canSave?: boolean;
+		canDelete?: boolean;
+		canDuplicate?: boolean;
+		announce?: string;
+		generate?: Record<string, boolean>;
+	} = $props();
+
+	let current = $state<Record<string, unknown> | null>(initial);
+
+	// Nota: `fmt` debe declararse antes de `draft`/`initDraft()` (TDZ).
+	const fmt: DraftFmt = {
+		stringify: stringifyDefault,
+		resolveDefault: resolveDefaultValue,
+	};
+
+	let draft = $state<Record<string, unknown>>(initDraft());
+	let autogen = $state<Record<string, boolean>>(initAutogen());
+	let error = $state('');
+	let message = $state('');
+	let fieldErrors = $state<Record<string, string>>({});
+
+	/** R4: `condition` rehidratada y evaluada de forma reactiva con `draft` como data/siblingData. */
+	const visibleByField = $derived.by(() => {
+		const map: Record<string, boolean> = {};
+		for (const f of fields) {
+			if (f.condition) {
+				const fn = rehydrateFieldFunction(f.condition);
+				try {
+					map[f.name] = fn
+						? Boolean(fn(draft, draft, { operation: mode, path: f.name, user: null }))
+						: true;
+				} catch {
+					map[f.name] = true;
+				}
+			} else {
+				map[f.name] = true;
+			}
+		}
+		return map;
+	});
+
+	function fieldVisible(f: FormFieldMeta): boolean {
+		return visibleByField[f.name] ?? true;
+	}
+
+	function stringifyDefault(def: unknown): string {
+		if (def === null || def === undefined) return '';
+		if (typeof def === 'string') return def;
+		try {
+			return JSON.stringify(def, null, 2);
+		} catch {
+			return String(def);
+		}
+	}
+
+	/** R6.3: prefill del defaultValue (estático o función serializada) en create. */
+	function resolveDefaultValue(def: unknown): string {
+		const value = isSerializedFieldFunction(def)
+			? (rehydrateFieldFunction<() => unknown>(def)?.() ?? null)
+			: def;
+		return stringifyDefault(value);
+	}
+
+	function initAutogen(): Record<string, boolean> {
+		const g: Record<string, boolean> = {};
+		for (const f of fields) {
+			if (f.autogenName) g[f.name] = generate[f.name] ?? true;
+		}
+		return g;
+	}
+
+	const slugBySource = $derived.by(() => {
+		const m: Record<string, FormFieldMeta[]> = {};
+		for (const f of fields) {
+			if (f.autogenName && f.useAsSlug) (m[f.useAsSlug] ??= []).push(f);
+		}
+		return m;
+	});
+
+	function isAutoSlug(f: FormFieldMeta): boolean {
+		return Boolean(f.autogenName && (autogen[f.name] ?? true));
+	}
+
+	function onSourceInput(name: string) {
+		for (const f of slugBySource[name] ?? []) {
+			if (autogen[f.name]) draft[f.name] = defaultSlugify(String(draft[name] ?? ''));
+		}
+	}
+
+	function onGenerateChange(f: FormFieldMeta) {
+		if (autogen[f.name] && f.useAsSlug) {
+			draft[f.name] = defaultSlugify(String(draft[f.useAsSlug] ?? ''));
+		}
+	}
+
+	function initDraft(): Record<string, unknown> {
+		const d: Record<string, unknown> = {};
+		for (const f of fields) {
+			d[f.name] = formatDraftValue(f, current?.[f.name], mode, fmt, mode === 'create');
+		}
+		return d;
+	}
+
+	function renderable(f: FormFieldMeta): boolean {
+		if (f.kind === 'password') return true;
+		if (mode === 'create') return f.allowedRead && f.allowedCreate;
+		return f.allowedRead;
+	}
+
+	function disabledField(f: FormFieldMeta): boolean {
+		if (f.kind === 'password') return false;
+		if (f.readOnly || f.writeProtected) return true;
+		return mode === 'edit' && !f.allowedUpdate;
+	}
+
+	/** R5: validación en vivo por path (autogen skip + custom serializada + default). */
+	function liveValidate(
+		path: string,
+		f: FormFieldMeta,
+		newValue: unknown,
+	): string | undefined {
+		if (f.autogenName && isAutoSlug(f)) return undefined;
+		return validateFieldMeta(f, newValue, path, { mode, id: initial?.id, root: draft, event: 'onChange' }, draft);
+	}
+
+	function errorFrom(data: unknown, status: number): string {
+		if (data && typeof data === 'object') {
+			const record = data as Record<string, unknown>;
+			const first = Array.isArray(record.errors)
+				? (record.errors[0] as Record<string, unknown> | undefined)
+				: undefined;
+			if (first && typeof first.message === 'string') return first.message;
+			if (typeof record.error === 'string') return record.error;
+		}
+		return `HTTP ${status}`;
+	}
+
+	function toBody(): Record<string, unknown> {
+		const body: Record<string, unknown> = {};
+		for (const f of fields) {
+			if (!renderable(f) || !fieldVisible(f)) continue;
+			const raw = draft[f.name];
+			if (f.autogenName) {
+				body[f.autogenName] = autogen[f.name] ?? true;
+			}
+			if (f.kind === 'password') {
+				const value = String(raw ?? '');
+				if (mode === 'create') body[f.name] = value;
+				else if (value !== '') body[f.name] = value;
+				continue;
+			}
+			body[f.name] = serializeDraftValue(f, raw);
+		}
+		return body;
+	}
+
+	async function save() {
+		resetMessages();
+		const toValidate = fields.filter(
+			(f) => renderable(f) && fieldVisible(f) && !(f.autogenName && isAutoSlug(f)),
+		);
+		const nextErrors = collectErrors(toValidate, draft, {
+			mode,
+			id: initial?.id,
+			root: draft,
+			event: 'submit',
+		});
+		fieldErrors = nextErrors;
+		if (Object.keys(nextErrors).length > 0) {
+			error = 'Corrige los errores marcados en el formulario.';
+			return;
+		}
+		const body = toBody();
+		try {
+			const url = mode === 'create' ? `/api/${slug}` : `/api/${slug}/${String(initial?.id)}`;
+			const res = await fetch(url, {
+				method: mode === 'create' ? 'POST' : 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(errorFrom(data, res.status));
+			}
+			if (mode === 'create') {
+				const data = (await res.json()) as { doc?: { id?: unknown } };
+				window.location.assign(
+					`/admin/c/${slug}/${String(data.doc?.id ?? '')}?created=1`,
+				);
+				return;
+			}
+			const data = (await res.json()) as { doc?: Record<string, unknown> };
+			if (data.doc && typeof data.doc === 'object') {
+				current = data.doc;
+				draft = initDraft();
+			}
+			message = 'Guardado';
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	async function remove() {
+		if (!confirm('¿Eliminar este documento?')) return;
+		resetMessages();
+		try {
+			const res = await fetch(`/api/${slug}/${String(initial?.id)}`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(errorFrom(data, res.status));
+			}
+			window.location.assign(`/admin/c/${slug}`);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	async function duplicate() {
+		resetMessages();
+		try {
+			const res = await fetch(`/api/${slug}/${String(initial?.id)}/duplicate`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(errorFrom(data, res.status));
+			}
+			const data = (await res.json()) as { doc?: { id?: unknown } };
+			window.location.assign(`/admin/c/${slug}/${String(data.doc?.id ?? '')}`);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	function resetMessages() {
+		message = '';
+		error = '';
+	}
+</script>
+
+<section class="admin-docform">
+	<div class="admin-docform-header">
+		<h1 class="admin-docform-title">
+			{mode === 'create' ? `Nuevo ${label}` : `Editar ${label}`}
+		</h1>
+		<a class="admin-docform-back" href={`/admin/c/${slug}`}>← Volver a {label}</a>
+	</div>
+
+	{#if announce}<p class="admin-docform-ok">{announce}</p>{/if}
+	{#if message}<p class="admin-docform-ok">{message}</p>{/if}
+	{#if error}<p class="admin-docform-error">Error: {error}</p>{/if}
+
+	<form
+		novalidate
+		class="admin-docform-form"
+		onsubmit={(e) => {
+			e.preventDefault();
+			save();
+		}}
+	>
+		{#each fields as f (f.name)}
+			{#if renderable(f)}
+				<FieldRenderer
+					field={f}
+					path={f.name}
+					value={draft[f.name]}
+					data={draft}
+					sibling={draft}
+					errors={fieldErrors}
+					mode={mode}
+					id={initial?.id}
+					disabled={disabledField(f)}
+					autogenActive={f.autogenName ? (autogen[f.name] ?? true) : false}
+					onAutogenToggle={(checked) => {
+						autogen[f.name] = checked;
+						if (checked) onGenerateChange(f);
+					}}
+					onSourceSlug={slugBySource[f.name] ? () => onSourceInput(f.name) : undefined}
+					oninput={(path, value) => {
+						draft[path] = value;
+					}}
+					liveValidate={liveValidate}
+				/>
+			{/if}
+		{/each}
+
+		<div class="admin-docform-actions">
+			<button type="submit" class="admin-docform-save" disabled={!canSave && mode === 'edit'}>
+				{mode === 'create' ? 'Crear' : 'Guardar'}
+			</button>
+			{#if mode === 'edit'}
+				{#if canDuplicate}
+					<button type="button" class="admin-docform-secondary" onclick={duplicate}>
+						Duplicar
+					</button>
+				{/if}
+				{#if canDelete}
+					<button type="button" class="admin-docform-danger" onclick={remove}>
+						Eliminar
+					</button>
+				{/if}
+			{/if}
+		</div>
+	</form>
+</section>
+
+<style>
+	.admin-docform-header {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-3);
+		margin-block-end: var(--admin-space-3);
+	}
+
+	.admin-docform-title {
+		margin: 0;
+		font-size: 1.5rem;
+	}
+
+	.admin-docform-back {
+		margin-inline-start: auto;
+		color: var(--admin-accent);
+		font-size: 0.9rem;
+		text-decoration: none;
+	}
+
+	.admin-docform-back:hover {
+		text-decoration: underline;
+	}
+
+	.admin-docform-form {
+		display: grid;
+		gap: var(--admin-space-3);
+		max-width: 40rem;
+	}
+
+	.admin-docform-actions {
+		display: flex;
+		gap: var(--admin-space-2);
+		margin-block-start: var(--admin-space-2);
+	}
+
+	.admin-docform-save {
+		padding: var(--admin-space-2) var(--admin-space-3);
+		border: none;
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-accent);
+		color: var(--admin-accent-fg);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.admin-docform-save:hover:not(:disabled) {
+		filter: brightness(1.08);
+	}
+
+	.admin-docform-save:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.admin-docform-secondary {
+		padding: var(--admin-space-2) var(--admin-space-3);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.admin-docform-secondary:hover {
+		border-color: var(--admin-accent);
+		color: var(--admin-accent);
+	}
+
+	.admin-docform-danger {
+		padding: var(--admin-space-2) var(--admin-space-3);
+		border: 1px solid #cf222e;
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: #cf222e;
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.admin-docform-danger:hover {
+		background: #cf222e;
+		color: #fff;
+	}
+
+	.admin-docform-ok {
+		margin-block: var(--admin-space-2);
+		color: var(--admin-accent);
+	}
+
+	.admin-docform-error {
+		margin-block: var(--admin-space-2);
+		color: #cf222e;
+	}
+</style>

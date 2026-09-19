@@ -1,0 +1,264 @@
+import { MongoClient, type Sort } from 'mongodb';
+import type { DatabaseAdapter, ListOptions, Where } from './types';
+import type { FieldType } from '../flexi/types';
+
+const fieldBsonType = (type: FieldType): string => {
+	switch (type) {
+		case 'text':
+		case 'textarea':
+		case 'slug':
+		case 'upload':
+		case 'email':
+		case 'code':
+		case 'radio':
+		case 'select':
+			return 'string';
+		case 'checkbox':
+			return 'bool';
+		case 'number':
+			return 'double';
+		case 'date':
+			return 'date';
+		case 'relationship':
+			return 'string';
+		default:
+			throw new Error(`Adaptador Mongo: tipo de campo no implementado todavía: '${type}'`);
+	}
+};
+
+const toJSON = (value: unknown): Record<string, unknown> =>
+	JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' &&
+	value !== null &&
+	!Array.isArray(value) &&
+	!(value instanceof Date) &&
+	Object.getPrototypeOf(value) === Object.prototype;
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const mongoOperator = (op: string, operand: unknown): Record<string, unknown> | null => {
+	switch (op) {
+		case 'equals':
+			return { $eq: operand === undefined ? null : operand };
+		case 'not_equals':
+			return { $ne: operand === undefined ? null : operand };
+		case 'greater_than':
+			return { $gt: operand };
+		case 'greater_than_equal':
+			return { $gte: operand };
+		case 'less_than':
+			return { $lt: operand };
+		case 'less_than_equal':
+			return { $lte: operand };
+		case 'in':
+			return { $in: (Array.isArray(operand) ? operand : [operand]).map((v) => (v === undefined ? null : v)) };
+		case 'not_in':
+			return { $nin: (Array.isArray(operand) ? operand : [operand]).map((v) => (v === undefined ? null : v)) };
+		case 'all':
+			return { $all: Array.isArray(operand) ? operand : [operand] };
+		case 'exists':
+			return { $exists: operand === false ? false : Boolean(operand) };
+		case 'like': {
+			const words = String(operand ?? '').trim().split(/\s+/).filter(Boolean);
+			const regex = words.map((w) => `(?=.*${escapeRegex(w)})`).join('');
+			return { $regex: regex, $options: 'i' };
+		}
+		case 'contains':
+			return { $regex: escapeRegex(String(operand ?? '')), $options: 'i' };
+		default:
+			throw new Error(`Operador desconocido: ${op}`);
+	}
+};
+
+const toFilterCondition = (key: string, value: unknown): Record<string, unknown> | null => {
+	if (value === null || value === undefined) return { [key]: null };
+	if (Array.isArray(value)) {
+		return { [key]: { $in: value.map((v) => (v === undefined ? null : v)) } };
+	}
+	if (!isPlainObject(value)) return { [key]: value };
+	const expression: Record<string, unknown> = {};
+	for (const [op, operand] of Object.entries(value)) {
+		const expr = mongoOperator(op, operand);
+		if (expr) Object.assign(expression, expr);
+	}
+	return Object.keys(expression).length ? { [key]: expression } : null;
+};
+
+const buildFilter = (where: Where | undefined): Record<string, unknown> => {
+	const conditions: Record<string, unknown>[] = [];
+	for (const [key, value] of Object.entries(where ?? {})) {
+		if (key === 'and' || key === 'or') continue;
+		const cond = toFilterCondition(key, value);
+		if (cond) conditions.push(cond);
+	}
+	for (const sub of where?.and ?? []) {
+		const group = buildFilter(sub);
+		if (Object.keys(group).length) conditions.push(group);
+	}
+	const ors = (where?.or ?? [])
+		.map((sub) => buildFilter(sub))
+		.filter((f) => Object.keys(f).length > 0);
+	if (ors.length === 1) conditions.push(ors[0]);
+	else if (ors.length > 1) conditions.push({ $or: ors });
+
+	if (conditions.length === 0) return {};
+	if (conditions.length === 1) return conditions[0];
+	return { $and: conditions };
+};
+
+export interface MongoAdapterOptions {
+	uri?: string;
+	dbName?: string;
+	client?: MongoClient;
+}
+
+export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
+	const client = options.client ?? new MongoClient(options.uri ?? 'mongodb://127.0.0.1:27017');
+	const database = client.db(options.dbName ?? 'flexicms');
+
+	return {
+		async tableExists(name) {
+			const collections = await database.listCollections({ name }, { nameOnly: true }).toArray();
+			return collections.length > 0;
+		},
+
+		async createTable(name, fields) {
+			const required = ['id'];
+			const properties: Record<string, unknown> = {
+				id: { bsonType: 'string' },
+				createdAt: { bsonType: 'date' },
+				updatedAt: { bsonType: 'date' },
+			};
+			for (const field of fields) {
+				if (field.required) required.push(field.name);
+				const multiString = (field.type === 'relationship' || field.type === 'select') && field.hasMany;
+				const multiNumber = field.type === 'number' && field.hasMany;
+				properties[field.name] =
+					field.type === 'json' || field.type === 'array' || field.type === 'blocks' || field.type === 'group'
+						? {}
+						: multiString
+							? { bsonType: 'array', items: { bsonType: 'string' } }
+							: multiNumber
+								? { bsonType: 'array', items: { bsonType: 'double' } }
+								: { bsonType: fieldBsonType(field.type) };
+			}
+			await database.createCollection(name, {
+				validator: {
+					$jsonSchema: {
+						bsonType: 'object',
+						required,
+						properties,
+					},
+				},
+			});
+		},
+
+		async dropTable(name) {
+			await database.collection(name).drop().catch(() => undefined);
+		},
+
+		async migrateTimestamps(name) {
+			const collection = database.collection(name);
+			await collection.updateMany(
+				{ $or: [{ created_at: { $exists: true } }, { updated_at: { $exists: true } }] },
+				{ $rename: { created_at: 'createdAt', updated_at: 'updatedAt' } },
+			);
+			const now = new Date();
+			await collection.updateMany({ createdAt: { $exists: false } }, { $set: { createdAt: now } });
+			await collection.updateMany({ updatedAt: { $exists: false } }, { $set: { updatedAt: now } });
+		},
+
+		async ensureColumns() {
+			// MongoDB es schema-less: los campos nuevos del config no requieren cambios
+		},
+
+		async ensureIndexes(name, fields) {
+			const collection = database.collection(name);
+			await collection.createIndex({ id: 1 }, { unique: true });
+			for (const field of fields) {
+				if (field.unique) {
+					await collection.createIndex({ [field.name]: 1 }, { unique: true });
+				} else if (field.index) {
+					await collection.createIndex({ [field.name]: 1 });
+				}
+			}
+		},
+
+		async listColumns() {
+			// MongoDB es schema-less: no hay columnas que listar
+			return [];
+		},
+
+		async dropColumn() {
+			// MongoDB es schema-less: no hay columnas que eliminar
+		},
+
+		async list(name, options: ListOptions = {}) {
+			const cursor = database.collection(name).find(buildFilter(options.where));
+			const sort: Record<string, 1 | -1> = {};
+			if (options.sort?.length) {
+				for (const key of options.sort) sort[key.field] = key.direction === 'desc' ? -1 : 1;
+			} else {
+				sort.createdAt = -1;
+			}
+			cursor.sort(sort as Sort);
+			if (options.offset) cursor.skip(options.offset);
+			if (options.limit !== undefined && options.limit > 0) cursor.limit(options.limit);
+			if (options.select?.length) {
+				const projection: Record<string, 0 | 1> = { _id: 0 };
+				for (const col of options.select) projection[col] = 1;
+				cursor.project(projection);
+			}
+			const docs = await cursor.toArray();
+			return docs.map(toJSON);
+		},
+
+		async get(name, id, options) {
+			let projection: Record<string, 0 | 1> | undefined;
+			if (options?.select?.length) {
+				projection = { _id: 0 };
+				for (const col of options.select) projection[col] = 1;
+			}
+			const doc = await database.collection(name).findOne({ id }, projection ? { projection } : undefined);
+			return doc ? toJSON(doc) : null;
+		},
+
+		async count(name, where) {
+			return database.collection(name).countDocuments(buildFilter(where));
+		},
+
+		async create(name, data) {
+			const now = new Date();
+			const doc: Record<string, unknown> = {
+				...data,
+				createdAt: now,
+				updatedAt: now,
+			};
+			for (const key of Object.keys(doc)) {
+				if (doc[key] === null) delete doc[key];
+			}
+			const result = await database.collection(name).insertOne(doc);
+			return toJSON({ _id: result.insertedId, ...doc });
+		},
+
+		async update(name, id, data) {
+			const updateData: Record<string, unknown> = { ...data, updatedAt: new Date() };
+			for (const key of Object.keys(updateData)) {
+				if (updateData[key] === null) delete updateData[key];
+			}
+			const doc = await database.collection(name).findOneAndUpdate(
+				{ id },
+				{ $set: updateData },
+				{ returnDocument: 'after' },
+			);
+			return doc ? toJSON(doc) : null;
+		},
+
+		async delete(name, id) {
+			const doc = await database.collection(name).findOneAndDelete({ id });
+			return doc ? toJSON(doc) : null;
+		},
+	};
+}

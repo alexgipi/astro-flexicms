@@ -1,0 +1,163 @@
+---
+import flexicmsConfig from "../../flexicms.config";
+import Sidebar from "../components/admin/Sidebar.svelte";
+import LogoutButton from "../components/admin/LogoutButton.svelte";
+import { getAdminUserCollection } from "../lib/collections";
+import { SIDEBAR_KEY } from "../lib/preferences";
+import "../styles/admin.css";
+
+interface Props {
+	title?: string;
+}
+
+const { title } = Astro.props;
+
+const collections = flexicmsConfig.collections.map((c) => ({
+	slug: c.slug,
+	label: c.label,
+}));
+const globals = (flexicmsConfig.globals ?? []).map((g) => ({
+	slug: g.slug,
+	label: g.label,
+}));
+
+const sidebarRaw = Astro.cookies.get(SIDEBAR_KEY)?.value;
+let sidebarPrefs: { collections?: boolean; globals?: boolean } = {};
+if (sidebarRaw) {
+	try {
+		sidebarPrefs = JSON.parse(sidebarRaw) as { collections?: boolean; globals?: boolean };
+	} catch {
+		sidebarPrefs = {};
+	}
+}
+const initialCollectionsOpen =
+	typeof sidebarPrefs.collections === 'boolean' ? sidebarPrefs.collections : true;
+const initialGlobalsOpen = typeof sidebarPrefs.globals === 'boolean' ? sidebarPrefs.globals : true;
+
+const pageTitle = title ? `${title} · ${flexicmsConfig.name}` : flexicmsConfig.name;
+
+const adminCollection = getAdminUserCollection();
+const currentUser = Astro.locals.user ?? null;
+const useAsTitle = adminCollection?.admin?.useAsTitle;
+let userLabel: string | null = null;
+if (currentUser) {
+	const preferred = useAsTitle ? currentUser[useAsTitle] : undefined;
+	userLabel = String(preferred ?? currentUser.email ?? currentUser.id ?? '');
+}
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{pageTitle}</title>
+	</head>
+	<body class="admin-page">
+		<header class="admin-header">
+			<a class="admin-header-brand" href="/admin">{flexicmsConfig.name}</a>
+			<span class="admin-header-label">Admin</span>
+			{currentUser && (
+				<div class="admin-header-user">
+					{userLabel && <span class="admin-header-user-name">{userLabel}</span>}
+					{adminCollection && (
+						<LogoutButton client:load collection={adminCollection.slug} />
+					)}
+				</div>
+			)}
+		</header>
+		<div class="admin-shell">
+			<div class="admin-shell-sidebar">
+				<Sidebar
+					client:load
+					collections={collections}
+					globals={globals}
+					initialCollectionsOpen={initialCollectionsOpen}
+					initialGlobalsOpen={initialGlobalsOpen}
+				/>
+			</div>
+			<main class="admin-shell-main">
+				<slot />
+			</main>
+		</div>
+	</body>
+</html>
+
+<style>
+	.admin-page {
+		margin: 0;
+		min-height: 100vh;
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		font-family: var(--admin-font);
+	}
+
+	.admin-header {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		height: 3.25rem;
+		padding-inline: var(--admin-space-4);
+		border-bottom: 1px solid var(--admin-border);
+		background: var(--admin-bg);
+	}
+
+	.admin-header-brand {
+		font-weight: 700;
+		font-size: 1.05rem;
+		color: var(--admin-fg);
+		text-decoration: none;
+	}
+
+	.admin-header-label {
+		font-size: 0.85rem;
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-header-user {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		margin-left: auto;
+	}
+
+	.admin-header-user-name {
+		font-size: 0.85rem;
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-shell {
+		display: grid;
+		grid-template-columns: 16rem 1fr;
+		min-height: calc(100vh - 3.25rem);
+	}
+
+	.admin-shell-sidebar {
+		border-right: 1px solid var(--admin-border);
+		background: var(--admin-bg-subtle);
+	}
+
+	.admin-shell-main {
+		min-width: 0;
+		padding: var(--admin-space-4);
+	}
+
+	@media (max-width: 720px) {
+		.admin-shell {
+			display: block;
+		}
+
+		.admin-shell-sidebar {
+			border-right: none;
+			border-bottom: 1px solid var(--admin-border);
+		}
+
+		.admin-shell-main {
+			padding: var(--admin-space-3);
+		}
+
+		.admin-header {
+			padding-inline: var(--admin-space-3);
+		}
+	}
+</style>

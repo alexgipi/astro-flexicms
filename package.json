@@ -9,12 +9,32 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "db:migrate-timestamps": "tsx scripts/migrate-timestamps.ts",
+    "db:migrate-hasmany-arrays": "tsx scripts/migrate-hasmany-arrays.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "astro": "^7.3.1"
+    "@astrojs/node": "^11.1.5",
+    "@astrojs/svelte": "^9.0.1",
+    "@flexicms/email-nodemailer": "workspace:*",
+    "@flexicms/email-resend": "workspace:*",
+    "astro": "^7.3.1",
+    "bcryptjs": "^3.0.3",
+    "drizzle-orm": "^0.45.2",
+    "jose": "^6.2.12",
+    "mongodb": "^7.6.0",
+    "pg": "^8.23.0",
+    "qs": "^6.16.0",
+    "svelte": "^5.57.0"
   },
   "allowScripts": {
     "esbuild": true
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "@types/pg": "^8.23.1",
+    "@types/qs": "^6.15.1",
+    "tsx": "^4.23.13"
   }
 }

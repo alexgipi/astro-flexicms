@@ -1,0 +1,67 @@
+---
+import flexicmsConfig from "../../flexicms.config";
+import "../styles/admin.css";
+
+interface Props {
+	title?: string;
+}
+
+const { title } = Astro.props;
+const pageTitle = title ? `${title} · ${flexicmsConfig.name}` : flexicmsConfig.name;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{pageTitle}</title>
+	</head>
+	<body class="admin-auth-page">
+		<main class="admin-auth-card">
+			<a class="admin-auth-brand" href="/admin">{flexicmsConfig.name}</a>
+			{title && <h1 class="admin-auth-title">{title}</h1>}
+			<slot />
+		</main>
+	</body>
+</html>
+
+<style>
+	.admin-auth-page {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 100vh;
+		margin: 0;
+		padding: var(--admin-space-4);
+		background: var(--admin-bg-subtle);
+		color: var(--admin-fg);
+		font-family: var(--admin-font);
+	}
+
+	.admin-auth-card {
+		width: 100%;
+		max-width: 24rem;
+		padding: var(--admin-space-4);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-lg);
+		background: var(--admin-bg);
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+	}
+
+	.admin-auth-brand {
+		display: block;
+		margin-bottom: var(--admin-space-4);
+		color: var(--admin-fg);
+		font-size: 1.15rem;
+		font-weight: 700;
+		text-align: center;
+		text-decoration: none;
+	}
+
+	.admin-auth-title {
+		margin: 0 0 var(--admin-space-4);
+		font-size: 1.25rem;
+		text-align: center;
+	}
+</style>

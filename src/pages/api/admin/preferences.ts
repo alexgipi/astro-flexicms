@@ -1,0 +1,58 @@
+import type { APIRoute } from 'astro';
+import { getCollection } from '../../../lib/collections';
+import { jsonError } from '../../../lib/api/errors';
+import { columnsKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY } from '../../../lib/preferences';
+
+export const prerender = false;
+
+export const PUT: APIRoute = async ({ request, cookies, session }) => {
+	let body: unknown;
+	try {
+		body = await request.json();
+	} catch {
+		return jsonError('Invalid JSON body', 400);
+	}
+	if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+		return jsonError('El body debe ser un objeto JSON', 400);
+	}
+
+	const { key, value } = body as { key?: unknown; value?: unknown };
+	if (typeof key !== 'string' || key === '') {
+		return jsonError('key requerido', 400);
+	}
+
+	if (isColumnsKey(key)) {
+		const slug = key.slice('flexicms-admin-columns-'.length);
+		const collection = getCollection(slug);
+		if (!collection || !slug) {
+			return jsonError(`Unknown collection: ${slug}`, 404);
+		}
+		const record = value as { visible?: unknown } | null;
+		if (record === null || typeof record !== 'object' || !Array.isArray(record.visible)) {
+			return jsonError('value debe ser { visible: string[] }', 400);
+		}
+		const visible = sanitizeColumns(record.visible, collection.fields);
+		await session?.set(columnsKey(collection.slug), { visible });
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	if (key === SIDEBAR_KEY) {
+		const record = value as { collections?: unknown; globals?: unknown } | null;
+		if (record === null || typeof record !== 'object') {
+			return jsonError('value debe ser { collections: boolean, globals: boolean }', 400);
+		}
+		const collectionsOpen =
+			record.collections === true || record.collections === false ? record.collections : true;
+		const globalsOpen = record.globals === true || record.globals === false ? record.globals : true;
+		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen }), {
+			path: '/',
+		});
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	return jsonError('key no permitida', 400);
+};

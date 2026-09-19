@@ -1,0 +1,52 @@
+# Tasks Blocks Field — FlexiCMS
+
+Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
+
+- **Última actualización:** 2026-09-19
+- **Estado:** **campo prioritario**. Implementado núcleo + `blockReferences`/`filterOptions` (Fases 1–5 y verificación unit/API). Pendiente Fase 6 (richText) y validación manual de la UI en navegador.
+
+## Fase 1 — Tipos y config (requiere common Fase 1)
+
+- [x] `Block` (slug, fields, labels, admin.disableBlockName/group, dbName) tipado
+- [x] `BlocksField` en la unión (blocks, minRows, maxRows, labels, defaultValue, admin.initCollapsed/isSortable, blockReferences, filterOptions)
+- [x] `validateConfig`: `blocks` no vacío salvo `blockReferences`; slugs únicos; `minRows <= maxRows`; `blockReferences` no modificables en la colección (XOR blocks/blockReferences, slugs globales existen en `FlexiCmsConfig.blocks`)
+- [x] Casting/persistencia: array JSONB (postgres) / `{}` (mongo) con `blockType` + `blockName` (preserva ambos, filtra `_key`/extras); `unique` anidado como aviso (no error)
+
+## Fase 2 — Renderizador anidado de campos (requiere common Fase 3)
+
+- [x] `FieldWrapper` recursivo (path por bloque: `layout.0.text`) — reutiliza `FieldRenderer`
+- [x] Render de cada bloque según su esquema (`BlockEditor.svelte` + rama `blocks` en `FieldRenderer`)
+
+## Fase 3 — Validación
+
+- [x] required + minRows/maxRows
+- [x] `blockType` ∈ slugs disponibles
+- [x] Validación anidada de los `fields` del bloque (mismo pipeline que top-level, por path)
+- [x] `filterOptions` → listo de slugs permitidos; error al guardar si no aplica (servidor `validateFieldsData` + cliente `collectErrors`)
+
+## Fase 4 — Editor de bloques (UI, requiere Fase 2)
+
+- [x] Lista de bloques reordenable (`isSortable`) — vía botones ↑/↓ (pendiente drag&drop nativo)
+- [x] Drawer "Add block" con agrupación por `admin.group` (pendiente búsqueda)
+- [x] Collapsible por bloque: colapsables con label (singular), `blockName` editable (oculto si `disableBlockName`)
+- [x] Duplicar (in-place) y quitar bloques
+- [x] `initCollapsed` (default `false`) — `miniCollapsed` queda como alias de `initCollapsed`
+- [ ] Validación manual en navegador (pantalla Admin de posts/pages)
+
+## Fase 5 — blockReferences y filterOptions avanzados
+
+- [x] Resolución global de bloques (`FlexiCmsConfig.blocks`, definidos una vez en config; `resolveBlocks` cae a locales si falla la global)
+- [x] `filterOptions` con reevaluación reactiva al cambiar `data`/`siblingData` (derived en `BlockEditor`; rehidratación de la función serializada)
+
+## Fase 6 — richText (con `../rich-text/`)
+
+- [ ] Nodo `block` embebido en el editor reutilizando el render de bloques
+
+## Fase 7 — Verificación
+
+- [x] Crear página/post con mix de bloques, reordenar, duplicar y persistir — `scripts/oleada-blocks-check.ts` (unit) + round-trip POST/GET en dev
+- [x] `GET /api/posts` devuelve `layout` con `blockType` por ítem
+- [x] Error claro al violar min/max rows o usar blockType no permitido
+- [x] `filterOptions` oculta bloques del drawer y falla al guardar (400 `"no permitido según filterOptions"`) si un bloque presente no aplica
+- [x] `admin.initCollapsed` muestra la lista colapsada al entrar (default)
+- [x] `pnpm typecheck` + `scripts/oleada-array-check.ts` (regresión) en verde
