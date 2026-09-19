@@ -31,7 +31,7 @@ Se añaden según la config de auth; override por merge (`resolveAuthFields`):
 | Campos | Cuando |
 | --- | --- |
 | `email`, `password`, `resetPasswordToken`, `resetPasswordExpiration` | Estrategia local. |
-| `username` | `loginWithUsername`. |
+| `username` | Toda colección con `auth` (desviación de Payload; ver `specs/authentication/username`). |
 | `enableAPIKey`, `apiKey`, `apiKeyIndex` | `useAPIKey`. |
 | `_verified`, `_verificationToken` | `verify`. |
 | `loginAttempts`, `lockUntil` | `maxLoginAttempts > 0`. |
@@ -77,8 +77,8 @@ Se añaden con la colección upload (cuando esta exista — ver `../upload/`):
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `id`/`createdAt`/`updatedAt` generados y documentados (✅ actual).
-- [ ] `resolveAuthFields` documentado como generador de campos auth con merge.
+- [x] `id`/`createdAt`/`updatedAt` generados y documentados.
+- [x] `resolveAuthFields` documentado como generador de campos auth con merge.
 - [ ] `deletedAt` (trash), `_status` (drafts) y campos upload documentados como pendientes de sus features.
 - [ ] Campos reservados protegidos (rechazar en config si se declaran).
 

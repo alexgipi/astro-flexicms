@@ -10,7 +10,7 @@
 
 - **R1** `GET /api/{col}?sort=field` ordena por un campo top-level en orden **ascendente**.
 - **R2** Prefijo `-` (`?sort=-field`) ordena en orden **descendente**.
-- **R3** `sort=-` (sin campo) → **400** `{ "error": "sort inválido" }`.
+- **R3** `sort=-` (sin campo) → **400** `{ "errors": [{ "message": "sort inválido" }] }`.
 - **R4** Si no se envía `sort`, se ordena por `createdAt` **DESC** por defecto.
 - **R5** El orden se aplica a nivel de BD (no post-filtrado en memoria).
 
@@ -55,7 +55,7 @@
 ### 3. `GET /api/posts?sort=-` — 400
 
 ```json
-{ "error": "sort inválido" }
+{ "errors": [{ "message": "sort inválido" }] }
 ```
 
 ### 4. `GET /api/posts?sort=priority,-createdAt` (R6, pendiente)

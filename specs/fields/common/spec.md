@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access` como requisitos pendientes.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-19
 
 ## Contexto
 
@@ -113,8 +113,8 @@ type Field =
 | Diff / versionado | capa de versionado. |
 | `hasMany` / `minRows` / `maxRows` en `text` | decisión de scope (text como array). |
 | subida real de archivos en `upload` | infraestructura de archivos / storage. |
-| `filterOptions` (blocks, relationship) | UI de filtrado de opciones / store de form. |
-| `blockReferences` (blocks) | reutilización de config de bloques a nivel global. |
+| `filterOptions` (relationship) | UI de filtrado de opciones / endpoint de candidatos. `blocks` ya está implementado. |
+| `blockReferences` (blocks) | Implementado para bloques definidos a nivel global; queda pendiente únicamente su integración con `richText`. |
 | queries geo (`point`) | capa de queries (near/within). |
 | editor rich text (`richText`) | integración de editor (Lexical u otro) + blocks. |
 
@@ -131,7 +131,7 @@ type Field =
 | `text` | `../text/` | `text.md`, `textarea.md` | ✅ banco de pruebas (common Fases 1-6) | banco de pruebas de infra común |
 | `textarea` | dentro de `text` | `textarea.md` | ✅ banco de pruebas | variante multilínea |
 | `slug` | `../slug/` | `text.md` (Slug Field) | ✅ nativo | flag `{name}_generateSlug` |
-| `upload` | `../upload/` | `upload.md` | ⚠️ tipo (ex-`image`) | subida real pendiente |
+| `upload` | `../upload/` | `upload.md` | ⚠️ tipo implementado | subida real/storage pendiente |
 | `checkbox` | `../checkbox/` | `checkbox.md` | ✅ (2026-09-19) | renombrado `boolean`; required presencia |
 | `number` | `../number/` | `number.md` | ✅ (2026-09-19) | min/max/step; `hasMany` pendiente |
 | `date` | `../date/` | `date.md` | ✅ (2026-09-19) | validación formato; picker pendiente |
@@ -143,9 +143,9 @@ type Field =
 | `point` | `../point/` | `point.md` | ❌ | geo queries pendientes |
 | `richText` | `../rich-text/` | `rich-text.md` | ❌ | editor pendiente |
 | `relationship` | `../relationship/` | `relationship.md` | ⚠️ tipo (ex-`relation`) | |
-| `array` | `../array/` | `array.md` | ❌ | |
-| `blocks` | `../blocks/` | `blocks.md` | ❌ | ⭐ priorizado; rich-text integra bloques |
-| `group` | `../group/` | `group.md` | ❌ | |
+| `array` | `../array/` | `array.md` | ✅ núcleo implementado | mejoras específicas pendientes |
+| `blocks` | `../blocks/` | `blocks.md` | ⚠️ núcleo implementado | integración con `richText` pendiente |
+| `group` | `../group/` | `group.md` | ✅ implementado | layout avanzado pendiente |
 | `tabs` | `../tabs/` | `tabs.md` | ❌ | |
 | `row` | `../row/` | `row.md` | ❌ | |
 | `collapsible` | `../collapsible/` | `collapsible.md` | ❌ | |

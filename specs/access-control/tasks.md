@@ -17,23 +17,23 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `resolveAccess({ owner, operation, req, id?, data?, doc? })` → `true | false | Where` con default
 - [x] Defaults: colecciones/globals `Boolean(user)` (B1); campos `true` (B2); `admin`/`unlock` `Boolean(user)` (B3)
 - [x] `mergeWhere(a, b)` → `{ and: [a, b] }`
-- [x] Helpers de respuesta HTTP (403 / 404 / lista vacía)
+- [x] Helpers de respuesta HTTP (403 / 404)
 - [x] Constraints resueltas con `resolveNestedWhere` una sola vez tras fusionar (G3 del spec)
 
 ## Fase 3 — Enforcement colecciones (C1–C6, G3)
 
 - [x] `POST /api/{col}`: `access.create` con `{ req, data }` → deny `403` (C1)
-- [x] `GET /api/{col}` (list+count): `access.read` constraint AND / false → lista vacía (C2)
-- [x] `GET /api/{col}/count`: deny → `totalDocs: 0` (C2)
-- [x] `GET /api/{col}/{id}`: `access.read` con `{ req, id }` → false `404` (C2)
-- [x] `PATCH /api/{col}` (bulk) y `/api/{col}/{id}`: `access.update` constraint AND / false → 404 o no-op (C3)
-- [x] `DELETE /api/{col}` (bulk) y `/api/{col}/{id}`: `access.delete` ídem (C4)
+- [x] `GET /api/{col}` (list+count): `access.read` constraint AND / false → `403` en false (C2)
+- [x] `GET /api/{col}/count`: deny explícito → `403` (C2)
+- [x] `GET /api/{col}/{id}`: `access.read` con `{ req, id }` → false `403`; constraint sin match `404` (C2)
+- [x] `PATCH /api/{col}` (bulk) y `/api/{col}/{id}`: `access.update` constraint AND / false → `403` en false (C3)
+- [x] `DELETE /api/{col}` (bulk) y `/api/{col}/{id}`: `access.delete` constraint AND / false → `403` en false (C4)
 - [x] `POST /api/{col}/{id}/duplicate`: `read`(id) + `create`(data) (C5)
 - [x] Evaluación siempre antes de tocar BD; constraints en el `where` de la query (C6)
 
 ## Fase 4 — Enforcement globals (D1–D2, G4)
 
-- [x] `GET /api/globals/{global}`: `access.read` → false `404` / Where deny (D1)
+- [x] `GET /api/globals/{global}`: `access.read` → false `403` / Where sin match `404` (D1)
 - [x] `POST /api/globals/{global}`: `access.update` → false `403` (D2)
 
 ## Fase 5 — Enforcement campos (E1–E4, G5)

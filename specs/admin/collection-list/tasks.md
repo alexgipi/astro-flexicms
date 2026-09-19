@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-11
-- **Estado:** sin empezar.
+- **Última actualización:** 2026-09-19
+- **Estado:** completado (Fases 1–7).
 
 ## Fase 1 — Config admin (R1) ✅
 

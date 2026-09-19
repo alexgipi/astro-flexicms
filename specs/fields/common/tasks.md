@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-09-19
-- **Estado:** Fases 0-6 completadas para campos planos y **anidados** (`array`); el renderizador recursivo (`FieldRenderer`/`ArrayEditor`) ya existe y se comparte con `blocks`. Pendiente: opciones de layout (`row`, `tabs`, `group`, etc.).
+- **Estado:** Fases 0-6 completadas para campos planos y anidados (`array`, `group`, `blocks`). Pendiente: opciones de layout (`row`, `tabs`, `collapsible`, `ui`), hooks y reflejo visual de access en el Admin.
 
 ## Fase 0 — Renombrado de tipos (bloqueante)
 
@@ -77,8 +77,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 Cada campo tiene su propia spec/plan/tasks en `specs/fields/<campo>/`. Orden orientativo (depende de la Fase UI y de prioridades del usuario):
 
 - [x] **Oleada A (scalares):** `text` (banco de pruebas) → `checkbox`, `number`, `date`, `email`, `radio`, `select`, `code`, `json` — **✅ casi completo (2026-09-19)**: los 5 escalares nuevos (email, radio, select con `hasMany`, code, json) implementados con validación server/cliente, casting, adaptadores y UI dedicada; `checkbox`/`number`/`date` pulidos (required/min/max/step). Pendientes: `select.isSearchable` (UI) y `number.hasMany` (oleada transversal de hasMany).
-- [ ] **Oleada B (compuestos):** `relationship`, `upload`; `array` **✅ completo (2026-09-19)** — tipos/persistencia/casting, `validateConfig`, `FieldRenderer` recursivo, `ArrayEditor` (motor de filas compartido con `blocks`), `Postgres toParam` para JSONB, validación server+cliente por path (`gallery.0.url`), `oleada-array-check.ts` y round-trip POST/PATCH verificado en dev.
-- [ ] **Oleada C (layout):** `row`, `collapsible`, `group`, `tabs`, `ui` (requieren renderizador anidado `FieldWrapper`)
+- [ ] **Oleada B (compuestos):** `relationship`, `upload`; `array`, `group` y el núcleo de `blocks` **✅ completados (2026-09-19)**. Pendientes: `relationship` y `upload`; `blocks` conserva la integración futura con `richText`.
+- [ ] **Oleada C (layout):** `row`, `collapsible`, `tabs`, `ui` (requieren renderizador anidado `FieldWrapper`). `group` **✅ completado** y sirve como contenedor anidado.
 - [ ] **⭐ Blocks (prioritario, usuario 2026-09-18):** `blocks` con `richText` integrando bloques; roadmap propio en `../blocks/plan.md`
 - [ ] **Nativos/dependientes:** `slug` (dentro de text/UI), `point` (geo queries), `join` (virtual + auth), `default-fields` (parcial)
 

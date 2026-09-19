@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
 - **Última actualización:** 2026-09-17
-- **Estado: 26/34 implementadas (76%)**
+- **Estado: 28/36 implementadas (78%)**
 
 > **Actualización:** G3 (auth, R20–R27) dejó de ser una brecha — implementado en `../authentication/` (config `auth` en `Collection`, `password` + hash bcryptjs, JWT `local-jwt` con `jose`, cookies HTTP-only, API keys, sesiones) con las rutas bajo `src/pages/api/[col]/...`.
 
@@ -36,6 +36,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | G4 | Custom endpoints | R30–R33 | `endpoints` en `FlexiCmsConfig`/`Collection`/`Global`, router con `req.routeParams`, `req.flexicms`/`req.user`/`req.locale` |
 | G5 | Method override | R34 | Procesar cabecera `X-Payload-HTTP-Method-Override` en POST |
 
+R35–R36 están implementados mediante los helpers centralizados de `src/lib/api/errors.ts`, definidos y verificados junto con Access Control.
+
 ## Enfoque de implementación (futuro)
 
 - **G1**: cuando exista i18n — filtrar documento por `locale` y resolver fallbacks.
@@ -50,6 +52,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 2. G4 (custom endpoints) — después de auth (comparten `req.flexicms`/`req.user`).
 3. G1/G2 — según hoja de ruta de i18n y tipos de campo.
 4. G5 — trivial, puede ir con G4.
+
+R35–R36 no son brechas pendientes: su implementación se mantiene en `src/lib/api/errors.ts`.
 
 ## Riesgos
 

@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-11
-- **Estado:** sin empezar (la tabla, paginación y `like` ya existen).
+- **Última actualización:** 2026-09-19
+- **Estado:** implementado y verificado.
 
 ## Estado actual (implementado)
 
@@ -12,15 +12,11 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - Operador `like` ya implementado: Postgres (`ILIKE`, palabras AND, escapado) y Mongo (`$regex` lookahead, escapado). `parseWhere` soporta `or`/`and` anidados y sintaxis `where[...]` y JSON.
 - `CollectionAdmin` actual: `{ useAsTitle?: string; defaultColumns?: string[] }` con validación de campos top-level en `config-helpers.ts`.
 
-## Brechas frente al contrato
+## Estado frente al contrato
 
-| # | Brecha | Requisito | Impacto |
-| --- | --- | --- | --- |
-| G1 | No existe `admin.searchFields` en tipos ni validación | R1 | No se puede configurar el conjunto de campos buscables |
-| G2 | La API ignora `?search=` | R2 | No hay búsqueda global; UI solo paginaría la página actual |
-| G3 | Sin input de búsqueda en la UI; sin chip ni deep-link | R3 | No hay buscador en la tabla |
+Las brechas G1–G3 están resueltas: `admin.searchFields`, el parámetro `search` en la API, búsqueda global, deep-link, chip de filtro y estado vacío diferenciado están implementados y verificados.
 
-## Enfoque de implementación
+## Implementación realizada
 
 - **G1**: ampliar `CollectionAdmin` en `src/lib/flexi/types.ts` con `searchFields?: string[]`. En `config-helpers.ts` (función de validación de `admin` existente), validar cada entrada: `id` o campo top-level con tipo en `{ text, textarea, slug, image }`; error si referencia fields no-string.
 - **G2**: en `GET /api/[col].ts`, tras `parseQuery` y antes de `resolveNestedWhere`:
@@ -39,14 +35,12 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
   - UI: barra de búsqueda (form + input) encima de la tabla; chip `Filtrando por "…"` + ✕; estado vacío diferenciado con botón "Limpiar búsqueda".
   - Estilos scoped `--admin-*`.
 
-## Orden sugerido
+## Verificación
 
-1. Docs de la spec (`spec.md`, `plan.md`, `tasks.md`).
-2. G1: tipos + validación.
-3. G2: `search` en la API.
-4. G3: prop `initialSearch` en la página Astro.
-5. G3: UI del buscador en `CollectionView.svelte`.
-6. Verificación (API + deep-link + build + limpieza de datos de prueba).
+- API con búsqueda simple, multi-palabra, por id parcial y combinada con `where`.
+- Deep-link y restauración del término en el Admin.
+- Paginación, duplicado, eliminación y creación sin regresiones.
+- `pnpm astro build` en verde.
 
 ## Riesgos
 

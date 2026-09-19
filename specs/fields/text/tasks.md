@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-09-19
-- **Estado:** ✅ implementado (Oleada A). Pendientes transversales: layout (`width`/`position`) y renderizador anidado.
+- **Estado:** ✅ implementado (Oleada A). Pendientes transversales: layout (`width`/`position`); el renderizador anidado ya está implementado en `common`.
 
 ## Fase 1 — Tipos (requiere common Fase 0/1)
 

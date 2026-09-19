@@ -3,11 +3,11 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-09-18
-- **Estado:** tipo `image` exists; renombrado y storage pendientes (storage es **bloqueante** para la parte de archivos).
+- **Estado:** tipo `upload` implementado como referencia de ID; colección upload, renombrado histórico y storage pendientes (storage es **bloqueante** para la parte de archivos).
 
 ## Fase 1 — Renombrado (con common Fase 0)
 
-- [ ] `image → upload` en `types.ts`, `casting.ts`, `postgres.ts`, `mongo.ts`, `Dashboard.svelte`, `flexicms.config.ts`
+- [x] `image → upload` en `types.ts`, `casting.ts`, `postgres.ts`, `mongo.ts`, `Dashboard.svelte`, `flexicms.config.ts`
 
 ## Fase 2 — Tipos y config
 

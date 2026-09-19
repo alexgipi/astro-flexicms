@@ -15,8 +15,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 2 — Contrato core (A1–A4, G1)
 
 - [x] `src/lib/flexi/types.ts`: `EmailAttachment`, `EmailMessage` (sustituye `SendEmailArgs`: añade `from?`, `replyTo?`, `cc?`, `bcc?`, `attachments?`), `EmailAdapter`
-- [x] `FlexiCmsConfig.sendEmail` → `email?: EmailAdapter`
-- [x] Ajustar exports de `SendEmailArgs` por `EmailMessage`/`EmailAdapter` en `src/lib/flexi/index.ts`
+- [x] Sustituir `FlexiCmsConfig.sendEmail` por `email?: EmailAdapter`
+- [x] Sustituir los exports de `SendEmailArgs` por `EmailMessage`/`EmailAdapter` en `src/lib/flexi/index.ts`
 
 ## Fase 3 — Validación (A5, G5)
 

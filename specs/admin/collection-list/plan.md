@@ -2,17 +2,15 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-11
-- **Estado:** sin empezar (listado actual en `CollectionView.svelte` como `<ul>` de `<pre>`).
+- **Última actualización:** 2026-09-19
+- **Estado:** implementado y verificado; la edición completa se documenta en `../collection-form/`.
 
 ## Estado actual (implementado)
 
-- `src/components/admin/CollectionView.svelte` (island `client:load` montado en `src/pages/admin/c/[collection].astro`):
-  - Carga `GET /api/{slug}` y pinta `items` como `<ul>` con `<pre>{JSON.stringify(item, null, 2)}</pre>`.
-  - Formulario de create (solo `title` + slug derivado), mensajes de ok/error.
-  - Recibe `slug` y `label`; no conoce los campos ni config de admin.
-- La página `c/[collection].astro` solo pasa `slug`/`label` desde `flexicms.config`.
-- API existente aprovechable:
+- `CollectionView.svelte` renderiza una tabla con columnas configurables, celdas por tipo, acciones y paginación.
+- La página Astro pasa fields, columnas, títulos relacionados y la página inicial desde la configuración y la URL.
+- El listado soporta selección y borrado individual/en lote, duplicado, deep-link de paginación y persistencia de columnas.
+- La edición de documentos se completa en `../collection-form/`.
   - `GET /api/[col]` con `sort`/`limit`/`page`/`where`/`select`/`depth` y populate de relaciones (default depth). La respuesta incluye meta de paginación: `totalDocs`, `limit`, `totalPages`, `page`, `hasPrevPage`, `hasNextPage`, `prevPage`, `nextPage`.
   - `DELETE /api/[col]/[id]` (individual).
   - `DELETE /api/[col]?where=…` (batch, actualiza/borra por `where`).
@@ -20,20 +18,11 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - Tipos existentes: `CollectionField` (`name/type/required/unique/relationTo/hasMany/…`); NO existe `admin.useAsTitle` ni `admin.defaultColumns`.
 - Adapter `postgres` genera id uuid si no se envía (`create`), salvo `idType: 'serial'`. O sea: duplicar = `create` sin `id` (o con uno nuevo si uuid explícito).
 
-## Brechas frente al contrato
+## Estado frente al contrato
 
-| # | Brecha | Requisito | Impacto |
-| --- | --- | --- | --- |
-| G1 | No hay `admin.useAsTitle` / `admin.defaultColumns` en tipos ni validación | R1 | No hay título preferido ni columnas por defecto configurables |
-| G2 | Listado como `<pre>`; sin tabla, sin enlace del primer campo, sin render por tipo | R2 | No cumple el contrato visual ni funcional |
-| G3 | Sin panel de columnas (ocultar/reordenar/`localStorage`) | R3 | Columnas fijas no configurables |
-| G4 | Sin endpoint de duplicado | R4 | No se puede clonar un documento |
-| G5 | Solo hay eliminar (vía API batch/individual); sin UI por fila ni en lote | R5 | No hay acciones de borrado en la UI |
-| G6 | No existe `/admin/c/[collection]/[id]` | R6 | El enlace del primer campo quedaría roto |
-| G7 | Tabla sin estilos ni scroll horizontal | R7 | Insuficiente en móvil |
-| G8 | Sin controles de paginación en la UI | R8 | Listado siempre muestra solo la primera página; la API devuelve paginación completa pero no se consume |
+Las brechas G1–G8 están resueltas. La vista de listado, configuración de columnas, acciones, responsive y paginación están implementadas y verificadas.
 
-## Enfoque de implementación (futuro)
+## Implementación realizada
 
 - **G1**: ampliar `Collection` en `src/lib/flexi/types.ts` con `admin?: { useAsTitle?: string; defaultColumns?: string[] }`; validar referencia de campos en `config-helpers.ts`.
 - **G2**: refactor de `CollectionView.svelte` → recibe `fields` (name/type/label/unique/relationTo/hasMany), `useAsTitle`, `defaultColumns` (resuelto en la página con fallback id + 3) y `relatedUseAsTitle` (mapa `slug → useAsTitle` por colección relacionada). Render `<table>`, celda de la primera columna visible como enlace a `/admin/c/{col}/{id}`, y `renderCell` según tipo (relation usa el mapa de títulos).
@@ -44,14 +33,11 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - **G7**: estilos scoped con `--admin-*`; `overflow-x` en `.admin-table-*` para móvil.
 - **G8**: `CollectionView.svelte` añade props `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` que la página Astro lee del query string y pasa al componente. El componente renderiza controles de paginación (prev/next + números + "Mostrando X–Y de Z") al pie de la tabla; al navegar, actualiza la URL con `history.replaceState` y vuelve a llamar a la API con `?page=N&limit=10`. Tras eliminar, si `page > totalPages` retrocede a la última página; al cambiar de página, limpia la selección en lote. Decisión: query param en vez de segmento de ruta para evitar colisión con `/admin/c/[collection]/[id]`.
 
-## Orden sugerido
+## Verificación
 
-1. Tipos + validación `admin` (R1).
-2. Endpoint `duplicate` (R4).
-3. Refactor de tabla en `CollectionView.svelte` con render por tipo, enlace del primer campo y paginación (R2 + R8).
-4. Panel de columnas con persistencia (R3).
-5. Acciones de eliminar individual/batch (R5) y placeholder de edición (R6).
-6. Estilos/responsive (R7) + verificación.
+- Tabla, columnas, acciones de borrado/duplicado y paginación verificadas.
+- Persistencia de columnas tras recargar.
+- Responsive y navegación a la vista de documento comprobados.
 
 ## Riesgos
 

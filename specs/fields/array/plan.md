@@ -2,37 +2,32 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** tipo no implementado. Comparte el motor de filas con `blocks` (⭐ priorizado).
-- **Prerrequisitos:** infraestructura común (`common/` Fases 1–3) y `../blocks/` (mismo motor de filas).
+- **Última actualización:** 2026-09-19
+- **Estado:** implementado y verificado (Fases 1–5). Comparte el motor de filas con `blocks`.
+- **Prerrequisitos satisfechos:** infraestructura común (`common/` Fases 1–3) y el renderizador recursivo.
 
-## Estado actual (implementado)
+## Estado actual
 
-- No existe `array` en la unión ni en adaptadores. No hay renderizador anidado de campos.
+- `ArrayField` está integrado en la unión de campos y en la validación de config.
+- La persistencia usa JSONB en PostgreSQL y arrays en Mongo.
+- `FieldRenderer` valida y renderiza campos anidados por path.
+- `ArrayEditor` soporta añadir, quitar, duplicar, reordenar y colapsar filas.
+- El motor de filas se reutiliza en `blocks`.
 
-## Brechas frente al contrato
+## Estado frente al contrato
 
-| # | Brecha | Requisito | Impacto |
-| --- | --- | --- | --- |
-| G1 | No existe `ArrayField` en la unión | R1 | Tipado |
-| G2 | Sin renderizador anidado de campos (filas con `fields`) | R1.2 | Bloquea UI y validación |
-| G3 | Sin persistencia JSONB/array | R4 | BD |
-| G4 | Sin validación (rango, filas anidadas) | R3 | Datos inválidos |
-| G5 | Sin editor de filas en el Admin | R2/R4 | UX |
+Las brechas G1–G5 están resueltas. La verificación cubre round-trip POST/PATCH, límites de filas y validación anidada; el motor queda disponible para `blocks`.
 
-## Enfoque de implementación
+## Implementación realizada
 
-- **Compartir el motor con `blocks`**: row renderer, collapsibles, sort y drawer se implementan una vez y se reutilizan. Orden recomendado: `array` primero (más simple), `blocks` después (añade `blockType` y mezcla de esquemas).
-- **G2**: `FieldWrapper` recursivo con path por fila (`<name>.<idx>.<campo>`).
-- **G3**: JSONB/mongo; casting del array.
-- **G5**: filas reordenables + collapsibles + labels.
+- Se implementó un motor de filas compartido con `blocks`.
+- `FieldWrapper` es recursivo y conserva paths como `<name>.<idx>.<campo>`.
+- El casting y la persistencia usan JSONB/Mongo.
+- El editor soporta filas reordenables, collapsibles, labels, duplicado y eliminación.
 
-## Orden sugerido
+## Siguiente relación
 
-1. Tipos + config (minRows/maxRows, fields requerido).
-2. Persistencia + validación.
-3. Editor de filas (compartido con blocks).
-4. blocks reutiliza y extiende (blockType, filterOptions, blockReferences).
+`blocks` reutiliza este motor y añade `blockType`, `filterOptions` y `blockReferences`.
 
 ## Riesgos
 

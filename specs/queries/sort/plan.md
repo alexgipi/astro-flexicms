@@ -3,9 +3,9 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-09-09
-- **Estado: ejecutado** — B1–B5 implementados y verificados (postgres); doc `docs/database/indexes.mdx` cubre `index: true` (B5 cerrado). Pendiente: verificación live en mongo, y B6 (Local API, bloqueado).
+- **Estado: ejecutado** — R1–R9 implementados y verificados en Postgres; la verificación live en Mongo sigue pendiente. R10–R11 (Local API) están bloqueados.
 
-## Estado actual (implementado: R1–R5)
+## Estado actual (implementado: R1–R9)
 
 El sort de campo único ya funciona en REST:
 
@@ -13,23 +13,18 @@ El sort de campo único ya funciona en REST:
   - lee `?sort=field` (asc) y `?sort=-field` (desc) vía `params.get('sort')`
   - `sort=-` → 400 `sort inválido`
   - sin `sort` → `{ field: 'createdAt', direction: 'desc' }`
-- Tipo: `ListOptions.sort?: { field: string; direction: 'asc' | 'desc' }` (`src/lib/db/types.ts:47`) — **una sola clave**.
+- Tipo: `ListOptions.sort?: { field: string; direction: 'asc' | 'desc' }[]` (`src/lib/db/types.ts`) — admite varias claves.
 - Postgres: `ORDER BY ${field} ASC|DESC` (`src/lib/db/postgres.ts:179-183`).
 - Mongo: `cursor.sort({ [field]: 1|-1 })` (`src/lib/db/mongo.ts:168-171`).
 - Ambas BD tienen el default `createdAt DESC` también como fallback propio (además del de `parseQuery`).
 
-Confirma R1, R2, R3, R4, R5.
+Confirma R1–R5. El parseo y la ordenación multi-clave confirman R6–R7; la validación de campos e índices confirman R8–R9.
 
 ## Brechas frente al contrato
 
 | # | Brecha | Requisito | Impacto |
 |---|--------|-----------|---------|
-| G1 | `ListOptions.sort` solo soporta una clave | R6/R7 | Cambio de tipo a lista de claves |
-| G2 | `parseQuery` no parsea coma ni array (`params.get` lee solo el primer valor) | R6/R7 | Parseo multi-campo |
-| G3 | Adaptadores: solo un `ORDER BY` / un sort key | R6/R7 | Multi-orden en SQL y Mongo |
-| G4 | No se valida que el campo exista → campo inexistente da 500 del adaptador | R8 | Validación con `knownColumns` |
-| G5 | `CollectionField` no tiene `index`, `ensureIndexes` solo indexa `unique` | R9 | Soporte `index: true` |
-| G6 | No existe la capa Local API | R10/R11 | Bloqueado (fuera de este plan) |
+| G1 | No existe la capa Local API | R10/R11 | Bloqueado (fuera de este plan) |
 
 ## Enfoque de implementación
 

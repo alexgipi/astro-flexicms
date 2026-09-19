@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-09-17
-- **Estado: 26/34 implementadas (76%)**
+- **Estado: 28/36 implementadas (78%)**
 
 ## Fase 1 — CRUD de colecciones (R1–R8)
 
@@ -81,6 +81,11 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 ## Fase 6 — Method Override para GET (R34) — BLOQUEADA
 
 - [ ] Cabecera `X-Payload-HTTP-Method-Override: GET` — no se procesa. Todas las peticiones POST se tratan como create
+
+## Fase 7 — Formato de errores (R35–R36)
+
+- [x] Todo error REST usa `{ errors: [{ message }] }`; no se usa `{ error: string }`
+- [x] `403` y `404` usan los mensajes canónicos definidos en `spec.md`
 
 ## Notas de verificación
 

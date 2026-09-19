@@ -2,13 +2,15 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-17
-- **Estado:** Sin implementar — se planifica contra el estado actual del repo.
+- **Última actualización:** 2026-09-19
+- **Estado:** implementado y verificado. Las Fases 1–9 están completadas; la reflexión visual de permisos en el Admin y la Local API quedan fuera de este alcance.
 
-## Estado actual (sin access control)
+## Estado actual (implementado)
 
-- `Collection`/`Global`/`CollectionField` (`src/lib/flexi/types.ts`) **no tienen** `access`.
-- El CRUD REST es abierto: solo hay guardas de auth flows y CORS. `specs/authentication/spec.md:95` deja el access granulado como pendiente ("este spec solo plumb-ea `locals.user`"). `specs/fields/common` R7 tiene field access **bloqueado** hasta auth.
+- `Collection`, `Global` y `CollectionField` tienen `access` tipado y validado.
+- El enforcement está aplicado al CRUD REST, globals, campos, `unlock`, `duplicate` y rutas del Admin.
+- El módulo `src/lib/access/` resuelve defaults, constraints y respuestas HTTP.
+- La configuración demo declara explícitamente el acceso público de lectura donde corresponde.
 - Ya existe la infraestructura que el access reutiliza:
   - `locals.user`/`locals.strategy`/`locals.sid` resueltos por `src/middleware.ts` (`resolveRequestUser`, `src/lib/auth/strategies.ts`).
   - `Where`/`FieldFilter`/`Operator` (`src/lib/db/types.ts`), `parseWhere` (`src/lib/parse-where.ts`), `resolveNestedWhere` (`src/lib/nested-where.ts`).
@@ -16,32 +18,22 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
   - Rutas a instrumentar: `src/pages/api/[col].ts`, `api/[col]/[id].ts`, `api/[col]/count.ts`, `api/[col]/[id]/duplicate.ts`, `api/globals/[global].ts`, `api/[col]/unlock.ts` (vía `unlockOperation` en `src/lib/auth/operations.ts`).
 - `flexicms.config.ts` no define `access` → aplicar el default `Boolean(user)` (B1) volvería todo login-required (breaking).
 
-## Brechas frente al contrato
+## Estado frente al contrato
 
-| #   | Brecha                                                                  | Requisito | Prerrequisito |
-| --- | ----------------------------------------------------------------------- | --------- | ------------- |
-| G1  | Sin tipos de access ni props `access` en Collection/Global/CollectionField | A1–A5     | —             |
-| G2  | Sin default access aplicado (hoy open CRUD)                             | B1–B4     | G1            |
-| G3  | Sin enforcement en rutas CRUD (list/count/findByID/create/update/delete/duplicate) | C1–C6 | G1, G2    |
-| G4  | Sin enforcement en globals                                              | D1–D2     | G1, G2        |
-| G5  | Sin field access en pipelines create/read/update                        | E1–E4     | G1            |
-| G6  | `unlock` sin `access.unlock`; `admin` sin `access.admin` en el gate     | F1–F2     | G1            |
-| G7  | Sin módulo común `src/lib/access/` (`resolveAccess`, `mergeWhere`)      | G1        | G1            |
-| G8  | `resolveRequestUser` devuelve `user: null` en colecciones sin auth      | G4        | —             |
-| G9  | Config demo sin `access` → breaking del sitio público (requiere B4)     | B4        | G2            |
+Las brechas G1–G9 están resueltas. La implementación está verificada con typecheck, build y 30 smoke tests; las limitaciones conocidas están documentadas en `tasks.md` y en la sección de desbloqueos posteriores.
 
 ## Enfoque de implementación (por capas)
 
 1. **Capa contrato (G1)** — `src/lib/flexi/types.ts`: `AccessReturn`, `AccessRequest`, `CollectionAccess`, `GlobalAccess`, `FieldAccess`, `AccessFunction`; añadir `access?` a `Collection`, `Global`, `CollectionField`. Re-exportar desde `src/lib/flexi/index.ts`.
 2. **Capa default (G2)** — en `src/lib/access/resolve-access.ts`: si `owner.access?.<op>` falta → `({ req: { user } }) => Boolean(user)` para colecciones/globals, `true` para campos, `Boolean(user)` para `admin`/`unlock`. No validar funciones en `validateConfig` (no es posible); opcional: warning si `access` no es objeto.
-3. **Capa helpers (G7)** — `src/lib/access/` con `resolveAccess`, `mergeWhere`, helpers de respuesta HTTP (`403`, `404`, lista vacía).
+3. **Capa helpers (G7)** — `src/lib/access/` con `resolveAccess`, `mergeWhere` y helpers de respuesta HTTP (`403`, `404`).
 4. **Capa colecciones (G3)** — instrumentar:
-   - `[col].ts`: `POST` → access.create (403); `GET` (list+count) → access.read constraint/false; `PATCH`/`DELETE` bulk → constraint AND en el where (C3/C4).
-   - `[col]/[id].ts`: `GET` → access.read (false → 404); `PATCH`/`DELETE` → access.update/delete (false → 404).
-   - `[col]/count.ts`: access.read (false → `totalDocs: 0`).
-   - `[col]/[id]/duplicate.ts`: access.read(id) + access.create(data).
+   - `[col].ts`: `POST` → access.create (403); `GET` (list+count) → access.read constraint/false (false → 403); `PATCH`/`DELETE` bulk → constraint AND en el where (C3/C4), false → 403.
+   - `[col]/[id].ts`: `GET` → access.read (false → 403, constraint sin match → 404); `PATCH`/`DELETE` → access.update/delete (false → 403, constraint sin match → 404).
+   - `[col]/count.ts`: access.read (false → 403).
+   - `[col]/[id]/duplicate.ts`: access.read(id) + access.create(data); deny explícito → `403`, constraint de read sin match → `404`.
    - Fusionar access con `where` del request **antes** de `resolveNestedWhere` único (G3 del spec).
-5. **Capa globals (G4)** — `globals/[global].ts`: `GET` → read (false→404), `POST` → update (false→403).
+5. **Capa globals (G4)** — `globals/[global].ts`: `GET` → read (false→403, constraint sin match→404), `POST` → update (false→403).
 6. **Capa campos (G5)** — pipelines:
    - create: filtrar campos con `access.create === false` antes de `buildRecord` (E2).
    - update: filtrar en `buildPatch` (E3).
@@ -73,14 +65,14 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - `pnpm typecheck` + `pnpm build` (Astro) en verde.
 - Smoke tests contra `astro dev` (background, `.astro/dev.log`):
   - Colección pública: GET de `posts` sin token → `200` con docs (tras G9).
-  - Colección con auth: GET `/api/users` sin token → lista vacía; con token → `200`.
-  - RBAC: `access.read: ({ req }) => req.user.role === 'admin'` → guest y no-admin vacío; admin `200`.
+  - Colección con auth: GET `/api/users` sin token → `403`; con token → `200`.
+  - RBAC: `access.read: ({ req }) => req.user.role === 'admin'` → guest y no-admin `403`; admin `200`.
   - Constraint: `access.read: () => ({ isPublic: { equals: true } })` → solo docs publicados.
   - Create: `access.create: () => false` → `403`; field create `false` → campo no persistido.
   - Field read `false` → propiedad ausente en la respuesta.
-  - Global: read deny → `404`; update deny → `403`.
+  - Global: read deny → `403`; constraint sin match → `404`; update deny → `403`.
   - `unlock`: sin `access.unlock` permitido → `403`.
-  - `duplicate`: sin read → `404`; sin create → `403`.
+  - `duplicate`: read denegado → `403`; read sin match → `404`; create denegado → `403`.
 - El flujo forgot/reset (ya probado) no debe verse afectado (auth-op exenta, A5).
 
 ## Desbloqueos posteriores

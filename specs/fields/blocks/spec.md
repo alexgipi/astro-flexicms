@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/blocks.md` (Payload)
 - **Ámbito:** campo `blocks`: array ordenado de "bloques" (objetos con su propio esquema) para construir layouts flexibles. **Campo prioritario (decisión usuario 2026-09-18).**
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-19
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/array/spec.md` (patrón array-row), y la Fase UI de campos (renderizador anidado `FieldWrapper`).
 
 ## Contexto
@@ -132,12 +132,13 @@ const CtaBlock: Block = {
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `Block` y `BlocksField` definidos y tipados en la unión.
-- [ ] Persistencia JSONB/mongo como array con `blockType`; casting que normaliza ítems.
-- [ ] Validaciones: required, minRows/maxRows, blockType ∈ slugs, campos anidados, filterOptions.
-- [ ] Renderizador anidado de campos (los `fields` de cada bloque se renderizan con `FieldWrapper` recursivo).
-- [ ] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable respetando `disableBlockName`), reordenar (`isSortable`).
-- [ ] blockReferences evaluados con sus implicaciones (singleton, access única).
+- [x] `Block` y `BlocksField` definidos y tipados en la unión.
+- [x] Persistencia JSONB/mongo como array con `blockType`; casting que normaliza ítems.
+- [x] Validaciones: required, minRows/maxRows, blockType ∈ slugs, campos anidados, filterOptions.
+- [x] Renderizador anidado de campos (los `fields` de cada bloque se renderizan con `FieldWrapper` recursivo).
+- [x] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable respetando `disableBlockName`), reordenar (`isSortable`).
+- [x] `blockReferences` evaluados con sus implicaciones (singleton, access única).
+- [ ] Validación manual del flujo completo en el Admin.
 - [ ] Integración con `richText` (bloques embebidos) cuando su spec se implemente.
 
 ## Desviaciones del contrato

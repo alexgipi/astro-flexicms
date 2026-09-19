@@ -7,22 +7,14 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 
 ## Estado actual (implementado)
 
-- `FlexiCmsConfig.sendEmail?: (args: SendEmailArgs) => Promise<void> | void` (`src/lib/flexi/types.ts`), con `SendEmailArgs = { to, subject, html?, text? }`.
-- Helper `sendEmail(config, args)` en `src/lib/auth/email.ts`: usa `config.sendEmail` o logea a consola (`[flexicms:email]`).
-- `sendVerificationEmail` / `sendForgotPasswordEmail` (F2/F3) ya resuelven `serverURL`/`req` (F4) y pasan `{ to, subject, html }` al helper.
-- `specs/authentication/spec.md` F1 declara "docs/email no existe" — el contrato será este spec.
-- `pnpm-workspace.yaml` existe pero solo con `allowBuilds`; sin `packages/*` ni packages de email.
+- `FlexiCmsConfig.email?: EmailAdapter` y `EmailMessage` están implementados en `src/lib/flexi/types.ts`.
+- `src/lib/auth/email.ts` resuelve `config.email` y conserva el log `[flexicms:email]` cuando no hay adapter.
+- Los paquetes `@flexicms/email-nodemailer` y `@flexicms/email-resend` existen en `packages/*` y se consumen mediante `workspace:*`.
+- La validación de `defaultFromAddress` y `defaultFromName`, los typechecks y los smoke tests están cubiertos por `tasks.md`.
 
 ## Brechas frente al contrato
 
-| #   | Brecha                                                              | Requisito | Prerrequisito            |
-| --- | ------------------------------------------------------------------- | --------- | ------------------------ |
-| G1  | No existe `email` adapter en config; `SendEmailArgs` no tiene adjuntos ni `from` | A1–A5     | —                     |
-| G2  | No existen packages `@flexicms/email-nodemailer` y `@flexicms/email-resend` | B1–B6, C1–C5 | G3 (workspace)      |
-| G3  | `pnpm-workspace.yaml` sin `packages/*` ni deps `workspace:*` en la app | E1–E3     | —                     |
-| G4  | `src/lib/auth/email.ts` no consume el adapter (`config.email`)      | D1–D4     | G1                     |
-| G5  | Sin validación de `email` en config                                  | A5        | G1                     |
-| G6  | Sin `typecheck` por paquete ni raíz                                  | E5        | G3                     |
+No quedan brechas del alcance actual. La publicación a npm y los transportes simultáneos siguen fuera de alcance, conforme a `spec.md`.
 
 ## Enfoque de implementación (por capas)
 

@@ -2,25 +2,21 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-17
-- **Estado: 0% implementado** — `username` solo se inyecta con `loginWithUsername`.
+- **Última actualización:** 2026-09-19
+- **Estado: implementado y verificado** — `username` se genera, se deduplica y se hace backfill en colecciones con auth.
 
 ## Estado actual (implementado)
 
-- `src/lib/auth/fields.ts` (`resolveAuthFields`): `username` (text, required, unique, index) solo si `auth.loginWithUsername.enabled` (línea 142).
-- `prepareAuthWriteData`: trimea `username` si es string; no genera nada.
-- Login (`src/lib/auth/operations.ts`): por email; por username solo con `loginWithUsername`.
-- `docs/fields/default-fields.md` (Payload): `username` cuando `loginWithUsername` está activo.
+- `resolveAuthFields` inyecta `username` en colecciones con auth, conservando overrides declarados.
+- En create se ignora el username aportado y se genera uno a partir del email.
+- La generación incluye sanitización, deduplicación y reintentos acotados.
+- `ensureSchema` hace backfill de usuarios existentes una vez por proceso.
+- En update se conserva el valor aportado y se aplica `trim`.
+- Login por email y, cuando está configurado, por username siguen funcionando.
 
-## Brechas frente al contrato
+## Estado frente al contrato
 
-| # | Brecha | Requisito |
-|---|--------|-----------|
-| G1 | `username` no se inyecta sin `loginWithUsername` | U1 |
-| G2 | Sin derivación del email ni deduplicación con código | U3, U4 |
-| G3 | `username` aportado en create no se ignora | U2 |
-| G4 | Sin backfill de usuarios existentes | U6 |
-| G5 | Sin limpieza (`trim`) de username en update | U5 |
+Las brechas G1–G5 están resueltas. La implementación está verificada con typecheck, build y pruebas runtime de generación, colisión, backfill, update y login.
 
 ## Enfoque de implementación
 

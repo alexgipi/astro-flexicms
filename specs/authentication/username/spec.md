@@ -1,6 +1,6 @@
 # Spec Username Auto-generado — FlexiCMS
 
-- **Referencia:** `docs/fields/default-fields.md` (Payload): `username` solo se añade cuando `auth.loginWithUsername` está activo.
+- **Referencia:** `docs/fields/default-fields.md` (Payload). FlexiCMS se desvía de Payload: `username` se añade a toda colección con `auth`, aunque el login por username no esté activo.
 - **Ámbito:** Campo `username` siempre presente en colecciones con auth, derivado del email en create (con unicidad y código aleatorio en colisiones), editable en update, con backfill de usuarios existentes.
 - **Última actualización:** 2026-09-17
 

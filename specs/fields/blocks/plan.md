@@ -2,26 +2,39 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** tipo no implementado. **Campo prioritario** (decisión usuario 2026-09-18).
-- **Prerrequisitos:** infraestructura común (`common/` Fases 1–3: unión, sanitize, UI de campos) y `../array/` (patrón de filas reordenables listo para reutilizar).
+- **Última actualización:** 2026-09-19
+- **Estado:** núcleo implementado. Pendientes: validación manual de la UI, mejoras no bloqueantes del editor y la integración con `richText`.
+- **Prioridad:** campo prioritario (decisión usuario 2026-09-18).
+- **Prerrequisitos satisfechos:** infraestructura común (`common/` Fases 1–3) y `../array/` (motor de filas reutilizado).
 
-## Estado actual (implementado)
+## Estado actual
 
-- No existe `blocks` ni `Block`. No hay renderizador anidado de campos todavía.
-- `array` tampoco existe — `blocks` comparte con él la base de "array de filas reordenables", por lo que se implementan juntos o en ese orden.
+Está implementado el núcleo de `blocks`:
+
+- `Block` y `BlocksField` están tipados y validados.
+- Persistencia y casting funcionan con JSONB en PostgreSQL y arrays en Mongo.
+- `FieldRenderer` permite renderizar campos anidados por path.
+- `BlockEditor` soporta añadir, quitar, duplicar, colapsar y reordenar bloques.
+- `blockReferences` y `filterOptions` están implementados, incluida la validación server-side.
+- `array` aporta el motor de filas reutilizado por `blocks`.
+
+Pendientes actuales:
+
+- Validación manual de la UI en el Admin.
+- Drag & drop nativo y búsqueda en el drawer, como mejoras no bloqueantes.
+- Integración con `richText` mediante un nodo `block` embebido.
 
 ## Brechas frente al contrato
 
-| # | Brecha | Requisito | Impacto |
+| # | Brecha | Estado | Pendiente |
 | --- | --- | --- | --- |
-| G1 | No existe `Block`/`BlocksField` en la unión | R1 | Tipado/core |
-| G2 | Sin renderizador anidado de campos (los `fields` del bloque son recursivos) | R1.3/R5 | Bloquea UI y validación anidada |
-| G3 | Sin persistencia JSONB/array | R5 | BD |
-| G4 | Sin validación (min/max rows, blockType, anidada, filterOptions) | R4 | Datos inválidos |
-| G5 | Sin editor de bloques en el Admin (drawer, collapsibles, sort, blockName) | R5 | UX |
-| G6 | `blockReferences` y `filterOptions` sin soporte en config | R2 | Funcionalidad |
-| G7 | Sin integración con `richText` (embebido) | R1 (rich-text) | Feature combo |
+| G1 | `Block`/`BlocksField` en la unión | Resuelta | — |
+| G2 | Renderizador anidado de campos | Resuelta | — |
+| G3 | Persistencia JSONB/array y casting | Resuelta | — |
+| G4 | Validación de filas, `blockType`, campos anidados y `filterOptions` | Resuelta | — |
+| G5 | Editor Admin: drawer, collapsibles, sort, `blockName` | Implementada | Validación manual; drag & drop y búsqueda son mejoras opcionales |
+| G6 | `blockReferences` y `filterOptions` | Resuelta | — |
+| G7 | Integración con `richText` | Pendiente | Nodo `block` embebido y render reutilizado |
 
 ## Enfoque de implementación
 
@@ -35,14 +48,12 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 6. **blockReferences** — resolución global de bloques definidos una vez (documentar implicaciones: acceso evaluado una vez, config idéntica en todos los usos).
 7. **richText** — una vez estable, los bloques se embeben en el editor (nodo `block`, ver `../rich-text/`).
 
-## Orden sugerido
+## Siguiente orden de trabajo
 
-1. array/patrón de filas (o blocks directamente con su propio motor de filas reutilizable).
-2. Tipos + config + persistencia (G1, G3).
-3. FieldWrapper recursivo + validación anidada (G2, G4).
-4. Editor de bloques (G5).
-5. blockReferences + filterOptions (G6).
-6. richText (G7).
+1. Validar manualmente el editor de bloques en el Admin.
+2. Implementar el modelo JSON mínimo de `richText` y su validación.
+3. Añadir persistencia JSONB/Mongo para `richText`.
+4. Integrar el nodo `block` reutilizando `BlockEditor` y las reglas de `blocks`.
 
 ## Riesgos
 

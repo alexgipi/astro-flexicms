@@ -70,7 +70,7 @@
 ### 3. `GET /api/posts?depth=-1` — 400
 
 ```json
-{ "error": "depth debe ser un entero >= 0" }
+{ "errors": [{ "message": "depth debe ser un entero >= 0" }] }
 ```
 
 ### 4. Config — `defaultDepth` y `maxDepth`

@@ -46,7 +46,7 @@
 - **C4** API keys: cabecera `Authorization: <collection-slug> API-Key <key>`; resolución por `apiKeyIndex` y comparación del hash; bindea `locals.user` con `_strategy: 'api-key'`. Con `disableLocalStrategy: true` es el único medio.
 - **C5** Request user: `src/middleware.ts` resuelve el usuario (cookie, cabecera JWT o API key) para rutas de colecciones con auth y lo expone como `locals.user` (y `locals.strategy`). Desviación: Payload muta `req.user`; en Astro no es mutable, se usa `locals`.
 - **C6** `_strategy` en las respuestas de auth (`local-jwt`, `api-key`, o el `name` de una estrategia custom, …) indica cómo se autenticó el usuario (ver `docs/rest-api/overview.mdx` response de `me`).
-- **C7** Custom strategies (`auth.strategies`): `AuthStrategy = { name: string; authenticate: (args) => Promise<{ user, responseHeaders? }> }`. `authenticate` recibe `{ canSetHeaders, headers, payload, isGraphQL }` (`isGraphQL` siempre `false`; `payload` corresponde a la futura Local API — ver desviaciones). Devuelve `{ user: { collection, ...user } | null, responseHeaders?: Headers }`. Se ejecutan en orden tras las estrategias built-in (o como única vía con `disableLocalStrategy: true`); si devuelven un user, `locals.user` se bindea con `_strategy: <name>` y los `responseHeaders` se aplican a la respuesta. Cambios a las estrategias no se hot-recargan: requieren reiniciar el dev server.
+- **C7** Custom strategies (`auth.strategies`): `AuthStrategy = { name: string; authenticate: (args) => Promise<{ user, responseHeaders? }> }`. `authenticate` recibe `{ canSetHeaders, headers, flexicms, isGraphQL }` (`isGraphQL` siempre `false`; `payload` corresponde a la futura Local API — ver desviaciones). Devuelve `{ user: { collection, ...user } | null, responseHeaders?: Headers }`. Se ejecutan en orden tras las estrategias built-in (o como única vía con `disableLocalStrategy: true`); si devuelven un user, `locals.user` se bindea con `_strategy: <name>` y los `responseHeaders` se aplican a la respuesta. Cambios a las estrategias no se hot-recargan: requieren reiniciar el dev server.
 
 ### 4. Operaciones REST (R20–R27)
 
@@ -106,5 +106,5 @@
 - API keys cifradas con secret → hasheadas + `apiKeyIndex`.
 - Nombres FlexiCMS camelCase (`createdAt`, `updatedAt`) como Payload; se conservan `_verified`, `_verificationToken` y `_strategy` por compatibilidad con `docs/rest-api/overview.mdx`.
 - `req.user` mutable → `locals.user` en el middleware de Astro.
-- `authenticate` de estrategias custom recibe `payload` (futura Local API); hasta que exista, FlexiCMS pasa un contexto propio y `isGraphQL` no aplica (no hay GraphQL).
+- `authenticate` de estrategias custom recibe `flexicms` como contexto de FlexiCMS; hasta que exista la Local API completa, se pasa un contexto propio y `isGraphQL` no aplica (no hay GraphQL).
 - Respuestas de las operaciones alineadas con `docs/rest-api/overview.mdx` (§ Auth Operations).

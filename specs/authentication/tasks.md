@@ -10,7 +10,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `CollectionAuthConfig` en `src/lib/flexi/types.ts` (`tokenExpiration`, `verify`, `maxLoginAttempts`, `lockTime`, `cookies`, `depth`, `disableLocalStrategy`, `loginWithUsername`, `removeTokenFromResponses`, `strategies`, `useAPIKey`, `useSessions`, `forgotPassword`)
 - [x] `Collection.auth` (`true` | `CollectionAuthConfig`)
 - [x] `CollectionField.saveToJWT`: `boolean | string`
-- [x] Base config: `secret`, `serverURL`, `csrf[]`, `cors[]`, `sendEmail` en `FlexiCmsConfig`
+- [x] Base config: `secret`, `serverURL`, `csrf[]`, `cors[]`, `email` en `FlexiCmsConfig`
 - [x] Validación en `src/lib/flexi/config-helpers.ts` (A4): `secret` requerido con auth; `loginWithUsername` requiere campo `username`; `verify` requiere `email`
 - [x] `resolveAuthFields` en `src/lib/auth/fields.ts` — inyecta campos B1–B5 en `collection.fields` a nivel runtime (conservando `collection.fields` declarado intacto)
 - [x] Adaptar `knownColumns`/`castValue`/`emptyValue` para los campos inyectados sin romper R9–R16
@@ -63,8 +63,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 7 — Emails (F1–F4)
 
-- [x] Contrato `sendEmail` plugable en config (default: log a consola)
-- [x] `verify.generateEmailHTML`/`generateEmailSubject` y envío en creación de usuario con `verify`
+- [x] Contrato `email` adapter plugable en config (default: log a consola; ver `specs/email/`)
+- [x] `verify.generateEmailHTML`/`generateEmailSubject` y envío en creación de usuario con `verify`, a través de `config.email`
 - [x] `forgotPassword.expiration` + `generateEmailHTML`/`generateEmailSubject` y envío en `forgot-password`
 - [x] URLs basadas en `serverURL` (o inferidas del `req`)
 
