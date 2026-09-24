@@ -98,6 +98,31 @@ const query: Where = {
 }
 ```
 
+Dot notation also works with the spatial operators (`near`, `within`, `intersects`) on a **`point` field nested inside `group`, `array` or `blocks`**:
+
+```ts
+import type { Where } from 'payload'
+
+const query: Where = {
+  // point inside a group
+  'address.location': {
+    near: { point: [-3.70379, 40.41678], maxDistance: 100 },
+  },
+  // point inside an array row or a block
+  'places.location': {
+    within: { type: 'Polygon', coordinates: [[[9, 19], [9, 21], [11, 21], [11, 19], [9, 19]]] },
+  },
+}
+```
+
+For `array`/`blocks`, a document matches if **any** of its items satisfy the condition (`near` uses the closest point; `within`/`intersects` use any contained point). Other non-`point` nested types reject these operators. In REST, express the dotted path the same way:
+
+```
+/api/posts?where[address.location][near][point][0]=-3.70379&where[address.location][near][point][1]=40.41678&where[address.location][near][maxDistance]=100
+```
+
+> **Note:** `maxDistance` uses **degrees** in the Postgres adapter and **meters** in the MongoDB adapter, matching the top-level behavior.
+
 ## Writing Queries
 
 Writing queries in Payload is simple and consistent across all APIs, with only minor differences in syntax between them.

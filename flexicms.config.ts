@@ -1,4 +1,10 @@
-import { defineConfig } from "./src/lib/flexi";
+import {
+  defineConfig,
+  addDataAndFileToRequest,
+  addLocalesToRequestFromData,
+  headersWithCors,
+  type CollectionHooks,
+} from "./src/lib/flexi";
 import { postgresAdapter } from "./src/lib/db";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 
@@ -52,6 +58,82 @@ const emailLayout = (opts: {
   </body>
 </html>`;
 
+// ============================================================
+// Hooks temporales de prueba — posts
+// ============================================================
+const postsHooks: CollectionHooks = {
+  beforeOperation: [
+    ({ operation, args }) => {
+      console.log("[posts:hook] beforeOperation", operation, JSON.stringify(args));
+    },
+  ],
+  beforeValidate: [
+    ({ data }) => {
+      const d = { ...(data ?? {}) };
+      if (typeof d.title === "string") d.title = d.title.trim();
+      return d;
+    },
+  ],
+  beforeChange: [
+    ({ data }) => {
+      const d = { ...(data ?? {}) };
+      if (typeof d.title === "string") d.title = d.title.replace(/\s+/g, " ").trim();
+      return d;
+    },
+  ],
+  beforeRead: [
+    ({ doc, query }) => {
+      console.log("[posts:hook] beforeRead", String(doc?.id), JSON.stringify(query));
+      return doc;
+    },
+  ],
+  afterRead: [({ doc }) => (doc ? { ...doc, hooked_after_read: true } : undefined)],
+  afterChange: [
+    ({ doc, previousDoc, req }) => {
+      console.log({req: req?.flexicms});
+    return ({
+      ...(doc ?? {}),
+      hooked_after_change: true,
+      ...(previousDoc?.title !== undefined ? { hooked_prev_title: previousDoc.title } : {}),
+    })},
+  ],
+  beforeDelete: [({ id }) => console.log("[posts:hook] beforeDelete", id)],
+  afterDelete: [({ id }) => console.log("[posts:hook] afterDelete", id)],
+  afterOperation: [({ operation, result }) => console.log("[posts:hook] afterOperation", operation, result)],
+  afterError: [
+    ({ error, result }) => {
+      console.log("[posts:hook] afterError", error?.message);
+      return result;
+    },
+  ],
+};
+
+// ============================================================
+// Hooks temporales de prueba — users (auth)
+// ============================================================
+const usersHooks: CollectionHooks = {
+  beforeLogin: [({ user }) => console.log("[users:hook] beforeLogin", String(user?.id))],
+  afterLogin: [({ user }) => console.log("[users:hook] afterLogin", String(user?.id))],
+  afterLogout: [() => console.log("[users:hook] afterLogout")],
+  afterMe: [({ user }) => console.log("[users:hook] afterMe", String(user?.id))],
+  me: [
+    ({ user }) => {
+      console.log("[users:hook] me", String(user?.id));
+      return undefined;
+    },
+  ],
+  afterRefresh: [() => console.log("[users:hook] afterRefresh")],
+  refresh: [
+    ({ user }) => {
+      console.log("[users:hook] refresh", String(user?.id));
+      return undefined;
+    },
+  ],
+  afterForgotPassword: [
+    ({ args }) => console.log("[users:hook] afterForgotPassword", String((args as { email?: string })?.email)),
+  ],
+};
+
 export default defineConfig({
   name: "FlexiCMS",
   secret: process.env.FLEXICMS_SECRET ?? "flexicms-development-secret",
@@ -68,9 +150,17 @@ export default defineConfig({
   blocks: [
     {
       slug: "richContent",
-      labels: { singular: "Contenido enriquecido", plural: "Contenido enriquecido" },
+      labels: {
+        singular: "Contenido enriquecido",
+        plural: "Contenido enriquecido",
+      },
       fields: [
-        { name: "content", type: "textarea", label: "Contenido", required: true },
+        {
+          name: "content",
+          type: "textarea",
+          label: "Contenido",
+          required: true,
+        },
         {
           name: "style",
           type: "select",
@@ -106,11 +196,61 @@ export default defineConfig({
       },
     },
   }),
+  endpoints: [
+    {
+      path: "/hello/:name",
+      method: "get",
+      handler: async (req) =>
+        Response.json({
+          message: `hi ${req.routeParams.name as string}`,
+          flexicms: typeof req.flexicms?.find,
+        }),
+    },
+    {
+      path: "/hello",
+      method: "post",
+      handler: async (req) => {
+        await addLocalesToRequestFromData(req);
+        return Response.json(
+          { data: req.data, locale: req.locale ?? null },
+          { headers: headersWithCors({ headers: new Headers(), req }) },
+        );
+      },
+    },
+  ],
   collections: [
     {
       slug: "posts",
       label: "Posts",
       access: { read: () => true },
+      hooks: postsHooks,
+      endpoints: [
+        {
+          path: "/:id/tracking",
+          method: "get",
+          handler: async (req) => {
+            const post = await req.flexicms.findByID({
+              collection: "posts",
+              id: req.routeParams.id as string,
+              disableErrors: true,
+            });
+            return Response.json({ id: req.routeParams.id, exists: Boolean(post) });
+          },
+        },
+        {
+          path: "/whoami",
+          method: "get",
+          handler: async (req) => Response.json({ user: req.user ?? null }),
+        },
+        {
+          path: "/:id/tracking",
+          method: "post",
+          handler: async (req) => {
+            await addDataAndFileToRequest(req);
+            return Response.json({ id: req.routeParams.id as string, data: req.data });
+          },
+        },
+      ],
       admin: {
         useAsTitle: "title",
         defaultColumns: ["id", "title", "published", "author"],
@@ -137,13 +277,53 @@ export default defineConfig({
           label: "Attribution",
           defaultValue: () => new Date().getFullYear().toString(),
           validate: (value) =>
-            /^[a-z0-9\s]+$/i.test(String(value ?? "")) || "Solo letras y números",
+            /^[a-z0-9\s]+$/i.test(String(value ?? "")) ||
+            "Solo letras y números",
         },
         {
           name: "body",
           type: "textarea",
           label: "Body",
           admin: { placeholder: "Escribe el contenido", rows: 6 },
+        },
+        {
+          type: "row",
+          label: "Datos de la fila",
+          fields: [
+            { name: "zone", type: "text", label: "Zona", required: true },
+            { name: "zone_2", type: "text", label: "Zona 2", required: true },
+            { name: "row_note", type: "textarea", label: "Nota de fila" },
+          ],
+        },
+        {
+          type: "collapsible",
+          label: "Sección auxiliar",
+          admin: { initCollapsed: true },
+          fields: [
+            { name: "aux_title", type: "text", label: "Título auxiliar" },
+            { name: "aux_note", type: "textarea", label: "Nota auxiliar" },
+          ],
+        },
+        {
+          type: "tabs",
+          label: "Organización",
+          tabs: [
+            {
+              name: "seo",
+              label: "SEO",
+              fields: [
+                { name: "seo_title", type: "text", label: "Título SEO" },
+                { name: "seo_desc", type: "textarea", label: "Descripción SEO" },
+              ],
+            },
+            {
+              label: "Propiedades",
+              fields: [
+                { name: "prop_id", type: "text", label: "Propiedad ID" },
+                { name: "prop_active", type: "checkbox", label: "Activa" },
+              ],
+            },
+          ],
         },
         {
           name: "gallery",
@@ -156,6 +336,7 @@ export default defineConfig({
             addRowLabel: "Añadir imagen",
             isSortable: true,
             initCollapsed: false,
+            rowLabel: "alt",
           },
           fields: [
             { name: "url", type: "text", label: "URL", required: true },
@@ -191,7 +372,12 @@ export default defineConfig({
               labels: { singular: "CTA", plural: "CTAs" },
               admin: { group: "Conversión" },
               fields: [
-                { name: "title", type: "text", label: "Título", required: true },
+                {
+                  name: "title",
+                  type: "text",
+                  label: "Título",
+                  required: true,
+                },
                 {
                   name: "button_label",
                   type: "text",
@@ -268,11 +454,18 @@ export default defineConfig({
             { name: "zip", type: "text", label: "CP" },
           ],
         },
+        {
+          name: "location",
+          type: "point",
+          label: "Ubicación",
+          admin: { description: "Coordenadas [longitud, latitud]" },
+        },
       ],
     },
     {
       slug: "users",
       label: "Users",
+      hooks: usersHooks,
       auth: {
         verify: {
           generateEmailHTML: ({ req, token, user }) =>
@@ -285,7 +478,9 @@ export default defineConfig({
               <p style="font-size:13px;color:#71717a;">Si el botón no funciona, copia y pega este enlace: ${emailBase(req)}/admin/verify/${token}</p>`,
             }),
           generateEmailSubject: ({ user }) =>
-            userName(user) ? `Bienvenido a FlexiCMS, ${userName(user)}` : "Bienvenido a FlexiCMS",
+            userName(user)
+              ? `Bienvenido a FlexiCMS, ${userName(user)}`
+              : "Bienvenido a FlexiCMS",
         },
         forgotPassword: {
           generateEmailHTML: ({ req, token, user }) =>
@@ -301,7 +496,7 @@ export default defineConfig({
         },
       },
       admin: {
-        useAsTitle: "name",
+        useAsTitle: "email",
         defaultColumns: ["id", "email", "username", "name", "role"],
       },
       // defaultPopulate: {
@@ -325,6 +520,56 @@ export default defineConfig({
           label: "Avatar",
           relationTo: "media",
         },
+        {
+          name: "user_comments",
+          type: "join",
+          label: "User Comments",
+          collection: "comments",
+          on: "author",
+          defaultLimit: 5,
+          maxDepth: 0,
+          defaultSort: "-createdAt",
+          admin: { defaultColumns: ["title", "body", "createdAt"] },
+        },
+        {
+          name: "user_notes",
+          type: "join",
+          label: "User Notes",
+          collection: "internal_notes",
+          on: "owner",
+          defaultLimit: 10,
+          maxDepth: 1,
+        },
+      ],
+    },
+    {
+      slug: "comments",
+      label: "Comments",
+      access: { read: () => true },
+      fields: [
+        { name: "title", type: "text", label: "Title", required: true },
+        { name: "body", type: "textarea", label: "Body" },
+        {
+          name: "author",
+          type: "relationship",
+          label: "Author",
+          relationTo: "users",
+          maxDepth: 1,
+        },
+      ],
+    },
+    {
+      slug: "internal_notes",
+      label: "Internal Notes",
+      access: { read: () => true },
+      fields: [
+        { name: "body", type: "textarea", label: "Body" },
+        {
+          name: "owner",
+          type: "relationship",
+          label: "Owner",
+          relationTo: "users",
+        },
       ],
     },
     {
@@ -343,7 +588,13 @@ export default defineConfig({
       access: { read: () => true },
       fields: [
         { name: "title", type: "text", label: "Title", required: true },
-        { name: "slug", type: "slug", label: "Slug", required: true, unique: true },
+        {
+          name: "slug",
+          type: "slug",
+          label: "Slug",
+          required: true,
+          unique: true,
+        },
         { name: "body", type: "textarea", label: "Body" },
         { name: "compact", type: "checkbox", label: "Diseño compacto" },
         {
@@ -368,6 +619,81 @@ export default defineConfig({
       ],
     },
     {
+      slug: "places",
+      label: "Places",
+      access: { read: () => true },
+      fields: [
+        { name: "title", type: "text", label: "Title", required: true },
+        {
+          name: "address",
+          type: "group",
+          label: "Dirección",
+          fields: [
+            { name: "street", type: "text", label: "Calle" },
+            {
+              name: "location",
+              type: "point",
+              label: "Ubicación (group)",
+              admin: { description: "Point dentro de un group (geo-nested)" },
+            },
+            {
+              name: "branches",
+              type: "array",
+              label: "Sucursales (group > array)",
+              fields: [
+                { name: "branch", type: "text", label: "Sucursal" },
+                {
+                  name: "location",
+                  type: "point",
+                  label: "Ubicación (group > array)",
+                  admin: { description: "Point en group > array (geo-nested)" },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          name: "services",
+          type: "array",
+          label: "Servicios",
+          fields: [
+            { name: "name", type: "text", label: "Nombre", required: true },
+            {
+              name: "location",
+              type: "point",
+              label: "Ubicación (array)",
+              admin: { description: "Point dentro de una fila de array (geo-nested)" },
+            },
+          ],
+        },
+        {
+          name: "layout",
+          type: "blocks",
+          label: "Layout",
+          blocks: [
+            {
+              slug: "spot",
+              labels: { singular: "Spot", plural: "Spots" },
+              fields: [
+                { name: "label", type: "text", label: "Etiqueta" },
+                {
+                  name: "location",
+                  type: "point",
+                  label: "Ubicación (block)",
+                  admin: { description: "Point dentro de un block (geo-nested)" },
+                },
+              ],
+            },
+            {
+              slug: "note",
+              labels: { singular: "Nota", plural: "Notas" },
+              fields: [{ name: "text", type: "text", label: "Texto" }],
+            },
+          ],
+        },
+      ],
+    },
+    {
       slug: "product_categories",
       label: "Product Categories",
       access: { read: () => true },
@@ -383,6 +709,13 @@ export default defineConfig({
       slug: "site_settings",
       label: "Site Settings",
       access: { read: () => true },
+      endpoints: [
+        {
+          path: "/export",
+          method: "get",
+          handler: async (req) => Response.json({ global: req.flexicms?.config?.name }),
+        },
+      ],
       fields: [
         {
           name: "company_name",

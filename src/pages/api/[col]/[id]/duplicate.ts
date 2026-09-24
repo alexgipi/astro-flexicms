@@ -4,13 +4,23 @@ import { resolveNestedWhere } from '../../../../lib/nested-where';
 import { randomUUID } from 'node:crypto';
 import type { APIRoute } from 'astro';
 import { forbiddenResponse, jsonError, notFoundResponse } from '../../../../lib/api/errors';
-import { respondDbError } from '../../../../lib/db/errors';
+import { handleRestError } from '../../../../lib/api/after-error';
 import {
 	buildAccessRequest,
 	filterFieldsByAccess,
 	mergeWhere,
 	resolveAccess,
 } from '../../../../lib/access';
+import { createHookContext } from '../../../../lib/hooks/context';
+import {
+	collectionHookArgs,
+	createCollectionOpCtx,
+	runCollectionEffect,
+	runCollectionTransform,
+} from '../../../../lib/hooks/collections';
+import { runFieldHooks } from '../../../../lib/hooks/fields';
+import { flattenContainerFields } from '../../../../lib/layout';
+import type { CollectionField } from '../../../../lib/flexi/types';
 
 export const prerender = false;
 
@@ -29,12 +39,12 @@ const slugify = (value: string): string =>
 		.replace(/^-+|-+$/g, '');
 
 function suffixFields(collection: {
-	fields: { name: string; type: string; unique?: boolean }[];
+	fields: readonly CollectionField[];
 	admin?: { useAsTitle?: string };
 }): { name: string; isSlug: boolean }[] {
 	const seen = new Set<string>();
 	const fields: { name: string; isSlug: boolean }[] = [];
-	for (const field of collection.fields) {
+	for (const field of flattenContainerFields(collection.fields)) {
 		if (field.type !== 'slug' && !field.unique) continue;
 		fields.push({ name: field.name, isSlug: field.type === 'slug' });
 		seen.add(field.name);
@@ -68,9 +78,11 @@ export const POST: APIRoute = async ({ params, locals }) => {
 	const collection = getCollection(col);
 	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
 
+	const hookContext = createHookContext();
 	try {
-		const accessReq = buildAccessRequest(collection, locals.user, flexicmsConfig);
+		const accessReq = buildAccessRequest(collection, locals.user, flexicmsConfig, hookContext);
 		await ensureSchema();
+		const ctx = createCollectionOpCtx(flexicmsConfig, collection, locals.user, hookContext);
 
 		const readResolution = await resolveAccess({ owner: collection, operation: 'read', req: accessReq, id });
 		if (readResolution === false) return forbiddenResponse();
@@ -84,10 +96,24 @@ export const POST: APIRoute = async ({ params, locals }) => {
 			if (!matches[0]) return notFoundResponse();
 		}
 
+		await runCollectionEffect(
+			collection.hooks?.beforeOperation,
+			collectionHookArgs(ctx, { operation: 'duplicate', args: { id } }),
+		);
+
 		const base: Record<string, unknown> = { ...row };
 		delete base.id;
 		delete base.createdAt;
 		delete base.updatedAt;
+
+		await runFieldHooks('beforeDuplicate', {
+			fields: collection.fields,
+			data: base,
+			config: flexicmsConfig,
+			context: ctx.context,
+			operation: 'duplicate',
+			collection,
+		});
 
 		const fields = suffixFields(collection);
 
@@ -95,6 +121,10 @@ export const POST: APIRoute = async ({ params, locals }) => {
 			const candidate: Record<string, unknown> = { ...base };
 			let modified = false;
 			for (const { name, isSlug } of fields) {
+				const withOwnHook = flattenContainerFields(collection.fields).some(
+					(f) => f.name === name && Boolean(f.hooks?.beforeDuplicate),
+				);
+				if (withOwnHook) continue;
 				const value = candidate[name];
 				if (typeof value === 'string' && value.trim().length > 0) {
 					candidate[name] = isSlug
@@ -132,7 +162,28 @@ export const POST: APIRoute = async ({ params, locals }) => {
 					);
 				}
 				const doc = await getDb().create(col, data);
-				return json({ message: `${collection.label}: documento duplicado.`, doc }, 201);
+				if (!doc) return jsonError('Not found', 404);
+				const changeOut = collectionHookArgs(ctx, {
+					operation: 'duplicate',
+					data,
+					doc,
+				});
+				await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+				await runFieldHooks('afterChange', {
+					fields: collection.fields,
+					data: changeOut.doc as Record<string, unknown>,
+					config: flexicmsConfig,
+					context: ctx.context,
+					operation: 'duplicate',
+					collection,
+					previousDoc: row,
+					previousSiblingDoc: row,
+				});
+				await runCollectionEffect(
+					collection.hooks?.afterOperation,
+					collectionHookArgs(ctx, { operation: 'duplicate', result: changeOut.doc }),
+				);
+				return json({ message: `${collection.label}: documento duplicado.`, doc: changeOut.doc }, 201);
 			}
 		}
 
@@ -141,6 +192,6 @@ export const POST: APIRoute = async ({ params, locals }) => {
 			409,
 		);
 	} catch (error) {
-		return respondDbError(error);
+		return handleRestError({ error, config: flexicmsConfig, collection, user: locals.user, context: hookContext });
 	}
 };

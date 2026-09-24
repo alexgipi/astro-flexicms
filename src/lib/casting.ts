@@ -1,5 +1,6 @@
-import type { Collection, CollectionField, FieldType } from './flexi';
+import type { Collection, CollectionField, FieldType, Global } from './flexi';
 import { resolveBlocks } from './flexi/blocks';
+import { flattenContainerFields } from './layout';
 
 export function castValue(type: FieldType, value: unknown): unknown {
 	if (value === null || value === undefined) return null;
@@ -43,6 +44,32 @@ export function castValue(type: FieldType, value: unknown): unknown {
 		case 'relationship':
 			if (Array.isArray(value)) return value.map((v) => String(v));
 			return String(value);
+		case 'point': {
+			if (Array.isArray(value)) {
+				if (value.length !== 2) return null;
+				const [rawLng, rawLat] = value;
+				if (
+					rawLng === '' || rawLng === null || rawLng === undefined ||
+					rawLat === '' || rawLat === null || rawLat === undefined
+				) return null;
+				const lng = Number(rawLng);
+				const lat = Number(rawLat);
+				return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null;
+			}
+			if (value !== null && typeof value === 'object') {
+				const obj = value as Record<string, unknown>;
+				const rawLng = obj.lng ?? obj.lon;
+				const rawLat = obj.lat;
+				if (
+					rawLng === undefined || rawLng === '' || rawLng === null ||
+					rawLat === undefined || rawLat === '' || rawLat === null
+				) return null;
+				const lng = Number(rawLng);
+				const lat = Number(rawLat);
+				return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null;
+			}
+			return null;
+		}
 		case 'array':
 		case 'blocks':
 			return value;
@@ -51,9 +78,10 @@ export function castValue(type: FieldType, value: unknown): unknown {
 	}
 }
 
-export function buildRecord(collection: Collection, body: Record<string, unknown>): Record<string, unknown> {
+export function buildRecord(collection: Collection | Global, body: Record<string, unknown>): Record<string, unknown> {
 	const data: Record<string, unknown> = {};
-	for (const field of collection.fields) {
+	for (const field of flattenContainerFields(collection.fields)) {
+		if (field.type === 'join' || field.type === 'ui') continue;
 		const value = body[field.name];
 		if (value === undefined) continue;
 		data[field.name] = castField(field, value as FieldValue);
@@ -61,9 +89,10 @@ export function buildRecord(collection: Collection, body: Record<string, unknown
 	return data;
 }
 
-export function buildPatch(collection: Collection, body: Record<string, unknown>): Record<string, unknown> {
+export function buildPatch(collection: Collection | Global, body: Record<string, unknown>): Record<string, unknown> {
 	const data: Record<string, unknown> = {};
-	for (const field of collection.fields) {
+	for (const field of flattenContainerFields(collection.fields)) {
+		if (field.type === 'join' || field.type === 'ui') continue;
 		if (body[field.name] === undefined) continue;
 		data[field.name] = castField(field, body[field.name] as FieldValue);
 	}
@@ -90,6 +119,8 @@ export function emptyValue(field: CollectionField): unknown {
 			return new Date(0);
 		case 'json':
 			return null;
+		case 'point':
+			return null;
 		case 'select':
 			return field.hasMany ? [] : '';
 		case 'relationship':
@@ -100,12 +131,20 @@ export function emptyValue(field: CollectionField): unknown {
 			return [];
 		case 'group':
 			return {};
+		case 'row':
+		case 'collapsible':
+		case 'tabs':
+		case 'join':
+		case 'ui':
+			return undefined;
 		default:
 			throw new Error(`emptyValue: tipo de campo no implementado todavía: '${field.type}'`);
 	}
 }
 
 function castField(field: CollectionField, value: FieldValue): unknown {
+	if (field.type === 'join' || field.type === 'ui') return undefined;
+	if (field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs') return undefined;
 	if (field.type === 'array' || field.type === 'blocks') {
 		if (value === null || value === undefined) return null;
 		const items = Array.isArray(value) ? value : [value];
@@ -144,7 +183,7 @@ function castField(field: CollectionField, value: FieldValue): unknown {
 function castRow(field: CollectionField, item: Record<string, unknown>): Record<string, unknown> {
 	const row: Record<string, unknown> = {};
 	if (field.type === 'array') {
-		const rowFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
+		const rowFields = flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
 		for (const rowField of rowFields) {
 			const raw = item[rowField.name];
 			if (raw === undefined) continue;
@@ -156,7 +195,7 @@ function castRow(field: CollectionField, item: Record<string, unknown>): Record<
 	if (blockType !== undefined) row.blockType = blockType;
 	if (item.blockName !== undefined) row.blockName = item.blockName;
 	const block = resolveBlocks(field).find((b) => b.slug === String(blockType ?? ''));
-	for (const blockField of block?.fields ?? []) {
+	for (const blockField of flattenContainerFields(block?.fields ?? [])) {
 		const raw = item[blockField.name];
 		if (raw === undefined) continue;
 		row[blockField.name] = castField(blockField, raw as FieldValue);
@@ -165,11 +204,12 @@ function castRow(field: CollectionField, item: Record<string, unknown>): Record<
 }
 
 /**
- * Castea un objeto de `group` (todos los `fields` declarados), descartando
- * claves efímeras (`_key`) y props extra no declaradas (group/spec R4).
+ * Castea un objeto de `group` (todos los `fields` declarados tras expandir los
+ * contenedores de layout), descartando claves efímeras (`_key`) y props extra no
+ * declaradas (group/spec R4).
  */
 function castGroup(field: CollectionField, item: Record<string, unknown>): Record<string, unknown> {
-	const group = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
+	const group = flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
 	const out: Record<string, unknown> = {};
 	for (const nested of group) {
 		const raw = item[nested.name];

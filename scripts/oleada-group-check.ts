@@ -5,6 +5,7 @@ import { sanitizeFields } from "../src/lib/flexi/client-field";
 import { buildPatch, emptyValue } from "../src/lib/casting";
 import { defaultValidateType, validateFieldsData } from "../src/lib/validation";
 import { toNestedFieldMeta } from "../src/lib/admin/form-meta";
+import { flattenContainerFields } from "../src/lib/layout";
 import {
   collectErrors,
   formatDraftValue,
@@ -13,7 +14,7 @@ import {
 
 const posts = config.collections.find((c) => c.slug === "posts");
 assert.ok(posts, "colección posts existe");
-const address = posts.fields.find((f) => f.name === "address") as any;
+const address = flattenContainerFields(posts.fields).find((f) => f.name === "address") as any;
 assert.ok(address, "campo address existe");
 assert.equal(address.type, "group");
 
@@ -23,7 +24,7 @@ assert.deepEqual(errors, [], `validateConfig sin errores: ${errors.join("; ")}`)
 
 // 2. sanitize recursivo + toNestedFieldMeta (fields/required anidado)
 const sanitized = sanitizeFields(posts.fields);
-const g = sanitized.find((f) => f.name === "address") as any;
+const g = flattenContainerFields(sanitizeFields(posts.fields)).find((f) => f.name === "address") as any;
 assert.equal(g.type, "group");
 assert.deepEqual(
   g.fields.map((f: any) => f.name),

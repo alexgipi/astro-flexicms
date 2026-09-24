@@ -1,8 +1,9 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql, type SQL } from 'drizzle-orm';
 import { Pool, type PoolConfig } from 'pg';
-import type { DatabaseAdapter, IDType, ListOptions, Where } from './types';
+import type { DatabaseAdapter, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
 import type { CollectionField } from '../flexi/types';
+import { flattenContainerFields } from '../layout';
 
 export interface PostgresAdapterOptions {
 	pool: PoolConfig;
@@ -32,6 +33,10 @@ const columnType = (field: CollectionField): string => {
 			return 'BOOLEAN';
 		case 'number':
 			return field.hasMany ? 'DOUBLE PRECISION[]' : 'DOUBLE PRECISION';
+		case 'point':
+			// point/spec R4: [lng, lat] como DOUBLE PRECISION[] (round-trip directo con
+			// la forma de API; ver specs/queries/geo-operators para near/within/intersects).
+			return 'DOUBLE PRECISION[]';
 		case 'date':
 			return 'TIMESTAMPTZ';
 		case 'relationship':
@@ -173,7 +178,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		async createTable(name, fields) {
 			const columnDefs = [
 				sql`${sql.identifier('id')} ${idColumnDef}`,
-				...fields.map((f) => sql`${sql.identifier(f.name)} ${sql.raw(columnType(f))}`),
+				...flattenContainerFields(fields).map((f) => sql`${sql.identifier(f.name)} ${sql.raw(columnType(f))}`),
 				sql`${sql.identifier('createdAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`,
 				sql`${sql.identifier('updatedAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`,
 			];
@@ -210,7 +215,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		},
 
 		async ensureColumns(name, fields) {
-			for (const field of fields) {
+			for (const field of flattenContainerFields(fields)) {
 				await db.execute(
 					sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN IF NOT EXISTS ${sql.identifier(field.name)} ${sql.raw(columnType(field))}`,
 				);
@@ -218,7 +223,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		},
 
 		async ensureIndexes(name, fields) {
-			for (const field of fields) {
+			for (const field of flattenContainerFields(fields)) {
 				if (field.unique) {
 					await db.execute(
 						sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(`${name}_${field.name}_idx`)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
@@ -232,15 +237,21 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		},
 
 		async list(name, options: ListOptions = {}) {
-			const orderBy = options.sort?.length
-				? sql` ORDER BY ${sql.join(
-						options.sort.map(
-							(key) =>
-								sql`${sql.identifier(key.field)} ${key.direction === 'desc' ? sql`DESC` : sql`ASC`}`,
-						),
-						sql`, `,
-					)}`
-				: sql` ORDER BY ${sql.identifier('createdAt')} DESC`;
+			// near (geo-operators R4): ORDER BY array_position de los ids ordenados
+			// por distancia (reescritura a `in` en la capa API).
+			const nearOrderBy = options.near?.ids?.length
+				? sql` ORDER BY array_position(${sql.param(options.near.ids.map(String))}::text[], ${sql.identifier('id')}::text)`
+				: undefined;
+			const orderBy = nearOrderBy
+				?? (options.sort?.length
+					? sql` ORDER BY ${sql.join(
+							options.sort.map(
+								(key) =>
+									sql`${sql.identifier(key.field)} ${key.direction === 'desc' ? sql`DESC` : sql`ASC`}`,
+							),
+							sql`, `,
+						)}`
+					: sql` ORDER BY ${sql.identifier('createdAt')} DESC`);
 			const limit = options.limit !== undefined && options.limit > 0 ? sql` LIMIT ${sql.param(options.limit)}` : sql``;
 			const offset = options.offset ? sql` OFFSET ${sql.param(options.offset)}` : sql``;
 			const columns = options.select?.length
@@ -310,6 +321,19 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 				sql`DELETE FROM ${sql.identifier(name)} WHERE ${sql.identifier('id')} = ${sql.param(id)} RETURNING *`,
 			);
 			return (res.rows[0] as Record<string, unknown>) ?? null;
+		},
+
+		// geo-operators R7: prefilter bbox SQL para near/within/intersects (col[1]=lng,
+		// col[2]=lat en PostgreSQL por el subscript 1-based de las arrays).
+		async geoCandidates(name, field, bounds) {
+			const col = sql.identifier(field);
+			const res = await db.execute(
+				sql`SELECT ${sql.identifier('id')}, ${col} AS coords FROM ${sql.identifier(name)}
+					WHERE ${col} IS NOT NULL
+					  AND ${col}[1] >= ${sql.param(bounds.minLng)} AND ${col}[1] <= ${sql.param(bounds.maxLng)}
+					  AND ${col}[2] >= ${sql.param(bounds.minLat)} AND ${col}[2] <= ${sql.param(bounds.maxLat)}`,
+			);
+			return res.rows.map((r) => ({ id: r.id as string | number, point: r.coords as GeoPoint }));
 		},
 	};
 

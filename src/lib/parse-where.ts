@@ -13,6 +13,18 @@ function normalizeExists(obj: unknown): void {
 	}
 }
 
+function normalizeNumbers(obj: unknown): void {
+	if (typeof obj !== 'object' || obj === null) return;
+
+	for (const [key, value] of Object.entries(obj)) {
+		if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+			(obj as Record<string, unknown>)[key] = Number(value);
+		} else {
+			normalizeNumbers(value);
+		}
+	}
+}
+
 export function parseWhere(params: URLSearchParams): { where: Where } | { error: string } {
 	const keys = [...params.keys()];
 	if (keys.length === 0) return { where: {} };
@@ -25,6 +37,7 @@ export function parseWhere(params: URLSearchParams): { where: Where } | { error:
 		const parsed = qs.parse(raw, { depth: 20 });
 		const where = (parsed.where ?? parsed) as Where;
 		normalizeExists(where);
+		normalizeNumbers(where);
 		return { where };
 	}
 

@@ -2,37 +2,48 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** tipo no implementado y **bloqueado** por la arquitectura de Local API (aún no existe).
-- **Prerrequisitos:** infraestructura común, `relationship` (lado directo) y capa de queries + auth.
+- **Última actualización:** 2026-09-21
+- **Estado:** **implementado** (local-api spec L34) + **parity R5/R6** ✔
+- **Prerrequisitos:** infraestructura común, `relationship` (lado directo), capa de queries + auth y Local API (G2).
 
 ## Estado actual (implementado)
 
-- No existe `join`.
-- `relationship` inversa no se puede resolver sin una capa de read reutilizable (hoy REST resuelve el forward populate con `populate.ts`; no hay endpoint para "docs que apuntan a este id").
+- `join` existe en `src/lib/flexi/types.ts` (tipo virtual) y está resuelto en la capa de read de la Local API.
+- La capa de read reutilizable (Local API) resuelve "docs que apuntan a este id" vía `findOperation` (`src/lib/local-api/operations.ts`).
 
-## Brechas frente al contrato
+## Brechas frente al contrato (cerradas)
 
 | # | Brecha | Requisito | Impacto |
 | --- | --- | --- | --- |
-| G1 | No existe `JoinField` en la unión ni config | R1 | Tipado |
-| G2 | Sin capa interna tipo Local API para resolverlo | R4 | Bloqueante |
-| G3 | Sin validación de `on`/`collection` | R3 | Config inválida |
-| G4 | Sin resolución en read (pag., where, populate) | R4 | API |
+| G1 | `JoinField` en la unión con `collection`/`on`/`where`/`defaultLimit`/`defaultSort`/`maxDepth`/`admin` | R1/R6 | Tipado ✔ |
+| G2 | Capa de read reutilizable (Local API) | R4 | Bloqueante resuelto ✔ |
+| G3 | `validateConfig` de `on`/`collection`/límites/`where`/sort/columnas | R3 | Config inválida ✔ |
+| G4 | Resolución en read (pag., where, populate, acceso) | R4 | API ✔ |
+| G5 | Shape `{docs,hasNextPage,totalDocs?}` + options `joins` | R5 | Parity ✔ |
+| G6 | Admin: tabla read-only (Type, `defaultColumns`, `allowCreate`, `disableRowTypes`) | R6 | Admin ✔ |
+| G7 | Columnas relación renderizan `useAsTitle`; globals admin SSR; populate sin secrets | R6 | Admin+seguridad ✔ |
 
-## Enfoque de implementación
+## Enfoque implementado
 
-- **G2 (bloqueante)**: crear la capa de queries/read reutilizable que sirva REST y futuro Local API (roadmap de Local API). Sin ella no hay `join`.
-- **G1/G3**: tipado y `validateConfig` pueden adelantarse (bajo riesgo).
-- **G4**: resolver en el read del documento: `query(collection, { where: { [on]: { equals: id } }, limit: defaultLimit, depth: maxDepth })` + acceso.
+- **G2**: la Local API (spec `../local-api`) es la capa de read reutilizable; REST delega en ella.
+- **G1/G3**: `JoinFieldType` en la unión; `validateFieldConfig` (strings, límites >= 0, `where` estructural) y `validateJoinTargets` (colección existe, `on` es `relationship`/`upload` de esa colección cuyo `relationTo` incluye la colección actual; `defaultSort`/`admin.defaultColumns` contra columnas conocidas del target).
+- **G4/G5**: `resolveJoins` en `operations.ts` — para cada doc, `findOperation({ collection: join.collection, where: { and: [on:equals/contains(id), field.where?, joins[field].where?] }, limit: joins[field].limit ?? defaultLimit ?? 10 (+1 probe para hasNextPage), sort: joins[field].sort ?? defaultSort (vía `parseSortParam`), depth: maxDepth ?? 0, pagination: false, skipJoins: true })`. `count: true` → `countOperation` para `totalDocs`. `joins: false`/`skipJoins` corta toda la resolución. El `where` y el acceso se combinan con el del read padre (mismo parser de queries / `opAccess`). Un 403 del acceso del objetivo se traduce a `{docs:[],hasNextPage:false}`, no rompe el doc. REST: `parseJoins` (`?joins[field][prop]`) + `joins=false`.
+- **G6**: `form-meta.ts` calcula `joinTypeLabel` (label del target), `joinColumns` (join.admin.defaultColumns → target.admin.defaultColumns → fallback del listado, excl. join/ui/hidden) y `disableRowTypes`/`allowCreate`; `JoinField.svelte` pinta la tabla read-only con enlaces y "Nuevo {target}". SSR en `[collection]/[id].astro` con `resolveJoins` + user del admin (los globals fetchean por API client-side). `field-form.ts` nunca serializa el join al body.
+- **G7**: cada columna de join lleva `useAsTitle` (definido por el campo relación del target → `admin.useAsTitle` de la colección destino); `JoinField` renderiza con preferencia `useAsTitle` → `id` (espejo de `CollectionView.renderRelation`). `resolveJoins` acepta `depth` override para el admin (`depth: 1` en `[collection]/[id].astro` y `g/[global].astro`; este último pasa `initial` a `GlobalView`, que deja de fetchear on-mount). `populate.ts` strippea los campos ocultos de la colección referenciada (`password`, `_verificationToken`…), que antes viajaban enteros a depth ≥1.
 
-## Orden sugerido
+## Orden ejecutado (según el orden sugerido)
 
-1. (Bloqueante) Arquitectura de Local API / capa de read reutilizable.
-2. Tipos + validación de config.
-3. Resolución en read con paginación y acceso.
+1. ✔ Arquitectura de Local API / capa de read reutilizable (spec previa).
+2. ✔ Tipos + validación de config.
+3. ✔ Resolución en read con paginación y acceso.
+4. ✔ Parity shape/options (R5) + Admin tabla (R6).
 
-## Riesgos
+## Fuera de alcance (diferido)
 
-- Rendimiento N+1 si se resuelve un `join` grande por documento: añadir paginación (`defaultLimit`) desde el inicio y documentar el uso.
-- El `where` combinado debe mantener el parser de queries sin divergencias.
+- **Drawer inline de creación** (R6): requiere `GET /api/admin/form-meta`, `DocForm` con `prefill`+`embedded` y refresh del join en el form. Hoy: link "Nuevo {target}" e inline drawer queda como mejora futura.
+
+## Riesgos (mitigación aplicada)
+
+- Rendimiento N+1 si se resuelve un `join` grande por documento: acotado por `defaultLimit` (default 10). `hasNextPage` usa probe `limit+1` (sin count extra salvo `count:true`). Documentado en `resolveJoins`.
+- El `where` combinado mantiene el parser de queries sin divergencias (se reutiliza `findOperation`).
+- Recursión entre joins mutuos: cortada con `skipJoins: true` en las queries internas (la resolución de joins corre solo un nivel por query).

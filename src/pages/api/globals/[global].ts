@@ -1,75 +1,78 @@
 import flexicmsConfig from '../../../../flexicms.config';
-import { ensureSchema, findInvalidRelations, getDb, getGlobal } from '../../../lib/collections';
-import { buildPatch } from '../../../lib/casting';
-import { validateFieldsData } from '../../../lib/validation';
-import { populate } from '../../../lib/populate';
-import { knownColumns, parsePopulate, parseSelect, resolveSelectColumns } from '../../../lib/select';
-import { resolveNestedWhere } from '../../../lib/nested-where';
 import type { APIRoute } from 'astro';
-import { forbiddenResponse, jsonError, notFoundResponse } from '../../../lib/api/errors';
-import { respondDbError } from '../../../lib/db/errors';
-import {
-	buildAccessRequest,
-	filterFieldsByAccess,
-	mergeWhere,
-	resolveAccess,
-	stripFieldAccess,
-} from '../../../lib/access';
+import { getGlobal } from '../../../lib/collections';
+import { getFlexicms } from '../../../lib/local-api';
+import { handleLocalError } from '../../../lib/local-api/errors';
+import { parsePopulate, parseSelect } from '../../../lib/select';
+import { parseJoins } from '../../../lib/parse-joins';
+import { jsonError } from '../../../lib/api/errors';
+import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
+import { createHookContext } from '../../../lib/hooks/context';
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ params, url, locals }) => {
+/**
+ * R4 — GET /api/globals/{global}: delega en `flexicms.findGlobal`. La Local API
+ * crea el registro con defaults si no existe (spec local-api L29). Conserva el
+ * parsing de `depth`/`select`/`populate` y la respuesta en crudo.
+ */
+export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	const slug = params.global;
 	if (!slug) return jsonError('Missing parameters', 400);
 	const global = getGlobal(slug);
 	if (!global) return jsonError(`Unknown global: ${slug}`, 404);
+
+	const custom = await tryDispatchCustom(getFlexicms(), flexicmsConfig, request, ['globals', slug], locals.user);
+	if (custom) return custom;
 
 	const parsedSelect = parseSelect(url.searchParams);
 	if ('error' in parsedSelect) return jsonError(parsedSelect.error, 400);
 	const parsedPopulate = parsePopulate(url.searchParams);
 	if ('error' in parsedPopulate) return jsonError(parsedPopulate.error, 400);
+	const parsedJoins = parseJoins(url.searchParams);
+	if ('error' in parsedJoins) return jsonError(parsedJoins.error, 400);
 
+	const depthRaw = url.searchParams.get('depth');
+	let depth = flexicmsConfig.defaultDepth ?? 2;
+	if (depthRaw !== null) {
+		const n = Number(depthRaw);
+		if (!Number.isInteger(n) || n < 0) {
+			return jsonError('depth debe ser un entero >= 0', 400);
+		}
+		depth = n;
+	}
+
+	const hookContext = createHookContext();
 	try {
-		const accessReq = buildAccessRequest(global, locals.user, flexicmsConfig);
-		const readResolution = await resolveAccess({ owner: global, operation: 'read', req: accessReq });
-		if (readResolution === false) return forbiddenResponse();
-
-		const depthRaw = url.searchParams.get('depth');
-		let depth = flexicmsConfig.defaultDepth ?? 2;
-		if (depthRaw !== null) {
-			const n = Number(depthRaw);
-			if (!Number.isInteger(n) || n < 0) {
-				return jsonError('depth debe ser un entero >= 0', 400);
-			}
-			depth = n;
-		}
-
-		await ensureSchema();
-		const select = resolveSelectColumns(knownColumns(global), parsedSelect.select);
-		const doc = await getDb().get(slug, slug, select ? { select } : undefined);
-		if (!doc) return notFoundResponse();
-		if (readResolution !== true) {
-			const constrained = await resolveNestedWhere(slug, mergeWhere({ id: { equals: slug } }, readResolution));
-			if ('error' in constrained) return jsonError(constrained.error, 400);
-			const matches = await getDb().list(slug, { where: constrained.where, limit: 1 });
-			if (!matches[0]) return notFoundResponse();
-		}
-		const [result] = await populate(global, [doc], depth, { populate: parsedPopulate.populate, select });
-		const [visible] = await stripFieldAccess({ owner: global, req: accessReq, docs: [result ?? doc] });
-		return new Response(JSON.stringify(visible ?? null), {
+		const flexicms = getFlexicms();
+		const doc = await flexicms.findGlobal({
+			slug,
+			depth,
+			select: parsedSelect.select,
+			populate: parsedPopulate.populate,
+			joins: parsedJoins.joins,
+			overrideAccess: false,
+			user: locals.user,
+			context: hookContext,
+		});
+		return new Response(JSON.stringify(doc ?? null), {
 			status: 200,
 			headers: { 'Content-Type': 'application/json' },
 		});
 	} catch (error) {
-		return respondDbError(error);
+		return handleLocalError({ error, config: flexicmsConfig, global, user: locals.user, context: hookContext, flexicms: getFlexicms() });
 	}
 };
 
+/** R4 — POST /api/globals/{global}: delega en `flexicms.updateGlobal` y devuelve el doc en crudo. */
 export const POST: APIRoute = async ({ request, params, locals }) => {
 	const slug = params.global;
 	if (!slug) return jsonError('Missing parameters', 400);
 	const global = getGlobal(slug);
 	if (!global) return jsonError(`Unknown global: ${slug}`, 404);
+
+	const custom = await tryDispatchCustom(getFlexicms(), flexicmsConfig, request, ['globals', slug], locals.user);
+	if (custom) return custom;
 
 	let body: Record<string, unknown>;
 	try {
@@ -78,56 +81,22 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
 		return jsonError('Invalid JSON body', 400);
 	}
 
+	const hookContext = createHookContext();
 	try {
-		const accessReq = buildAccessRequest(global, locals.user, flexicmsConfig);
-		const updateResolution = await resolveAccess({
-			owner: global,
-			operation: 'update',
-			req: accessReq,
+		const flexicms = getFlexicms();
+		const doc = await flexicms.updateGlobal({
+			slug,
 			data: body,
-		});
-		if (updateResolution !== true) {
-			return forbiddenResponse();
-		}
-
-		await ensureSchema();
-		const writeBody = await filterFieldsByAccess({
-			owner: global,
-			operation: 'update',
-			req: accessReq,
-			body,
-		});
-		const data = buildPatch(global, writeBody);
-		const validationErrors = validateFieldsData(global.fields, data, {
-			data,
-			operation: 'update',
+			overrideAccess: false,
+			user: locals.user,
 			req: request,
+			context: hookContext,
 		});
-		if (validationErrors.length > 0) {
-			return new Response(JSON.stringify({ errors: validationErrors }), {
-				status: 400,
-				headers: { 'Content-Type': 'application/json' },
-			});
-		}
-		const invalid = await findInvalidRelations(global, data);
-		if (invalid.length > 0) {
-			return jsonError(
-				`Referencias de relación inválidas: ${invalid
-					.map((p) => `${p.field}: ${p.invalidIds.join(', ')}`)
-					.join('; ')}`,
-				400,
-			);
-		}
-		let doc = await getDb().update(slug, slug, data);
-		if (!doc) {
-			doc = await getDb().create(slug, { id: slug, ...data });
-		}
-		const [visible] = await stripFieldAccess({ owner: global, req: accessReq, docs: [doc] });
-		return new Response(JSON.stringify(visible), {
+		return new Response(JSON.stringify(doc), {
 			status: 200,
 			headers: { 'Content-Type': 'application/json' },
 		});
 	} catch (error) {
-		return respondDbError(error);
+		return handleLocalError({ error, config: flexicmsConfig, global, user: locals.user, context: hookContext, flexicms: getFlexicms() });
 	}
 };

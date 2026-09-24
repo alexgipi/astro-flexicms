@@ -7,6 +7,7 @@ import { hiddenFieldNames } from "../../../lib/auth/fields";
 import { buildAccessRequest, resolveAccess } from "../../../lib/access";
 import { DEFAULT_LIMIT } from "../../../lib/pagination";
 import { columnsKey, sanitizeColumns } from "../../../lib/preferences";
+import { flattenContainerFields } from "../../../lib/layout";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -37,7 +38,7 @@ if (coll) {
 }
 
 const hidden = new Set(coll ? hiddenFieldNames(coll) : []);
-const fields = (coll?.fields ?? [])
+const fields = flattenContainerFields(coll?.fields ?? [])
 	.filter((f) => !hidden.has(f.name))
 	.map((f) => ({
 		name: f.name,

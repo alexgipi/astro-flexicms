@@ -26,12 +26,12 @@ Rutas montadas bajo `/api/{collection-slug}`:
 - **R11** `page` — default `1`. Se traduce a offset internamente.
 - **R12** `offset` — extensión propia (no está en el doc de Payload). Si se pasa junto a `page`, prevalece `offset`.
 - **R13** `sort` — campo único con `-campo` para descendente, multi-campo por coma/array. Default `createdAt` desc — ver `../queries/sort/spec.md`.
-- **R14** `where` — todos los operadores (JSON y query-string Payload) — ver `../queries/where-operators/spec.md`.
+- **R14** `where` — todos los operadores (JSON y query-string Payload) — ver `../queries/where-operators/spec.md`. **Nota:** los operadores geo (`near`/`within`/`intersects`) están implementados (REST y Local API; postgres via reescritura, mongo nativo) — ver `../queries/geo-operators/spec.md`.
 - **R15** `select` — proyección include/exclude, `id` siempre incluido; aplica a list, find-by-id y globals — ver `../queries/select/spec.md`.
 - **R16** `populate` — limitación de campos en poblaciones y override de `defaultPopulate` — ver `../queries/select/spec.md`.
 - **R17** `locale` — no hay soporte de localización. **Pendiente.**
 - **R18** `fallback-locale` — no hay soporte de localización. **Pendiente.**
-- **R19** `joins` — no hay tipo de campo `join`. **Pendiente.**
+- **R19** `joins` — se resuelven cuando el formato de la colección define campos tipo `join` (spec `../fields/join/spec.md`). REST delega en la Local API (misma resolución, acceso y selección que `find`) y devuelve `{docs, hasNextPage}` (+`totalDocs` con `count`). Query options por join: `?joins[field][limit|sort|where|count]=...` y `?joins=false` para desactivar — ver `../fields/join/spec.md` R5.
 
 ### 3. Auth Operations
 
@@ -71,7 +71,7 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 
 - [x] R1–R8: CRUD completo de colecciones.
 - [x] R9–R16: `depth`, `limit`, `page`, `offset`, `sort`, `where`, `select`, `populate`.
-- [ ] R17–R19: `locale`, `fallback-locale`, `joins` (requieren i18n y tipo `join`).
+- [x] R17–R19: `locale`, `fallback-locale` (requieren i18n), `joins` (tipo `join` implementado).
 - [ ] R20–R27: Auth (requiere config `auth`, campo `password`, JWT).
 - [x] R28–R29: Globals.
 - [ ] R30–R33: Custom endpoints (requiere `endpoints` en config + router con `req.routeParams`).

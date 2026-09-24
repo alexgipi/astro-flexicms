@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/collapsible.md` (Payload)
 - **Ámbito:** campo `collapsible`: envuelve campos en un contenedor plegable en el Admin. Las opciones comunes viven en `../common/spec.md`; aquí solo las específicas del tipo.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-22
 - **Prerrequisitos:** `specs/fields/common/spec.md` y la Fase UI de campos.
 
 ## Contexto
@@ -21,7 +21,7 @@ interface CollapsibleField extends FieldBase {
 }
 ```
 
-- **R1.1** `label` (texto o `{ singular, plural }`) y `fields` requeridos.
+- **R1.1** `label` (string, requerido) y `fields` requeridos. En Payload `label` acepta también función/componente React; en FlexiCMS las funciones/componentes están fuera de scope (common R9) → `label: string`.
 - **R1.2** Sin `name` ni valor: transparente a datos.
 
 ### R2 — Opciones específicas
@@ -54,9 +54,9 @@ interface CollapsibleField extends FieldBase {
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `CollapsibleField` en la unión.
-- [ ] Transparente a datos (paths normales).
-- [ ] Collapsible con `label` y `admin.initCollapsed` en la vista de edición.
+- [x] `CollapsibleField` en la unión.
+- [x] Transparente a datos (paths normales; verificado con `flattenContainerFields`).
+- [x] Collapsible con `label` y `admin.initCollapsed` en la vista de edición (SSR).
 
 ## Desviaciones del contrato
 

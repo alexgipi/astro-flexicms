@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-09
-- **Estado parcial**: REST `select`/`populate`/`defaultPopulate` implementado (R1–R7, R9–R13). Pendientes: R8 (group/array), R14 (upload), R15/R16 (forceSelect, requiere hooks) y R17–R22 (Local API, bloqueado).
+- **Última actualización:** 2026-09-21
+- **Estado implementado**: REST `select`/`populate`/`defaultPopulate` y `forceSelect` (Collection) + Local API (`find`/`findByID`/`findGlobal` + `populate`). Pendientes: R8 (group/array), R14 (upload, `defaultPopulate` de upload) y R16 (`forceSelect` en Global — Payload no documenta `forceSelect` en Global; se mantiene solo en `Collection`, ver spec.md R15).
 
 ## Estado actual (implementado)
 
@@ -21,22 +21,23 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 |---|--------|-----------|---------|
 | G1 | `select` anidado en `group`/`array` no existe | R8 | Requiere los campos `group`/`array` |
 | G2 | `defaultPopulate` + uploads: `filename` junto a `url` | R14 | Requiere el campo `upload` |
-| G3 | `forceSelect` sin soporte | R15/R16 | Requiere la capa de hooks (`beforeRead`/`afterRead`) |
-| G4 | No existe la capa Local API | R17–R22 | Bloqueado |
+| G3 | ~~`forceSelect` sin soporte~~ (resuelto, Collection) | R15 | `resolveSelectColumns(known, raw, force)` en `src/lib/select.ts` + `Collection.forceSelect` (`src/lib/flexi/types.ts`) + `relateSelect` (`src/lib/populate.ts`) |
+| G4 | ~~No existe la capa Local API~~ (resuelto) | R17–R22 | Capa Local API comparte `parseSelect`/`parsePopulate`/`resolveSelectColumns`/`populate` |
 
-## Enfoque de implementación (futuro)
+> R16 (`forceSelect` en Global): Payload no documenta `forceSelect` para Global (solo `Collection`, ver spec.md R15); se mantiene pendiente como no soportado por el contrato.
+
+## Enfoque de implementación
 
 - **G1/R8**: al crear `group`/`array`, ampliar `parseSelect`/`resolveSelectColumns` y la proyección de ambos adaptadores para dotted paths.
 - **G2/R14**: al crear `upload`, incluir `filename` en el select al poblar con `defaultPopulate` (si `url` está).
-- **G3/R15–R16**: propiedad `forceSelect` en `Collection`; los campos forzados se añaden a la proyección antes de `beforeRead`/`afterRead`.
-- **G4/R17–R22**: capa Local API reutilizando `parseSelect`/`parsePopulate`/`resolveSelectColumns` y `populate`.
+- **G3/R15 (hecho)**: `Collection.forceSelect` → `resolveSelectColumns(known, raw, force)`; aplicado en find/findByID y en `relateSelect` (poblaciones de relaciones).
+- **G4/R17–R22 (hecho)**: capa Local API (`find`/`findByID`/`findGlobal`) reutilizando `parseSelect`/`parsePopulate`/`resolveSelectColumns` y `populate`; REST delega en la Local API.
 
 ## Orden sugerido
 
 1. R1–R7, R9–R13 — completado.
 2. G1 → con `group`/`array`. G2 → con `upload`.
-3. G3 → con la capa de hooks.
-4. G4 → con la capa Local API.
+3. G3 y G4 → resueltos con la capa de hooks + Local API (ambas completadas).
 
 ## Riesgos
 

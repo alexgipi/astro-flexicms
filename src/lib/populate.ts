@@ -1,8 +1,9 @@
-import type { Collection } from './flexi';
+import type { Collection, Global } from './flexi';
 import { getCollection, getDb } from './collections';
-import type { PopulateType, SelectType } from './db';
+import type { DatabaseAdapter, PopulateType, SelectType } from './db';
 import { knownColumns, resolveSelectColumns } from './select';
-import { hiddenFieldNames } from './auth/fields';
+import { hiddenFieldNames, stripHiddenFields } from './auth/fields';
+import { flattenContainerFields, type FlattenedField } from './layout';
 
 const refIds = (value: unknown): string[] => {
 	if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string');
@@ -12,18 +13,20 @@ const refIds = (value: unknown): string[] => {
 
 const HARD_MAX_DEPTH = 8;
 
-function relationFields(collection: Collection): Collection['fields'] {
-	return collection.fields.filter((f) => f.type === 'relationship' && f.relationTo);
+function relationFields(collection: Collection | Global): FlattenedField[] {
+	return flattenContainerFields(collection.fields).filter(
+		(f) => f.type === 'relationship' && f.relationTo,
+	);
 }
 
 async function resolveLevel(
-	collection: Collection,
+	collection: Collection | Global,
 	docs: Record<string, unknown>[],
 	remainingDepth: number,
 	populateOptions?: PopulateType,
 	levelSelect?: string[],
+	db: DatabaseAdapter = getDb(),
 ): Promise<Record<string, unknown>[]> {
-	const db = getDb();
 	const fields = relationFields(collection);
 
 	const effective = fields
@@ -61,11 +64,14 @@ async function resolveLevel(
 			const childDepth = depth - 1;
 			const resolvedRows =
 				childDepth > 0 && rows.length > 0
-					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select)
+					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db)
 					: rows;
+			// Los docs referenciados nunca exponen sus campos ocultos/internos de auth
+			// al hydrate del populate (parity Payload: `hidden` no viaja en relaciones).
+			const stripped = stripHiddenFields(resolvedRows, relCollection);
 
 			byId[field.name] = Object.fromEntries(
-				resolvedRows.map((row) => [String(row.id), row]),
+				stripped.map((row) => [String(row.id), row]),
 			);
 		}),
 	);
@@ -91,12 +97,10 @@ async function resolveLevel(
 	});
 }
 
-function relateSelect(collection: Collection, raw: SelectType | undefined): string[] | undefined {
-	let resolved = resolveSelectColumns(knownColumns(collection), raw);
-	if (raw === undefined && collection.defaultPopulate !== undefined) {
-		resolved = resolveSelectColumns(knownColumns(collection), collection.defaultPopulate);
-	}
-	return resolved;
+function relateSelect(collection: Collection | Global, raw: SelectType | undefined): string[] | undefined {
+	const force = 'forceSelect' in collection ? (collection as Collection).forceSelect ?? [] : [];
+	const base = raw ?? collection.defaultPopulate;
+	return resolveSelectColumns(knownColumns(collection), base, force);
 }
 
 export interface PopulateOptions {
@@ -105,11 +109,12 @@ export interface PopulateOptions {
 }
 
 export async function populate(
-	collection: Collection,
+	collection: Collection | Global,
 	docs: Record<string, unknown>[],
 	depth: number,
 	options: PopulateOptions = {},
+	db: DatabaseAdapter = getDb(),
 ): Promise<Record<string, unknown>[]> {
 	if (depth <= 0 || docs.length === 0) return docs;
-	return resolveLevel(collection, docs, Math.min(depth, HARD_MAX_DEPTH), options.populate, options.select);
+	return resolveLevel(collection, docs, Math.min(depth, HARD_MAX_DEPTH), options.populate, options.select, db);
 }

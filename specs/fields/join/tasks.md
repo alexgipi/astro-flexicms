@@ -2,26 +2,42 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** **bloqueado** hasta que exista la arquitectura de Local API / capa de read reutilizable.
+- **Última actualización:** 2026-09-21
+- **Estado:** **implementado ✔** (desbloqueado por la Local API, spec L34; parity R5/R6).
 
 ## Fase 0 — Bloqueante (roadmap Local API)
 
-- [ ] Arquitectura de Local API o capa de read reutilizable para REST y Local API
+- [x] Arquitectura de Local API o capa de read reutilizable para REST y Local API
 
-## Fase 1 — Tipos y config (adelantable)
+## Fase 1 — Tipos y config
 
-- [ ] `JoinField` en la unión (`src/lib/flexi/types.ts`)
-- [ ] `validateConfig`: `collection` existe; `on` es relationship hacia esta colección; `defaultLimit`/`maxDepth` >= 0
+- [x] `JoinField` en la unión (`src/lib/flexi/types.ts`) — `collection`, `on`, `where?`, `defaultLimit?`, `defaultSort?`, `maxDepth?`, `admin.defaultColumns?`
+- [x] `validateConfig`: `collection` existe; `on` es relationship/upload hacia esta colección; límites y `where` (`validateFieldConfig` + `validateJoinTargets` en `src/lib/flexi/config-helpers.ts`)
+- [x] Validación de `defaultSort` y `admin.defaultColumns` contra columnas conocidas de la colección objetivo
 
-## Fase 2 — Resolución en read
+## Fase 2 — Resolución en read (shape parity R5)
 
-- [ ] Query `collection` con `{ [on]: { equals: id } }` + `where` + `defaultLimit` + `maxDepth`
-- [ ] Acceso `read` sobre `collection`; `hidden` excluye
-- [ ] Paginación (limit total) documentada y estable
+- [x] Query `collection` con `{ [on]: { equals/contains: id } }` + `where` + `defaultLimit` + `maxDepth` (`resolveJoins` en `src/lib/local-api/operations.ts`)
+- [x] Acceso `read` sobre `collection`; `hidden` excluye (off con `showHiddenFields`)
+- [x] Shape `{docs, hasNextPage}` con probe `limit + 1`; `totalDocs` vía `countOperation` solo con `count: true`
+- [x] `defaultSort` del campo + options por join (`joins[field]`: `limit`/`where`/`sort`/`count`) y `joins: false`
+- [x] Helper `parseSortParam` (`src/lib/parse-sort.ts`) reutilizado por `?sort=` de listados
+- [x] REST: `parseJoins` (`src/lib/parse-joins.ts`) + wiring en `[col].ts`, `[col]/[id].ts`, `globals/[global].ts`; `?joins[field][prop]=...`
 
-## Fase 3 — Verificación
+## Fase 3 — Admin (R6)
 
-- [ ] Un `join` devuelve los docs que apuntan al documento en la API
-- [ ] `where`/`defaultLimit`/`maxDepth` aplican correctamente
-- [ ] Sin permiso `read` sobre `collection` no se expone
+- [x] Meta de join en `form-meta.ts` (`joinTypeLabel`, `joinColumns` resueltos con `useAsTitle` por columna relación, `disableRowTypes`, `allowCreate`)
+- [x] `JoinField.svelte` (tabla read-only con Type + columnas + "Ver todos" + "Nuevo {target}") y branch en `FieldRenderer.svelte`; celdas de columnas relación renderizan el `useAsTitle` del target (fallback `id`), espejo del listado (`CollectionView.renderRelation`)
+- [x] SSR: `resolveJoins(..., { depth: 1 })` en `src/pages/admin/c/[collection]/[id].astro` y `src/pages/admin/g/[global].astro` (globals ahora SSR con `initial` en `GlobalView`, ya no fetchean on-mount)
+- [x] `field-form.ts`: `join` nunca se serializa al body (formats como read-only)
+- [x] `populate.ts`: los docs referenciados se strippean de campos ocultos de su colección (`password`, `_verificationToken`, …) — antes viajaban enteros a depth ≥1 (seguridad, parity Payload)
+- [ ] **Fuera de alcance:** drawer inline de creación (requiere `GET /api/admin/form-meta`, `DocForm` `prefill`/`embedded`, refresh del join)
+
+## Fase 4 — Verificación
+
+- [x] Un `join` devuelve `{docs, hasNextPage}` (+`totalDocs` con count) en Local API y REST
+- [x] `defaultSort`/`joins.sort`/`joins.limit`/`joins.where`/`joins.count` aplican correctamente; `joins: false` desactiva
+- [x] Sin permiso `read` sobre `collection` no se expone (`overrideAccess:false` → `{docs:[],hasNextPage:false}`; con override, paridad Payload)
+- [x] Admin SSR muestra la tabla con Type y columnas efectivas; columnas relación renderizan `useAsTitle`; sin volcar secrets (`password`/`_verificationToken`)
+
+> Verificado en `scripts/local-api-test.ts` (90/90) + `scripts/joins-test.ts` (24/24): shape + parity de options en Local API y REST, errores 400 (limit/opción/where inválidos), owner poblado con `email` (useAsTitle) y sin campos ocultos, admin SSR (Type + columnas + useAsTitle + sin secrets) y aislamiento entre docs. Tipo `join` no persistido y `select:{}` (no se proyecta) siguen cubiertos.

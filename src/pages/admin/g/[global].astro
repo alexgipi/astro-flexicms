@@ -5,20 +5,53 @@ import flexicmsConfig from "../../../../flexicms.config";
 import { getGlobal } from "../../../lib/flexi/config-helpers";
 import { sanitizeFields } from "../../../lib/flexi/client-field";
 import { toNestedFieldMeta } from "../../../lib/admin/form-meta";
+import { getFlexicms } from "../../../lib/local-api";
+import { resolveJoins } from "../../../lib/local-api/operations";
+import { createHookContext } from "../../../lib/hooks/context";
+import { ensureSchema } from "../../../lib/collections";
 
 const { global } = Astro.params as { global?: string };
 const g = global ? getGlobal(flexicmsConfig, global) : undefined;
+const user = Astro.locals.user ?? null;
 const title = g?.label ?? (global ? global : "No encontrado");
-const fields = g ? sanitizeFields(g.fields).map((f) => toNestedFieldMeta(f)) : [];
+const fields = g ? sanitizeFields(g.fields).map((f) => toNestedFieldMeta(f, flexicmsConfig)) : [];
+
+let doc: Record<string, unknown> | null = null;
+let notFound = false;
+
+if (g) {
+	await ensureSchema();
+	try {
+		const flexicms = getFlexicms();
+		const context = createHookContext();
+		const loaded = await flexicms.findGlobal({
+			slug: g.slug,
+			user,
+			context,
+			overrideAccess: false,
+		});
+		// Igual que en colecciones: las filas del join se resuelven con `depth: 1`
+		// para que las columnas relación rendericen el `useAsTitle` del target.
+		const [enriched] = await resolveJoins(flexicms, g, [loaded], {
+			user,
+			context,
+			overrideAccess: false,
+			depth: 1,
+		});
+		doc = enriched ?? null;
+	} catch {
+		notFound = true;
+	}
+}
 ---
 
 <AdminLayout title={title}>
-	{g ? (
-		<GlobalView slug={g.slug} label={g.label} fields={fields} client:load />
+	{g && doc ? (
+		<GlobalView slug={g.slug} label={g.label} fields={fields} initial={doc} client:load />
 	) : (
 		<section class="admin-notfound">
 			<h1>No encontrado</h1>
-			<p>No existe el global <code>{global}</code>.</p>
+			<p>No existe el global <code>{global}</code> o no tienes permiso para verlo.</p>
 			<a href="/admin">← Volver al dashboard</a>
 		</section>
 	)}

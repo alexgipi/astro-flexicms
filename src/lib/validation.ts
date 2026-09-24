@@ -1,5 +1,6 @@
 import type { CollectionField, ValidateContext } from './flexi/types';
 import { resolveBlocks } from './flexi/blocks';
+import { flattenContainerFields } from './layout';
 
 export interface FieldError {
 	field: string;
@@ -33,7 +34,7 @@ export function email(value: unknown): boolean {
 	return typeof value === 'string' && value.trim() !== '' && EMAIL_REGEX.test(value.trim());
 }
 
-const label = (field: CollectionField): string => field.label ?? field.name;
+const label = (field: CollectionField): string => field.label ?? (field as { name?: string }).name ?? 'campo';
 const requiredMsg = (field: CollectionField): string =>
 	`El campo ${label(field)} es obligatorio`;
 const emptyString = (value: unknown): boolean =>
@@ -87,6 +88,32 @@ export function defaultValidateType(
 			const date = new Date(String(value));
 			if (Number.isNaN(date.getTime())) {
 				return `El campo ${label(field)} debe ser una fecha válida (ISO 8601 o timestamp)`;
+			}
+			return true;
+		}
+		case 'point': {
+			if (field.required === true && (value === null || value === undefined)) {
+				return requiredMsg(field);
+			}
+			if (value === null || value === undefined || value === '') return true;
+			const raw = Array.isArray(value)
+				? value
+				: typeof value === 'object' && value !== null
+					? [Number((value as Record<string, unknown>).lng ?? (value as Record<string, unknown>).lon), Number((value as Record<string, unknown>).lat)]
+					: null;
+			if (raw === null || raw.length !== 2) {
+				return `El campo ${label(field)} debe ser [longitud, latitud]`;
+			}
+			const lng = Number(raw[0]);
+			const lat = Number(raw[1]);
+			if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+				return `El campo ${label(field)} debe contener números válidos`;
+			}
+			if (lat < -90 || lat > 90) {
+				return `El campo ${label(field)} tiene una latitud fuera de rango (-90..90)`;
+			}
+			if (lng < -180 || lng > 180) {
+				return `El campo ${label(field)} tiene una longitud fuera de rango (-180..180)`;
 			}
 			return true;
 		}
@@ -169,6 +196,9 @@ export function defaultValidateType(
 			}
 			return true;
 		}
+		case 'join':
+		case 'ui':
+			return true;
 		default:
 			break;
 	}
@@ -234,7 +264,7 @@ export function validateFieldValue(
 	if (field.validate !== undefined) {
 		const result = field.validate(value, ctx);
 		if (result === true || typeof result === 'string') return result;
-		return `El campo ${field.label ?? field.name} no es válido`;
+		return `El campo ${field.label ?? (field as { name?: string }).name ?? 'campo'} no es válido`;
 	}
 	return defaultValidateType(field, value);
 }
@@ -260,7 +290,8 @@ export function validateFieldsData(
 		event: args.event,
 	};
 	const errors: FieldError[] = [];
-	for (const field of fields) {
+	const expanded = flattenContainerFields(fields);
+	for (const field of expanded) {
 		if (field.hidden === true || field.writeProtected === true) continue;
 		if (field.admin?.condition) {
 			const visible = field.admin.condition(
@@ -374,7 +405,7 @@ export function applyFieldDefaults(
 	data: Record<string, unknown>,
 	args: DefaultValueArgs,
 ): void {
-	for (const field of fields) {
+	for (const field of flattenContainerFields(fields)) {
 		if (data[field.name] !== undefined) continue;
 		const defaultValue = (field as { defaultValue?: unknown }).defaultValue;
 		if (defaultValue === undefined || defaultValue === null) continue;

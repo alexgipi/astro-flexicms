@@ -5,6 +5,7 @@ import flexicmsConfig from "../../../../../flexicms.config";
 import { getCollection } from "../../../../lib/collections";
 import { buildFormMeta } from "../../../../lib/admin/form-meta";
 import { buildAccessRequest, resolveAccess } from "../../../../lib/access";
+import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -18,7 +19,10 @@ if (coll) {
 	const createRes = await resolveAccess({ owner: coll, operation: "create", req });
 	canCreate = createRes === true;
 	if (canCreate) {
-		meta = await buildFormMeta({ collection: coll, user, config: flexicmsConfig, mode: "create" });
+		// El meta conserva los contenedores de layout (row/collapsible/tabs) como
+		// nodos de presentación; `getCollection` los aplana (no vale para el form).
+		const rawColl = getRawCollection(flexicmsConfig, collection ?? "");
+		if (rawColl) meta = await buildFormMeta({ collection: rawColl, user, config: flexicmsConfig, mode: "create" });
 	}
 }
 

@@ -1,6 +1,7 @@
-import type { BlockConfig, Collection, CollectionField, FlexiCmsConfig, Global } from './types';
+import type { BlockConfig, Collection, CollectionField, Endpoint, FlexiCmsConfig, Global } from './types';
 import { normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { resolveBlocks, globalBlocks } from './blocks';
+import { flattenContainerFields } from '../layout';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	return config.collections.find((c) => c.slug === slug);
@@ -46,6 +47,25 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		}
 	}
 
+	const validateEndpoints = (scope: string, endpoints: Endpoint[] | undefined) => {
+		for (const ep of endpoints ?? []) {
+			if (typeof ep.path !== 'string' || !ep.path.startsWith('/')) {
+				errors.push(`${scope}: endpoint '${ep.method} ${ep.path}' — 'path' debe empezar con '/'`);
+			}
+			if (typeof ep.handler !== 'function') {
+				errors.push(`${scope}: endpoint '${ep.method} ${ep.path}' — falta 'handler'`);
+			}
+		}
+	};
+	validateEndpoints('config', config.endpoints);
+	for (const collection of config.collections) {
+		validateEndpoints(`collection '${collection.slug}'`, collection.endpoints);
+	}
+	for (const slug of globalSlugs) {
+		const global = config.globals?.find((g) => g.slug === slug);
+		if (global) validateEndpoints(`global '${slug}'`, global.endpoints);
+	}
+
 	for (const slug of globalSlugs) {
 		if (collections.has(slug)) {
 			errors.push(`global '${slug}' colisiona con el slug de una colección`);
@@ -61,6 +81,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 
 	for (const collection of config.collections) {
 		validateFields(collection.slug, collection.fields, collections, errors);
+		validateJoinTargets(collection, config, errors);
 		validateAdmin(collection, errors);
 		validateAuth(collection, errors);
 		validateAccess(collection.slug, collection.access, COLLECTION_ACCESS_OPS, errors);
@@ -97,6 +118,11 @@ const IMPLEMENTED_FIELD_TYPES = [
 	'array',
 	'blocks',
 	'group',
+	'row',
+	'collapsible',
+	'tabs',
+	'join',
+	'point',
 ];
 
 /** Tipos que aceptan `options` (`{ label, value }[]`). */
@@ -150,7 +176,7 @@ function validateAuth(collection: Collection, errors: string[]): void {
 	if (auth.verify) {
 		// El campo `email` se inyecta automáticamente (B1); la validación existe
 		// por si la colección redefine `email` de forma incompatible.
-		const emailField = collection.fields.find((f) => f.name === 'email');
+		const emailField = flattenContainerFields(collection.fields).find((f) => f.name === 'email');
 		if (emailField && emailField.type !== 'text' && emailField.type !== 'email') {
 			errors.push(`${collection.slug}.auth.verify: el campo 'email' debe ser de tipo 'text' o 'email'`);
 		}
@@ -159,7 +185,7 @@ function validateAuth(collection: Collection, errors: string[]): void {
 	if (auth.loginWithUsername.enabled) {
 		// El campo `username` se inyecta automáticamente (B4); la validación existe
 		// por si la colección redefine `username` de forma incompatible.
-		const usernameField = collection.fields.find((f) => f.name === 'username');
+		const usernameField = flattenContainerFields(collection.fields).find((f) => f.name === 'username');
 		if (usernameField && usernameField.type !== 'text') {
 			errors.push(`${collection.slug}.auth.loginWithUsername: el campo 'username' debe ser de tipo 'text'`);
 		}
@@ -179,7 +205,7 @@ function validateAdmin(
 	const admin = collection.admin;
 	if (!admin) return;
 
-	const fields = resolveAuthFields(collection);
+	const fields = flattenContainerFields(resolveAuthFields(collection));
 
 	if (admin.useAsTitle !== undefined && !fields.some((f) => f.name === admin.useAsTitle)) {
 		errors.push(`${collection.slug}.admin.useAsTitle: campo '${admin.useAsTitle}' no existe`);
@@ -227,24 +253,25 @@ export function validateFieldConfig(
 	relationTargets: Set<string>,
 	checkRelationExistence = true,
 ): void {
+	const fieldName = (field as { name?: string }).name ?? `<${field.type}>`;
 	if (!IMPLEMENTED_FIELD_TYPES.includes(field.type)) {
 		errors.push(
-			`${owner}.${field.name}: type '${field.type}' no está implementado todavía (ver specs/fields/common, Fase 8)`,
+			`${owner}.${fieldName}: type '${field.type}' no está implementado todavía (ver specs/fields/common, Fase 8)`,
 		);
 	}
 	if (field.type === 'relationship' && !field.relationTo) {
-		errors.push(`${owner}.${field.name}: type 'relationship' requiere 'relationTo'`);
+		errors.push(`${owner}.${fieldName}: type 'relationship' requiere 'relationTo'`);
 	}
 	if (field.type === 'upload' && !field.relationTo) {
-		errors.push(`${owner}.${field.name}: type 'upload' requiere 'relationTo'`);
+		errors.push(`${owner}.${fieldName}: type 'upload' requiere 'relationTo'`);
 	}
 	if (field.relationTo !== undefined && field.type !== 'relationship' && field.type !== 'upload') {
 		errors.push(
-			`${owner}.${field.name}: 'relationTo' solo es válido con type 'relationship'/'upload'`,
+			`${owner}.${fieldName}: 'relationTo' solo es válido con type 'relationship'/'upload'`,
 		);
 	}
-	if (field.maxDepth !== undefined && field.type !== 'relationship') {
-		errors.push(`${owner}.${field.name}: 'maxDepth' solo es válido con type 'relationship'`);
+	if (field.maxDepth !== undefined && field.type !== 'relationship' && field.type !== 'join') {
+		errors.push(`${owner}.${fieldName}: 'maxDepth' solo es válido con type 'relationship'/'join'`);
 	}
 	if (field.type === 'array') {
 		const arrayField = field as CollectionField & { fields?: CollectionField[]; minRows?: number; maxRows?: number };
@@ -358,10 +385,86 @@ export function validateFieldConfig(
 			}
 		}
 	}
+	if (field.type === 'row' || field.type === 'collapsible') {
+		const containerField = field as CollectionField & { fields?: CollectionField[]; label?: unknown };
+		if (!Array.isArray(containerField.fields) || containerField.fields.length === 0) {
+			errors.push(`${owner}.${field.type}: type '${field.type}' requiere 'fields' (array no vacío)`);
+		} else {
+			for (const nested of containerField.fields) {
+				validateFieldConfig(
+					`${owner}.${field.type}`,
+					nested,
+					errors,
+					containerField.fields,
+					relationTargets,
+					checkRelationExistence,
+				);
+			}
+		}
+		if (field.type === 'collapsible' && (typeof containerField.label !== 'string' || containerField.label.trim() === '')) {
+			errors.push(`${owner}.collapsible: requiere 'label' (string no vacío)`);
+		}
+		return;
+	}
+	if (field.type === 'tabs') {
+		const tabsField = field as CollectionField & { tabs?: { label?: string; name?: string; fields?: CollectionField[] }[] };
+		const tabsArr = Array.isArray(tabsField.tabs) ? tabsField.tabs : [];
+		if (tabsArr.length === 0) {
+			errors.push(`${owner}.tabs: type 'tabs' requiere 'tabs' (array no vacío)`);
+			return;
+		}
+		const seen = new Set<string>();
+		tabsArr.forEach((tab, i) => {
+			const tabOwner = `${owner}.tabs[${i}]`;
+			if (tab === null || typeof tab !== 'object') {
+				errors.push(`${tabOwner}: cada tab debe ser un objeto`);
+				return;
+			}
+			const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
+			const hasLabel = typeof tab.label === 'string' && tab.label.trim() !== '';
+			if (tabName === undefined && !hasLabel) {
+				errors.push(`${tabOwner}: cada tab requiere 'name' o 'label'`);
+			}
+			const tabFields = Array.isArray(tab.fields) ? tab.fields : [];
+			if (tabFields.length === 0) {
+				errors.push(`${tabOwner}: tab requiere 'fields' (array no vacío)`);
+			}
+			if (tabName !== undefined) {
+				if (seen.has(tabName)) errors.push(`${tabOwner}: tab 'name' duplicado '${tabName}'`);
+				seen.add(tabName);
+			}
+			for (const tabField of tabFields) {
+				validateFieldConfig(tabOwner, tabField, errors, tabFields, relationTargets, checkRelationExistence);
+			}
+		});
+		return;
+	}
 	if (field.hasMany !== undefined && !HAS_MANY_FIELD_TYPES.includes(field.type)) {
 		errors.push(
 			`${owner}.${field.name}: 'hasMany' solo es válido con type '${HAS_MANY_FIELD_TYPES.join('/')}'`,
 		);
+	}
+	if (field.type === 'join') {
+		const joinField = field as CollectionField & { collection?: unknown; on?: unknown; defaultLimit?: unknown; maxDepth?: unknown; where?: unknown };
+		if (typeof joinField.collection !== 'string' || joinField.collection.trim() === '') {
+			errors.push(`${owner}.${field.name}: type 'join' requiere 'collection' (slug string no vacío)`);
+		} else if (checkRelationExistence && !relationTargets.has(joinField.collection)) {
+			errors.push(
+				`${owner}.${field.name}: join 'collection' apunta a la colección inexistente '${joinField.collection}'`,
+			);
+		}
+		if (typeof joinField.on !== 'string' || joinField.on.trim() === '') {
+			errors.push(`${owner}.${field.name}: type 'join' requiere 'on' (path del relationship inverso)`);
+		}
+		for (const [opt, label] of [['defaultLimit', 'defaultLimit'], ['maxDepth', 'maxDepth']] as const) {
+			const v = joinField[opt];
+			if (v !== undefined && v !== null && (typeof v !== 'number' || !Number.isInteger(v) || v < 0)) {
+				errors.push(`${owner}.${field.name}: '${label}' debe ser un entero >= 0`);
+			}
+		}
+		if (joinField.where !== undefined && !isPlainWhere(joinField.where)) {
+			errors.push(`${owner}.${field.name}: 'where' debe ser un objeto Where válido`);
+		}
 	}
 	if (OPTIONS_FIELD_TYPES.includes(field.type) &&
 			!Array.isArray((field as { options?: unknown }).options)) {
@@ -398,7 +501,7 @@ export function validateFieldConfig(
 	}
 	if (field.type === 'slug') {
 		const source = field.useAsSlug ?? 'title';
-		const target = fields.find((f) => f.name === source);
+		const target = flattenContainerFields(fields).find((f) => f.name === source);
 		if (!target) {
 			errors.push(
 				`${owner}.${field.name}: type 'slug' requiere un campo '${source}' para autogenerar (usa 'useAsSlug')`,
@@ -434,11 +537,138 @@ function walkFieldTree(
 		} else if (field.type === 'group') {
 			const groupFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
 			walkFieldTree(groupFields, cb);
+		} else if (field.type === 'row' || field.type === 'collapsible') {
+			const containerFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
+			walkFieldTree(containerFields, cb);
+		} else if (field.type === 'tabs') {
+			const tabs = (field as CollectionField & { tabs?: { fields?: CollectionField[] }[] }).tabs ?? [];
+			for (const tab of tabs) walkFieldTree(tab.fields ?? [], cb);
 		} else if (field.type === 'blocks') {
 			const blocks = (field as CollectionField & { blocks?: BlockConfig[] }).blocks ?? [];
 			for (const block of blocks) walkFieldTree(block.fields ?? [], cb);
 		}
 	}
+}
+
+const WHERE_OPERATORS = ['equals', 'not_equals', 'contains', 'not_contains', 'like', 'exists', 'in', 'not_in', 'greater_than', 'greater_than_equal', 'less_than', 'less_than_equal'];
+
+/** Chequeo estructural de un `Where` (join R3.2): no valida contra el esquema de BD. */
+export function isPlainWhere(value: unknown, depth = 0): boolean {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	if (depth > 8) return false;
+	for (const [key, operand] of Object.entries(value)) {
+		if (key === 'and' || key === 'or') {
+			if (!Array.isArray(operand) || operand.some((w) => !isPlainWhere(w, depth + 1))) return false;
+			continue;
+		}
+		if (key === 'id' || key.startsWith('_')) continue;
+		if (typeof operand !== 'object' || operand === null || Array.isArray(operand)) return false;
+		for (const [op, val] of Object.entries(operand)) {
+			if (!WHERE_OPERATORS.includes(op)) return false;
+			if (Array.isArray(val) && val.length === 0) return false;
+		}
+	}
+	return true;
+}
+
+/** Busca un campo por path (soporta `on: 'group.subfield'`) dentro de los fields. */
+export function findFieldByPath(fields: readonly CollectionField[], path: string[]): CollectionField | undefined {
+	if (path.length === 0) return undefined;
+	const [head, ...rest] = path;
+	const field = flattenContainerFields(fields).find((f) => f.name === head);
+	if (!field || rest.length === 0) return field;
+	if (
+		field.type === 'group' ||
+		field.type === 'array' ||
+		field.type === 'row' ||
+		field.type === 'collapsible'
+	) {
+		return findFieldByPath((field as CollectionField & { fields?: CollectionField[] }).fields ?? [], rest);
+	}
+	if (field.type === 'blocks') {
+		const blockFields = resolveBlocks(field as CollectionField).flatMap((b) => b.fields);
+		return findFieldByPath(blockFields, rest);
+	}
+	if (field.type === 'tabs') {
+		const tabs = (field as CollectionField & { tabs?: { name?: string; fields?: CollectionField[] }[] }).tabs ?? [];
+		const tab = tabs.find((t) => t.name === head);
+		if (tab && rest.length > 0) {
+			return findFieldByPath(tab.fields ?? [], rest);
+		}
+		return tab && rest.length === 0 ? (tab as unknown as CollectionField) : undefined;
+	}
+	return undefined;
+}
+
+/**
+ * Validación cruzada de campos `join` (fields/join R3.1):
+ * `collection` existe y `on` es un `relationship`/`upload` de esa colección
+ * cuyo `relationTo` incluye la colección que contiene el join.
+ */
+function validateJoinTargets(collection: Collection, config: FlexiCmsConfig, errors: string[]): void {
+	const currentSlug = collection.slug;
+	walkFieldTree(collection.fields, (field) => {
+		if (field.type !== 'join') return;
+		const joinField = field as CollectionField & { collection?: unknown; on?: unknown };
+		const target = getCollection(config, String(joinField.collection ?? ''));
+		if (!target) return;
+		const onPath = String(joinField.on ?? '').split('.');
+		const onField = findFieldByPath(target.fields, onPath);
+		if (!onField) {
+			errors.push(
+				`${currentSlug}.${field.name}: join 'on' apunta al campo inexistente '${joinField.on}' en '${target.slug}'`,
+			);
+			return;
+		}
+		if (!['relationship', 'upload'].includes(onField.type)) {
+			errors.push(
+				`${currentSlug}.${field.name}: join 'on' '${joinField.on}' debe ser un campo 'relationship'/'upload' en '${target.slug}'`,
+			);
+			return;
+		}
+		const relTo = Array.isArray(onField.relationTo) ? onField.relationTo : [onField.relationTo];
+		if (!relTo.includes(currentSlug)) {
+			errors.push(
+				`${currentSlug}.${field.name}: join 'on' '${joinField.on}' debe apuntar hacia la colección actual ('${currentSlug}')`,
+			);
+		}
+
+		const targetColumns = new Set([
+			'id',
+			'createdAt',
+			'updatedAt',
+			...flattenContainerFields(target.fields)
+				.filter((f) => !['join', 'ui'].includes(f.type))
+				.map((f) => f.name),
+		]);
+		const joinSort = (joinField as { defaultSort?: unknown }).defaultSort;
+		if (joinSort !== undefined && joinSort !== null) {
+			if (typeof joinSort !== 'string' || joinSort.trim() === '') {
+				errors.push(`${currentSlug}.${field.name}: 'defaultSort' debe ser un string no vacío`);
+			} else {
+				for (const key of joinSort.split(',')) {
+					const name = key.replace(/^-/, '').trim();
+					if (name === '') {
+						errors.push(`${currentSlug}.${field.name}: 'defaultSort' contiene un campo vacío`);
+					} else if (!targetColumns.has(name)) {
+						errors.push(
+							`${currentSlug}.${field.name}: 'defaultSort' campo '${name}' no existe en '${target.slug}'`,
+						);
+					}
+				}
+			}
+		}
+		const joinAdmin = (field as { admin?: { defaultColumns?: unknown } }).admin;
+		if (Array.isArray(joinAdmin?.defaultColumns) && joinAdmin.defaultColumns.length > 0) {
+			for (const name of joinAdmin.defaultColumns) {
+				if (!targetColumns.has(name)) {
+					errors.push(
+						`${currentSlug}.${field.name}.admin.defaultColumns: campo '${name}' no existe en '${target.slug}'`,
+					);
+				}
+			}
+		}
+	});
 }
 
 /**
@@ -453,10 +683,13 @@ function validateGlobalBlocks(config: FlexiCmsConfig, errors: string[]): void {
 	const visit = (owner: string, fields: readonly CollectionField[]): void => {
 		for (const field of fields) {
 			if (field.type !== 'blocks') {
-				if (field.type === 'array') {
-					visit(owner, (field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
-				} else if (field.type === 'group') {
-					visit(owner, (field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
+				if (field.type === 'array' || field.type === 'group' || field.type === 'row' || field.type === 'collapsible') {
+					visit(owner, flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []));
+				} else if (field.type === 'tabs') {
+					const tabs = (field as CollectionField & { tabs?: { fields?: CollectionField[] }[] }).tabs ?? [];
+					for (const tab of tabs) {
+						visit(owner, flattenContainerFields(tab.fields ?? []));
+					}
 				}
 				continue;
 			}
@@ -472,7 +705,7 @@ function validateGlobalBlocks(config: FlexiCmsConfig, errors: string[]): void {
 				walkFieldTree(block.fields ?? [], (nested) => {
 					if (nested.unique === true) {
 						console.warn(
-							`FlexiCMS: '${owner}.${field.name}' — 'unique' en el campo '${nested.name}' del bloque '${block.slug}' crea un índice único a nivel de colección, no por documento (paridad Payload R4.5)`,
+							`FlexiCMS: '${owner}.${field.name}' — 'unique' en el campo '${(nested as { name?: string }).name}' del bloque '${block.slug}' crea un índice único a nivel de colección, no por documento (paridad Payload R4.5)`,
 						);
 					}
 				});

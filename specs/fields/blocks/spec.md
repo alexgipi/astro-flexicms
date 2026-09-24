@@ -136,10 +136,15 @@ const CtaBlock: Block = {
 - [x] Persistencia JSONB/mongo como array con `blockType`; casting que normaliza ítems.
 - [x] Validaciones: required, minRows/maxRows, blockType ∈ slugs, campos anidados, filterOptions.
 - [x] Renderizador anidado de campos (los `fields` de cada bloque se renderizan con `FieldWrapper` recursivo).
-- [x] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable respetando `disableBlockName`), reordenar (`isSortable`).
+- [x] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable en el header respetando `disableBlockName`), reordenar (`isSortable`).
 - [x] `blockReferences` evaluados con sus implicaciones (singleton, access única).
 - [ ] Validación manual del flujo completo en el Admin.
 - [ ] Integración con `richText` (bloques embebidos) cuando su spec se implemente.
+
+## Decisiones de UI
+
+- El header de cada bloque (`.be-head`, siempre visible) contiene: toggle colapsar, título (label del bloque), input `blockName` y tools (↑↓⧉✕). El input `blockName` vive **en el header, al lado del título**, no dentro del cuerpo colapsable; así es editable incluso con el bloque colapsado y respeta `admin.disableBlockName`.
+- Ancho del input `blockName`: auto con `field-sizing: content` + `min-width: 10ch` / `max-width: 20rem` (crece con el contenido hasta el máximo; el placeholder cuenta como contenido). En Firefox (sin `field-sizing`) degrada a ancho fijo del navegador — sin JS.
 
 ## Desviaciones del contrato
 

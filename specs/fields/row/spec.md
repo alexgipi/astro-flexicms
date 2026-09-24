@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/row.md` (Payload)
 - **Ámbito:** campo `row`: agrupa campos en una fila horizontal en el Admin. Las opciones comunes viven en `../common/spec.md`; aquí solo las específicas del tipo.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-22
 - **Prerrequisitos:** `specs/fields/common/spec.md` y la Fase UI de campos.
 
 ## Contexto
@@ -55,9 +55,11 @@ interface RowField extends FieldBase {
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `RowField` en la unión.
-- [ ] No se persiste nada; los campos conservan sus paths normales.
-- [ ] Render en fila en la vista de edición (respectando `width`).
+- [x] `RowField` en la unión.
+- [x] No se persiste nada; los campos conservan sus paths normales (harness `flattenContainerFields` + `buildPatch` verdes).
+- [x] Render en fila en la vista de edición (SSR `astro build` pasa con el fixture `row` real).
+- [x] `width` de cada campo respetado en SSR.
+- [ ] Validación final con suma exacta de `width` = 100% (UI fina pendiente).
 
 ## Desviaciones del contrato
 

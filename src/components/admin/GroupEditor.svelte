@@ -44,7 +44,7 @@
 	<fieldset class="ge-box" disabled={disabled}>
 		<div class="ge-title">{field.label}</div>
 		<div class="ge-body">
-			{#each field.fields ?? [] as nested (nested.name)}
+			{#each field.fields ?? [] as nested, i (nested.name || `ge-${i}`)}
 				<FieldRenderer
 					field={nested}
 					path={`${path}.${nested.name}`}

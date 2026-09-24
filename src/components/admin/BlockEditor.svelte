@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { rowKey } from '../../lib/admin/path';
-	import { formatDraftValue } from '../../lib/admin/field-form';
+	import { effectiveFields, formatDraftValue } from '../../lib/admin/field-form';
 	import { rehydrateFieldFunction, type SerializedFieldFunction } from '../../lib/flexi/client-field';
 	import type { FormFieldMeta, FormBlocksMeta } from '../../lib/admin/form-meta';
 	import FieldRenderer from './FieldRenderer.svelte';
@@ -107,7 +107,7 @@
 	function blankBlock(block: FormBlocksMeta): Record<string, unknown> {
 		const row: Record<string, unknown> = { _key: rowKey(), blockType: block.slug };
 		if (!block.disableBlockName) row.blockName = '';
-		for (const nested of block.fields) {
+		for (const nested of effectiveFields(block.fields)) {
 			row[nested.name] = formatDraftValue(nested, undefined, mode, fmt, false);
 		}
 		return row;
@@ -123,23 +123,6 @@
 		if (!block) return;
 		commit([...rows, blankBlock(block)]);
 		drawerOpen = false;
-	}
-
-	function changeType(index: number, newSlug: string) {
-		const source = rows[index];
-		const block = blocks.find((b) => b.slug === newSlug);
-		if (!block) return;
-		const next: Record<string, unknown> = { _key: source._key, blockType: block.slug };
-		if (!block.disableBlockName) {
-			next.blockName = source.blockName === undefined ? '' : source.blockName;
-		}
-		for (const nested of block.fields) {
-			next[nested.name] =
-				source[nested.name] !== undefined ? source[nested.name] : blankBlock(block)[nested.name];
-		}
-		const copy = [...rows];
-		copy[index] = next;
-		commit(copy);
 	}
 
 	function removeBlock(index: number) {
@@ -197,18 +180,17 @@
 				>
 					{isCollapsed(row) ? '▸' : '▾'}
 				</button>
-				<select
-					class="be-type"
-					value={String(row.blockType ?? '')}
-					disabled={disabled}
-					aria-label="Tipo de bloque"
-					onchange={(e) => changeType(i, (e.currentTarget as HTMLSelectElement).value)}
-				>
-					{#each blocks as b}
-						<option value={b.slug}>{b.label}</option>
-					{/each}
-				</select>
 				<span class="be-title">{block?.label ?? String(row.blockType ?? 'bloque')}</span>
+				{#if block && !block.disableBlockName}
+					<input
+						class="be-name"
+						type="text"
+						value={String(row.blockName ?? '')}
+						placeholder="Nombre del bloque"
+						disabled={disabled}
+						oninput={(e) => handleRowInput(i, 'blockName', (e.currentTarget as HTMLInputElement).value)}
+					/>
+				{/if}
 				<span class="be-tools">
 					{#if sortable}
 						<button
@@ -243,17 +225,7 @@
 			</div>
 			{#if !isCollapsed(row)}
 				<div class="be-body">
-					{#if block && !block.disableBlockName}
-						<input
-							class="be-name"
-							type="text"
-							value={String(row.blockName ?? '')}
-							placeholder="Nombre del bloque"
-							disabled={disabled}
-							oninput={(e) => handleRowInput(i, 'blockName', (e.currentTarget as HTMLInputElement).value)}
-						/>
-					{/if}
-					{#each block?.fields ?? [] as nested (nested.name)}
+					{#each block?.fields ?? [] as nested, bi (nested.name || `be-${bi}`)}
 						<FieldRenderer
 							field={nested}
 							path={`${path}.${i}.${nested.name}`}
@@ -277,14 +249,22 @@
 	{/each}
 
 	<div class="be-footer">
-		<button
-			type="button"
-			class="be-add"
-			disabled={maxRows !== undefined && rows.length >= maxRows || addable.length === 0}
-			onclick={() => (drawerOpen = !drawerOpen)}
-		>
-			{addLabel}
-		</button>
+		<div class="be-footer-row">
+			<button
+				type="button"
+				class="be-add"
+				disabled={maxRows !== undefined && rows.length >= maxRows || addable.length === 0}
+				onclick={() => (drawerOpen = !drawerOpen)}
+			>
+				{addLabel}
+			</button>
+			{#if minRows > 0}
+				<span class="be-hint">mínimo {minRows}</span>
+			{/if}
+			{#if maxRows !== undefined}
+				<span class="be-hint">máximo {maxRows}</span>
+			{/if}
+		</div>
 		{#if drawerOpen && addable.length > 0}
 			<div class="be-drawer">
 				{#each groups as g}
@@ -310,12 +290,6 @@
 					{/if}
 				{/each}
 			</div>
-		{/if}
-		{#if minRows > 0}
-			<span class="be-hint">mínimo {minRows}</span>
-		{/if}
-		{#if maxRows !== undefined}
-			<span class="be-hint">máximo {maxRows}</span>
 		{/if}
 	</div>
 </div>
@@ -344,16 +318,6 @@
 		display: flex;
 		align-items: center;
 		gap: var(--admin-space-2);
-	}
-
-	.be-type {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		padding: var(--admin-space-1) var(--admin-space-2);
-		font-size: 0.85rem;
-		max-width: 12rem;
 	}
 
 	.be-title {
@@ -398,7 +362,12 @@
 	}
 
 	.be-name {
-		padding: var(--admin-space-2);
+		flex: 1 1 auto;
+		field-sizing: content;
+		min-width: 10ch;
+		max-width: 20rem;
+		padding: 0.15rem var(--admin-space-2);
+		font-size: 0.9rem;
 		border: 1px solid var(--admin-border);
 		border-radius: var(--admin-radius-sm);
 		background: var(--admin-bg);
@@ -429,6 +398,12 @@
 		display: flex;
 		align-items: flex-start;
 		flex-direction: column;
+		gap: var(--admin-space-2);
+	}
+
+	.be-footer-row {
+		display: flex;
+		align-items: center;
 		gap: var(--admin-space-2);
 	}
 

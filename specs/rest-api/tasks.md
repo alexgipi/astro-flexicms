@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-17
-- **Estado: 28/36 implementadas (78%)**
+- **Última actualización:** 2026-09-21
+- **Estado: 29/36 implementadas (80%)**
 
 ## Fase 1 — CRUD de colecciones (R1–R8)
 
@@ -36,7 +36,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `populate` — limitación de campos y override de `defaultPopulate`. Spec: `../queries/select/spec.md`
 - [ ] `locale` — no hay soporte de localización — requiere i18n
 - [ ] `fallback-locale` — no hay soporte de localización — requiere i18n
-- [ ] `joins` — no hay tipo de campo `join`
+- [x] `joins` — parámetro `joins` (campo tipo `join`, spec `../../specs/fields/join/spec.md`). REST delega en la Local API (misma resolución que `find`); con `overrideAccess:false` un `read` denegado del objetivo se excluye (`{docs:[],hasNextPage:false}`); shape `{docs,hasNextPage,totalDocs?}` y options por join `?joins[field][limit|sort|where|count]` + `?joins=false` (R19/R5). Verificado en `scripts/joins-test.ts` (22/22)
 
 ### Archivos relacionados
 

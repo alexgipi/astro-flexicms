@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/tabs.md` (Payload)
 - **Ámbito:** campo `tabs`: organiza campos en pestañas en el Admin. Las opciones comunes viven en `../common/spec.md`; aquí solo las específicas del tipo.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-22
 - **Prerrequisitos:** `specs/fields/common/spec.md` y la Fase UI de campos.
 
 ## Contexto
@@ -15,23 +15,24 @@
 
 ```ts
 interface TabsField extends FieldBase {
-	name?: string; // opcional: contenedor de valor
-	type: 'tabs';
-	tabs: { label: string; name?: string; fields: Field[] }[];
+	type: 'tabs'; // sin `name` a nivel del campo (parity Payload)
+	tabs: { label?: string; name?: string; description?: string; fields: Field[] }[];
 }
 ```
 
 - **R1.1** `tabs: Tab[]` es **requerido**.
 - **R1.2** No guarda ningún valor propio: el "valor" de `tabs` es el de sus campos (con o sin contenedor por tab).
-- **R1.3** `name` en la tab → los campos de esa tab se guardan bajo ese `name` (objeto); sin `name` → se guardan planos en el padre.
+- **R1.3** Cada tab requiere `label` **o** `name` (default de label: `name` convertido a palabras). Con `name`, los campos de esa pestaña se guardan bajo ese `name` (objeto, igual que un `group`); sin `name` → planos en el padre.
+- **R1.4** El propio campo `tabs` no tiene `name` (desviación de la v1 de esta spec, alineada con Payload).
 
 ### R2 — Opciones específicas
 
 | Opción | Aplica a | Default | Descripción |
 | --- | --- | --- | --- |
-| `tabs` \* | tabs | — | `{ label, name?, fields }[]` (requerido). |
-| `label` | tabs | — | Label del campo (para el contenedor, si aplica). |
+| `tabs` \* | tabs | — | `{ label?, name?, description?, fields }[]` (requerido). |
 | `admin` | tabs | — | Solo opciones comunes (`description`, `condition`...); no aplica width en la pestaña. |
+| `label` | tab | — | Etiqueta de la pestaña (requerido si no hay `name`; default: name → words). |
+| `name` | tab | — | Contenedor de valor: los campos de la tab se guardan bajo esta clave (igual que `group`). |
 
 ### R3 — Validación default
 
@@ -67,9 +68,9 @@ interface TabsField extends FieldBase {
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `TabsField` en la unión (tabs requeridas).
-- [ ] Sin valor propio: el documento contiene los campos (con/sin contenedor).
-- [ ] UI con pestañas en la vista de edición.
+- [x] `TabsField` en la unión (tabs requeridas).
+- [x] Sin valor propio: el documento contiene los campos (con/sin contenedor).
+- [x] UI con pestañas en la vista de edición (SSR).
 
 ## Desviaciones del contrato
 

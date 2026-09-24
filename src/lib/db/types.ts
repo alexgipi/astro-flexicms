@@ -14,9 +14,29 @@ export type Operator =
 	| 'in'
 	| 'not_in'
 	| 'all'
-	| 'exists';
+	| 'exists'
+	| 'near'
+	| 'within'
+	| 'intersects';
 
 export type FieldValue = string | number | boolean | Date | null;
+
+/** `[lng, lat]` — índice 0 = longitud (constante del campo `point`, punto/spec R4). */
+export type GeoPoint = [number, number];
+
+export type GeoJsonPoint = { type: 'Point'; coordinates: GeoPoint };
+export type GeoJsonLineString = { type: 'LineString'; coordinates: GeoPoint[] };
+export type GeoJsonPolygon = { type: 'Polygon'; coordinates: GeoPoint[][] };
+export type GeoJsonGeometry = GeoJsonPoint | GeoJsonLineString | GeoJsonPolygon;
+
+/** Centro de `near`: `[lng, lat]`, `{lon,lat}`/`{lng,lat}` o GeoJSON `Point`. */
+export type GeoCenter = GeoPoint | { lon: number; lat: number } | { lng: number; lat: number } | GeoJsonPoint;
+
+export interface NearOperand {
+	point: GeoCenter;
+	/** Grados en postgres (angular great-circle); metros en mongo `2dsphere`. */
+	maxDistance?: number;
+}
 
 export interface FieldFilter {
 	equals?: FieldValue;
@@ -31,6 +51,10 @@ export interface FieldFilter {
 	not_in?: FieldValue[];
 	all?: FieldValue[];
 	exists?: boolean;
+	/** geo (spec `specs/queries/geo-operators/`): operadores espaciales sobre campos `point`. */
+	near?: NearOperand;
+	within?: GeoJsonGeometry;
+	intersects?: GeoJsonGeometry;
 }
 
 export interface Where {
@@ -47,9 +71,32 @@ export interface SortKey {
 	direction: 'asc' | 'desc';
 }
 
+/**
+ * Orden geo de `near`: `ids` ordenados por distancia (postgres, vía
+ * `array_position`) o solo `field` cuando el adaptador ordena nativo (mongo
+ * `$nearSphere`). `near` sustituye el sort por defecto (spec geo-operators R4).
+ */
+export interface NearSort {
+	field: string;
+	ids?: (string | number)[];
+}
+
+export interface GeoBounds {
+	minLng: number;
+	maxLng: number;
+	minLat: number;
+	maxLat: number;
+}
+
+export interface GeoCandidate {
+	id: string | number;
+	point: GeoPoint;
+}
+
 export interface ListOptions {
 	where?: Where;
 	sort?: SortKey[];
+	near?: NearSort;
 	limit?: number;
 	offset?: number;
 	pagination?: boolean;
@@ -73,4 +120,8 @@ export interface DatabaseAdapter {
 	update(name: string, id: string | number, data: Record<string, unknown>): Promise<Record<string, unknown> | null>;
 	delete(name: string, id: string | number): Promise<Record<string, unknown> | null>;
 	transaction?<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T>;
+	/** El adaptador resuelve los operadores geo de forma nativa (mongo → `2dsphere`/GeoJSON). */
+	nativeGeo?: boolean;
+	/** Candidatos (id + punto) dentro de un bbox — prefilter SQL para la reescritura geo (postgres). */
+	geoCandidates?(name: string, field: string, bounds: GeoBounds): Promise<GeoCandidate[]>;
 }

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-09
-- **Estado: R1–R7, R9–R13 implementadas (R8, R14, R15/R16 y R17–R22 pendientes por prerrequisitos)**
+- **Última actualización:** 2026-09-21
+- **Estado: R1–R22 implementadas ✔** (R14 pendiente por campo `upload`; R8 pendiente por campos `group`/`array` configurable)
 
 ## Fase 1 — `select` en REST (R1–R7)
 
@@ -46,23 +46,21 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 > **Bloqueada por:** campo `upload` (doc/spec de campo pendiente de crear).
 
-## Fase 6 — `forceSelect` (R15/R16) — BLOQUEADA
+## Fase 6 — `forceSelect` (R15) ✔
 
-- [ ] Propiedad `forceSelect` en `Collection` (`src/lib/flexi/types.ts`) — campos siempre incluidos en la proyección aunque `select` los excluya
-- [ ] Aplica a list, find-by-id y globals (REST y Local API)
+- [x] Propiedad `forceSelect` en `Collection` (`src/lib/flexi/types.ts`) — campos siempre incluidos en la proyección aunque `select` los excluya (paridad Payload: solo en `Collection`, no en Global; R16 queda como no soportado por el contrato)
+- [x] Aplica a list y find-by-id (REST y Local API) — `resolveSelectColumns(known, raw, force)` en `src/lib/select.ts`, usado en `operations.ts` y en `relateSelect` para las colecciones relacionadas
 
-> **Bloqueada por:** capa de hooks (`beforeRead`/`afterRead`) no implementada.
+## Fase 7 — Local API (R17–R22) ✔
 
-## Fase 7 — Local API (R17–R22) — BLOQUEADA
+- [x] `select` en `find({ collection, select })` — reutilizando la lógica de `parseQuery` / proyección de BD
+- [x] `select` en `findByID({ collection, id, select })` y globals
+- [x] Modo include / exclude (mismo contrato que REST) y `id` siempre incluido
+- [x] `select` vacío (`select: {}`) → solo `id` en el resultado
+- [x] `populate` en `find({ collection, populate })` — override de `defaultPopulate` por consulta
+- [x] La config `defaultPopulate` de la colección relacionada aplica igualmente al poblar desde Local API (`relateSelect` compartido con REST)
 
-- [ ] `select` en `find({ collection, select })` — reutilizando la lógica de `parseQuery` / proyección de BD
-- [ ] `select` en `findByID({ collection, id, select })` y globals
-- [ ] Modo include / exclude (mismo contrato que REST) y `id` siempre incluido
-- [ ] `select` vacío (`select: {}`) → solo `id` en el resultado
-- [ ] `populate` en `find({ collection, populate })` — override de `defaultPopulate` por consulta
-- [ ] La config `defaultPopulate` de la colección relacionada aplica igualmente al poblar desde Local API
-
-> **Bloqueada por:** no existe la capa de Local API. Se desbloqueará al crearla.
+> Verificado en `scripts/local-api-test.ts` (76/76): `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select. Joins: en modo include se resuelven si se mencionan (`select:{user_comments:true}`); en modo exclude se exluyen solo con `false` explícito.
 
 ## Notas de verificación
 

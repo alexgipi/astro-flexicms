@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-09
-- **Estado: R1–R9 implementadas (R10/R11/R12 bloqueadas por Local API)**
+- **Última actualización:** 2026-09-21
+- **Estado: R1–R12 implementadas ✔** (R10/R11/R12 verificadas con la Local API)
 
 ## Fase 1 — `depth` en REST API (R1–R4)
 
@@ -32,13 +32,13 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `maxDepth: 0` → el campo no se puebla (queda como ID)
 - [x] Aplica también en globals (los campos de globals pasan por `populate`)
 
-## Fase 4 — Local API (R10/R11/R12) — BLOQUEADA
+## Fase 4 — Local API (R10/R11/R12) ✔
 
-- [ ] `find({ collection, depth })` / `findByID({ collection, depth })` con `depth`
-- [ ] `findGlobal({ slug, depth })` con `depth`
-- [ ] Reutiliza el mismo núcleo `populate` (defaultDepth + `maxDepth` por campo ya compartidos)
+- [x] `find({ collection, depth })` / `findByID({ collection, depth })` con `depth` — `src/lib/local-api/operations.ts`
+- [x] `findGlobal({ slug, depth })` con `depth`
+- [x] Reutiliza el mismo núcleo `populate` (`src/lib/populate.ts`: defaultDepth + `maxDepth` por campo compartidos)
 
-> **Bloqueada por:** no existe la capa de Local API. Se desbloqueará al crearla.
+> Verificado en `scripts/local-api-test.ts` (65/65): `depth:0` devuelve `author` como id crudo; `depth:1` devuelve el usuario poblado.
 
 ## Notas de verificación
 

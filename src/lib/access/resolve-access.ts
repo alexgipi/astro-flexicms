@@ -5,7 +5,9 @@ import type {
 	Collection,
 	CollectionField,
 	FlexiCmsConfig,
+	FlexiCmsRef,
 	Global,
+	HookContext,
 } from '../flexi/types';
 import type { Where } from '../db';
 
@@ -25,15 +27,26 @@ export interface ResolveAccessArgs {
 }
 
 /**
- * Construye el `req` unificado que reciben las funciones de access (G2).
- * Todavía no existe una instancia `flexicms`/Local API.
+ * Construye el `req` unificado que reciben las funciones de access (G2) y los
+ * hooks de la operación. `context` es el mismo objeto que reciben los hooks para
+ * que `req.context` y `args.context` compartan referencia (spec hooks/context R3).
+ * `flexicms` es la instancia de la Local API (spec local-api L2); si no llega se
+ * expone una referencia mínima `{ config }` (transición hasta el refactor de rutas).
  */
 export function buildAccessRequest(
 	collection: Collection | Global,
 	user: Record<string, unknown> | null | undefined,
 	config: FlexiCmsConfig,
+	context?: HookContext,
+	flexicms?: FlexiCmsRef,
 ): AccessRequest {
-	return { user: user ?? null, collection, config };
+	return {
+		user: user ?? null,
+		collection,
+		config,
+		context,
+		flexicms: flexicms ?? ({ config } as FlexiCmsRef),
+	};
 }
 
 export function isFieldOwner(owner: Collection | Global | CollectionField): owner is CollectionField {

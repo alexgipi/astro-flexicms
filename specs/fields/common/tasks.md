@@ -80,7 +80,7 @@ Cada campo tiene su propia spec/plan/tasks en `specs/fields/<campo>/`. Orden ori
 - [ ] **Oleada B (compuestos):** `relationship`, `upload`; `array`, `group` y el núcleo de `blocks` **✅ completados (2026-09-19)**. Pendientes: `relationship` y `upload`; `blocks` conserva la integración futura con `richText`.
 - [ ] **Oleada C (layout):** `row`, `collapsible`, `tabs`, `ui` (requieren renderizador anidado `FieldWrapper`). `group` **✅ completado** y sirve como contenedor anidado.
 - [ ] **⭐ Blocks (prioritario, usuario 2026-09-18):** `blocks` con `richText` integrando bloques; roadmap propio en `../blocks/plan.md`
-- [ ] **Nativos/dependientes:** `slug` (dentro de text/UI), `point` (geo queries), `join` (virtual + auth), `default-fields` (parcial)
+- [ ] **Nativos/dependientes:** `slug` (dentro de text/UI), `point` (geo queries), `join` **✅ implementado (2026-09-21)**, `default-fields` (parcial)
 
 > Los campos presentacionales y `blocks` comparten el renderizador anidado de campos (Fase 3 UI). Los `hooks`, `localized`, `admin.components.*` y `virtual` son transversales y quedan bloqueados por sus capas.
 

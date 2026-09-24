@@ -1,11 +1,13 @@
 import type { AccessRequest, Collection, CollectionField, Global } from '../flexi/types';
 import { resolveAccess } from './resolve-access';
+import { flattenContainerFields } from '../layout';
 
 type FieldOwner = Collection | Global;
 
 type WriteOperation = 'create' | 'update';
 
-async function deniedFieldNames(
+/** Nombres de campos cuyo `access.<operation>` deniega el acceso (E1–E3). */
+export async function deniedFieldNames(
 	owner: FieldOwner,
 	operation: 'create' | 'read' | 'update',
 	req: AccessRequest,
@@ -13,7 +15,7 @@ async function deniedFieldNames(
 ): Promise<Set<string>> {
 	const denied = new Set<string>();
 	await Promise.all(
-		owner.fields.map(async (field: CollectionField) => {
+		flattenContainerFields(owner.fields).map(async (field) => {
 			if (!field.access?.[operation]) return;
 			const resolution = await resolveAccess({
 				owner: field,
@@ -64,7 +66,7 @@ export async function stripFieldAccess(args: {
 	docs: Record<string, unknown>[];
 }): Promise<Record<string, unknown>[]> {
 	if (args.docs.length === 0) return args.docs;
-	if (!args.owner.fields.some((field) => field.access?.read)) return args.docs;
+	if (!flattenContainerFields(args.owner.fields).some((field) => field.access?.read)) return args.docs;
 
 	const out: Record<string, unknown>[] = [];
 	for (const doc of args.docs) {

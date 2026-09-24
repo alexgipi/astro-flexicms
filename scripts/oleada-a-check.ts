@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import config from "../flexicms.config";
 import { sanitizeFields, toClientField } from "../src/lib/flexi/client-field";
 import { validateConfig, validateFieldConfig } from "../src/lib/flexi/config-helpers";
+import { flattenContainerFields } from "../src/lib/layout";
 import { buildPatch, castValue, emptyValue } from "../src/lib/casting";
 import { defaultValidateType, validateFieldsData } from "../src/lib/validation";
 
@@ -14,7 +15,8 @@ assert.deepEqual(errors, [], `validateConfig sin errores: ${errors.join("; ")}`)
 
 // 2. sanitize + toClientField serializa options e admin.language sin funciones
 const sanitized = sanitizeFields(posts.fields);
-const status = sanitized.find((f) => f.name === "status");
+const flatSanitized = flattenContainerFields(sanitized);
+const status = flatSanitized.find((f) => f.name === "status");
 assert.equal(status?.type, "select");
 assert.equal(status?.defaultValue, "draft");
 
@@ -23,11 +25,11 @@ assert.equal(clientStatus.options?.length, 3);
 assert.equal(clientStatus.defaultValue, "draft");
 assert.equal(clientStatus.hasMany, undefined);
 
-const snippet = sanitized.find((f) => f.name === "snippet");
+const snippet = flatSanitized.find((f) => f.name === "snippet");
 const clientSnippet = toClientField(snippet!);
 assert.equal(clientSnippet.admin?.language, "typescript");
 
-const tags = sanitized.find((f) => f.name === "tags");
+const tags = flatSanitized.find((f) => f.name === "tags");
 assert.equal(tags?.hasMany, true);
 assert.equal(toClientField(tags!).admin?.isClearable, undefined);
 

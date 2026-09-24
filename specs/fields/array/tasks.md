@@ -28,6 +28,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Añadir/quitar/duplicar filas — `ArrayEditor.svelte`
 - [x] Reordenar (`isSortable`), colapsar (`initCollapsed`)
 - [x] Labels singular/plural y `addRowLabel`
+- [x] `admin.rowLabel`: label de fila por nombre de campo o función serializada `(row, index) => string`; serialización en `toClientField` (tipo `condition`/`validate`), copia en `FormFieldMeta.rowLabel`, resolución + fallback en `ArrayEditor.svelte` (`rowLabelFor`), demo en `flexicms.config.ts` (gallery → `rowLabel: "alt"`)
 
 ## Fase 5 — Verificación
 

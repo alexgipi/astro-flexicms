@@ -28,7 +28,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] Lista de bloques reordenable (`isSortable`) — vía botones ↑/↓ (pendiente drag&drop nativo)
 - [x] Drawer "Add block" con agrupación por `admin.group` (pendiente búsqueda)
-- [x] Collapsible por bloque: colapsables con label (singular), `blockName` editable (oculto si `disableBlockName`)
+- [x] Collapsible por bloque: colapsables con label (singular), `blockName` editable en el header del bloque (oculto si `disableBlockName`; ancho auto con `field-sizing`)
 - [x] Duplicar (in-place) y quitar bloques
 - [x] `initCollapsed` (default `false`) — `miniCollapsed` queda como alias de `initCollapsed`
 - [ ] Validación manual en navegador (pantalla Admin de posts/pages)

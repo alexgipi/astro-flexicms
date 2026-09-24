@@ -1,10 +1,17 @@
 import qs from 'qs';
 import type { PopulateType, SelectType } from './db';
+import type { CollectionField } from './flexi/types';
+import { flattenContainerFields } from './layout';
 
 const BUILTIN_COLUMNS = ['id', 'createdAt', 'updatedAt'];
 
-export function knownColumns(collection: { fields: { name: string }[] }): string[] {
-	return [...BUILTIN_COLUMNS, ...collection.fields.map((f) => f.name)];
+export function knownColumns(collection: { fields: readonly CollectionField[] }): string[] {
+	return [
+		...BUILTIN_COLUMNS,
+		...flattenContainerFields(collection.fields)
+			.filter((f) => !['join', 'ui'].includes(f.type))
+			.map((f) => f.name),
+	];
 }
 
 function coerceSelect(obj: Record<string, unknown>): SelectType {
@@ -78,17 +85,22 @@ export function parsePopulate(params: URLSearchParams): { populate: PopulateType
 export function resolveSelectColumns(
 	known: string[],
 	raw: SelectType | undefined,
+	force: readonly string[] = [],
 ): string[] | undefined {
 	if (raw === undefined) return undefined;
 
 	const keys = Object.keys(raw).filter((k) => k !== '__proto__');
-	if (keys.length === 0) return ['id'];
+	let cols: string[];
+	if (keys.length === 0) {
+		cols = ['id'];
+	} else {
+		const hasTrue = keys.some((k) => raw[k] === true);
+		cols = hasTrue
+			? known.filter((k) => raw[k] === true)
+			: known.filter((k) => raw[k] !== false);
+		if (!cols.includes('id')) cols.unshift('id');
+	}
 
-	const hasTrue = keys.some((k) => raw[k] === true);
-	const cols = hasTrue
-		? known.filter((k) => raw[k] === true)
-		: known.filter((k) => raw[k] !== false);
-
-	if (!cols.includes('id')) cols.unshift('id');
+	for (const f of force) if (known.includes(f) && !cols.includes(f)) cols.push(f);
 	return cols;
 }

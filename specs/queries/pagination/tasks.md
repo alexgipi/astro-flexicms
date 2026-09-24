@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-09
-- **Estado: R1–R15 implementadas (R16/R17 bloqueadas por Local API)**
+- **Última actualización:** 2026-09-21
+- **Estado: R1–R17 implementadas ✔** (R16/R17 verificadas con la Local API)
 
 ## Fase 1 — Controles de paginación (R1–R5)
 
@@ -38,12 +38,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `limit` bajo para queries puntuales (ej. `limit=1` sobre un campo único como `slug`) — reduce filas devueltas
 - [x] `pagination: false` evita la consulta de count (overhead de paginación) y elimina la meta de respuesta (totalDocs, totalPages, hasPrev/Next, etc.)
 
-## Fase 4 — Local API (R16/R17) — BLOQUEADA
+## Fase 4 — Local API (R16/R17) ✔
 
-- [ ] `find({ collection, limit, page, pagination })` — reutilizando la lógica de `parseQuery` / `paginationMeta`
-- [ ] `findByID` y globals — single doc, sin paginación (no requieren estos controles)
+- [x] `find({ collection, limit, page, pagination })` — reutiliza `paginationMeta` (`src/lib/local-api/operations.ts`); `pagination:false` → solo `{ docs }` sin count
+- [x] `findByID` y globals — single doc, sin paginación (no requieren estos controles)
 
-> **Bloqueada por:** no existe la capa de Local API. Se desbloqueará al crearla.
+> Verificado en `scripts/local-api-test.ts` (65/65): `pagination:false` sin meta; `find` con `page`/`limit` mantiene meta.
 
 ## Notas de verificación
 

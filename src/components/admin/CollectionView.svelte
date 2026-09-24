@@ -427,6 +427,8 @@
 				return formatDate(raw);
 			case 'relationship':
 				return renderRelation(field, raw);
+			case 'point':
+				return Array.isArray(raw) && raw.length === 2 ? `${raw[0]}, ${raw[1]} (lon, lat)` : String(raw);
 			default:
 				return String(raw);
 		}

@@ -1,0 +1,1277 @@
+import { randomUUID } from 'node:crypto';
+
+import type { Collection, CollectionField, FlexiCmsConfig, Global, HookContext, JoinFieldType } from '../flexi';
+import {
+	getCollection as getCollectionFromConfig,
+	getGlobal as getGlobalFromConfig,
+	findFieldByPath,
+} from '../flexi/config-helpers';
+import {
+	buildAccessRequest,
+	mergeWhere,
+	resolveAccess,
+	filterFieldsByAccess,
+	stripFieldAccess,
+	deniedFieldNames,
+	type AccessOperation,
+} from '../access';
+import { createHookContext } from '../hooks/context';
+import {
+	createCollectionOpCtx,
+	collectionHookArgs,
+	runCollectionEffect,
+	runCollectionTransform,
+	runCollectionReadTransform,
+	runCollectionFieldReadPhase,
+} from '../hooks/collections';
+import {
+	createGlobalOpCtx,
+	globalHookArgs,
+	runGlobalEffect,
+	runGlobalTransform,
+	runGlobalReadTransform,
+} from '../hooks/globals';
+import { runFieldHooks } from '../hooks/fields';
+import { populate } from '../populate';
+import { resolveNestedWhere } from '../nested-where';
+import { resolveGeoWhere } from '../geo-where';
+import { knownColumns, resolveSelectColumns } from '../select';
+import { buildSearchWhere, SEARCH_TERM_MAX } from '../search';
+import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
+import { injectSlugFields, applySlugAutogenerate } from '../slug';
+import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from '../auth/fields';
+import { generateUsername } from '../auth/usernames';
+import { sendVerificationEmail } from '../auth/email';
+import { findInvalidRelations } from '../collections';
+import { buildRecord, buildPatch, emptyValue } from '../casting';
+import { flattenContainerFields } from '../layout';
+import { applyFieldDefaults, validateFieldsData } from '../validation';
+import { friendlyDbError } from '../db/errors';
+import type { DatabaseAdapter, ListOptions, SortKey, Where } from '../db';
+import { parseSortParam } from '../parse-sort';
+import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
+import type {
+	CountOptions,
+	CountResult,
+	CreateOptions,
+	DeleteOptions,
+	DeleteResult,
+	Document,
+	FindByIDOptions,
+	FindGlobalOptions,
+	FindOptions,
+	FindResponse,
+	FlexiCms,
+	ManyResult,
+	UpdateGlobalOptions,
+	UpdateOptions,
+	UpdateResult,
+} from './types';
+
+/** Colección de la config con slug y campos inyectados (slug flags) resueltos. */
+function resolveCollection(config: FlexiCmsConfig, slug: string): Collection {
+	const collection = getCollectionFromConfig(config, slug);
+	if (!collection) throw new APIError(`Unknown collection: ${slug}`, 404);
+	return { ...collection, fields: injectSlugFields(collection) };
+}
+
+function resolveGlobal(config: FlexiCmsConfig, slug: string): Global {
+	if (!slug) throw new APIError('Missing parameters', 400);
+	const global = getGlobalFromConfig(config, slug);
+	if (!global) throw new APIError(`Unknown global: ${slug}`, 404);
+	return global;
+}
+
+interface OpAccessArgs {
+	flexicms: FlexiCms;
+	collection: Collection | Global;
+	operation: AccessOperation;
+	user?: Record<string, unknown> | null;
+	context?: HookContext;
+	overrideAccess?: boolean;
+	id?: string | number;
+	data?: Record<string, unknown>;
+	doc?: Record<string, unknown>;
+}
+
+/**
+ * Evalúa el access de una operación (spec local-api L5–L6): con el default
+ * `overrideAccess: true` se salta por completo; con `overrideAccess: false`
+ * se respeta y `false` se traduce a un `forbiddenError`.
+ */
+async function opAccess(args: OpAccessArgs): Promise<true | Where> {
+	if (args.overrideAccess !== false) return true;
+	const req = buildAccessRequest(
+		args.collection,
+		args.user ?? null,
+		args.flexicms.config,
+		args.context,
+		args.flexicms,
+	);
+	const resolution = await resolveAccess({
+		owner: args.collection,
+		operation: args.operation,
+		req,
+		id: args.id,
+		data: args.data,
+		doc: args.doc,
+	});
+	if (resolution === false) throw forbiddenError();
+	return resolution === true ? true : resolution;
+}
+
+/** Aplica `stripHiddenFields` al resultado salvo con `showHiddenFields: true` (L8). */
+function finalDocs(
+	docs: Document[],
+	owner: Collection | Global,
+	showHidden: boolean | undefined,
+): Document[] {
+	return showHidden === true ? docs : stripHiddenFields(docs, owner);
+}
+
+function invalidRelationsMessage(invalid: { field: string; invalidIds: string[] }[]): string {
+	return `Referencias de relación inválidas: ${invalid
+		.map((p) => `${p.field}: ${p.invalidIds.join(', ')}`)
+		.join('; ')}`;
+}
+
+/**
+ * fields/join R4 — resuelve los campos `join` (virtuales) de cada doc.
+ *
+ * El valor de cada join es `{ docs, hasNextPage, totalDocs? }` (parity Payload):
+ * - `docs` con paginación (`defaultLimit`/`limit`), populate (`maxDepth`) y `sort`;
+ * - `hasNextPage` siempre (probe `limit + 1`);
+ * - `totalDocs` solo si `count: true` (vía `countOperation`).
+ *
+ * Soporta query options por join (`options.joins[fieldName]`: `limit`/`where`/
+ * `sort`/`count`) y `joins: false` para desactivar toda la resolución. Reutiliza
+ * `findOperation`, por lo que el acceso `read` de la colección objetivo se
+ * revalida y sus hooks corren igual que en REST. N+1 deliberado: el número de
+ * docs objetivo está acotado por `defaultLimit`.
+ */
+export async function resolveJoins(
+	flexicms: FlexiCms,
+	owner: Collection | Global,
+	docs: Record<string, unknown>[],
+	options: {
+		user?: FindOptions['user'];
+		context?: HookContext;
+		overrideAccess?: boolean;
+		select?: FindOptions['select'];
+		showHiddenFields?: boolean;
+		joins?: FindOptions['joins'];
+		skipJoins?: boolean;
+		/**
+		 * Override de la profundidad de populate de los docs devueltos por cada
+		 * join. Default: `join.maxDepth ?? 0` (parity API). El Admin usa `depth: 1`
+		 * para renderizar los labels (`useAsTitle`) de las columnas relación.
+		 */
+		depth?: number;
+	},
+): Promise<Record<string, unknown>[]> {
+	if (options.joins === false || options.skipJoins === true) return docs;
+	const joins = owner.fields.filter((f): f is CollectionField & JoinFieldType => f.type === 'join');
+	if (joins.length === 0 || docs.length === 0) return docs;
+
+	const rawSelect = options.select;
+	const includeMode = !!rawSelect && Object.values(rawSelect).some((v) => v === true);
+	const joinsToResolve = joins.filter((join) => {
+		if (join.hidden === true && options.showHiddenFields !== true) return false;
+		if (rawSelect === undefined) return true;
+		// No se resuelve un join excluido explícitamente (false en modo exclude) ni uno
+		// no mencionado en modo include.
+		return includeMode ? rawSelect[join.name] === true : rawSelect[join.name] !== false;
+	});
+	if (joinsToResolve.length === 0) return docs;
+
+	const joinsOptions = options.joins !== undefined ? options.joins : undefined;
+
+	return Promise.all(
+		docs.map(async (doc) => {
+			const out = { ...doc };
+			for (const join of joinsToResolve) {
+				const on = join.on.split('.')[0];
+				const target = getCollectionFromConfig(flexicms.config, join.collection);
+				const onField = target ? findFieldByPath(target.fields, on.split('.')) : undefined;
+				const op = onField?.hasMany ? 'contains' : 'equals';
+				const base: Where = { [on]: { [op]: doc.id } };
+
+				const joinQuery = joinsOptions?.[join.name];
+				const queryWhere = joinQuery?.where;
+				const combined: Where =
+					join.where || queryWhere
+						? { and: [base, ...(join.where ? [join.where as Where] : []), ...(queryWhere ? [queryWhere] : [])] }
+						: base;
+
+				let limit = join.defaultLimit ?? 10;
+				if (joinQuery?.limit !== undefined) {
+					if (!Number.isInteger(joinQuery.limit) || joinQuery.limit < 0) {
+						throw new APIError(`joins['${join.name}'].limit debe ser un entero >= 0`, 400);
+					}
+					limit = joinQuery.limit;
+				}
+
+				let sort: SortKey[] | undefined;
+				const sortRaw = joinQuery?.sort ?? join.defaultSort;
+				if (sortRaw !== undefined) {
+					const parsedSort = parseSortParam(sortRaw.split(','));
+					if ('error' in parsedSort) {
+						throw new APIError(`joins['${join.name}'].sort inválido: '${sortRaw}'`, 400);
+					}
+					sort = parsedSort.sort;
+				}
+
+				const count = joinQuery?.count === true;
+				// Probe de `limit + 1` para `hasNextPage` sin count extra (parity Payload).
+				const effectiveLimit = limit > 0 ? limit + 1 : 0;
+
+				try {
+					const result = await findOperation(flexicms, {
+						collection: join.collection,
+						where: combined,
+						sort,
+						limit: effectiveLimit,
+						depth: options.depth ?? join.maxDepth ?? 0,
+						pagination: false,
+						overrideAccess: options.overrideAccess,
+						user: options.user,
+						context: options.context,
+						skipJoins: true,
+					});
+					const all = result.docs;
+					const docsShown = limit > 0 ? all.slice(0, limit) : all;
+					const hasNextPage = limit > 0 && all.length > limit;
+					let totalDocs: number | undefined;
+					if (count && limit > 0) {
+						const counted = await countOperation(flexicms, {
+							collection: join.collection,
+							where: combined,
+							overrideAccess: options.overrideAccess,
+							user: options.user,
+							context: options.context,
+						});
+						totalDocs = counted.totalDocs;
+					}
+					out[join.name] = {
+						docs: docsShown,
+						hasNextPage,
+						...(totalDocs !== undefined ? { totalDocs } : {}),
+					};
+				} catch (error) {
+					// fields/join R4: sin permiso `read` sobre la colección objetivo, el join se
+					// excluye ([]) en lugar de romper la lectura del doc padre.
+					if (!(error instanceof APIError) || error.status !== 403) throw error;
+					out[join.name] = {
+						docs: [],
+						hasNextPage: false,
+						...(count ? { totalDocs: 0 } : {}),
+					};
+				}
+			}
+			return out;
+		}),
+	);
+}
+
+/**
+ * L15 — `find`: lista paginada `{ docs, totalDocs, limit, totalPages, page,
+ * pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Con
+ * `pagination: false` devuelve solo `{ docs }` (L9). Pipeline idéntico al GET
+ * de `src/pages/api/[col].ts`.
+ */
+export async function findOperation(flexicms: FlexiCms, options: FindOptions): Promise<FindResponse> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+
+	const context = createHookContext(options.context);
+	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const readResolution = await opAccess({
+		flexicms,
+		collection,
+		operation: 'read',
+		user: options.user,
+		context,
+		overrideAccess: options.overrideAccess,
+	});
+
+	let where = options.where;
+	if (readResolution !== true) where = mergeWhere(where, readResolution);
+
+	const searchRaw = options.search;
+	if (searchRaw !== undefined && searchRaw.trim() !== '') {
+		const term = searchRaw.trim().slice(0, SEARCH_TERM_MAX);
+		const searchWhere = buildSearchWhere(collection, term);
+		where = where && Object.keys(where).length > 0 ? { and: [where, searchWhere] } : searchWhere;
+	}
+
+	const invalidSort = options.sort?.find((key) => !knownColumns(collection).includes(key.field));
+	if (invalidSort) throw new APIError(`sort inválido: campo '${invalidSort.field}' no existe`, 400);
+
+	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
+	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
+	const resolved = geoResolved.where;
+
+	let limit = options.limit ?? DEFAULT_LIMIT;
+	let pagination = options.pagination ?? limit > 0;
+	if (!pagination && options.limit === undefined) limit = 0;
+	if (limit === 0) pagination = false;
+
+	const page = options.page ?? 1;
+	const offset = options.offset ?? (page - 1) * limit;
+	const select = resolveSelectColumns(knownColumns(collection), options.select, collection.forceSelect ?? []);
+	const depth = options.depth ?? config.defaultDepth ?? 2;
+
+	const listOptions: ListOptions = {
+		// near (geo-operators R4): sustituye el sort por defecto/explícito.
+		...(geoResolved.near ? { near: geoResolved.near } : options.sort ? { sort: options.sort } : {}),
+		limit,
+		offset,
+		where: resolved,
+		...(select ? { select } : {}),
+	};
+
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'read', args: { options, depth } }),
+	);
+
+	const readDocs = async (rows: Record<string, unknown>[]): Promise<Document[]> => {
+		let docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, rows, {
+			query: options,
+		});
+		docs = await populate(collection, docs, depth, { populate: options.populate, select }, config.db);
+		if (!options.skipJoins) {
+			docs = await resolveJoins(flexicms, collection, docs, options);
+		}
+		if (options.overrideAccess === false) {
+			docs = await stripFieldAccess({ owner: collection, req, docs });
+		}
+		docs = await runCollectionReadTransform(ctx, collection.hooks?.afterRead, docs, {
+			query: options,
+		});
+		await runCollectionFieldReadPhase(collection, req, ctx, docs, true);
+		return docs;
+	};
+
+	if (!pagination) {
+		const rows = await config.db.list(collection.slug, listOptions);
+		const docs = await readDocs(rows);
+		await runCollectionEffect(
+			collection.hooks?.afterOperation,
+			collectionHookArgs(ctx, { operation: 'read', result: docs }),
+		);
+		return { docs: finalDocs(docs, collection, options.showHiddenFields) };
+	}
+
+	const totalDocs = await config.db.count(collection.slug, resolved);
+	const rows = await config.db.list(collection.slug, listOptions);
+	const docs = await readDocs(rows);
+	const body = { ...paginationMeta(totalDocs, page, limit), docs };
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'read', result: docs }),
+	);
+	return { ...body, docs: finalDocs(docs, collection, options.showHiddenFields) };
+}
+
+/**
+ * L16 — `findByID`: doc por id o `notFoundError`. Con `disableErrors`, la capa
+ * de instancia traduce a `null` (L10). Pipeline idéntico al GET de
+ * `src/pages/api/[col]/[id].ts`.
+ */
+export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOptions): Promise<Document | null> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const id = options.id;
+
+	const context = createHookContext(options.context);
+	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const readResolution = await opAccess({
+		flexicms,
+		collection,
+		operation: 'read',
+		user: options.user,
+		context,
+		overrideAccess: options.overrideAccess,
+		id,
+	});
+
+	const depth = options.depth ?? config.defaultDepth ?? 2;
+	const select = resolveSelectColumns(knownColumns(collection), options.select, collection.forceSelect ?? []);
+	const doc = await config.db.get(collection.slug, id, select ? { select } : undefined);
+	if (!doc) throw notFoundError();
+
+	if (readResolution !== true) {
+		const constrained = await resolveNestedWhere(
+			collection.slug,
+			mergeWhere({ id: { equals: id } }, readResolution),
+		);
+		if ('error' in constrained) throw new APIError(constrained.error, 400);
+		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+		if (!matches[0]) throw notFoundError();
+	}
+
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'read', args: { id, depth } }),
+	);
+	let docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, [doc], {
+		query: { id, depth },
+	});
+	docs = await populate(collection, docs, depth, { populate: options.populate, select }, config.db);
+	docs = await resolveJoins(flexicms, collection, docs, options);
+	if (options.overrideAccess === false) {
+		docs = await stripFieldAccess({ owner: collection, req, docs });
+	}
+	docs = await runCollectionReadTransform(ctx, collection.hooks?.afterRead, docs, {
+		query: { id, depth },
+	});
+	await runCollectionFieldReadPhase(collection, req, ctx, docs, false);
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'read', result: docs[0] }),
+	);
+
+	const [out] = finalDocs(docs, collection, options.showHiddenFields);
+	return out ?? null;
+}
+
+/**
+ * L17 — `count`: `{ totalDocs }` sobre `where` (idéntico al GET de
+ * `src/pages/api/[col]/count.ts`).
+ */
+export async function countOperation(flexicms: FlexiCms, options: CountOptions): Promise<CountResult> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+
+	const context = createHookContext(options.context);
+	const readResolution = await opAccess({
+		flexicms,
+		collection,
+		operation: 'read',
+		user: options.user,
+		context,
+		overrideAccess: options.overrideAccess,
+	});
+
+	const where = readResolution === true ? options.where : mergeWhere(options.where, readResolution);
+	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
+	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
+	const totalDocs = await config.db.count(collection.slug, geoResolved.where);
+	return { totalDocs };
+}
+
+/**
+ * L14 — `create`: inserts y devuelve el doc resultante. Pipeline idéntico al
+ * POST de `src/pages/api/[col].ts` (defaults, slug, validación, casting, auth
+ * fields, hooks, access si `overrideAccess: false`).
+ */
+export async function createOperation(flexicms: FlexiCms, options: CreateOptions): Promise<Document> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const override = options.overrideAccess ?? true;
+	const hasVerify = Boolean(collection.auth && normalizeAuth(collection.auth).verify);
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+
+	const writeBody = override
+		? options.data
+		: await filterFieldsByAccess({
+				owner: collection,
+				operation: 'create',
+				req: accessReq,
+				body: options.data,
+			});
+	if (!override) {
+		const createResolution = await resolveAccess({
+			owner: collection,
+			operation: 'create',
+			req: accessReq,
+			data: writeBody,
+		});
+		if (createResolution !== true) throw forbiddenError();
+	}
+
+	const id = randomUUID();
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'create', args: { body: options.data } }),
+	);
+
+	const validateArgs = collectionHookArgs(ctx, { operation: 'create', data: writeBody });
+	await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
+	let record: Record<string, unknown> = { id, ...buildRecord(collection, validateArgs.data) };
+	applyFieldDefaults(collection.fields, record, { user: options.user ?? null, req: options.req });
+	applySlugAutogenerate(collection, record, { flagInBody: new Set(Object.keys(writeBody)) });
+
+	await runFieldHooks('beforeValidate', {
+		fields: collection.fields,
+		data: record,
+		config,
+		context: ctx.context,
+		operation: 'create',
+		collection,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	const changeArgs = collectionHookArgs(ctx, { operation: 'create', data: record });
+	await runCollectionTransform(collection.hooks?.beforeChange, changeArgs, 'data');
+	record = changeArgs.data;
+
+	await runFieldHooks('beforeChange', {
+		fields: collection.fields,
+		data: record,
+		config,
+		context: ctx.context,
+		operation: 'create',
+		collection,
+		previousSiblingDoc: undefined,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	const validationErrors = validateFieldsData(collection.fields, record, {
+		data: record,
+		operation: 'create',
+		req: options.req,
+	});
+	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
+
+	const data = await prepareAuthWriteData(collection, record, {
+		create: true,
+		emailVerificationEnabled: hasVerify,
+	});
+	if (hasAuth(collection) && (data.username === undefined || data.username === null || data.username === '')) {
+		data.username = await generateUsername(config.db, collection.slug, data.email);
+	}
+
+	const invalid = await findInvalidRelations(collection, data, config.db);
+	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
+
+	const persisted = await config.db.create(collection.slug, data);
+	const changeOut = collectionHookArgs(ctx, { operation: 'create', data: record, doc: persisted });
+	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+	await runFieldHooks('afterChange', {
+		fields: collection.fields,
+		data: changeOut.doc as Record<string, unknown>,
+		config,
+		context: ctx.context,
+		operation: 'create',
+		collection,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	let doc = changeOut.doc as Document;
+	if (options.depth !== undefined && options.depth > 0) {
+		const [populated] = await populate(collection, [doc], options.depth, {}, config.db);
+		doc = populated ?? doc;
+	}
+
+	if (hasVerify && persisted) {
+		const [visibleWithToken] = stripHiddenFields([changeOut.doc as Document], collection);
+		const token = visibleWithToken._verificationToken ?? persisted._verificationToken;
+		if (token && options.disableVerificationEmail !== true) {
+			await sendVerificationEmail({
+				config,
+				collection,
+				req: options.req,
+				user: persisted,
+				token: String(token),
+			});
+		}
+	}
+
+	const [visible] = finalDocs([doc], collection, options.showHiddenFields);
+	let responseDoc = visible;
+	if (!override) {
+		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
+	}
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'create', result: responseDoc }),
+	);
+	return responseDoc;
+}
+
+/**
+ * L19–L20 — `update`: por `id` devuelve el doc actualizado; por `where`
+ * devuelve `{ docs, errors }` con un error por fila que incluye el `id` (L20).
+ * Pipeline idéntico a PATCH de `[col]/[id].ts` y `[col].ts`.
+ */
+export async function updateOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<UpdateResult> {
+	if (options.id !== undefined) {
+		return updateByIdOperation(flexicms, options);
+	}
+	if (options.where !== undefined) {
+		return updateManyOperation(flexicms, options);
+	}
+	throw new APIError('update requiere `id` o `where`', 400);
+}
+
+async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<Document> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const id = options.id!;
+	const override = options.overrideAccess ?? true;
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const existing = await config.db.get(collection.slug, id);
+	if (!existing) throw notFoundError();
+
+	const writeBody = override
+		? options.data
+		: await filterFieldsByAccess({ owner: collection, operation: 'update', req: accessReq, body: options.data, id });
+	let patchData = buildPatch(collection, writeBody);
+
+	if (!override) {
+		const updateResolution = await resolveAccess({
+			owner: collection,
+			operation: 'update',
+			req: accessReq,
+			id,
+			data: writeBody,
+		});
+		if (updateResolution === false) throw forbiddenError();
+		if (updateResolution !== true) {
+			const constrained = await resolveNestedWhere(
+				collection.slug,
+				mergeWhere({ id: { equals: id } }, updateResolution),
+			);
+			if ('error' in constrained) throw new APIError(constrained.error, 400);
+			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+			if (!matches[0]) throw notFoundError();
+		}
+	}
+
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'update', args: { id, body: options.data } }),
+	);
+
+	const validateArgs = collectionHookArgs(ctx, {
+		operation: 'update',
+		data: patchData,
+		originalDoc: existing,
+	});
+	await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
+	patchData = validateArgs.data;
+	applySlugAutogenerate(collection, patchData, {
+		flagInBody: new Set(Object.keys(writeBody)),
+		existing,
+	});
+	await runFieldHooks('beforeValidate', {
+		fields: collection.fields,
+		data: patchData,
+		config,
+		context: ctx.context,
+		operation: 'update',
+		collection,
+		originalDoc: existing,
+		previousSiblingDoc: existing,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	const changeArgs = collectionHookArgs(ctx, {
+		operation: 'update',
+		data: patchData,
+		originalDoc: existing,
+	});
+	await runCollectionTransform(collection.hooks?.beforeChange, changeArgs, 'data');
+	patchData = changeArgs.data;
+	await runFieldHooks('beforeChange', {
+		fields: collection.fields,
+		data: patchData,
+		config,
+		context: ctx.context,
+		operation: 'update',
+		collection,
+		originalDoc: existing,
+		previousSiblingDoc: existing,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	const validationErrors = validateFieldsData(collection.fields, patchData, {
+		data: { ...existing, ...patchData },
+		siblingData: { ...existing, ...patchData },
+		operation: 'update',
+		req: options.req,
+		id,
+	});
+	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
+
+	const data = await prepareAuthWriteData(collection, patchData);
+	const invalid = await findInvalidRelations(collection, data, config.db);
+	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
+
+	const result = await config.db.update(collection.slug, id, data);
+	if (!result) throw notFoundError();
+
+	const changeOut = collectionHookArgs(ctx, {
+		operation: 'update',
+		data: patchData,
+		doc: result,
+		previousDoc: existing,
+	});
+	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+	await runFieldHooks('afterChange', {
+		fields: collection.fields,
+		data: changeOut.doc as Record<string, unknown>,
+		config,
+		context: ctx.context,
+		operation: 'update',
+		collection,
+		previousDoc: existing,
+		previousSiblingDoc: existing,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	let doc = changeOut.doc as Document;
+	if (options.depth !== undefined && options.depth > 0) {
+		const [populated] = await populate(collection, [doc], options.depth, {}, config.db);
+		doc = populated ?? doc;
+	}
+
+	const [visible] = finalDocs([doc], collection, options.showHiddenFields);
+	let responseDoc = visible;
+	if (!override) {
+		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
+	}
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'update', result: responseDoc }),
+	);
+	return responseDoc;
+}
+
+async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<ManyResult> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const override = options.overrideAccess ?? true;
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const writeBody = override
+		? options.data
+		: await filterFieldsByAccess({
+				owner: collection,
+				operation: 'update',
+				req: accessReq,
+				body: options.data,
+			});
+	const patchData = buildPatch(collection, writeBody);
+
+	if (!override) {
+		const updateResolution = await resolveAccess({
+			owner: collection,
+			operation: 'update',
+			req: accessReq,
+			data: writeBody,
+		});
+		if (updateResolution === false) throw forbiddenError();
+	}
+
+	const invalid = await findInvalidRelations(collection, patchData, config.db);
+	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
+
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, {
+			operation: 'update',
+			args: { where: options.where, body: options.data },
+		}),
+	);
+
+	const effectiveWhere = override
+		? options.where
+		: mergeWhere(options.where, await opAccessWhere(collection, accessReq, options.data));
+	const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
+	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
+	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);
+
+	const docs: Document[] = [];
+	const errors: string[] = [];
+	const flagInBody = new Set(Object.keys(writeBody));
+
+	const runUpdate = async (db: DatabaseAdapter, rows: Record<string, unknown>[]) => {
+		for (const row of rows) {
+			try {
+				const prefix = `Document ${String(row.id)}: `;
+				let perRow: Record<string, unknown> = { ...patchData };
+				const validateArgs = collectionHookArgs(ctx, {
+					operation: 'update',
+					data: perRow,
+					originalDoc: row,
+				});
+				await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
+				perRow = validateArgs.data;
+				applySlugAutogenerate(collection, perRow, { flagInBody, existing: row });
+				await runFieldHooks('beforeValidate', {
+					fields: collection.fields,
+					data: perRow,
+					config,
+					context: ctx.context,
+					operation: 'update',
+					collection,
+					originalDoc: row,
+					previousSiblingDoc: row,
+					user: options.user ?? null,
+					overrideAccess: override,
+					flexicms,
+				});
+				const changeArgs = collectionHookArgs(ctx, {
+					operation: 'update',
+					data: perRow,
+					originalDoc: row,
+				});
+				await runCollectionTransform(collection.hooks?.beforeChange, changeArgs, 'data');
+				perRow = changeArgs.data;
+				await runFieldHooks('beforeChange', {
+					fields: collection.fields,
+					data: perRow,
+					config,
+					context: ctx.context,
+					operation: 'update',
+					collection,
+					originalDoc: row,
+					previousSiblingDoc: row,
+					user: options.user ?? null,
+					overrideAccess: override,
+					flexicms,
+				});
+				const vErrors = validateFieldsData(collection.fields, perRow, {
+					data: perRow,
+					operation: 'update',
+					req: options.req,
+				});
+				if (vErrors.length > 0) {
+					errors.push(`${prefix}${vErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
+					continue;
+				}
+				const data = await prepareAuthWriteData(collection, perRow);
+				const updated = await db.update(collection.slug, String(row.id), data);
+				if (updated) {
+					const changeOut = collectionHookArgs(ctx, {
+						operation: 'update',
+						data: perRow,
+						doc: updated,
+						previousDoc: row,
+					});
+					await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+					await runFieldHooks('afterChange', {
+						fields: collection.fields,
+						data: changeOut.doc as Record<string, unknown>,
+						config,
+						context: ctx.context,
+						operation: 'update',
+						collection,
+						previousDoc: row,
+						previousSiblingDoc: row,
+						user: options.user ?? null,
+						overrideAccess: override,
+						flexicms,
+					});
+					docs.push(changeOut.doc as Document);
+				}
+			} catch (error) {
+				errors.push(`Document ${String(row.id)}: ${friendlyDbError(error)}`);
+			}
+		}
+	};
+
+	if (config.db.transaction && options.disableTransaction !== true) {
+		await config.db.transaction(async (tx) => {
+			const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
+			await runUpdate(tx, rows);
+		});
+	} else {
+		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
+		await runUpdate(config.db, rows);
+	}
+
+	let visibleDocs = finalDocs(docs, collection, options.showHiddenFields);
+	if (!override) {
+		visibleDocs = await stripFieldAccess({ owner: collection, req: accessReq, docs: visibleDocs });
+	}
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'update', result: { docs: visibleDocs, errors } }),
+	);
+	return { docs: visibleDocs, errors };
+}
+
+/** Inline de la resolución de access de update/delete por `where` (reutilizado por `mergeWhere`). */
+async function opAccessWhere(collection: Collection | Global, req: import('../flexi/types').AccessRequest, data?: Record<string, unknown>): Promise<Where> {
+	const resolution = await resolveAccess({ owner: collection, operation: 'update', req, data });
+	if (resolution === false) throw forbiddenError();
+	return resolution === true ? {} : resolution;
+}
+
+/**
+ * L21–L22 — `delete`: por `id` devuelve el doc eliminado; por `where` devuelve
+ * `{ docs, errors }`. Pipeline idéntico a DELETE de `[col]/[id].ts` y `[col].ts`.
+ */
+export async function deleteOperation(flexicms: FlexiCms, options: DeleteOptions): Promise<DeleteResult> {
+	if (options.id !== undefined) {
+		return deleteByIdOperation(flexicms, options);
+	}
+	if (options.where !== undefined) {
+		return deleteManyOperation(flexicms, options);
+	}
+	throw new APIError('delete requiere `id` o `where`', 400);
+}
+
+async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): Promise<Document> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const id = options.id!;
+	const override = options.overrideAccess ?? true;
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+
+	if (!override) {
+		const deleteResolution = await resolveAccess({
+			owner: collection,
+			operation: 'delete',
+			req: accessReq,
+			id,
+		});
+		if (deleteResolution === false) throw forbiddenError();
+		if (deleteResolution !== true) {
+			const constrained = await resolveNestedWhere(
+				collection.slug,
+				mergeWhere({ id: { equals: id } }, deleteResolution),
+			);
+			if ('error' in constrained) throw new APIError(constrained.error, 400);
+			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+			if (!matches[0]) throw notFoundError();
+		}
+	}
+
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'delete', args: { id } }),
+	);
+	await runCollectionEffect(collection.hooks?.beforeDelete, collectionHookArgs(ctx, { operation: 'delete', id }));
+	const deleted = await config.db.delete(collection.slug, id);
+	if (!deleted) throw notFoundError();
+	await runCollectionEffect(
+		collection.hooks?.afterDelete,
+		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted }),
+	);
+
+	const [visible] = finalDocs([deleted as Document], collection, options.showHiddenFields);
+	let responseDoc = visible;
+	if (!override) {
+		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
+	}
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'delete', result: responseDoc }),
+	);
+	return responseDoc;
+}
+
+async function deleteManyOperation(flexicms: FlexiCms, options: DeleteOptions): Promise<ManyResult> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const override = options.overrideAccess ?? true;
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+
+	let effectiveWhere: Where | undefined = options.where;
+	if (!override) {
+		const deleteResolution = await resolveAccess({
+			owner: collection,
+			operation: 'delete',
+			req: accessReq,
+		});
+		if (deleteResolution === false) throw forbiddenError();
+		if (deleteResolution !== true) effectiveWhere = mergeWhere(options.where, deleteResolution);
+	}
+
+const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
+	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
+	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);
+
+	const docs: Document[] = [];
+	const errors: string[] = [];
+
+	const runDelete = async (db: DatabaseAdapter, rows: Record<string, unknown>[]) => {
+		for (const row of rows) {
+			try {
+				await runCollectionEffect(
+					collection.hooks?.beforeDelete,
+					collectionHookArgs(ctx, { operation: 'delete', id: String(row.id) }),
+				);
+				const deleted = await db.delete(collection.slug, String(row.id));
+				if (deleted) {
+					await runCollectionEffect(
+						collection.hooks?.afterDelete,
+						collectionHookArgs(ctx, { operation: 'delete', id: String(row.id), doc: deleted }),
+					);
+					docs.push(deleted as Document);
+				}
+			} catch (error) {
+				errors.push(`Document ${String(row.id)}: ${friendlyDbError(error)}`);
+			}
+		}
+	};
+
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'delete', args: { where: options.where } }),
+	);
+
+	if (config.db.transaction && options.disableTransaction !== true) {
+		await config.db.transaction(async (tx) => {
+			const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
+			await runDelete(tx, rows);
+		});
+	} else {
+		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
+		await runDelete(config.db, rows);
+	}
+
+	let visibleDocs = finalDocs(docs, collection, options.showHiddenFields);
+	if (!override) {
+		visibleDocs = await stripFieldAccess({ owner: collection, req: accessReq, docs: visibleDocs });
+	}
+	await runCollectionEffect(
+		collection.hooks?.afterOperation,
+		collectionHookArgs(ctx, { operation: 'delete', result: { docs: visibleDocs, errors } }),
+	);
+	return { docs: visibleDocs, errors };
+}
+
+/**
+ * L29 — `findGlobal`: devuelve el doc del global por `slug`, creándolo con los
+ * defaults si no existe (L29). Pipeline idéntico al GET de
+ * `src/pages/api/globals/[global].ts`.
+ */
+export async function findGlobalOperation(flexicms: FlexiCms, options: FindGlobalOptions): Promise<Document> {
+	const { config } = flexicms;
+	const global = resolveGlobal(config, options.slug);
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(global, options.user ?? null, config, context, flexicms);
+	const readResolution = await opAccess({
+		flexicms,
+		collection: global,
+		operation: 'read',
+		user: options.user,
+		context,
+		overrideAccess: options.overrideAccess,
+	});
+
+	const depth = options.depth ?? config.defaultDepth ?? 2;
+	const select = resolveSelectColumns(knownColumns(global), options.select);
+	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
+	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'read', args: { depth } }));
+
+	let doc = await config.db.get(global.slug, global.slug, select ? { select } : undefined);
+	if (!doc) {
+		const defaults = Object.fromEntries(
+			flattenContainerFields(global.fields)
+				.filter((f) => !['join', 'ui'].includes(f.type))
+				.map((f) => [f.name, emptyValue(f)]),
+		);
+		doc = await config.db.create(global.slug, { id: global.slug, ...defaults });
+	}
+
+	if (readResolution !== true) {
+		const constrained = await resolveNestedWhere(
+			global.slug,
+			mergeWhere({ id: { equals: global.slug } }, readResolution),
+		);
+		if ('error' in constrained) throw new APIError(constrained.error, 400);
+		const matches = await config.db.list(global.slug, { where: constrained.where, limit: 1 });
+		if (!matches[0]) throw notFoundError();
+	}
+
+	let docs = await runGlobalReadTransform(ctx, global.hooks?.beforeRead, [doc], {
+		query: { depth },
+		findMany: false,
+	});
+	docs = await populate(global, docs, depth, { populate: options.populate, select }, config.db);
+	docs = await resolveJoins(flexicms, global, docs, options);
+	if (options.overrideAccess === false) {
+		docs = await stripFieldAccess({ owner: global, req: accessReq, docs });
+	}
+	docs = await runGlobalReadTransform(ctx, global.hooks?.afterRead, docs, {
+		query: { depth },
+		findMany: false,
+	});
+	const readExcluded = await deniedFieldNames(global, 'read', accessReq, {
+		id: global.slug,
+		doc: docs[0],
+	});
+	await runFieldHooks('afterRead', {
+		fields: global.fields,
+		data: docs[0] as Record<string, unknown>,
+		config,
+		context: ctx.context,
+		operation: 'read',
+		global,
+		findMany: false,
+		excluded: readExcluded,
+		flexicms,
+	});
+
+	const [out] = finalDocs(docs, global, options.showHiddenFields);
+	return out ?? doc;
+}
+
+/**
+ * L30 — `updateGlobal`: actualiza por `slug` (lo crea con defaults si no
+ * existe) y devuelve el doc resultante. Pipeline idéntico al POST de
+ * `src/pages/api/globals/[global].ts`.
+ */
+export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateGlobalOptions): Promise<Document> {
+	const { config } = flexicms;
+	const global = resolveGlobal(config, options.slug);
+	const override = options.overrideAccess ?? true;
+
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(global, options.user ?? null, config, context, flexicms);
+	if (!override) {
+		const writeOps = await filterFieldsByAccess({
+			owner: global,
+			operation: 'update',
+			req: accessReq,
+			body: options.data,
+		});
+		const updateResolution = await resolveAccess({
+			owner: global,
+			operation: 'update',
+			req: accessReq,
+			data: writeOps,
+		});
+		if (updateResolution !== true) throw forbiddenError();
+	}
+
+	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
+	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'update', args: { body: options.data } }));
+
+	const existing = await config.db.get(global.slug, global.slug);
+	let data = buildPatch(global, options.data);
+
+	const validateArgs = globalHookArgs(ctx, {
+		operation: 'update',
+		data,
+		...(existing ? { originalDoc: existing } : {}),
+	});
+	await runGlobalTransform(global.hooks?.beforeValidate, validateArgs, 'data');
+	data = validateArgs.data;
+
+	await runFieldHooks('beforeValidate', {
+		fields: global.fields,
+		data,
+		config,
+		context: ctx.context,
+		operation: 'update',
+		global,
+		...(existing
+			? { originalDoc: existing as Record<string, unknown>, previousSiblingDoc: existing as Record<string, unknown> }
+			: {}),
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+	await runFieldHooks('beforeChange', {
+		fields: global.fields,
+		data,
+		config,
+		context: ctx.context,
+		operation: 'update',
+		global,
+		...(existing
+			? { originalDoc: existing as Record<string, unknown>, previousSiblingDoc: existing as Record<string, unknown> }
+			: {}),
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	const validationErrors = validateFieldsData(global.fields, data, {
+		data,
+		operation: 'update',
+		req: options.req,
+	});
+	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
+
+	const invalid = await findInvalidRelations(global, data, config.db);
+	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
+
+	const changeArgs = globalHookArgs(ctx, {
+		operation: 'update',
+		data,
+		...(existing ? { originalDoc: existing } : {}),
+	});
+	await runGlobalTransform(global.hooks?.beforeChange, changeArgs, 'data');
+	data = changeArgs.data;
+
+	let doc = await config.db.update(global.slug, global.slug, data);
+	if (!doc) {
+		doc = await config.db.create(global.slug, { id: global.slug, ...data });
+	}
+	const changeOut = globalHookArgs(ctx, {
+		operation: 'update',
+		data,
+		doc,
+		...(existing ? { previousDoc: existing } : {}),
+	});
+	await runGlobalTransform(global.hooks?.afterChange, changeOut, 'doc');
+	await runFieldHooks('afterChange', {
+		fields: global.fields,
+		data: changeOut.doc as Record<string, unknown>,
+		config,
+		context: ctx.context,
+		operation: 'update',
+		global,
+		...(existing
+			? { previousDoc: existing as Record<string, unknown>, previousSiblingDoc: existing as Record<string, unknown> }
+			: {}),
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	let out = changeOut.doc as Document;
+	if (options.depth !== undefined && options.depth > 0) {
+		const [populated] = await populate(global, [out], options.depth, {}, config.db);
+		out = populated ?? out;
+	}
+	[out] = finalDocs([out], global, options.showHiddenFields);
+	if (!override) {
+		[out] = await stripFieldAccess({ owner: global, req: accessReq, docs: [out] });
+	}
+	return out;
+}

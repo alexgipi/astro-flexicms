@@ -5,7 +5,7 @@
 - **Ámbito:** Capa de Access Control completa: contrato `access` en `Collection`/`Global`/`CollectionField`, default access fiel a Payload (`Boolean(user)`), enforcement en el CRUD REST (`/api/*`), globals, y los privilegios auth-only (`admin`, `unlock`). **Enforcement solo server-side**; la reflexión de permisos para el Admin (Payload Access Operation) y los reflejos visuales en el Admin quedan fuera (seguimiento).
 - **Depende de:** `specs/authentication` (auth ya plumb-ea `locals.user`/`locals.strategy`) y `specs/queries/*` (`Where`, `resolveNestedWhere`, `buildSearchWhere`).
 - **Desbloquea:** `specs/local-api` (próximo: `req.flexicms`-like, `getFlexicms`-like y `flexicms.sendEmail` reutilizarán este access).
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-09-19
 
 ## Requisitos
 
@@ -88,15 +88,15 @@
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] A1–A5: tipos de access + propiedades en `Collection`/`Global`/`CollectionField`; exención de auth-op.
-- [ ] B1–B4: default `Boolean(user)` en colecciones/globals, `true` en campos, `admin`/`unlock` default; config demo actualizada para preservar sitio público.
-- [ ] C1–C6: create 403, read con constraint/false, update/delete bulk y per-id, duplicate (read+create).
-- [ ] D1–D2: globals read/update.
-- [ ] E1–E4: campos omitidos en read; descartados en create/update.
-- [ ] F1–F3: `unlock` con access; `admin` gate en middleware; Admin sigue sin evaluar (brecha documentada).
-- [ ] G1–G4: módulo `src/lib/access/`; `req` unificado; where resuelto una vez; user resuelto en colecciones sin auth.
-- [ ] H1–H3: errores REST con envoltura `{ errors: [{ message }] }`; mensajes canónicos de `403`/`404`; clientes adaptados.
-- [ ] `pnpm typecheck` y `pnpm build` en verde; smoke tests de los escenarios del DoD.
+- [x] A1–A5: tipos de access + propiedades en `Collection`/`Global`/`CollectionField`; exención de auth-op.
+- [x] B1–B4: default `Boolean(user)` en colecciones/globals, `true` en campos, `admin`/`unlock` default; config demo actualizada para preservar sitio público.
+- [x] C1–C6: create 403, read con constraint/false, update/delete bulk y per-id, duplicate (read+create).
+- [x] D1–D2: globals read/update.
+- [x] E1–E4: campos omitidos en read; descartados en create/update.
+- [x] F1–F3: `unlock` con access; `admin` gate en middleware; Admin sigue sin evaluar (brecha documentada).
+- [x] G1–G4: módulo `src/lib/access/`; `req` unificado; where resuelto una vez; user resuelto en colecciones sin auth.
+- [x] H1–H3: errores REST con envoltura `{ errors: [{ message }] }`; mensajes canónicos de `403`/`404`; clientes adaptados.
+- [x] `pnpm typecheck` y `pnpm build` en verde; smoke tests de los escenarios del DoD.
 
 ## Fuera de alcance
 

@@ -1,0 +1,97 @@
+# Spec Local API — FlexiCMS
+
+- **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
+- **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
+- **Última actualización:** 2026-09-21
+- **Estado:** no implementada (0/N requisitos).
+- **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec).
+- **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
+
+## Requisitos
+
+### 1. Instancia y acceso
+
+- **L1** `getFlexicms()` — importable en cualquier lugar (`src/lib/flexi/index.ts`, junto a `defineConfig`). Devuelve una instancia singleton de la Local API. Sin argumentos, carga la config del proyecto (`flexicms.config.ts`); acepta `getFlexicms({ config })` opcional (scripts, tests, multi-config). Equivalente a `getPayload({ config })` de Payload.
+- **L2** `req.flexicms` — dentro de hooks, access, validación y (futuros) custom endpoints, `req.flexicms` es la instancia con las operaciones disponibles (`req.flexicms.find`, `req.flexicms.sendEmail`, …), tal como se documenta en `docs/local-api/overview.md`. Sustituye al actual `FlexiCmsRef` minimal `{ config }` de `src/lib/flexi/context.ts`.
+- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`.
+- **L4** Threading de `req` — las operaciones aceptan `req?: Request` opcional y lo propagan a `req.flexicms`/`req.context` de hooks y access (parity con `docs/local-api/overview.md` § Transactions). Sin `req` la operación funciona igual, con un contexto sintético.
+
+### 2. Opciones comunes (tabla de `docs/local-api/overview.md`)
+
+- **L5** `overrideAccess` — **default `true`**: las operaciones de Local API **saltan access control** por defecto. Con `overrideAccess: false` + `user` se respeta (ver `../access-control/spec.md` y `docs/local-api/acess-control.md`).
+- **L6** `user` — documento de usuario contra el que se evalúa access cuando `overrideAccess: false`.
+- **L7** `context` — contexto compartido que reciben los hooks como `args.context`/`req.context` (misma referencia que `../hooks/context/spec.md`).
+- **L8** `showHiddenFields` — default `false`. `true` incluye los campos ocultos en el resultado (hoy `stripHiddenFields` en `src/lib/auth/fields.ts`).
+- **L9** `pagination: false` — en `find`, desactiva el cálculo de `totalDocs`/páginas (todavía aplica `limit`). Ver `../queries/pagination/spec.md`.
+- **L10** `disableErrors` — default `false`. Con `true`, no lanza: `findByID` devuelve `null`, `find` devuelve array de docs vacío.
+- **L11** `disableTransaction` — default `false`. Con `true` no inicializa transacción (el adapter la expone de forma opcional; `src/lib/db/types.ts`).
+- **L12** `locale` / `fallbackLocale` — **Pendiente** (requiere i18n).
+- **L13** `overrideLock` — **Pendiente** (no existen document locks).
+
+### 3. Operaciones de colección
+
+- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth). **Pendiente:** `filePath`/`file` (requiere uploads) y `duplicateFromID` (requiere op `duplicate`).
+- **L15** `find` — lista paginada `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Acepta `where`, `sort`, `limit`, `page`, `depth`, `select`, `populate`, `pagination`. (Al recibir `pagination:false`, respuesta sin metadata de páginas.)
+- **L16** `findByID` — doc por `id`, o `null` con `disableErrors`. Acepta `depth`, `select`, `populate`, `showHiddenFields`.
+- **L17** `count` — `{ totalDocs }` sobre `where`.
+- **L18** `findDistinct` — `{ values, field, totalDocs, perPage }` — **Pendiente** (el adapter no expone `distinct` ni agregaciones).
+- **L19** `update` por ID — devuelve el doc actualizado (idem pipeline de create).
+- **L20** `update` por `where` — devuelve `{ docs, errors }` (un error por doc incluye su `id`), como `../rest-api/spec.md` R3.
+- **L21** `delete` por ID — devuelve el doc eliminado.
+- **L22** `delete` por `where` — devuelve `{ docs, errors }`.
+
+### 4. Operaciones de auth (colecciones con `auth: true`, ver `../authentication/spec.md`)
+
+- **L23** `auth` — equivalente a `/me`: a partir de `headers`, devuelve `{ user, responseHeaders }` y deja constancia del token/sesión vigentes. (`permissions` de Payload queda **Pendiente**.)
+- **L24** `login` — devuelve `{ token, user, exp }`, sin manipular cookies (eso es responsabilidad de la capa HTTP).
+- **L25** `forgotPassword` — devuelve el token de reset generado (y envía el email si hay adapter).
+- **L26** `resetPassword` — devuelve `{ token, user }` con la nueva sesión.
+- **L27** `unlock` — desbloquea el usuario; devuelve booleano de éxito.
+- **L28** `verifyEmail` — verifica con el token; devuelve booleano.
+
+### 5. Globals
+
+- **L29** `findGlobal` — devuelve el doc del global por `slug` (con create implícito de defaults si no existe). Acepta `depth`, `select`, `populate`, `joins`, `showHiddenFields`, `overrideAccess`, `user`.
+- **L30** `updateGlobal` — actualiza por `slug`; devuelve el doc resultante.
+
+### 6. Pipeline y parity con REST
+
+- **L31** La Local API ejecuta **el mismo pipeline** que las rutas REST actuales (access, hooks de colección/global/campo, defaults, slug autogenerado, validación, casting, `parseWhere`, `populate`, `select`, paginación, auth fields).
+- **L32** Reutiliza los mismos componentes, sin duplicarlos: `buildAccessRequest`/`resolveAccess` (`src/lib/access/resolve-access.ts`), `createHookContext`/`buildHookRequest` (`src/lib/hooks/context.ts`), `runFieldHooks` (`src/lib/hooks/fields.ts`), `parseWhere`/`resolveNestedWhere`, `parseSelect`/`parsePopulate`/`resolveSelectColumns` (`src/lib/select.ts`), `paginationMeta` (`src/lib/pagination.ts`), `buildRecord`/`buildPatch` (`src/lib/casting.ts`), DB adapter (`src/lib/db/types.ts`).
+- **L33** Las rutas REST se refactorizan para delegar en la Local API y conservar exactamente el contrato HTTP actual (`../rest-api/spec.md`): envolturas `{ message, doc }`, `{ docs, errors }`, errores `{ errors: [...] }`. La Local API es la capa subyacente; REST es el adaptador HTTP sobre ella.
+- **L34** Esta capa desbloquea `../fields/join/plan.md` (G2: "capa de queries/read reutilizable") y las operaciones internas de `../queries/*`.
+- **L34.1** Opción común `joins` en `find`/`findByID`/`findGlobal` (fields/join R5): `JoinsOptions = false | Record<field, {limit?, where?, sort?, count?}>`; cada join devuelve `{docs, hasNextPage}` (+`totalDocs` con `count`). `skipJoins` interno corta la recursión entre joins.
+
+### 7. Errores y tipado
+
+- **L35** La Local API **lanza errores tipados** (misma semántica y mensajes que los canónicos de REST: `You are not allowed to perform this action.`, `The requested resource was not found.`, validación, …). No usa la envoltura HTTP `{ errors }`; eso lo aplica la capa REST. `disableErrors` (L10) convierte errores de operación en `null`/`[]`.
+- **L36** El tipado TypeScript de los argumentos incrementales se deriva de la config (`FlexiCmsConfig`, `Collection`, `Global`, `Where`, `SelectType`…). Los tipos por documento generados a partir de la config quedan **Pendientes** (generación de tipos, parity con `docs/typescript/generating-types` no implementada).
+
+## Criterios de aceptación (Definition of Done)
+
+- [x] L1–L4: `getFlexicms()` singleton + `req.flexicms` + métodos + threading de `req`.
+- [x] L2–L4: `req.flexicms` en hooks/access sustituye al `FlexiCmsRef` minimal.
+- [x] L5–L8: `overrideAccess`/`user`/`context`/`showHiddenFields`.
+- [x] L9–L11: `pagination:false`, `disableErrors`, `disableTransaction`.
+- [x] L14–L22: operaciones de colección completas.
+- [x] L23–L28: operaciones de auth.
+- [x] L29–L30: globals.
+- [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).
+- [x] L35: semántica de errores lanzados.
+- [ ] L12/L13/L18(parcial)/L36: marcadas como pendientes (i18n, locks, distinct, generación de tipos), no bloquean.
+
+## Desviaciones y decisiones de implementación
+
+- **Nomenclatura:** la instancia se llama `flexicms`, expuesta como `req.flexicms`, `flexicms.find/…` y `getFlexicms()`. Los nombres de opciones (`overrideAccess`, `disableErrors`, …) mantienen parity con Payload.
+- **`getFlexicms()` sin argumentos carga la config del proyecto**; `{ config }` es opcional (scripts/tests/multi-config). A diferencia de Payload (que exige config), FlexiCMS es un proyecto único que ya define `flexicms.config.ts` con `defineConfig`.
+- **Singleton por proceso.** Inicializa el adapter de DB y `ensureSchema` una sola vez; reentrante para hooks/access internos (no re-inicializar en cada operación).
+- **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
+- **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
+- **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
+- **Fuera de alcance por ahora:** `findDistinct` (adapter), `locale`/`fallbackLocale` (i18n), `overrideLock` (locks), uploads (`filePath`/`file`), `duplicateFromID`, `permissions` en `auth`, generación de tipos de documentos. Se listan como pendientes, no se implementan en esta iteración.
+- **`docs/local-api/server-functions.md`** describe React Server Functions (Next.js). En Astro no aplica esa forma concreta; se considera cubierto el concepto por `getFlexicms()` importable desde prerender/middleware/server.
+- **`disableErrors` (L10) extendido a `count` y `findGlobal`** (además de `find`/`findByID` del texto): `count`→`{totalDocs: 0}`, `findGlobal`→`null`. No rompe el contrato; amplía el comportamiento seguro de lecturas.
+- **REST `findGlobal`** ya no devuelve 404 si el registro global falta: crea los defaults (L29). Cambio de contrato respecto a la ruta anterior, alineado con la spec.
+- **Las lecturas REST ahora filtran campos `hidden`** en GET list/by-id (antes solo create/update/delete los ocultaban): corrige la exposición de campos auth ocultos (por ejemplo `password`/`_verificationToken`).
+- **`update`/`delete` multi-doc** abren transacción cuando el adapter la soporta y `disableTransaction` no la desactiva (parity con L11; la ruta anterior no usaba transacción).
+- **`auth` acepta `headers`** (además de `req`) y construye el `Request` sintético si hace falta (spec L23 "desde headers").

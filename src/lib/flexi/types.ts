@@ -1,4 +1,15 @@
 import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, Where } from '../db';
+import type { FlexiCms } from '../local-api/types';
+import type {
+	BaseOperationArgs,
+	FlexiCmsRef,
+	HookContext,
+	HookFunction,
+	HookOperationName,
+	HookRequest,
+} from './context';
+
+export type { BaseOperationArgs, FlexiCmsRef, HookContext, HookFunction, HookOperationName, HookRequest } from './context';
 
 /** Resultado de una función de access: permitir/denegar o restringir con un `Where` (A1). */
 export type AccessReturn = boolean | Where;
@@ -8,6 +19,10 @@ export interface AccessRequest {
 	user: Record<string, unknown> | null;
 	collection: Collection | Global;
 	config: FlexiCmsConfig;
+	/** Contexto de la operación actual, si existe (R3 hooks/context). */
+	context?: HookContext;
+	/** Referencia a la instancia global (AGENTS.md; nombre canónico `flexicms`). */
+	flexicms?: FlexiCmsRef;
 }
 
 /** Argumentos por operación de access (A3). */
@@ -90,6 +105,12 @@ export interface AdminField {
 	style?: Record<string, string>;
 	/** Clases CSS extra (R2). */
 	className?: string;
+	/** Columnas de la tabla del Admin para `type: 'join'` (join admin R5 si no, las de la colección objetivo). */
+	defaultColumns?: string[];
+	/** Mostrar el control de crear relacionados en `type: 'join'` (join admin R5, default `true`). */
+	allowCreate?: boolean;
+	/** Ocultar la columna Type de la tabla de `type: 'join'` (join admin R5, default `false`). */
+	disableRowTypes?: boolean;
 }
 
 /** Contexto de `validate` (R5.2). */
@@ -103,23 +124,139 @@ export interface ValidateContext {
 	event?: 'onChange' | 'submit';
 }
 
-/** Args de hooks per-field (R7.1). Ejecución pendiente de la capa de operaciones. */
-export interface FieldHookArgs {
+/**
+ * Args de hooks per-field (R7.1, spec hooks/fields R3). `siblingData` es el
+ * contenedor directo del campo: el propio documento en top-level y la fila/objeto
+ * del contenedor (group, cada fila de array/blocks) en campos anidados.
+ * Ejecutados por `src/lib/hooks/fields.ts`.
+ */
+export interface FieldHookArgs extends BaseOperationArgs {
+	/** Colección propietaria; `null` si el campo pertenece a un global. */
+	collection?: Collection | null;
+	/** Global propietario; `null` si el campo pertenece a una colección. */
+	global?: Global | null;
+	/** El campo sobre el que corre el hook. */
+	field?: CollectionField;
+	/** Ruta del valor en los datos (p.ej. `metadata.seo.title`). */
+	path?: string;
+	/** Ruta del campo en el esquema (data + contenedores virtuales). */
+	schemaPath?: string;
+	/** Valor previo del campo, solo en `beforeChange`/`afterChange`. */
+	previousValue?: unknown;
+	/** Verdadero en `afterRead` cuando se leen varios documentos (list). */
+	findMany?: boolean;
+	/** Verdadero si la operación anula el access control. */
+	overrideAccess?: boolean;
+	/** Sibling data del documento antes de los cambios (`beforeChange`/`afterChange`). */
+	previousSiblingDoc?: Record<string, unknown>;
+	/** Sibling data del documento con todos los locales (reservado; sin localization). */
+	siblingDocWithLocales?: Record<string, unknown>;
+	/** Campos vecinos del contenedor directo del campo. */
+	siblingFields?: readonly CollectionField[];
 	data?: Record<string, unknown>;
 	siblingData?: Record<string, unknown>;
 	value?: unknown;
-	operation?: 'create' | 'update' | 'read' | 'delete';
-	id?: string | number;
-	req?: Record<string, unknown>;
+	req?: HookRequest;
 }
 
-/** Hooks per-field (R7.1; firmas documentadas, ejecución pendiente). */
+/** Hooks per-field (R7.1, spec hooks/fields R1; sin `beforeRead`). */
 export interface FieldHooks {
-	beforeValidate?: (args: FieldHookArgs) => unknown;
-	beforeChange?: (args: FieldHookArgs) => unknown;
-	afterChange?: (args: FieldHookArgs) => unknown;
-	beforeRead?: (args: FieldHookArgs) => unknown;
-	afterRead?: (args: FieldHookArgs) => unknown;
+	beforeValidate?: ((args: FieldHookArgs) => unknown)[];
+	beforeChange?: ((args: FieldHookArgs) => unknown)[];
+	afterChange?: ((args: FieldHookArgs) => unknown)[];
+	afterRead?: ((args: FieldHookArgs) => unknown)[];
+	beforeDuplicate?: ((args: FieldHookArgs) => unknown)[];
+}
+
+/** Args del hook `afterError` (root y de colección; docs/hooks/overview.md y collections.md). */
+export interface AfterErrorHookArgs {
+	error: Error;
+	context: HookContext;
+	graphqlResult?: unknown;
+	req: HookRequest;
+	collection?: Collection;
+	result?: unknown;
+}
+
+export type AfterErrorHook = (args: AfterErrorHookArgs) => unknown;
+
+/** Root hooks de la config (parity Payload, docs/hooks/overview.md § Root Hooks). */
+export interface RootHooks {
+	afterError?: AfterErrorHook[];
+}
+
+/** Args comunes de un hook de colección no-auth (docs/hooks/collections.md). */
+export interface CollectionHookArgs extends BaseOperationArgs {
+	collection: Collection;
+	/** Filtros/opciones de read para `beforeRead`/`afterRead`. */
+	query?: unknown;
+	/** Args de la operación para `beforeOperation`/`afterOperation`. */
+	args?: Record<string, unknown>;
+	/** Resultado de la operación para `afterOperation`. */
+	result?: unknown;
+}
+
+/** Args de un hook de auth de colección (docs/hooks/collections.md § Auth-enabled Hooks). */
+export interface CollectionAuthHookArgs extends BaseOperationArgs {
+	collection: Collection;
+	user?: Record<string, unknown>;
+	token?: string;
+	exp?: number;
+	/** Respuesta construida por la operación (`afterLogin`/`afterMe`). */
+	response?: Response;
+	/** Args de la operación para hooks que pueden reemplazar el flujo (`refresh`/`me`). */
+	args?: Record<string, unknown>;
+}
+
+/**
+ * Hooks de colección (docs/hooks/collections.md; contrato común R1 hooks/overview).
+ * `refresh` y `me` permiten reemplazar el flujo por defecto; su ejecución queda en
+ * la capa de operaciones de auth (spec hooks/collections, Fase 5).
+ */
+export interface CollectionHooks {
+	beforeOperation?: HookFunction<CollectionHookArgs>[];
+	beforeValidate?: HookFunction<CollectionHookArgs>[];
+	beforeChange?: HookFunction<CollectionHookArgs>[];
+	beforeRead?: HookFunction<CollectionHookArgs>[];
+	afterRead?: HookFunction<CollectionHookArgs>[];
+	afterChange?: HookFunction<CollectionHookArgs>[];
+	beforeDelete?: HookFunction<CollectionHookArgs>[];
+	afterDelete?: HookFunction<CollectionHookArgs>[];
+	afterOperation?: HookFunction<CollectionHookArgs>[];
+	/** afterError de colección (docs/hooks/collections.md § afterError). */
+	afterError?: AfterErrorHook[];
+	/** Solo colecciones con `auth`. */
+	beforeLogin?: HookFunction<CollectionAuthHookArgs>[];
+	afterLogin?: HookFunction<CollectionAuthHookArgs>[];
+	afterLogout?: HookFunction<CollectionAuthHookArgs>[];
+	afterRefresh?: HookFunction<CollectionAuthHookArgs>[];
+	afterMe?: HookFunction<CollectionAuthHookArgs>[];
+	afterForgotPassword?: HookFunction<CollectionAuthHookArgs>[];
+	/** Reemplazo del flujo por defecto de `refresh-token` (pendiente de ejecución). */
+	refresh?: HookFunction<CollectionAuthHookArgs>[];
+	/** Reemplazo del flujo por defecto de `me` (pendiente de ejecución). */
+	me?: HookFunction<CollectionAuthHookArgs>[];
+}
+
+/** Args comunes de un hook de global (docs/hooks/globals.md). */
+export interface GlobalHookArgs extends BaseOperationArgs {
+	global: Global;
+	/** Filtros/opciones de read para `beforeRead`/`afterRead`. */
+	query?: unknown;
+	/** `true` cuando el hook corre sobre una búsqueda múltiple (findMany). */
+	findMany?: boolean;
+	/** Args de la operación para `beforeOperation`. */
+	args?: Record<string, unknown>;
+}
+
+/** Hooks de global (docs/hooks/globals.md; contrato común R1 hooks/overview). */
+export interface GlobalHooks {
+	beforeOperation?: HookFunction<GlobalHookArgs>[];
+	beforeValidate?: HookFunction<GlobalHookArgs>[];
+	beforeChange?: HookFunction<GlobalHookArgs>[];
+	beforeRead?: HookFunction<GlobalHookArgs>[];
+	afterRead?: HookFunction<GlobalHookArgs>[];
+	afterChange?: HookFunction<GlobalHookArgs>[];
 }
 
 /**
@@ -339,6 +476,9 @@ export interface ArrayLabels {
 	plural?: string;
 }
 
+/** Label de una fila de `array`: función `(row, index) => string` (admin.rowLabel). */
+export type RowLabelFunction = (row: Record<string, unknown>, index: number) => string;
+
 export interface ArrayAdminOptions {
 	/** Estado inicial de las filas (array/spec R2). */
 	initCollapsed?: boolean;
@@ -346,6 +486,9 @@ export interface ArrayAdminOptions {
 	isSortable?: boolean;
 	/** Texto del botón "añadir fila" (array/spec R2). */
 	addRowLabel?: string;
+	/** Label de cada fila en la UI: nombre de un campo de la fila o función `(row, index) => string`.
+	 *  Vacío/indefinido → fallback `labels.singular` + índice (array/spec R2, extensión FlexiCMS). */
+	rowLabel?: string | RowLabelFunction;
 }
 
 /** `type: 'array'` (R10, `../array/`). */
@@ -395,30 +538,43 @@ export interface GroupFieldType extends FieldBase {
 	admin?: AdminField;
 }
 
+/**
+ * Config de una pestaña de `type: 'tabs'` (tabs/spec R1). `label` solo es
+ * requerido si no hay `name` (default: name convertido a palabras); con `name`,
+ * los campos de la pestaña se agrupan bajo esa clave como un `group` (tabs/spec R1.3).
+ */
 export interface TabConfig {
-	label: string;
+	label?: string;
+	name?: string;
 	description?: string;
 	fields: Field[];
+	admin?: { description?: string; condition?: AdminField['condition'] };
 }
 
-/** `type: 'tabs'` (R10, `../tabs/`). */
-export interface TabsFieldType extends FieldBase {
+/** Opciones admin específicas de `type: 'collapsible'` (collapsible/spec R2). */
+export interface CollapsibleAdminOptions {
+	/** Estado inicial plegado (collapsible/spec R2, default `false`). */
+	initCollapsed?: boolean;
+}
+
+/** `type: 'tabs'` (R10, `../tabs/`). Solo presentación: no guarda valor propio (tabs/spec R1.2). Sin `name` (R1.4). */
+export interface TabsFieldType extends Omit<FieldBase, 'name'> {
 	type: 'tabs';
 	tabs: TabConfig[];
 }
 
-/** `type: 'row'` (R10, `../row/`). */
-export interface RowFieldType extends FieldBase {
+/** `type: 'row'` (R10, `../row/`). Solo presentación: transparente a datos (row/spec R1.2), sin `name`. */
+export interface RowFieldType extends Omit<FieldBase, 'name'> {
 	type: 'row';
 	fields: Field[];
-	collapsed?: boolean;
 }
 
-/** `type: 'collapsible'` (R10, `../collapsible/`). */
-export interface CollapsibleFieldType extends FieldBase {
+/** `type: 'collapsible'` (R10, `../collapsible/`). Solo presentación: transparente a datos (collapsible/spec R1.2), sin `name`. */
+export interface CollapsibleFieldType extends Omit<FieldBase, 'name'> {
 	type: 'collapsible';
+	label: string;
 	fields: Field[];
-	collapsed?: boolean;
+	admin?: AdminField & CollapsibleAdminOptions;
 }
 
 /** `type: 'ui'` — solo presentación, sin datos (R10, `../ui/`). */
@@ -426,12 +582,18 @@ export interface UIFieldType extends FieldBase {
 	type: 'ui';
 }
 
-/** `type: 'join'` — virtual; bloqueado hasta la Local API (R10, `../join/`, R8). */
+/** `type: 'join'` — virtual; se resuelve en read vía la Local API (R10, `../join/`, R8). */
 export interface JoinFieldType extends FieldBase {
 	type: 'join';
 	collection: string;
 	on: string;
 	where?: Where;
+	/** Límite por defecto de resultados (join R2; `0` = todos). */
+	defaultLimit?: number;
+	/** Profundidad de populate de cada resultado (join R2). */
+	maxDepth?: number;
+	/** Orden por defecto de los documentos unidos (string `campo`/`-campo`, join R2). */
+	defaultSort?: string;
 }
 
 /** Unión discriminada de campos (R1, R10). */
@@ -528,15 +690,52 @@ export interface CollectionAuthConfig {
 	forgotPassword?: ForgotPasswordAuthConfig;
 }
 
+/** Verbos HTTP soportados por un custom endpoint (R31). */
+export type CustomEndpointMethod = 'get' | 'head' | 'post' | 'put' | 'delete' | 'connect' | 'options';
+
+/**
+ * `req` de un custom endpoint (R30–R33): Web Request + contexto. `flexicms` es la
+ * instancia con las operaciones de la Local API (`req.flexicms.find`, …), `user` el
+ * usuario autenticado por el middleware (nulo si no lo hay; los endpoints NO se
+ * autentican por defecto), `routeParams` los segmentos dinámicos `:name` del path y
+ * `config` la config en uso. `data`/`file`/`locale` se rellenan solo con los helpers.
+ */
+export interface FlexiCmsRequest extends Request {
+	flexicms: FlexiCms;
+	user?: Record<string, unknown> | null;
+	routeParams: Record<string, string>;
+	config: FlexiCmsConfig;
+	data?: Record<string, unknown>;
+	file?: { name: string; size: number; mimeType: string; data: Buffer };
+	locale?: string;
+	fallbackLocale?: string;
+}
+
+/** Custom endpoint (R30–R33): ruta tras el mount (`routes.api` / slug), verbo y handler. */
+export interface Endpoint {
+	/** Ruta tras `routes.api` (config) o tras el slug de la colección/global. `:name` captura segmentos en `req.routeParams`. */
+	path: string;
+	method: CustomEndpointMethod;
+	handler: (req: FlexiCmsRequest) => Response | Promise<Response>;
+	/** Datos extra (p. ej. para plugins). */
+	custom?: unknown;
+}
+
 export interface Collection {
 	slug: string;
 	label: string;
 	fields: Field[];
 	defaultPopulate?: SelectType;
+	/** Campos siempre incluidos en la proyección de read aunque `select` los excluya (queries/select R15). */
+	forceSelect?: string[];
 	admin?: CollectionAdmin;
 	auth?: boolean | CollectionAuthConfig;
 	/** Access Control de la colección (A1–A2). */
 	access?: CollectionAccess;
+	/** Hooks de colección (docs/hooks/collections.md). */
+	hooks?: CollectionHooks;
+	/** Custom endpoints REST bajo `/api/{slug}` (R31). */
+	endpoints?: Endpoint[];
 }
 
 export interface Global {
@@ -546,6 +745,10 @@ export interface Global {
 	defaultPopulate?: SelectType;
 	/** Access Control del global (A1–A2). */
 	access?: GlobalAccess;
+	/** Hooks de global (docs/hooks/globals.md). */
+	hooks?: GlobalHooks;
+	/** Custom endpoints REST bajo `/api/globals/{slug}` (R32). */
+	endpoints?: Endpoint[];
 }
 
 export interface EmailAttachment {
@@ -597,6 +800,10 @@ export interface FlexiCmsConfig {
 	csrf?: string[];
 	cors?: string[];
 	email?: EmailAdapter;
+/** Root hooks (docs/hooks/overview.md § Root Hooks). */
+	hooks?: RootHooks;
+	/** Custom endpoints REST bajo `/api` (R30). */
+	endpoints?: Endpoint[];
 }
 
 export type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, Where };

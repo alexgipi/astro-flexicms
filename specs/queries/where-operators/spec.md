@@ -2,7 +2,8 @@
 
 - **Referencia:** `docs/queries/overview.mdx` (Payload)
 - **Ámbito:** Gramática completa de operadores de query (`where`), tipado de `Where` y parser de entrada REST.
-- **Última actualización:** 2026-09-09
+- **Última actualización:** 2026-09-24
+- **Extiende:** `../queries/geo-nested/spec.md` — dot notation sobre contenedores (`group`/`array`/`blocks`) resuelve `point` anidados para los operadores geo (`near`/`within`/`intersects`); los paths a hojas no-`point` siguen esta spec.
 
 ## Requisitos
 
@@ -94,9 +95,9 @@ http://localhost:4321/api/posts/count?where[author.role][equals]=admin
 - [x] R18–R20: parser REST (JSON retrocompat + query-string Payload).
 - [x] R21–R24: nested properties con todos los operadores, multi-nivel y error claro.
 
-## Fuera de alcance
+## Pendientes
 
-- **Geolocalización:** `near`, `within` e `intersects` — FlexiCMS no tiene campo `point`.
+- **Geolocalización (`near`, `within` e `intersects`):** implementada con el campo `point` — ver `../geo-operators/spec.md` (Fase B).
 - `all` en Postgres — rechazo explícito con error (solo aplica en Mongo), como el contrato de Payload.
 
 ## Desviaciones del contrato

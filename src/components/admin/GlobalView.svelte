@@ -14,10 +14,12 @@
 		slug,
 		label,
 		fields = [],
+		initial = null,
 	}: {
 		slug: string;
 		label: string;
 		fields: FormFieldMeta[];
+		initial?: Record<string, unknown> | null;
 	} = $props();
 
 	let doc = $state<Record<string, unknown>>({});
@@ -121,7 +123,14 @@
 		}
 	}
 
-	onMount(load);
+	onMount(() => {
+		if (initial) {
+			doc = initial;
+			initDraft();
+		} else {
+			load();
+		}
+	});
 </script>
 
 <section class="admin-global">

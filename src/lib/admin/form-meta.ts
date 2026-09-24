@@ -3,8 +3,10 @@ import type { Collection, CollectionField, FieldType, FlexiCmsConfig } from '../
 import { toClientField, serializeFieldFunction, type SerializedFieldFunction } from '../flexi/client-field';
 import { AUTH_HIDDEN_FIELDS, AUTH_WRITE_PROTECTED_FIELDS, normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { buildAccessRequest, resolveAccess } from '../access';
+import { createHookContext } from '../hooks/context';
 import { generateFieldName } from '../slug';
 import { resolveBlocks } from '../flexi/blocks';
+import { flattenContainerFields } from '../layout';
 import type { BlockConfig } from '../flexi/types';
 
 /**
@@ -13,6 +15,7 @@ import type { BlockConfig } from '../flexi/types';
  * las props serializadas de R3 (R2 admin opts, condition, validate, defaultValue).
  */
 export interface FormFieldMeta {
+	/** En contenedores solo-presentación (`row`/`collapsible`/`tabs`) es `''`; en `collapsible`, `label` es el header. */
 	name: string;
 	type: FieldType;
 	label: string;
@@ -69,18 +72,32 @@ export interface FormFieldMeta {
 	maxRows?: number;
 	/** `admin.initCollapsed` (array/spec R2). */
 	initCollapsed?: boolean;
+	/** `admin.width` (row/spec R1.3): ancho porcentual dentro de la fila. */
+	width?: number;
 	/** `admin.isSortable` (array/spec R2, default `true`). */
 	isSortable?: boolean;
 	/** `admin.addRowLabel` (array/spec R2). */
 	addRowLabel?: string;
+	/** `admin.rowLabel` (array/spec R2, extensión FlexiCMS): nombre de campo o función serializada. */
+	rowLabel?: string | SerializedFieldFunction | null;
 	/** Campos anidados de `array` (recursivo; access de fila out of scope). */
 	fields?: FormFieldMeta[];
+	/** Pestañas de `tabs` (solo presentación; recursivo, tabs/spec R3). */
+	tabs?: FormTabsMeta[];
 	/** Bloques de `blocks` (recursivo). */
 	blocks?: FormBlocksMeta[];
 	/** Slugs de bloques referenciados a nivel config (`blocks` debe estar vacío). */
 	blockReferences?: string[];
 	/** `filterOptions` serializada (blocks/spec R2/R4.4). */
 	filterOptions?: SerializedFieldFunction | null;
+	/** `relationTo` de `join` (colección objetivo, via client-field/list R2.2). */
+	joinTypeLabel?: string;
+	/** Columnas efectivas de la tabla de `join` (join/admin R5). */
+	joinColumns?: { name: string; label: string; useAsTitle?: string }[];
+	/** Ocultar la columna Type de la tabla de `join` (join/admin R5). */
+	disableRowTypes?: boolean;
+	/** Control "crear relacionado" de `join` (join/admin R5, default `true`). */
+	allowCreate?: boolean;
 }
 
 /** Meta de un bloque para el Admin (blocks/spec R3). */
@@ -93,6 +110,17 @@ export interface FormBlocksMeta {
 	disableBlockName?: boolean;
 	/** `admin.group`. */
 	group?: string;
+	fields: FormFieldMeta[];
+}
+
+/** Meta de una pestaña de `tabs` (tabs/spec R3; solo presentación). */
+export interface FormTabsMeta {
+	label: string;
+	/** Contenedor de valor: con `name` los campos se guardan bajo esta clave (como `group`). */
+	name?: string;
+	description?: string;
+	/** `admin.condition` de la pestaña serializada. */
+	condition?: SerializedFieldFunction | null;
 	fields: FormFieldMeta[];
 }
 
@@ -115,10 +143,11 @@ function isAuthInternal(name: string): boolean {
 }
 
 /** Meta de un campo anidado (array): access de fila out of scope → allowed por defecto. */
-export function toNestedFieldMeta(field: CollectionField): FormFieldMeta {
+export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfig): FormFieldMeta {
 	const client = toClientField(field);
+	const fieldName = (field as { name?: string }).name ?? '';
 	const withScalars: FormFieldMeta = {
-		name: field.name,
+		name: fieldName,
 		type: field.type,
 		label: client.label,
 		required: client.required,
@@ -133,6 +162,7 @@ export function toNestedFieldMeta(field: CollectionField): FormFieldMeta {
 		autoComplete: client.admin?.autoComplete,
 		rows: client.admin?.rows,
 		readOnly: client.admin?.readOnly,
+		width: client.admin?.width,
 		description: client.admin?.description,
 		minLength: client.minLength,
 		maxLength: client.maxLength,
@@ -152,17 +182,43 @@ export function toNestedFieldMeta(field: CollectionField): FormFieldMeta {
 	};
 	if (field.type === 'array') {
 		const arrayField = field as { fields?: CollectionField[]; labels?: { singular?: string; plural?: string }; minRows?: number; maxRows?: number };
-		withScalars.fields = (arrayField.fields ?? []).map(toNestedFieldMeta);
+		withScalars.fields = (arrayField.fields ?? []).map((f) => toNestedFieldMeta(f, config));
 		withScalars.labels = arrayField.labels;
 		withScalars.minRows = arrayField.minRows;
 		withScalars.maxRows = arrayField.maxRows;
 		withScalars.initCollapsed = client.admin?.initCollapsed;
 		withScalars.isSortable = client.admin?.isSortable;
 		withScalars.addRowLabel = client.admin?.addRowLabel;
+		withScalars.rowLabel = client.admin?.rowLabel;
 	}
 	if (field.type === 'group') {
 		const groupField = field as CollectionField & { fields?: CollectionField[] };
-		withScalars.fields = (groupField.fields ?? []).map(toNestedFieldMeta);
+		withScalars.fields = (groupField.fields ?? []).map((f) => toNestedFieldMeta(f, config));
+	}
+	if (field.type === 'row' || field.type === 'collapsible') {
+		const containerField = field as CollectionField & { fields?: CollectionField[] };
+		withScalars.fields = (containerField.fields ?? []).map((f) => toNestedFieldMeta(f, config));
+		if (field.type === 'collapsible') {
+			withScalars.initCollapsed = client.admin?.initCollapsed;
+		}
+	}
+	if (field.type === 'tabs') {
+		const tabsField = field as CollectionField & {
+			tabs?: { label?: string; name?: string; description?: string; admin?: { condition?: unknown }; fields?: CollectionField[] }[];
+		};
+		withScalars.tabs = (tabsField.tabs ?? []).map((tab) => {
+			const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
+			const meta: FormTabsMeta = {
+				label: tab.label ?? tabLabelFromName(tabName ?? ''),
+				fields: (tab.fields ?? []).map((f) => toNestedFieldMeta(f, config)),
+			};
+			if (tabName !== undefined) meta.name = tabName;
+			if (tab.description !== undefined) meta.description = tab.description;
+			if (typeof tab.admin?.condition === 'function') {
+				meta.condition = serializeFieldFunction(tab.admin.condition);
+			}
+			return meta;
+		});
 	}
 	if (field.type === 'blocks') {
 		const blocksField = field as {
@@ -170,7 +226,7 @@ export function toNestedFieldMeta(field: CollectionField): FormFieldMeta {
 			minRows?: number;
 			maxRows?: number;
 		};
-		withScalars.blocks = resolveBlocks(field).map(blockMeta);
+		withScalars.blocks = resolveBlocks(field).map((b) => blockMeta(b, config));
 		withScalars.labels = blocksField.labels;
 		withScalars.minRows = blocksField.minRows;
 		withScalars.maxRows = blocksField.maxRows;
@@ -178,26 +234,137 @@ export function toNestedFieldMeta(field: CollectionField): FormFieldMeta {
 		withScalars.isSortable = client.admin?.isSortable;
 		const refs = (field as { blockReferences?: string[] }).blockReferences;
 		if (Array.isArray(refs) && refs.length > 0) withScalars.blockReferences = refs;
-		if (typeof (field as { filterOptions?: unknown }).filterOptions === 'function') {
+if (typeof (field as { filterOptions?: unknown }).filterOptions === 'function') {
 			withScalars.filterOptions = serializeFieldFunction(
 				(field as { filterOptions: (args: { siblingData: Record<string, unknown> }) => string[] | true })
 					.filterOptions,
 			);
 		}
 	}
+	if (field.type === 'join' && config) {
+		Object.assign(withScalars, resolveJoinMeta(field, config));
+	}
 	return withScalars;
 }
 
+/** Label por defecto de una pestaña sin `label`: `name` convertido a palabras (tabs/spec R1.3). */
+function tabLabelFromName(name: string): string {
+	if (name.trim() === '') return 'Tab';
+	return name
+		.replace(/[-_]+/g, ' ')
+		.replace(/\b\w/g, (c) => c.toUpperCase())
+		.trim();
+}
+
 /** Meta de un bloque (labels/disableBlockName/group + fields recursivos). */
-function blockMeta(block: BlockConfig): FormBlocksMeta {
+function blockMeta(block: BlockConfig, config?: FlexiCmsConfig): FormBlocksMeta {
 	const meta: FormBlocksMeta = {
 		slug: block.slug,
 		label: block.labels?.singular ?? block.slug,
-		fields: (block.fields ?? []).map(toNestedFieldMeta),
+		...(block.labels ? { labels: block.labels } : {}),
+		fields: (block.fields ?? []).map((f) => toNestedFieldMeta(f, config)),
 	};
 	if (block.labels && (block.labels.singular || block.labels.plural)) meta.labels = block.labels;
 	if (block.admin?.disableBlockName === true) meta.disableBlockName = true;
 	if (block.admin?.group !== undefined) meta.group = block.admin.group;
+	return meta;
+}
+
+/**
+ * Meta de la tabla de un `join` (fields/join admin R5): label singular de la
+ * colección objetivo, columnas efectivas y opciones de fila. La resolución de
+ * columnas es espejo del listado (`[collection].astro`): `join.admin.defaultColumns`
+ * → `target.admin.defaultColumns` → fallback (auth: id/email/username + 2; resto: id + 3),
+ * excluyendo campos join/ui/hidden.
+ */
+function resolveJoinMeta(
+	field: CollectionField,
+	config: FlexiCmsConfig,
+): { joinTypeLabel?: string; joinColumns: { name: string; label: string; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean } {
+	const joinField = field as { collection?: string; admin?: { defaultColumns?: string[]; allowCreate?: boolean; disableRowTypes?: boolean } };
+	const target = joinField.collection ? config.collections.find((c) => c.slug === joinField.collection) : undefined;
+	const columnName = (name: string) => {
+		const f = flattenContainerFields(target?.fields ?? []).find((x) => x.name === name);
+		const m: { name: string; label: string; useAsTitle?: string } = {
+			name,
+			label: f?.label ?? (name === 'id' ? 'ID' : name),
+		};
+		if (f && (f.type === 'relationship' || f.type === 'upload') && f.relationTo) {
+			const related = config.collections.find((c) => c.slug === f.relationTo);
+			if (related?.admin?.useAsTitle) m.useAsTitle = related.admin.useAsTitle;
+		}
+		return m;
+	};
+
+	const declared =
+		joinField.admin?.defaultColumns ??
+		target?.admin?.defaultColumns ??
+		(() => {
+			const avail = flattenContainerFields(target?.fields ?? [])
+				.filter((f) => !['join', 'ui'].includes(f.type) && f.hidden !== true && !isAuthInternal(f.name))
+				.map((f) => f.name);
+			return target?.auth
+				? ['id', 'email', 'username', ...avail.filter((n) => !['id', 'email', 'username'].includes(n))].slice(0, 5)
+				: ['id', ...avail.filter((n) => n !== 'id')].slice(0, 4);
+		})();
+
+	return {
+		...(target ? { joinTypeLabel: target.label } : {}),
+		joinColumns: declared.map(columnName),
+		...(joinField.admin?.disableRowTypes === true ? { disableRowTypes: true } : {}),
+		...(joinField.admin?.allowCreate === false ? { allowCreate: false } : {}),
+	};
+}
+
+/** Meta de un campo a nivel de raíz (F2): scalar/estructural de `toNestedFieldMeta` +
+ * flags de access evaluados con el user del admin. En contenedores de raíz
+ * (`row`/`collapsible`/`tabs`) se evalúa además el access de cada hijo (decision C),
+ * salvo los hijos de `tab` con `name`, que se comportan como `group` (sub-objeto valorado). */
+async function rootFieldMeta(field: CollectionField, req: AccessRequest, config: FlexiCmsConfig): Promise<FormFieldMeta> {
+	const [createRes, updateRes, readRes] = await Promise.all([
+		resolveAccess({ owner: field, operation: 'create', req }),
+		resolveAccess({ owner: field, operation: 'update', req }),
+		resolveAccess({ owner: field, operation: 'read', req }),
+	]);
+
+	const meta: FormFieldMeta = {
+		...toNestedFieldMeta(field, config),
+		allowedCreate: createRes === true,
+		allowedUpdate: updateRes === true,
+		allowedRead: readRes === true,
+	};
+
+	if (field.type === 'row' || field.type === 'collapsible') {
+		const childFields = ((field as CollectionField & { fields?: CollectionField[] }).fields ?? []).filter(
+			(c) => (c as { hidden?: boolean }).hidden !== true,
+		);
+		meta.fields = await Promise.all(childFields.map((f) => rootFieldMeta(f, req, config)));
+	} else if (field.type === 'tabs') {
+		const tabs =
+			(field as CollectionField & {
+				tabs?: { label?: string; name?: string; description?: string; admin?: { condition?: unknown }; fields?: CollectionField[] }[];
+			}).tabs ?? [];
+		meta.tabs = await Promise.all(
+			tabs.map(async (tab) => {
+				const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
+				const tabMeta: FormTabsMeta = {
+					label: tab.label ?? tabLabelFromName(tab.name ?? ''),
+					fields: await Promise.all(
+						((tab.fields ?? []).filter((c) => (c as { hidden?: boolean }).hidden !== true)).map((f) =>
+							rootFieldMeta(f, req, config),
+						),
+					),
+				};
+				if (tabName !== undefined) tabMeta.name = tabName;
+				if (tab.description !== undefined) tabMeta.description = tab.description;
+				if (typeof tab.admin?.condition === 'function') {
+					tabMeta.condition = serializeFieldFunction(tab.admin.condition);
+				}
+				return tabMeta;
+			}),
+		);
+	}
+
 	return meta;
 }
 
@@ -212,89 +379,16 @@ export async function buildFormMeta(args: BuildFormMetaArgs): Promise<FormMeta> 
 	const { collection, user, config, mode } = args;
 	const isAuth = Boolean(collection.auth);
 	const auth = isAuth ? normalizeAuth(collection.auth) : undefined;
-	const declared = new Set(collection.fields.map((f) => f.name));
-	const req: AccessRequest = buildAccessRequest(collection, user, config);
+	const declared = new Set(flattenContainerFields(collection.fields).map((f) => f.name));
+	const req: AccessRequest = buildAccessRequest(collection, user, config, createHookContext());
 
 	const fields: FormFieldMeta[] = [];
 
 	for (const field of resolveAuthFields(collection)) {
 		if (field.hidden === true) continue;
-		if (isAuthInternal(field.name)) continue;
-		if (field.name === 'username' && !declared.has('username')) continue;
-
-		const [createRes, updateRes, readRes] = await Promise.all([
-			resolveAccess({ owner: field, operation: 'create', req }),
-			resolveAccess({ owner: field, operation: 'update', req }),
-			resolveAccess({ owner: field, operation: 'read', req }),
-		]);
-
-		const client = toClientField(field);
-
-		fields.push({
-			name: client.name,
-			type: client.type,
-			label: client.label,
-			required: client.required,
-			unique: client.unique && true,
-			hasMany: client.hasMany,
-			relationTo: client.relationTo,
-			writeProtected: client.writeProtected,
-			placeholder: client.admin?.placeholder,
-			autoComplete: client.admin?.autoComplete,
-			rows: client.admin?.rows,
-			readOnly: client.admin?.readOnly,
-			description: client.admin?.description,
-			minLength: client.minLength,
-			maxLength: client.maxLength,
-			min: client.min,
-			max: client.max,
-			options: client.options,
-			language: client.admin?.language,
-			layout: client.admin?.layout,
-			step: client.admin?.step,
-			isClearable: client.admin?.isClearable,
-			condition: client.admin?.condition,
-			validate: client.validate,
-			defaultValue: client.defaultValue,
-			...(field.type === 'array'
-				? {
-						fields: (field.fields ?? []).map(toNestedFieldMeta),
-						labels: field.labels,
-						minRows: field.minRows,
-						maxRows: field.maxRows,
-						initCollapsed: client.admin?.initCollapsed,
-						isSortable: client.admin?.isSortable,
-						addRowLabel: client.admin?.addRowLabel,
-					}
-				: {}),
-			...(field.type === 'group'
-				? {
-						fields: (field.fields ?? []).map(toNestedFieldMeta),
-					}
-				: {}),
-			...(field.type === 'blocks'
-				? {
-						blocks: resolveBlocks(field).map(blockMeta),
-						labels: field.labels,
-						minRows: field.minRows,
-						maxRows: field.maxRows,
-						initCollapsed: client.admin?.initCollapsed,
-						isSortable: client.admin?.isSortable,
-						...(Array.isArray(field.blockReferences) && field.blockReferences.length > 0
-							? { blockReferences: field.blockReferences }
-							: {}),
-						...(typeof field.filterOptions === 'function'
-							? { filterOptions: serializeFieldFunction(field.filterOptions) }
-							: {}),
-					}
-				: {}),
-			allowedCreate: createRes === true,
-			allowedUpdate: updateRes === true,
-			allowedRead: readRes === true,
-			...(field.type === 'slug'
-				? { useAsSlug: field.useAsSlug ?? 'title', autogenName: generateFieldName(field.name) }
-				: {}),
-		});
+		if (isAuthInternal((field as { name?: string }).name ?? '')) continue;
+		if ((field as { name?: string }).name === 'username' && !declared.has('username')) continue;
+		fields.push(await rootFieldMeta(field, req, config));
 	}
 
 	if (isAuth) {

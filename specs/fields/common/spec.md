@@ -146,11 +146,11 @@ type Field =
 | `array` | `../array/` | `array.md` | ✅ núcleo implementado | mejoras específicas pendientes |
 | `blocks` | `../blocks/` | `blocks.md` | ⚠️ núcleo implementado | integración con `richText` pendiente |
 | `group` | `../group/` | `group.md` | ✅ implementado | layout avanzado pendiente |
-| `tabs` | `../tabs/` | `tabs.md` | ❌ | |
-| `row` | `../row/` | `row.md` | ❌ | |
-| `collapsible` | `../collapsible/` | `collapsible.md` | ❌ | |
+| `tabs` | `../tabs/` | `tabs.md` | ✅ núcleo (2026-09-23) | tab nombrada → `group` sintético; tab anónima → plana; UI pestañas pendiente |
+| `row` | `../row/` | `row.md` | ✅ (2026-09-23) | transparente a datos; campos planos con paths normales |
+| `collapsible` | `../collapsible/` | `collapsible.md` | ✅ (2026-09-23) | transparente a datos + `initCollapsed` |
 | `ui` | `../ui/` | `ui.md` | ❌ | solo presentación |
-| `join` | `../join/` | `join.md` | ❌ | requiere virtual + auth |
+| `join` | `../join/` | `join.md` | ✅ implementado | resuelto en la Local API (`resolveJoins`) |
 | `default-fields` | `../default-fields/` | `default-fields.md` | ⚠️ parcial (`id`/`createdAt`/`updatedAt`) | |
 
 Todas las specs per-field comparten la infraestructura de `common/` y los mismos **pendientes transversales**:

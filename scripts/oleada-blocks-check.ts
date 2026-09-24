@@ -6,6 +6,7 @@ import { buildPatch } from "../src/lib/casting";
 import { defaultValidateType, validateFieldsData } from "../src/lib/validation";
 import { toNestedFieldMeta } from "../src/lib/admin/form-meta";
 import { resolveBlocks, globalBlocks } from "../src/lib/flexi/blocks";
+import { flattenContainerFields } from "../src/lib/layout";
 import {
   collectErrors,
   formatDraftValue,
@@ -14,7 +15,7 @@ import {
 
 const posts = config.collections.find((c) => c.slug === "posts");
 assert.ok(posts, "colección posts existe");
-const layout = posts.fields.find((f) => f.name === "layout") as any;
+const layout = flattenContainerFields(posts.fields).find((f) => f.name === "layout") as any;
 assert.ok(layout, "campo layout existe");
 assert.equal(layout.type, "blocks");
 assert.deepEqual(layout.labels, { singular: "Bloque", plural: "Bloques" });
@@ -23,7 +24,7 @@ assert.equal(layout.maxRows, 8);
 
 const pages = config.collections.find((c) => c.slug === "pages");
 assert.ok(pages, "colección pages existe");
-const sections = pages.fields.find((f) => f.name === "sections") as any;
+const sections = flattenContainerFields(pages.fields).find((f) => f.name === "sections") as any;
 assert.ok(sections, "campo sections existe");
 assert.equal(sections.type, "blocks");
 assert.deepEqual(sections.blockReferences, ["richContent", "imageBlock"]);
@@ -51,7 +52,7 @@ assert.equal(quote?.admin?.group, "Contenido");
 
 // 3. sanitize recursivo de bloques (client meta)
 const sanitized = sanitizeFields(posts.fields);
-const sLayout = sanitized.find((f) => f.name === "layout") as any;
+const sLayout = flattenContainerFields(sanitizeFields(posts.fields)).find((f) => f.name === "layout") as any;
 assert.equal(sLayout.type, "blocks");
 assert.equal(sLayout.minRows, 1);
 assert.equal(
@@ -71,7 +72,7 @@ assert.equal(metaLayout.type, "blocks");
 assert.equal(metaLayout.blocks?.length, 2);
 assert.equal(metaLayout.blocks?.find((b) => b.slug === "quote")?.label, "Cita");
 
-const sSections = sanitizeFields(pages.fields).find((f) => f.name === "sections") as any;
+const sSections = flattenContainerFields(sanitizeFields(pages.fields)).find((f) => f.name === "sections") as any;
 const metaSections = toNestedFieldMeta(sSections);
 assert.deepEqual(metaSections.blockReferences, ["richContent", "imageBlock"]);
 assert.equal(metaSections.blocks?.length, 2, "blockReferences resueltos a bloques");

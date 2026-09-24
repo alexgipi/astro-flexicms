@@ -5,8 +5,10 @@ import type {
 	CollectionField,
 	CookieAuthConfig,
 	ForgotPasswordAuthConfig,
+	Global,
 } from '../flexi/types';
 import { hashPassword } from './password';
+import { isLayoutField, flattenContainerFields } from '../layout';
 
 /** Campos internos que nunca se devuelven en ninguna respuesta de la API (B7). */
 export const AUTH_HIDDEN_FIELDS = [
@@ -121,11 +123,13 @@ export function normalizeAuth(auth: Collection['auth']): NormalizedAuth {
 export function resolveAuthFields(collection: Collection): CollectionField[] {
 	if (!collection.auth) return collection.fields;
 	const auth = normalizeAuth(collection.auth);
-	const declaredNames = new Set(collection.fields.map((f) => f.name));
+	const declared = flattenContainerFields(collection.fields);
+	const declaredNames = new Set(declared.map((f) => f.name));
 	const out = [...collection.fields];
 
 	const push = (field: CollectionField) => {
-		if (!declaredNames.has(field.name)) out.push(field);
+		// Los campos inyectados por auth siempre llevan `name`.
+		if (!declaredNames.has((field as { name: string }).name)) out.push(field);
 	};
 
 	if (!declaredNames.has('email')) {
@@ -222,13 +226,21 @@ export function resolveAuthFields(collection: Collection): CollectionField[] {
 }
 
 export function fieldByName(collection: Collection, name: string): CollectionField | undefined {
-	return collection.fields.find((f) => f.name === name);
+	return flattenContainerFields(collection.fields).find((f) => f.name === name);
 }
 
 /** Nombres de campos inyectados/ocultos presentes en la colección. */
-export function hiddenFieldNames(collection: Collection): string[] {
+export function hiddenFieldNames(collection: Collection | Global): string[] {
 	const names = new Set<string>(AUTH_HIDDEN_FIELDS);
 	for (const field of collection.fields) {
+		if (field.hidden !== true) continue;
+		if (isLayoutField(field)) {
+			for (const child of flattenContainerFields([field])) names.add(child.name);
+			continue;
+		}
+		names.add((field as { name: string }).name);
+	}
+	for (const field of flattenContainerFields(collection.fields)) {
 		if (field.hidden === true || (AUTH_HIDDEN_FIELDS as readonly string[]).includes(field.name)) {
 			names.add(field.name);
 		}
@@ -238,13 +250,13 @@ export function hiddenFieldNames(collection: Collection): string[] {
 
 /** Nombres de campos protegidos de escritura presentes en la colección. */
 export function writeProtectedFieldNames(collection: Collection): string[] {
-	return collection.fields
+	return flattenContainerFields(collection.fields)
 		.filter((f) => f.writeProtected === true)
 		.map((f) => f.name);
 }
 
 /** Elimina los campos ocultos de los documentos (B7). No muta los originales. */
-export function stripHiddenFields(docs: Record<string, unknown>[], collection: Collection): Record<string, unknown>[] {
+export function stripHiddenFields(docs: Record<string, unknown>[], collection: Collection | Global): Record<string, unknown>[] {
 	const hidden = hiddenFieldNames(collection);
 	if (hidden.length === 0) return docs;
 	const hide = new Set(hidden);

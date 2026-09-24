@@ -1,5 +1,5 @@
 import flexicmsConfig from '../../flexicms.config';
-import type { Collection, CollectionField, Global } from './flexi';
+import type { Collection, CollectionField, FlexiCmsConfig, Global } from './flexi';
 import {
 	getCollection as getCollectionFromConfig,
 	getGlobal as getGlobalFromConfig,
@@ -12,6 +12,7 @@ import { buildSearchWhere, SEARCH_TERM_MAX } from './search';
 import { DEFAULT_LIMIT, paginationMeta, type PaginationMeta } from './pagination';
 import { hasAuth, normalizeAuth } from './auth/fields';
 import { injectSlugFields } from './slug';
+import { flattenContainerFields, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
 
@@ -26,8 +27,8 @@ export interface InvalidRelation {
 export async function findInvalidRelations(
 	owner: { slug: string; fields: CollectionField[] },
 	data: Record<string, unknown>,
+	db: DatabaseAdapter = getDb(),
 ): Promise<InvalidRelation[]> {
-	const db = getDb();
 	const problems: InvalidRelation[] = [];
 
 	for (const field of owner.fields) {
@@ -118,15 +119,17 @@ export async function listCollection(
 
 let usernamesBackfilled = false;
 
-export async function ensureSchema() {
-	const errors = validateConfig();
+export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
+	const errors = validateConfigFromConfig(config);
 	if (errors.length > 0) {
 		throw new Error(`Configuración de flexicms inválida:\n${errors.map((e) => `  - ${e}`).join('\n')}`);
 	}
 
-	const db = getDb();
-	for (const collection of flexicmsConfig.collections) {
-		const fields = injectSlugFields(collection);
+	const db = config.db;
+	for (const collection of config.collections) {
+		const fields = flattenContainerFields(injectSlugFields(collection)).filter(
+			(f) => !['join', 'ui'].includes(f.type),
+		);
 		if (!(await db.tableExists(collection.slug))) {
 			await db.createTable(collection.slug, fields);
 		} else {
@@ -139,26 +142,29 @@ export async function ensureSchema() {
 	}
 	usernamesBackfilled = true;
 
-	const sessionsUsed = flexicmsConfig.collections.some((c) => hasAuth(c) && normalizeAuth(c.auth).useSessions);
+	const sessionsUsed = config.collections.some((c) => hasAuth(c) && normalizeAuth(c.auth).useSessions);
 	if (sessionsUsed) {
 		await ensureSessionsTable(db);
 	}
 
-	for (const global of flexicmsConfig.globals ?? []) {
+	for (const global of config.globals ?? []) {
+		const fields = flattenContainerFields(global.fields).filter(
+			(f) => !['join', 'ui'].includes(f.type),
+		);
 		if (!(await db.tableExists(global.slug))) {
-			await db.createTable(global.slug, global.fields);
+			await db.createTable(global.slug, fields);
 			await db.create(global.slug, {
 				id: global.slug,
-				...Object.fromEntries(global.fields.map((f) => [f.name, emptyValue(f)])),
+				...Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)])),
 			});
 		} else {
-			await syncColumns(db, global.slug, global.fields);
+			await syncColumns(db, global.slug, fields);
 		}
-		await db.ensureIndexes(global.slug, global.fields);
+		await db.ensureIndexes(global.slug, fields);
 	}
 }
 
-async function syncColumns(db: DatabaseAdapter, table: string, fields: CollectionField[]) {
+async function syncColumns(db: DatabaseAdapter, table: string, fields: FlattenedField[]) {
 	if (typeof db.listColumns !== 'function' || typeof db.dropColumn !== 'function') return;
 	const existing = await db.listColumns(table);
 	const wanted = new Set([

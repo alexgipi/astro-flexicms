@@ -1,6 +1,8 @@
 import { MongoClient, type Sort } from 'mongodb';
 import type { DatabaseAdapter, ListOptions, Where } from './types';
-import type { FieldType } from '../flexi/types';
+import type { FieldType, CollectionField } from '../flexi/types';
+import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '../layout';
+import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '../geo';
 
 const fieldBsonType = (type: FieldType): string => {
 	switch (type) {
@@ -25,6 +27,18 @@ const fieldBsonType = (type: FieldType): string => {
 			throw new Error(`Adaptador Mongo: tipo de campo no implementado todavía: '${type}'`);
 	}
 };
+
+/** Validator $jsonSchema de un campo `point` (storage GeoJSON, geo-operators R5). */
+export function pointValidatorSpec(): Record<string, unknown> {
+	return {
+		bsonType: 'object',
+		required: ['type', 'coordinates'],
+		properties: {
+			type: { bsonType: 'string' },
+			coordinates: { bsonType: 'array', minItems: 2, maxItems: 2, items: { bsonType: 'double' } },
+		},
+	};
+}
 
 const toJSON = (value: unknown): Record<string, unknown> =>
 	JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
@@ -72,7 +86,35 @@ const mongoOperator = (op: string, operand: unknown): Record<string, unknown> | 
 	}
 };
 
-const toFilterCondition = (key: string, value: unknown): Record<string, unknown> | null => {
+/** Operadores geo nativos + `equals`/`not_equals` sobre storage GeoJSON (R6). */
+const pointOperator = (op: string, operand: unknown): Record<string, unknown> | null => {
+	switch (op) {
+		case 'near': {
+			const near = operand as { point?: unknown; maxDistance?: unknown } | undefined;
+			const center = toGeoPoint(near?.point);
+			const geo: { $geometry: unknown; $maxDistance?: number } = {
+				$geometry: center ? toGeoJsonPoint(center[0], center[1]) : near?.point,
+			};
+			if (near?.maxDistance !== undefined && typeof near.maxDistance === 'number') geo.$maxDistance = near.maxDistance;
+			return { $nearSphere: geo };
+		}
+		case 'within':
+			return { $geoWithin: { $geometry: operand } };
+		case 'intersects':
+			return { $geoIntersects: { $geometry: operand } };
+	}
+	if ((op === 'equals' || op === 'not_equals') && Array.isArray(operand)) {
+		const c = toGeoPoint(operand);
+		if (c) return { [op === 'equals' ? '$eq' : '$ne']: toGeoJsonPoint(c[0], c[1]) };
+	}
+	return mongoOperator(op, operand);
+};
+
+const toFilterCondition = (
+	key: string,
+	value: unknown,
+	pointFields?: Set<string> | null,
+): Record<string, unknown> | null => {
 	if (value === null || value === undefined) return { [key]: null };
 	if (Array.isArray(value)) {
 		return { [key]: { $in: value.map((v) => (v === undefined ? null : v)) } };
@@ -80,25 +122,25 @@ const toFilterCondition = (key: string, value: unknown): Record<string, unknown>
 	if (!isPlainObject(value)) return { [key]: value };
 	const expression: Record<string, unknown> = {};
 	for (const [op, operand] of Object.entries(value)) {
-		const expr = mongoOperator(op, operand);
+		const expr = pointFields?.has(key) ? pointOperator(op, operand) : mongoOperator(op, operand);
 		if (expr) Object.assign(expression, expr);
 	}
 	return Object.keys(expression).length ? { [key]: expression } : null;
 };
 
-const buildFilter = (where: Where | undefined): Record<string, unknown> => {
+const buildFilter = (where: Where | undefined, pointFields?: Set<string> | null): Record<string, unknown> => {
 	const conditions: Record<string, unknown>[] = [];
 	for (const [key, value] of Object.entries(where ?? {})) {
 		if (key === 'and' || key === 'or') continue;
-		const cond = toFilterCondition(key, value);
+		const cond = toFilterCondition(key, value, pointFields);
 		if (cond) conditions.push(cond);
 	}
 	for (const sub of where?.and ?? []) {
-		const group = buildFilter(sub);
+		const group = buildFilter(sub, pointFields);
 		if (Object.keys(group).length) conditions.push(group);
 	}
 	const ors = (where?.or ?? [])
-		.map((sub) => buildFilter(sub))
+		.map((sub) => buildFilter(sub, pointFields))
 		.filter((f) => Object.keys(f).length > 0);
 	if (ors.length === 1) conditions.push(ors[0]);
 	else if (ors.length > 1) conditions.push({ $or: ors });
@@ -106,6 +148,21 @@ const buildFilter = (where: Where | undefined): Record<string, unknown> => {
 	if (conditions.length === 0) return {};
 	if (conditions.length === 1) return conditions[0];
 	return { $and: conditions };
+};
+
+/** Normaliza en lectura: storage GeoJSON → valor de API `[lng, lat]` (incluye puntos anidados). */
+const normalizePoint = (
+	name: string,
+	doc: Record<string, unknown>,
+	pointFieldPaths: Map<string, Set<string>>,
+): Record<string, unknown> => {
+	const paths = pointFieldPaths.get(name);
+	if (!paths) return doc;
+	const out = { ...doc };
+	for (const path of paths) {
+		mapAtPath(out, path, (value) => (isGeoJsonPoint(value) ? value.coordinates : value));
+	}
+	return out;
 };
 
 export interface MongoAdapterOptions {
@@ -117,32 +174,63 @@ export interface MongoAdapterOptions {
 export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
 	const client = options.client ?? new MongoClient(options.uri ?? 'mongodb://127.0.0.1:27017');
 	const database = client.db(options.dbName ?? 'flexicms');
+	const pointFieldPaths = new Map<string, Set<string>>();
+
+	const capturePointFields = (name: string, fields: CollectionField[]): void => {
+		const paths = new Set(
+			flattenFieldPaths(fields)
+				.filter((f) => f.field.type === 'point')
+				.map((f) => f.path),
+		);
+		if (paths.size > 0) pointFieldPaths.set(name, paths);
+	};
+
+	const toStoredPoint = (value: unknown): unknown => {
+		if (value === null || value === undefined) return value;
+		const c = toGeoPoint(value);
+		return c ? toGeoJsonPoint(c[0], c[1]) : value;
+	};
+
+	const storedPoints = (name: string, data: Record<string, unknown>): Record<string, unknown> => {
+		const paths = pointFieldPaths.get(name);
+		if (!paths) return data;
+		const out = { ...data };
+		for (const path of paths) {
+			mapAtPath(out, path, toStoredPoint);
+		}
+		return out;
+	};
 
 	return {
+		nativeGeo: true,
+
 		async tableExists(name) {
 			const collections = await database.listCollections({ name }, { nameOnly: true }).toArray();
 			return collections.length > 0;
 		},
 
 		async createTable(name, fields) {
+			capturePointFields(name, fields);
 			const required = ['id'];
 			const properties: Record<string, unknown> = {
 				id: { bsonType: 'string' },
 				createdAt: { bsonType: 'date' },
 				updatedAt: { bsonType: 'date' },
 			};
-			for (const field of fields) {
+			for (const field of flattenContainerFields(fields)) {
 				if (field.required) required.push(field.name);
 				const multiString = (field.type === 'relationship' || field.type === 'select') && field.hasMany;
 				const multiNumber = field.type === 'number' && field.hasMany;
 				properties[field.name] =
 					field.type === 'json' || field.type === 'array' || field.type === 'blocks' || field.type === 'group'
 						? {}
-						: multiString
-							? { bsonType: 'array', items: { bsonType: 'string' } }
-							: multiNumber
-								? { bsonType: 'array', items: { bsonType: 'double' } }
-								: { bsonType: fieldBsonType(field.type) };
+						: field.type === 'point'
+							? pointValidatorSpec()
+							: multiString
+								? { bsonType: 'array', items: { bsonType: 'string' } }
+								: multiNumber
+									? { bsonType: 'array', items: { bsonType: 'double' } }
+									: { bsonType: fieldBsonType(field.type) };
 			}
 			await database.createCollection(name, {
 				validator: {
@@ -156,6 +244,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		},
 
 		async dropTable(name) {
+			pointFieldPaths.delete(name);
 			await database.collection(name).drop().catch(() => undefined);
 		},
 
@@ -175,13 +264,22 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		},
 
 		async ensureIndexes(name, fields) {
+			capturePointFields(name, fields);
 			const collection = database.collection(name);
 			await collection.createIndex({ id: 1 }, { unique: true });
-			for (const field of fields) {
+			const seen = new Set<string>();
+			for (const field of flattenContainerFields(fields)) {
 				if (field.unique) {
 					await collection.createIndex({ [field.name]: 1 }, { unique: true });
+					seen.add(field.name);
 				} else if (field.index) {
 					await collection.createIndex({ [field.name]: 1 });
+					seen.add(field.name);
+				}
+			}
+			for (const { path, field } of flattenFieldPaths(fields)) {
+				if (field.type === 'point' && field.index !== false) {
+					await collection.createIndex({ [path]: '2dsphere' });
 				}
 			}
 		},
@@ -196,14 +294,17 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		},
 
 		async list(name, options: ListOptions = {}) {
-			const cursor = database.collection(name).find(buildFilter(options.where));
-			const sort: Record<string, 1 | -1> = {};
-			if (options.sort?.length) {
-				for (const key of options.sort) sort[key.field] = key.direction === 'desc' ? -1 : 1;
-			} else {
-				sort.createdAt = -1;
+			const pointFields = pointFieldPaths.get(name) ?? null;
+			const cursor = database.collection(name).find(buildFilter(options.where, pointFields));
+			if (!options.near) {
+				const sort: Record<string, 1 | -1> = {};
+				if (options.sort?.length) {
+					for (const key of options.sort) sort[key.field] = key.direction === 'desc' ? -1 : 1;
+				} else {
+					sort.createdAt = -1;
+				}
+				cursor.sort(sort as Sort);
 			}
-			cursor.sort(sort as Sort);
 			if (options.offset) cursor.skip(options.offset);
 			if (options.limit !== undefined && options.limit > 0) cursor.limit(options.limit);
 			if (options.select?.length) {
@@ -212,7 +313,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				cursor.project(projection);
 			}
 			const docs = await cursor.toArray();
-			return docs.map(toJSON);
+			return docs.map((doc) => normalizePoint(name, toJSON(doc), pointFieldPaths));
 		},
 
 		async get(name, id, options) {
@@ -222,17 +323,18 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				for (const col of options.select) projection[col] = 1;
 			}
 			const doc = await database.collection(name).findOne({ id }, projection ? { projection } : undefined);
-			return doc ? toJSON(doc) : null;
+			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
 		},
 
 		async count(name, where) {
-			return database.collection(name).countDocuments(buildFilter(where));
+			const pointFields = pointFieldPaths.get(name) ?? null;
+			return database.collection(name).countDocuments(buildFilter(where, pointFields));
 		},
 
 		async create(name, data) {
 			const now = new Date();
-			const doc: Record<string, unknown> = {
-				...data,
+			let doc: Record<string, unknown> = {
+				...storedPoints(name, data),
 				createdAt: now,
 				updatedAt: now,
 			};
@@ -240,11 +342,12 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				if (doc[key] === null) delete doc[key];
 			}
 			const result = await database.collection(name).insertOne(doc);
-			return toJSON({ _id: result.insertedId, ...doc });
+			doc = toJSON({ _id: result.insertedId, ...doc });
+			return normalizePoint(name, doc, pointFieldPaths);
 		},
 
 		async update(name, id, data) {
-			const updateData: Record<string, unknown> = { ...data, updatedAt: new Date() };
+			const updateData: Record<string, unknown> = { ...storedPoints(name, data), updatedAt: new Date() };
 			for (const key of Object.keys(updateData)) {
 				if (updateData[key] === null) delete updateData[key];
 			}
@@ -253,12 +356,12 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				{ $set: updateData },
 				{ returnDocument: 'after' },
 			);
-			return doc ? toJSON(doc) : null;
+			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
 		},
 
 		async delete(name, id) {
 			const doc = await database.collection(name).findOneAndDelete({ id });
-			return doc ? toJSON(doc) : null;
+			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
 		},
 	};
 }

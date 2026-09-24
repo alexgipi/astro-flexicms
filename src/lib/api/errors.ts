@@ -42,3 +42,18 @@ export function forbiddenResponse(message: string = ERROR_MESSAGES.forbidden): R
 export function notFoundResponse(message: string = ERROR_MESSAGES.notFound): Response {
 	return errorResponse(message, 404);
 }
+
+/**
+ * Error de aplicación con status HTTP (docs/hooks/overview.md § Custom Error
+ * Messages). Un hook puede `throw new APIError(...)` para denegar una operación:
+ * la capa REST lo formatea como `{ errors: [{ message }] }` y corre `afterError`.
+ */
+export class APIError extends Error {
+	status: number;
+
+	constructor(message: string, status = 400) {
+		super(message);
+		this.name = 'APIError';
+		this.status = status;
+	}
+}

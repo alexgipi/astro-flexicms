@@ -5,9 +5,13 @@ import flexicmsConfig from "../../../../../flexicms.config";
 import { getCollection, getDb, ensureSchema } from "../../../../lib/collections";
 import { buildFormMeta } from "../../../../lib/admin/form-meta";
 import { buildAccessRequest, resolveAccess, mergeWhere } from "../../../../lib/access";
+import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
 import { stripHiddenFields } from "../../../../lib/auth/fields";
 import { generateFieldName } from "../../../../lib/slug";
 import type { FormMeta } from "../../../../lib/admin/form-meta";
+import { getFlexicms } from "../../../../lib/local-api";
+import { resolveJoins } from "../../../../lib/local-api/operations";
+import { createHookContext } from "../../../../lib/hooks/context";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -37,7 +41,23 @@ if (coll && id) {
 	}
 
 	if (!notFound) {
-		meta = await buildFormMeta({ collection: coll, user, config: flexicmsConfig, mode: "edit" });
+		// fields/join admin R5: el form viaja por vida server-side (no REST), así
+		// que los joins se resuelven aquí con el user del admin (acceso `read` del
+		// target revalidado; 403 → join `[]`).
+		const context = createHookContext();
+		const [resolvedDoc] = await resolveJoins(getFlexicms(), coll, [doc], {
+			user,
+			context,
+			overrideAccess: false,
+			// Las filas del join pueblan las columnas relación para renderizar el
+			// `useAsTitle` del target en la tabla (join/admin R6).
+			depth: 1,
+		});
+		doc = resolvedDoc;
+		// El meta conserva los contenedores de layout (row/collapsible/tabs) como
+		// nodos de presentación; `getCollection` los aplana (no vale para el form).
+		const rawColl = getRawCollection(flexicmsConfig, collection);
+		if (rawColl) meta = await buildFormMeta({ collection: rawColl, user, config: flexicmsConfig, mode: "edit" });
 		const [updateRes, deleteRes, createRes] = await Promise.all([
 			resolveAccess({ owner: coll, operation: "update", req, id, doc }),
 			resolveAccess({ owner: coll, operation: "delete", req, id, doc }),

@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { rowKey } from '../../lib/admin/path';
-	import { formatDraftValue } from '../../lib/admin/field-form';
+	import { effectiveFields, formatDraftValue } from '../../lib/admin/field-form';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import {
+		isSerializedFieldFunction,
+		rehydrateFieldFunction,
+	} from '../../lib/flexi/client-field';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -65,7 +69,7 @@
 
 	function blankRow(): Record<string, unknown> {
 		const row: Record<string, unknown> = { _key: rowKey() };
-		for (const nested of field.fields ?? []) {
+		for (const nested of effectiveFields(field.fields ?? [])) {
 			row[nested.name] = formatDraftValue(nested, undefined, mode, {
 				stringify: (v) => String(v ?? ''),
 				resolveDefault: (v) => String(v ?? ''),
@@ -127,6 +131,28 @@
 	function showAll() {
 		for (const row of rows) collapsed[String(row._key)] = false;
 	}
+
+	function rowLabelFor(row: Record<string, unknown>, index: number): string {
+		const rl = field.rowLabel;
+		let out = '';
+		if (typeof rl === 'string') {
+			const v = row[rl];
+			out = v === null || v === undefined ? '' : String(v);
+		} else if (isSerializedFieldFunction(rl)) {
+			const fn = rehydrateFieldFunction<
+				(row: Record<string, unknown>, index: number) => string | undefined
+			>(rl);
+			if (fn) {
+				try {
+					const v = fn(row, index);
+					out = v === null || v === undefined ? '' : String(v);
+				} catch {
+					out = '';
+				}
+			}
+		}
+		return out.trim();
+	}
 </script>
 
 <div class="ae" class:ae-disabled={disabled}>
@@ -166,7 +192,7 @@
 					{isCollapsed(row) ? '▸' : '▾'}
 				</button>
 				<span class="ae-title">
-					{singular} {i + 1}
+					{rowLabelFor(row, i) || `${singular} ${i + 1}`}
 				</span>
 				<span class="ae-tools">
 					{#if sortable}
@@ -202,7 +228,7 @@
 			</div>
 			{#if !isCollapsed(row)}
 				<div class="ae-body">
-					{#each field.fields ?? [] as nested (nested.name)}
+					{#each field.fields ?? [] as nested, fi (nested.name || `af-${fi}`)}
 						<FieldRenderer
 							field={nested}
 							path={`${path}.${i}.${nested.name}`}

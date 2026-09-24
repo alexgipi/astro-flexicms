@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import flexicmsConfig from '../flexicms.config';
 import type { CollectionField } from '../src/lib/flexi';
+import { flattenContainerFields } from '../src/lib/layout';
 
 const URI = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
 
@@ -33,13 +34,13 @@ async function main(): Promise<void> {
 
 	const plans: { table: string; column: string; target: string; tmp: string }[] = [];
 	for (const collection of flexicmsConfig.collections) {
-		for (const field of collection.fields) {
+		for (const field of flattenContainerFields(collection.fields)) {
 			const target = hasManyTarget(field);
 			if (target) plans.push({ table: collection.slug, column: field.name, target, tmp: `${field.name}__array_tmp` });
 		}
 	}
 	for (const global of flexicmsConfig.globals ?? []) {
-		for (const field of global.fields) {
+		for (const field of flattenContainerFields(global.fields)) {
 			const target = hasManyTarget(field);
 			if (target) plans.push({ table: global.slug, column: field.name, target, tmp: `${field.name}__array_tmp` });
 		}

@@ -2,13 +2,15 @@
 	import { defaultSlugify } from '../../lib/slugify';
 	import {
 		collectErrors,
+		effectiveFields,
+		evalFieldCondition,
 		formatDraftValue,
 		serializeDraftValue,
 		validateFieldMeta,
 		type DraftFmt,
 	} from '../../lib/admin/field-form';
 	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/client-field';
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import type { FormFieldMeta, FormTabsMeta } from '../../lib/admin/form-meta';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	let {
@@ -53,28 +55,49 @@
 	let message = $state('');
 	let fieldErrors = $state<Record<string, string>>({});
 
-	/** R4: `condition` rehidratada y evaluada de forma reactiva con `draft` como data/siblingData. */
-	const visibleByField = $derived.by(() => {
-		const map: Record<string, boolean> = {};
-		for (const f of fields) {
-			if (f.condition) {
-				const fn = rehydrateFieldFunction(f.condition);
-				try {
-					map[f.name] = fn
-						? Boolean(fn(draft, draft, { operation: mode, path: f.name, user: null }))
-						: true;
-				} catch {
-					map[f.name] = true;
+	/** Contenedores de layout expandidos a nivel de raíz respetando `condition`
+	 *  (row/collapsible transparentes; tab con `name` → `group` sintético), con
+	 *  los hijos de `hidden`/contenedores ocultos ya excluidos a nivel de meta.
+	 *  Es la vista de DATOS (initDraft, toBody, validate); la UI conserva los contenedores. */
+	const operationRoot = $derived(mode === 'create' ? 'create' : 'update');
+
+	const effectiveRoot = $derived.by(() => {
+		const out: FormFieldMeta[] = [];
+		const walk = (list: readonly FormFieldMeta[]): void => {
+			for (const f of list) {
+				if (!evalFieldCondition(f, draft, draft, operationRoot, f.name)) continue;
+				if (f.type === 'row' || f.type === 'collapsible') {
+					walk(f.fields ?? []);
+					continue;
 				}
-			} else {
-				map[f.name] = true;
+				if (f.type === 'tabs') {
+					for (const tab of f.tabs ?? []) {
+						if (tab.condition && !evalFieldCondition({ condition: tab.condition }, draft, draft, operationRoot, f.name)) {
+							continue;
+						}
+						if (tab.name) out.push(groupFromTab(tab));
+						else walk(tab.fields ?? []);
+					}
+					continue;
+				}
+				out.push(f);
 			}
-		}
-		return map;
+		};
+		walk(fields);
+		return out;
 	});
 
-	function fieldVisible(f: FormFieldMeta): boolean {
-		return visibleByField[f.name] ?? true;
+	function groupFromTab(tab: FormTabsMeta): FormFieldMeta {
+		return {
+			name: tab.name as string,
+			type: 'group',
+			label: tab.label,
+			fields: tab.fields ?? [],
+			required: false,
+			allowedCreate: true,
+			allowedUpdate: true,
+			allowedRead: true,
+		};
 	}
 
 	function stringifyDefault(def: unknown): string {
@@ -97,7 +120,7 @@
 
 	function initAutogen(): Record<string, boolean> {
 		const g: Record<string, boolean> = {};
-		for (const f of fields) {
+		for (const f of effectiveFields(fields)) {
 			if (f.autogenName) g[f.name] = generate[f.name] ?? true;
 		}
 		return g;
@@ -105,7 +128,7 @@
 
 	const slugBySource = $derived.by(() => {
 		const m: Record<string, FormFieldMeta[]> = {};
-		for (const f of fields) {
+		for (const f of effectiveFields(fields)) {
 			if (f.autogenName && f.useAsSlug) (m[f.useAsSlug] ??= []).push(f);
 		}
 		return m;
@@ -129,7 +152,8 @@
 
 	function initDraft(): Record<string, unknown> {
 		const d: Record<string, unknown> = {};
-		for (const f of fields) {
+		const seed = effectiveFields(fields);
+		for (const f of seed) {
 			d[f.name] = formatDraftValue(f, current?.[f.name], mode, fmt, mode === 'create');
 		}
 		return d;
@@ -171,8 +195,8 @@
 
 	function toBody(): Record<string, unknown> {
 		const body: Record<string, unknown> = {};
-		for (const f of fields) {
-			if (!renderable(f) || !fieldVisible(f)) continue;
+		for (const f of effectiveRoot) {
+			if (!renderable(f)) continue;
 			const raw = draft[f.name];
 			if (f.autogenName) {
 				body[f.autogenName] = autogen[f.name] ?? true;
@@ -190,8 +214,8 @@
 
 	async function save() {
 		resetMessages();
-		const toValidate = fields.filter(
-			(f) => renderable(f) && fieldVisible(f) && !(f.autogenName && isAutoSlug(f)),
+		const toValidate = effectiveRoot.filter(
+			(f) => renderable(f) && !(f.autogenName && isAutoSlug(f)),
 		);
 		const nextErrors = collectErrors(toValidate, draft, {
 			mode,
@@ -296,7 +320,7 @@
 			save();
 		}}
 	>
-		{#each fields as f (f.name)}
+		{#each fields as f, i (f.name || `layout-frame-${i}`)}
 			{#if renderable(f)}
 				<FieldRenderer
 					field={f}
@@ -369,7 +393,7 @@
 	.admin-docform-form {
 		display: grid;
 		gap: var(--admin-space-3);
-		max-width: 40rem;
+		max-width: 48rem;
 	}
 
 	.admin-docform-actions {

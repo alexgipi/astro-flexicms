@@ -1,6 +1,7 @@
 import type { Collection, CollectionField } from './flexi/types';
 import { resolveAuthFields } from './auth/fields';
 import { defaultSlugify } from './slugify';
+import { flattenContainerFields, type FlattenedField } from './layout';
 
 export { defaultSlugify } from './slugify';
 
@@ -24,7 +25,7 @@ export function generateFieldName(fieldName: string): string {
  * declarado por el desarrollador. Sólo muta la colección si la flag viene declarada.
  */
 export function injectSlugFields(collection: Collection): CollectionField[] {
-	const fields = resolveAuthFields(collection);
+	const fields = flattenContainerFields(resolveAuthFields(collection));
 	const names = new Set(fields.map((f) => f.name));
 	const out = [...fields];
 	for (const field of fields) {
@@ -37,8 +38,8 @@ export function injectSlugFields(collection: Collection): CollectionField[] {
 }
 
 /** Campos de tipo slug declarados en la colección (sin los flags inyectados). */
-export function slugFields(collection: Collection): CollectionField[] {
-	return collection.fields.filter((f) => f.type === 'slug');
+export function slugFields(collection: Collection): FlattenedField[] {
+	return flattenContainerFields(collection.fields).filter((f) => f.type === 'slug');
 }
 
 export interface SlugGenerateOptions {

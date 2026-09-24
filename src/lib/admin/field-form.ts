@@ -1,13 +1,67 @@
 import type { CollectionField, ValidateContext } from '../flexi/types';
 import { rehydrateFieldFunction, type SerializedFieldFunction } from '../flexi/client-field';
 import { defaultValidateType } from '../validation';
-import type { FormFieldMeta } from './form-meta';
+import type { FormFieldMeta, FormTabsMeta } from './form-meta';
 import { rowKey } from './path';
 
 /** Formateo de defaults compartido por los formularios del Admin. */
 export interface DraftFmt {
 	stringify(def: unknown): string;
 	resolveDefault(def: unknown): string;
+}
+
+/** `name` de un campo del árbol de formulario; los contenedores row/collapsible/tabs no lo llevan. */
+const fieldName = (f: CollectionField | FormFieldMeta): string => (f as { name?: string }).name ?? '';
+
+export function isContainerMeta(f: FormFieldMeta): boolean {
+	return f.type === 'row' || f.type === 'collapsible' || f.type === 'tabs';
+}
+
+/** Meta `group` sintética de una tab con `name` (tabs/spec R1.3): misma persistencia que `group`. */
+function groupMetaFromTab(tab: FormTabsMeta): FormFieldMeta {
+	return {
+		name: tab.name as string,
+		type: 'group',
+		label: tab.label,
+		fields: tab.fields ?? [],
+		required: false,
+		allowedCreate: true,
+		allowedUpdate: true,
+		allowedRead: true,
+	};
+}
+
+/**
+ * Expande los contenedores de layout de un nivel (par espejo de
+ * `flattenContainerFields` pero sobre metas de formulario):
+ * - `row`/`collapsible` → sus `fields` quedan planos en el mismo nivel (transparentes);
+ * - `tabs` → tab con `name` se emite como `group` sintético; sin `name`, sus hijos quedan planos.
+ *
+ * Se usa en datos (draft/serialize/validate/blanks) para que los hijos de un layout
+ * se traten como campos del contenedor padre. La UI (FieldRenderer) sigue usando los
+ * contenedores como nodos de presentación.
+ */
+export function effectiveFields(fields: readonly (CollectionField | FormFieldMeta)[]): FormFieldMeta[] {
+	const out: FormFieldMeta[] = [];
+	for (const f of fields) {
+		const meta = f as FormFieldMeta;
+		if (meta.type === 'row' || meta.type === 'collapsible') {
+			out.push(...effectiveFields((meta as { fields?: (CollectionField | FormFieldMeta)[] }).fields ?? []));
+		} else if (meta.type === 'tabs') {
+			for (const tab of (meta as { tabs?: FormTabsMeta[] }).tabs ?? []) {
+				if (tab.name) out.push(groupMetaFromTab(tab));
+				else out.push(...effectiveFields(tab.fields ?? []));
+			}
+		} else {
+			out.push(meta);
+		}
+	}
+	return out;
+}
+
+/** `true` si el campo es un contenedor de layout sin `name` propio. */
+function isUnnamedLayout(f: CollectionField | FormFieldMeta): boolean {
+	return (f as { type?: string }).type === 'row' || (f as { type?: string }).type === 'collapsible' || (f as { type?: string }).type === 'tabs';
 }
 
 export function formatDatetime(value: unknown): string {
@@ -41,6 +95,19 @@ export function jsonDraftValue(value: unknown): string {
 	}
 }
 
+/** Normaliza un `defaultValue` de `point` ([lng,lat] o {lon,lat}) a `[lng, lat]`; `null` si no es válido. */
+function normalizePointDefault(value: unknown): [number, number] | null {
+	const raw = Array.isArray(value)
+		? value
+		: value !== null && typeof value === 'object'
+			? [Number((value as Record<string, unknown>).lng ?? (value as Record<string, unknown>).lon), Number((value as Record<string, unknown>).lat)]
+			: null;
+	if (raw === null || raw.length !== 2) return null;
+	const lng = Number(raw[0]);
+	const lat = Number(raw[1]);
+	return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null;
+}
+
 /** Valor draft formateado de un campo (`false`, `''`, datetime-local, comma IDs, …). */
 export function formatDraftValue(
 	field: CollectionField | FormFieldMeta,
@@ -65,8 +132,9 @@ export function formatDraftValue(
 					? (raw as Record<string, unknown>)
 					: {};
 			const out: Record<string, unknown> = {};
-			for (const nested of groupField.fields ?? []) {
-				out[nested.name] = formatDraftValue(nested, obj[nested.name], mode, fmt, applyDefaults);
+			for (const nested of effectiveFields(groupField.fields ?? [])) {
+				const name = fieldName(nested);
+				out[name] = formatDraftValue(nested, obj[name], mode, fmt, applyDefaults);
 			}
 			return out;
 		}
@@ -79,10 +147,32 @@ export function formatDraftValue(
 		}
 		case 'checkbox':
 			return Boolean(raw);
+		case 'point': {
+			if (Array.isArray(raw) && raw.length === 2) {
+				const lng = Number(raw[0]);
+				const lat = Number(raw[1]);
+				if (Number.isFinite(lng) && Number.isFinite(lat)) return [lng, lat];
+			}
+			if (raw !== null && typeof raw === 'object') {
+				const obj = raw as Record<string, unknown>;
+				const lng = Number(obj.lng ?? obj.lon);
+				const lat = Number(obj.lat);
+				if (Number.isFinite(lng) && Number.isFinite(lat)) return [lng, lat];
+			}
+			if (applyDefaults && field.defaultValue !== undefined && field.defaultValue !== null) {
+				const def = normalizePointDefault(field.defaultValue);
+				if (def) return def;
+			}
+			return null;
+		}
 		case 'date':
 			return formatDatetime(raw);
 		case 'relationship':
 			return relationIds(raw);
+		case 'join':
+			// fields/join admin R5: campo virtual read-only; el valor ya es
+			// `{docs,hasNextPage,totalDocs?}` (Svelte no lo puede tocar).
+			return raw === null || raw === undefined ? undefined : raw;
 		case 'select':
 			if (field.hasMany === true) {
 				if (Array.isArray(raw)) return raw.map((v) => String(v));
@@ -119,8 +209,9 @@ function formatArrayRow(
 	if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
 	const source = row as Record<string, unknown>;
 	const out: Record<string, unknown> = { _key: (source._key as string) ?? rowKey() };
-	for (const nested of field.fields ?? []) {
-		out[nested.name] = formatDraftValue(nested, source[nested.name], mode, fmt, applyDefaults);
+	for (const nested of effectiveFields(field.fields ?? [])) {
+		const name = fieldName(nested);
+		out[name] = formatDraftValue(nested, source[name], mode, fmt, applyDefaults);
 	}
 	return out;
 }
@@ -137,8 +228,9 @@ function formatBlockRow(
 	const out: Record<string, unknown> = { _key: (source._key as string) ?? rowKey() };
 	const blockType = source.blockType;
 	const block = (field.blocks ?? []).find((b) => b.slug === String(blockType ?? ''));
-	for (const nested of block?.fields ?? []) {
-		out[nested.name] = formatDraftValue(nested, source[nested.name], mode, fmt, applyDefaults);
+	for (const nested of effectiveFields(block?.fields ?? [])) {
+		const name = fieldName(nested);
+		out[name] = formatDraftValue(nested, source[name], mode, fmt, applyDefaults);
 	}
 	out[blockType === undefined || blockType === null ? '' : 'blockType'] =
 		blockType === undefined || blockType === null ? '' : String(blockType);
@@ -162,11 +254,12 @@ export function serializeDraftValue(field: CollectionField | FormFieldMeta, raw:
 			const groupField = field as { fields?: (CollectionField | FormFieldMeta)[] };
 			if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
 			const source = raw as Record<string, unknown>;
-			const out: Record<string, unknown> = {};
-			for (const nested of groupField.fields ?? []) {
-				if (nested.name === '_key') continue;
-				if (source[nested.name] === undefined) continue;
-				out[nested.name] = serializeDraftValue(nested, source[nested.name]);
+const out: Record<string, unknown> = {};
+			for (const nested of effectiveFields(groupField.fields ?? [])) {
+				const name = fieldName(nested);
+				if (name === '_key') continue;
+				if (source[name] === undefined) continue;
+				out[name] = serializeDraftValue(nested, source[name]);
 			}
 			return out;
 		}
@@ -181,6 +274,18 @@ export function serializeDraftValue(field: CollectionField | FormFieldMeta, raw:
 			return Boolean(raw);
 		case 'number':
 			return raw === '' || raw === null || raw === undefined ? null : Number(raw);
+		case 'point': {
+			if (raw === null || raw === undefined || raw === '') return null;
+			const rawPoint = Array.isArray(raw)
+				? raw
+				: typeof raw === 'object'
+					? [Number((raw as Record<string, unknown>).lng ?? (raw as Record<string, unknown>).lon), Number((raw as Record<string, unknown>).lat)]
+					: null;
+			if (rawPoint === null || rawPoint.length !== 2) return null;
+			const lng = Number(rawPoint[0]);
+			const lat = Number(rawPoint[1]);
+			return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null;
+		}
 		case 'date': {
 			if (raw === '' || raw === null || raw === undefined) return null;
 			const date = new Date(String(raw));
@@ -194,6 +299,9 @@ export function serializeDraftValue(field: CollectionField | FormFieldMeta, raw:
 					.filter((s) => s.length > 0);
 			}
 			return raw === '' || raw === null || raw === undefined ? null : String(raw);
+		case 'join':
+			// fields/join admin R5: nunca se envía al servidor (campo virtual).
+			return undefined;
 		case 'select':
 			if (field.hasMany === true) {
 				return Array.isArray(raw)
@@ -222,10 +330,11 @@ function serializeArrayRow(
 	if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
 	const source = row as Record<string, unknown>;
 	const out: Record<string, unknown> = {};
-	for (const nested of field.fields ?? []) {
-		if (nested.name === '_key') continue;
-		if (source[nested.name] === undefined) continue;
-		out[nested.name] = serializeDraftValue(nested, source[nested.name]);
+	for (const nested of effectiveFields(field.fields ?? [])) {
+		const name = fieldName(nested);
+		if (name === '_key') continue;
+		if (source[name] === undefined) continue;
+		out[name] = serializeDraftValue(nested, source[name]);
 	}
 	return out;
 }
@@ -244,10 +353,11 @@ function serializeBlockRow(
 		out.blockName = String(source.blockName);
 	}
 	if (block) {
-		for (const nested of block.fields) {
-			if (nested.name === '_key' || nested.name === 'blockType' || nested.name === 'blockName') continue;
-			if (source[nested.name] === undefined) continue;
-			out[nested.name] = serializeDraftValue(nested, source[nested.name]);
+		for (const nested of effectiveFields(block.fields)) {
+			const name = fieldName(nested);
+			if (name === '_key' || name === 'blockType' || name === 'blockName') continue;
+			if (source[name] === undefined) continue;
+			out[name] = serializeDraftValue(nested, source[name]);
 		}
 	} else {
 		for (const [key, value] of Object.entries(source)) {
@@ -341,6 +451,29 @@ function walkFields(
 	out: Record<string, string>,
 ): void {
 	for (const field of fields) {
+		// Contenedores de layout: transparentes a datos (sus hijos viven en el
+		// mismo `holder` a menos que la tab tenga `name`). Paths del padre.
+		if (field.type === 'row' || field.type === 'collapsible') {
+			walkFields(field.fields ?? [], holder, parentPath, args, out);
+			continue;
+		}
+		if (field.type === 'tabs') {
+			for (const tab of field.tabs ?? []) {
+				if (tab.condition && !evalFieldCondition({ condition: tab.condition }, args.root, holder, args.mode === 'create' ? 'create' : 'update', parentPath)) {
+					continue;
+				}
+				if (tab.name) {
+					const tabValue = holder[tab.name];
+					if (tabValue && typeof tabValue === 'object' && !Array.isArray(tabValue)) {
+						const tabPath = parentPath ? `${parentPath}.${tab.name}` : tab.name;
+						walkFields(tab.fields ?? [], tabValue as Record<string, unknown>, tabPath, args, out);
+					}
+				} else {
+					walkFields(tab.fields ?? [], holder, parentPath, args, out);
+				}
+			}
+			continue;
+		}
 		const path = parentPath ? `${parentPath}.${field.name}` : field.name;
 		if (
 			!evalFieldCondition(field, args.root, holder, args.mode === 'create' ? 'create' : 'update', path)

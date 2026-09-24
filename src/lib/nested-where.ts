@@ -1,21 +1,33 @@
 import { getCollection, getDb } from './collections';
 import type { Collection, CollectionField } from './flexi/types';
 import type { Where } from './db';
+import { flattenContainerFields, type FlattenedField } from './layout';
+import { findFieldByPath } from './flexi/config-helpers';
 
 export type NestedWhereResult = { where: Where } | { error: string };
 
 const MAX_RELATION_DEPTH = 5;
 
 interface RelatedGroup {
-	field: CollectionField;
+	field: FlattenedField;
 	where: Where;
 }
 
-function findRelation(collection: Collection, name: string): CollectionField | undefined {
-	return collection.fields.find((f) => f.name === name && f.type === 'relationship' && f.relationTo);
+/** Contenedores de datos con schema anidado (path dotted reachable). */
+const CONTAINER_TYPES = new Set(['group', 'array', 'blocks']);
+
+function findRelation(collection: Collection, name: string): FlattenedField | undefined {
+	return flattenContainerFields(collection.fields).find(
+		(f) => f.name === name && f.type === 'relationship' && f.relationTo,
+	);
 }
 
 const isNestedKey = (key: string): boolean => key.includes('.');
+
+/** Primer segmento de una key dotted como field top-level (si existe). */
+function findTopLevelField(collection: Collection, name: string): FlattenedField | undefined {
+	return flattenContainerFields(collection.fields).find((f) => f.name === name);
+}
 
 async function resolveNode(
 	collection: Collection,
@@ -40,32 +52,48 @@ async function resolveNode(
 
 		const relationName = key.slice(0, key.indexOf('.'));
 		const subKey = key.slice(key.indexOf('.') + 1);
-		const field = findRelation(collection, relationName);
-		if (!field) {
+		const relation = findRelation(collection, relationName);
+		if (!relation) {
+			const container = findTopLevelField(collection, relationName);
+			if (container && CONTAINER_TYPES.has(container.type)) {
+				const leaf = findFieldByPath(collection.fields, key.split('.'));
+				if (leaf?.type === 'point') {
+					// Path a un point dentro de contenedor: se conserva intacto;
+					// la resolución geo la hace `resolveGeoWhere` (geo-nested/spec R2).
+					next[key] = value;
+					continue;
+				}
+				if (leaf) {
+					return {
+						error: `El path '${key}' no apunta a un campo point; geo solo aplica a campos point anidados`,
+					};
+				}
+				return { error: `Campo no existe en el path '${key}'` };
+			}
 			return { error: `Campo no relacional para nested property: ${relationName}` };
 		}
 
 		let group = groups.get(relationName);
 		if (!group) {
-			group = { field, where: {} };
+			group = { field: relation, where: {} };
 			groups.set(relationName, group);
 		}
 		(group.where as Record<string, unknown>)[subKey] = value;
 	}
 
-	for (const group of groups.values()) {
-		const related = getCollection(group.field.relationTo ?? '');
-		if (!related) {
-			return { error: `Colección relacionada desconocida: ${group.field.relationTo}` };
+for (const group of groups.values()) {
+			const related = getCollection(group.field.relationTo ?? '');
+			if (!related) {
+				return { error: `Colección relacionada desconocida: ${group.field.relationTo}` };
+			}
+
+			const resolved = await resolveNode(related, group.where, depth + 1);
+			if ('error' in resolved) return resolved;
+
+			const rows = await getDb().list(related.slug, { where: resolved.node });
+			const ids = rows.map((r) => String(r.id));
+			next[group.field.name] = { in: ids };
 		}
-
-		const resolved = await resolveNode(related, group.where, depth + 1);
-		if ('error' in resolved) return resolved;
-
-		const rows = await getDb().list(related.slug, { where: resolved.node });
-		const ids = rows.map((r) => String(r.id));
-		next[group.field.name] = { in: ids };
-	}
 
 	for (const sub of node.and ?? []) {
 		const resolved = await resolveNode(collection, sub, depth);

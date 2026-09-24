@@ -2,8 +2,12 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-17
-- **Estado: 28/36 implementadas (78%)**
+- **Última actualización:** 2026-09-21
+- **Estado: 29/36 implementadas (80%)**
+
+> **Actualización:** G2 (`joins`, R19) dejó de ser brecha — el tipo de campo `join` está implementado (`../fields/join/`); REST delega en la Local API (`resolveJoins` en `src/lib/local-api/operations.ts`), con shape `{docs,hasNextPage,totalDocs?}` y options `?joins[field][limit|sort|where|count]` + `?joins=false` (verificación en `scripts/joins-test.ts`, 22/22). Pendientes: G1 (i18n), G4 (custom endpoints), G5 (method override).
+
+> **Actualización:** los operadores geo del `where` (R14, `near`/`within`/`intersects`, `../queries/geo-operators/`) quedaron implementados — REST y Local API comparten la resolución (`resolveGeoWhere` en `src/lib/local-api/operations.ts`); postgres reescribe a `in:[ids]` y mongo usa operadores nativos. Verificación en `scripts/geo-operators-test.ts`.
 
 > **Actualización:** G3 (auth, R20–R27) dejó de ser una brecha — implementado en `../authentication/` (config `auth` en `Collection`, `password` + hash bcryptjs, JWT `local-jwt` con `jose`, cookies HTTP-only, API keys, sesiones) con las rutas bajo `src/pages/api/[col]/...`.
 
@@ -31,7 +35,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | # | Brecha | Requisito | Prerrequisito |
 |---|--------|-----------|---------------|
 | G1 | `locale` / `fallback-locale` | R17/R18 | i18n / localized fields |
-| G2 | `joins` | R19 | Tipo de campo `join` |
+| G2 | ~~`joins`~~ (resuelto) | R19 | Tipo de campo `join` (`../fields/join/`; REST delega en Local API) |
 | G3 | ~~Auth completo~~ (resuelto) | R20–R27 | Sistema de auth completo — ver `../authentication/spec.md` (config `auth`, `password` hash, JWT `local-jwt`, cookies/API keys, sesiones) + rutas `[col]/...` |
 | G4 | Custom endpoints | R30–R33 | `endpoints` en `FlexiCmsConfig`/`Collection`/`Global`, router con `req.routeParams`, `req.flexicms`/`req.user`/`req.locale` |
 | G5 | Method override | R34 | Procesar cabecera `X-Payload-HTTP-Method-Override` en POST |
@@ -41,7 +45,7 @@ R35–R36 están implementados mediante los helpers centralizados de `src/lib/ap
 ## Enfoque de implementación (futuro)
 
 - **G1**: cuando exista i18n — filtrar documento por `locale` y resolver fallbacks.
-- **G2**: con el tipo de campo `join`.
+- **G2:** resuelto (tipo `join` + Local API).
 - **G3 (auth):** el sistema de auth completo está especificado en `../authentication/spec.md` (config `auth` en `Collection`, `password` con hash bcryptjs, JWT `local-jwt` con `jose`, cookies HTTP-only, API keys `useAPIKey`, sesiones `useSessions`) — ver `../authentication/`; las rutas de auth van bajo `src/pages/api/[col]/...` (R20–R27).
 - **G4 (custom endpoints):** ampliar `FlexiCmsConfig`, `Collection` y `Global` con `endpoints`; router con soporte de rutas dinámicas (`:id`, `:slug`); `req.flexicms`, `req.user`, `req.locale` en el handler; helpers `addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors`.
 - **G5 (method override):** en `POST` de colecciones, si la cabecera `X-Payload-HTTP-Method-Override: GET` está presente, delegar al handler GET.
@@ -50,7 +54,7 @@ R35–R36 están implementados mediante los helpers centralizados de `src/lib/ap
 
 1. CRUD/Globals/params + G3 (auth) — completado.
 2. G4 (custom endpoints) — después de auth (comparten `req.flexicms`/`req.user`).
-3. G1/G2 — según hoja de ruta de i18n y tipos de campo.
+3. G1 — según hoja de ruta de i18n.
 4. G5 — trivial, puede ir con G4.
 
 R35–R36 no son brechas pendientes: su implementación se mantiene en `src/lib/api/errors.ts`.

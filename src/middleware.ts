@@ -3,6 +3,7 @@ import flexicmsConfig from '../flexicms.config';
 import { getAdminUserCollection, getCollection, getDb } from './lib/collections';
 import { resolveRequestUser } from './lib/auth/strategies';
 import { buildAccessRequest, resolveAccess } from './lib/access';
+import { createHookContext } from './lib/hooks/context';
 import { forbiddenResponse, jsonError } from './lib/api/errors';
 
 function applyCors(response: Response, request: Request): Response {
@@ -81,7 +82,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			return context.redirect(loginUrl.pathname + loginUrl.search);
 		}
 
-		const accessReq = buildAccessRequest(adminCol, context.locals.user, flexicmsConfig);
+		const accessReq = buildAccessRequest(adminCol, context.locals.user, flexicmsConfig, createHookContext());
 		const adminResolution = await resolveAccess({ owner: adminCol, operation: 'admin', req: accessReq });
 		if (adminResolution !== true) return forbiddenResponse();
 

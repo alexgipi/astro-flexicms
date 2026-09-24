@@ -67,6 +67,15 @@ export interface ClientAdminField {
 	isSortable?: boolean;
 	/** Texto del botón "añadir fila" de `array` (array/spec R2). */
 	addRowLabel?: string;
+	/** Label de cada fila de `array` (array/spec R2, extensión FlexiCMS): nombre de
+	 *  campo o función serializada `(row, index) => string`. */
+	rowLabel?: string | SerializedFieldFunction | null;
+	/** Columnas de la tabla de `join` (join admin R5). */
+	defaultColumns?: string[];
+	/** Control "crear relacionado" de `join` (join admin R5, default `true`). */
+	allowCreate?: boolean;
+	/** Ocultar la columna Type de la tabla de `join` (join admin R5, default `false`). */
+	disableRowTypes?: boolean;
 	/** Serializada con `serializeFieldFunction` (R3.3). */
 	condition?: SerializedFieldFunction | null;
 }
@@ -103,14 +112,26 @@ export interface ClientField {
 	minRows?: number;
 	/** Máximo de filas de `array` (array/spec R2). */
 	maxRows?: number;
-	/** Campos anidados de `array` (recursivo, R3.2/R3 array). */
+	/** Campos anidados de `array`/`group`/`row`/`collapsible` (recursivo, R3.2). */
 	fields?: ClientField[];
+	/** Pestañas de `tabs` (tabs/spec R3). */
+	tabs?: ClientTabConfig[];
 	/** Bloques de `blocks` (recursivo; resuelto con `blockReferences` o local, R3.2 blocks). */
 	blocks?: ClientBlockConfig[];
 	/** Slugs de bloques referenciados a nivel config (`blocks` debe estar vacío). */
 	blockReferences?: string[];
 	/** `filterOptions` serializada (R3.3/R4.4 blocks). */
 	filterOptions?: SerializedFieldFunction | null;
+}
+
+/** Pestaña de un campo `tabs` viajando al Admin (tabs/spec R3, serializable). */
+export interface ClientTabConfig {
+	name?: string;
+	label: string;
+	description?: string;
+	/** Solo `condition` del `admin` de la pestaña (serializada). */
+	admin?: ClientAdminField;
+	fields: ClientField[];
 }
 
 /** Config de un bloque viajando al Admin (blocks/spec R3, serializable). */
@@ -146,6 +167,9 @@ const ADMIN_WHITELIST = [
 	'initCollapsed',
 	'isSortable',
 	'addRowLabel',
+	'defaultColumns',
+	'allowCreate',
+	'disableRowTypes',
 ] as const;
 
 /**
@@ -166,9 +190,10 @@ export function sanitizeFields(fields: readonly CollectionField[]): CollectionFi
 			if (value === undefined) continue;
 			clean[key] = value;
 		}
+		const rawName = (field as { name?: string }).name;
 		const sanitized: Record<string, unknown> = {
 			...clean,
-			label: clean.label ?? field.name,
+			label: clean.label ?? rawName,
 			required: clean.required === true,
 			index: clean.index === true,
 			unique: clean.unique === true,
@@ -183,6 +208,20 @@ export function sanitizeFields(fields: readonly CollectionField[]): CollectionFi
 				(field as { fields: CollectionField[] }).fields,
 			);
 		}
+		if (
+			(field.type === 'row' || field.type === 'collapsible') &&
+			Array.isArray((field as { fields?: CollectionField[] }).fields)
+		) {
+			sanitized.fields = sanitizeFields(
+				(field as { fields: CollectionField[] }).fields,
+			);
+		}
+		if (field.type === 'tabs' && Array.isArray((field as { tabs?: { fields?: CollectionField[] }[] }).tabs)) {
+			sanitized.tabs = (field as { tabs: { fields: CollectionField[] }[] }).tabs.map((tab) => ({
+				...tab,
+				fields: sanitizeFields(tab.fields),
+			}));
+		}
 		if (field.type === 'blocks' && Array.isArray((field as { blocks?: { fields: CollectionField[] }[] }).blocks)) {
 			sanitized.blocks = (field as { blocks: { fields: CollectionField[] }[] }).blocks.map((block) => ({
 				...block,
@@ -195,16 +234,21 @@ export function sanitizeFields(fields: readonly CollectionField[]): CollectionFi
 
 /** Copia solo las props serializables de un campo hacia el Admin (R3.2). */
 export function toClientField(field: CollectionField): ClientField {
+	const fieldName = (field as { name?: string }).name;
 	const client: ClientField = {
-		name: field.name,
+		name: fieldName ?? '',
 		type: field.type,
-		label: field.label ?? field.name,
+		label: field.label ?? fieldName ?? '',
 		required: field.required === true,
 	};
 
 	if (field.unique === true) client.unique = true;
 	if (field.hasMany === true) client.hasMany = true;
 	if (field.relationTo !== undefined) client.relationTo = field.relationTo;
+	if (field.type === 'join') {
+		client.relationTo = (field as { collection?: string }).collection;
+		if (client.relationTo === undefined) delete client.relationTo;
+	}
 	if (field.maxDepth !== undefined) client.maxDepth = field.maxDepth;
 	if (field.writeProtected === true) client.writeProtected = true;
 	if (field.hidden === true) client.hidden = true;
@@ -244,6 +288,33 @@ export function toClientField(field: CollectionField): ClientField {
 		client.fields = toClientFields((field as { fields: readonly CollectionField[] }).fields);
 	}
 
+	if ((field.type === 'row' || field.type === 'collapsible') && Array.isArray((field as { fields?: CollectionField[] }).fields)) {
+		client.fields = toClientFields((field as { fields: readonly CollectionField[] }).fields);
+	}
+
+	if (field.type === 'tabs' && Array.isArray((field as { tabs?: ClientTabConfig[] }).tabs)) {
+		client.tabs = ((field as { tabs: { label?: string; name?: string; description?: string; fields?: CollectionField[] }[] }).tabs).map(
+			(ct: {
+					label?: string;
+					name?: string;
+					description?: string;
+					admin?: { condition?: unknown };
+					fields?: CollectionField[];
+				}) => {
+					const tab: ClientTabConfig = {
+						label: ct.label ?? defaultTabLabel(ct.name),
+						fields: toClientFields(ct.fields ?? []),
+					};
+					if (ct.name !== undefined) tab.name = ct.name;
+					if (ct.description !== undefined) tab.description = ct.description;
+					if (typeof ct.admin?.condition === 'function') {
+						tab.admin = { condition: serializeFieldFunction(ct.admin.condition) } as ClientAdminField;
+					}
+					return tab;
+				},
+		);
+	}
+
 	if (field.type === 'blocks') {
 		const bf = field as CollectionField & { blockReferences?: string[] };
 		const resolved = resolveBlocks(field);
@@ -281,6 +352,12 @@ export function toClientField(field: CollectionField): ClientField {
 		if (typeof admin.condition === 'function') {
 			ca.condition = serializeFieldFunction(admin.condition);
 		}
+		const rowLabel = (admin as Record<string, unknown>).rowLabel;
+		if (typeof rowLabel === 'function') {
+			ca.rowLabel = serializeFieldFunction(rowLabel);
+		} else if (rowLabel !== undefined) {
+			ca.rowLabel = rowLabel as string;
+		}
 		if (Object.keys(ca).length > 0) client.admin = ca;
 	}
 
@@ -301,6 +378,14 @@ export function toClientField(field: CollectionField): ClientField {
 /** Mapea un array de campos con `toClientField` (R3.2, recursivo para `array`). */
 export function toClientFields(fields: readonly CollectionField[]): ClientField[] {
 	return fields.map((field) => toClientField(field));
+}
+
+/** Label por defecto de una pestaña sin `label` (tabs/spec R1.3): `seo_title` → `Seo title`. */
+function defaultTabLabel(name: string | undefined): string {
+	return (name ?? '')
+		.replace(/[-_]+/g, ' ')
+		.replace(/\b\w/g, (c) => c.toUpperCase())
+		.trim();
 }
 
 function hasFunction(value: unknown): boolean {

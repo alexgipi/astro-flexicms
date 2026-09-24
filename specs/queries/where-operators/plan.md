@@ -50,4 +50,4 @@ Ninguna. 29/29 items implementados.
 ## Riesgos
 
 - Cambios en `Where` deben mantener el shorthand retrocompat (extensión FlexiCMS).
-- Los operadores geo (`near`, `within`, `intersects`) requieren un campo `point` para ser implementados.
+- Los operadores geo (`near`, `within`, `intersects`) se implementaron sobre el campo `point` en `../geo-operators/spec.md` (Fase B) y añadieron los tipos geo a `Operator`/`FieldFilter` manteniendo la gramática `and`/`or` existente.

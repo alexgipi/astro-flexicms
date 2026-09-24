@@ -35,6 +35,7 @@ interface ArrayField extends FieldBase {
 | `admin.initCollapsed` | array | `false` | Estado inicial de las filas. |
 | `admin.isSortable` | array | `true` | Permitir reordenar filas. |
 | `admin.addRowLabel` | array | — | Texto del botón "añadir fila". |
+| `admin.rowLabel` | array | — | Label de cada fila: nombre de un campo de la fila o función `(row, index) => string`. *Extensión FlexiCMS* (Payload usa `admin.components.RowLabel`/React, fuera de scope common R9). |
 
 ### R3 — Validación default
 
@@ -82,12 +83,14 @@ interface ArrayField extends FieldBase {
 - [x] Persistencia JSONB/mongo; casting normaliza filas.
 - [x] Validaciones: required, rango, filas anidadas.
 - [x] Editor de filas: añadir/quitar/duplicar/reordenar (`isSortable`), collapsibles (`initCollapsed`), `labels` singular/plural, `addRowLabel`.
+- [x] `admin.rowLabel`: label de fila por nombre de campo o función serializada `(row, index) => string`, con fallback a `labels.singular` + índice. Reactivo en vivo.
 - [x] El motor de filas es reutilizado por `blocks`.
 
 ## Decisiones de UI
 
 - El `ArrayEditor` pinta su propio header solo cuando hay filas: label del array a la izquierda y `Collapse All` / `Show All` a la derecha (`justify-content: space-between`). "Collapse All" se deshabilita si todas las filas están colapsadas; "Show All" si ninguna lo está.
 - El label del array (y el del `group`) se muestra en el header del editor (más grande, ~1.05rem); el label exterior de `FieldWrapper` se oculta para `array`/`group` (evita labels duplicados).
+- Titulo de fila: default `labels.singular` + índice (`Imagen 1`). Con `admin.rowLabel` en string se resuelve `row[campo]`; con función, se rehidrata en el cliente (serialización config-time igual que `condition`/`validate`/`filterOptions`). Si el resultado queda vacío/indefinido → fallback al default. El label se recalcula al editar la fila (derived sobre los rows).
 
 ## Desviaciones del contrato
 

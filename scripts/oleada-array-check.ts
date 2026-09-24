@@ -5,6 +5,7 @@ import { sanitizeFields } from "../src/lib/flexi/client-field";
 import { buildPatch } from "../src/lib/casting";
 import { defaultValidateType, validateFieldsData } from "../src/lib/validation";
 import { toNestedFieldMeta } from "../src/lib/admin/form-meta";
+import { flattenContainerFields } from "../src/lib/layout";
 import {
   collectErrors,
   formatDraftValue,
@@ -13,7 +14,7 @@ import {
 
 const posts = config.collections.find((c) => c.slug === "posts");
 assert.ok(posts, "colección posts existe");
-const gallery = posts.fields.find((f) => f.name === "gallery") as any;
+const gallery = flattenContainerFields(posts.fields).find((f) => f.name === "gallery") as any;
 assert.ok(gallery, "campo gallery existe");
 assert.equal(gallery.type, "array");
 
@@ -23,7 +24,7 @@ assert.deepEqual(errors, [], `validateConfig sin errores: ${errors.join("; ")}`)
 
 // 2. sanitize recursivo + toNestedFieldMeta
 const sanitized = sanitizeFields(posts.fields);
-const g = sanitized.find((f) => f.name === "gallery") as any;
+const g = flattenContainerFields(sanitizeFields(posts.fields)).find((f) => f.name === "gallery") as any;
 assert.equal(g.type, "array");
 assert.deepEqual(g.labels, { singular: "Imagen", plural: "Imágenes" });
 assert.equal(g.minRows, 1);
@@ -39,6 +40,7 @@ assert.equal(meta.type, "array");
 assert.equal(meta.minRows, 1);
 assert.equal(meta.isSortable, true);
 assert.equal(meta.addRowLabel, "Añadir imagen");
+assert.equal(meta.rowLabel, "alt");
 assert.equal(meta.fields?.length, 3);
 
 // 3. castField server: filtra `_key`/props extra, mantiene solo declaradas

@@ -6,9 +6,14 @@
 	import SelectField from './SelectField.svelte';
 	import RadioField from './RadioField.svelte';
 	import JsonField from './JsonField.svelte';
+	import PointField from './PointField.svelte';
 	import ArrayEditor from './ArrayEditor.svelte';
 	import BlockEditor from './BlockEditor.svelte';
 	import GroupEditor from './GroupEditor.svelte';
+	import RowField from './RowField.svelte';
+	import CollapsibleField from './CollapsibleField.svelte';
+	import TabsField from './TabsField.svelte';
+	import JoinField from './JoinField.svelte';
 
 	interface Props {
 		field: FormFieldMeta;
@@ -77,6 +82,9 @@
 	/** Id del control para el `<label for>` (los arrays no tienen control único). */
 	const controlId = $derived('fld-' + path.replace(/\./g, '-'));
 
+	/** Path base de un contenedor de layout: su `path` llega con sufijo '.' (por no tener nombre). */
+	const containerBase = $derived(path.endsWith('.') ? path.slice(0, -1) : path);
+
 	function emit(newValue: unknown) {
 		oninput(path, newValue);
 		onSourceSlug?.();
@@ -89,20 +97,43 @@
 		if (field.type === 'group') validateGroup();
 	}
 
+	/** Valida recursivamente `fields` por path aplicando contenedores layout (transparentes). */
+	function validateChildren(
+		metaFields: readonly FormFieldMeta[],
+		holder: Record<string, unknown>,
+		base: string,
+	) {
+		for (const m of metaFields) {
+			if (m.type === 'row' || m.type === 'collapsible') {
+				validateChildren(m.fields ?? [], holder, base);
+				continue;
+			}
+			if (m.type === 'tabs') {
+				for (const tab of m.tabs ?? []) {
+					if (tab.name) {
+						const tabValue = holder[tab.name];
+						validateChildren(
+							tab.fields ?? [],
+							(tabValue && typeof tabValue === 'object' && !Array.isArray(tabValue)
+								? (tabValue as Record<string, unknown>)
+								: {}),
+							base ? `${base}.${tab.name}` : tab.name,
+						);
+					} else {
+						validateChildren(tab.fields ?? [], holder, base);
+					}
+				}
+				continue;
+			}
+			const nestedPath = base ? `${base}.${m.name}` : m.name;
+			errors[nestedPath] = validateFieldMeta(m, holder[m.name], nestedPath, validationArgs, holder) ?? '';
+		}
+	}
+
 	function validateGroup() {
 		const group =
 			value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-		for (const nested of field.fields ?? []) {
-			const nestedPath = `${path}.${nested.name}`;
-			errors[nestedPath] =
-				validateFieldMeta(
-					nested,
-					(group as Record<string, unknown>)[nested.name],
-					nestedPath,
-					validationArgs,
-					group,
-				) ?? '';
-		}
+		validateChildren(field.fields ?? [], group as Record<string, unknown>, path);
 	}
 
 	function validateRows() {
@@ -110,11 +141,7 @@
 		for (let i = 0; i < rows.length; i += 1) {
 			const row = rows[i] as Record<string, unknown>;
 			if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-			for (const nested of field.fields ?? []) {
-				const nestedPath = `${path}.${i}.${nested.name}`;
-				errors[nestedPath] =
-					validateFieldMeta(nested, row[nested.name], nestedPath, validationArgs, row) ?? '';
-			}
+			validateChildren(field.fields ?? [], row, `${path}.${i}`);
 		}
 	}
 
@@ -124,16 +151,21 @@
 			const row = rows[i] as Record<string, unknown>;
 			if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
 			const block = (field.blocks ?? []).find((b) => b.slug === String(row.blockType ?? ''));
-			for (const nested of block?.fields ?? []) {
-				const nestedPath = `${path}.${i}.${nested.name}`;
-				errors[nestedPath] =
-					validateFieldMeta(nested, row[nested.name], nestedPath, validationArgs, row) ?? '';
-			}
+			validateChildren(block?.fields ?? [], row, `${path}.${i}`);
 		}
 	}
 </script>
 
 {#if visible}
+	{#if field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs'}
+		{#if field.type === 'row'}
+			<RowField {field} basePath={containerBase} {sibling} {data} {mode} {id} {disabled} {errors} {oninput} {autogenActive} {onAutogenToggle} {onSourceSlug} {liveValidate} />
+		{:else if field.type === 'collapsible'}
+			<CollapsibleField {field} basePath={containerBase} {sibling} {data} {mode} {id} {disabled} {errors} {oninput} {autogenActive} {onAutogenToggle} {onSourceSlug} {liveValidate} />
+		{:else}
+			<TabsField {field} basePath={containerBase} {sibling} {data} {mode} {id} {disabled} {errors} {oninput} {autogenActive} {onAutogenToggle} {onSourceSlug} {liveValidate} />
+		{/if}
+	{:else}
 	<div class="fr">
 		<FieldWrapper
 			label={field.label}
@@ -324,6 +356,8 @@
 					disabled={disabled}
 					oninput={(v) => emit(v)}
 				/>
+			{:else if field.type === 'join'}
+				<JoinField {field} {value} {mode} {disabled} />
 			{:else if field.type === 'checkbox'}
 				<input
 					id={controlId}
@@ -369,6 +403,14 @@
 					disabled={disabled}
 					oninput={(v) => emit(v)}
 				/>
+			{:else if field.type === 'point'}
+				<PointField
+					id={controlId}
+					value={(Array.isArray(value) && value.length === 2 ? [Number(value[0]), Number(value[1])] : null) as [number, number] | null}
+					required={required}
+					disabled={disabled}
+					oninput={(v) => emit(v)}
+				/>
 			{:else}
 				<TextField
 					kind="text"
@@ -384,6 +426,7 @@
 			{/if}
 		</FieldWrapper>
 	</div>
+	{/if}
 {/if}
 
 <style>

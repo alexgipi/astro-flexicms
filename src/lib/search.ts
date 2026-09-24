@@ -1,5 +1,6 @@
 import type { Collection } from './flexi';
 import type { Where } from './db';
+import { flattenContainerFields } from './layout';
 
 export const SEARCH_STRING_TYPES = ['text', 'textarea', 'slug', 'upload'];
 export const SEARCH_TERM_MAX = 100;
@@ -18,7 +19,7 @@ export function searchableFieldsFor(collection: Collection): string[] {
 	}
 	if (collection.admin?.useAsTitle) set.add(collection.admin.useAsTitle);
 	else set.add('id');
-	for (const field of collection.fields) {
+	for (const field of flattenContainerFields(collection.fields)) {
 		if (stringTypes(field)) set.add(field.name);
 	}
 	return [...set];

@@ -98,6 +98,10 @@ The Array Field inherits all of the default admin options from the base [Field A
 | **`components.RowLabel`** | React component to be rendered as the label on the array row. [Example](#row-label) |
 | **`isSortable`**          | Disable order sorting by setting this value to `false`                              |
 
+> **FlexiCMS:** `admin.components.*` (React) está fuera de scope (common R9). FlexiCMS
+> resuelve el row label de forma nativa con **`rowLabel`**, sin componente React —
+> ver [Row Label (FlexiCMS)](#row-label-flexicms) abajo.
+
 ## Example
 
 In this example, we have an Array Field called `slider` that contains a set of fields for a simple image slider. Each row in the array has a `title`, `image`, and `caption`. We also customize the row label to display the title if it exists, or a default label if it doesn't.
@@ -230,6 +234,9 @@ export const CustomArrayFieldLabelClient: ArrayFieldLabelClientComponent = ({
 
 ### Row Label
 
+> **FlexiCMS** (alternativa nativa): usa `admin.rowLabel` en la configuración del campo —
+> sección [Row Label (FlexiCMS)](#row-label-flexicms).
+
 ```tsx
 'use client'
 
@@ -243,3 +250,38 @@ export const ArrayRowLabel = () => {
   return <div>Custom Label: {customLabel}</div>
 }
 ```
+
+## Row Label (FlexiCMS)
+
+El label de cada fila de un `array` se customiza de forma nativa con `admin.rowLabel`
+(extensión FlexiCMS; sin componente React). Acepta un **nombre de campo** de la fila o
+una **función** `(row, index) => string`:
+
+```ts
+{
+  name: 'gallery',
+  type: 'array',
+  label: 'Gallery',
+  labels: { singular: 'Image', plural: 'Images' },
+  admin: {
+    rowLabel: 'alt',
+  },
+  fields: [
+    { name: 'url', type: 'text', required: true },
+    { name: 'alt', type: 'text' },
+  ],
+}
+```
+
+Con una función, ideal para fallbacks:
+
+```ts
+admin: {
+  // FlexiCMS la serializa a config-time (mismo mecanismo que condition/validate/filterOptions)
+  rowLabel: (row) => row.alt || row.url || 'Untitled',
+}
+```
+
+- Si el resultado queda vacío o indefinido se usa `labels.singular` + número de fila
+  (p. ej. `Image 3`).
+- El label se actualiza en vivo al editar la fila.
