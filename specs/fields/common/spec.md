@@ -45,8 +45,8 @@ type Field =
 
 - **R1.1** `Collection` y `Global` pasan de `fields: CollectionField[]` a `fields: Field[]`. `CollectionField` se elimina o queda como alias obsoleto.
 - **R1.2** `textarea` reutiliza el comportamiento de `text` (misma validación; solo cambia el input a multilínea y sus opciones admin). No tiene spec propia; vive en `../text/spec.md`.
-- **R1.3** `slug` y `upload` son tipos nativos de FlexiCMS, no helpers como en Payload (en Payload: helper `slugField()` y colección `upload`). `slug` agrupa campo origen + generación de slug; `upload` prepara el terreno para almacenamiento de archivos (subida real pendiente, ver R8).
-- **R1.4** `relationTo`/`hasMany`/`maxDepth` son de `relationship`; `upload` acepta solo `relationTo` (single) a una colección upload; `hasMany` (multi-valor) también en `select` y `number`.
+- **R1.3** `slug` y `upload` son tipos nativos de FlexiCMS, no helpers como en Payload (en Payload: helper `slugField()` y colección `upload`). `slug` agrupa campo origen + generación de slug; `upload` referencia documentos de colecciones con uploads y su binario pertenece al sistema de `specs/upload/spec.md`.
+- **R1.4** `relationship` y `upload` admiten `relationTo`, `hasMany` y `maxDepth`; `upload` solo puede apuntar a colecciones con uploads habilitados y añade `filterOptions`, `displayPreview` y límites de filas para multi-upload (ver `../upload/spec.md`). `hasMany` también existe en `select` y `number`.
 - **R1.5** `email` es variante validada de `text`; `code`/`json` son variantes de `textarea` con monospace/syntax highlight; `checkbox` es un booleano con UI de toggle; `date` y `datetime` son el mismo tipo FlexiCMS (timestamp).
 - **R1.6** El mapa de campos → spec per-field → docs está en R10.
 
@@ -112,7 +112,7 @@ type Field =
 | `admin.disableListColumn` / `disableListFilter` / `disableBulkEdit` / `disableGroupBy` | List View. |
 | Diff / versionado | capa de versionado. |
 | `hasMany` / `minRows` / `maxRows` en `text` | decisión de scope (text como array). |
-| subida real de archivos en `upload` | infraestructura de archivos / storage. |
+| subida real de archivos en colecciones con `upload` | `specs/upload/spec.md` (REST + Local API + storage adapters). |
 | `filterOptions` (relationship) | UI de filtrado de opciones / endpoint de candidatos. `blocks` ya está implementado. |
 | `blockReferences` (blocks) | Implementado para bloques definidos a nivel global; queda pendiente únicamente su integración con `richText`. |
 | queries geo (`point`) | capa de queries (near/within). |
@@ -131,7 +131,7 @@ type Field =
 | `text` | `../text/` | `text.md`, `textarea.md` | ✅ banco de pruebas (common Fases 1-6) | banco de pruebas de infra común |
 | `textarea` | dentro de `text` | `textarea.md` | ✅ banco de pruebas | variante multilínea |
 | `slug` | `../slug/` | `text.md` (Slug Field) | ✅ nativo | flag `{name}_generateSlug` |
-| `upload` | `../upload/` | `upload.md` | ⚠️ tipo implementado | subida real/storage pendiente |
+| `upload` | `../upload/` | `upload.md` | ⚠️ placeholder | referencia/picker pendientes; sistema binario en `specs/upload/` |
 | `checkbox` | `../checkbox/` | `checkbox.md` | ✅ (2026-09-19) | renombrado `boolean`; required presencia |
 | `number` | `../number/` | `number.md` | ✅ (2026-09-19) | min/max/step; `hasMany` pendiente |
 | `date` | `../date/` | `date.md` | ✅ (2026-09-19) | validación formato; picker pendiente |

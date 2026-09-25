@@ -5,7 +5,7 @@
 	import {
 		isSerializedFieldFunction,
 		rehydrateFieldFunction,
-	} from '../../lib/flexi/client-field';
+	} from '../../lib/flexi/field-functions';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {

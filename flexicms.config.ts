@@ -58,6 +58,37 @@ const emailLayout = (opts: {
   </body>
 </html>`;
 
+const recordUploadHookPhase = (
+  context: Record<string, unknown> | undefined,
+  operation: string | undefined,
+  phase: string,
+): string[] => {
+  if (!context || (operation !== "create" && operation !== "update")) return [];
+  const trace = Array.isArray(context.uploadHookTrace) ? context.uploadHookTrace as string[] : [];
+  trace.push(`${operation}:${phase}`);
+  context.uploadHookTrace = trace;
+  return trace;
+};
+
+const uploadsHttpHooks: CollectionHooks = {
+  beforeOperation: [({ context, operation }) => { recordUploadHookPhase(context, operation, "beforeOperation"); }],
+  beforeValidate: [({ context, data, operation }) => {
+    recordUploadHookPhase(context, operation, "beforeValidate");
+    return data && typeof data.alt === "string" ? { ...data, alt: `validated:${data.alt}` } : data;
+  }],
+  beforeChange: [({ context, data, operation }) => {
+    recordUploadHookPhase(context, operation, "beforeChange");
+    if (typeof data?.alt === "string" && data.alt.startsWith("validated:hook-failure-")) {
+      throw new Error("simulated upload beforeChange hook failure");
+    }
+    return data && typeof data.alt === "string" ? { ...data, alt: `changed:${data.alt}` } : data;
+  }],
+  afterChange: [({ context, doc, operation }) => {
+    const trace = recordUploadHookPhase(context, operation, "afterChange");
+    return doc ? { ...doc, hookTrace: trace } : doc;
+  }],
+};
+
 // ============================================================
 // Hooks temporales de prueba — posts
 // ============================================================
@@ -576,10 +607,28 @@ export default defineConfig({
       slug: "media",
       label: "Media",
       access: { read: () => true },
+      upload: {
+        imageSizes: {
+          thumbnail: { width: 400, height: 400, fit: "cover" },
+          card: { width: 800, height: 600, fit: "cover" },
+        },
+        adminThumbnail: "thumbnail",
+      },
       fields: [
-        { name: "name", type: "text", label: "Name" },
-        { name: "filename", type: "text", label: "Filename" },
-        { name: "mimeType", type: "text", label: "MIME Type" },
+        { name: "alt", type: "text", label: "Alt" },
+        { name: "caption", type: "text", label: "Caption" },
+      ],
+    },
+    // Fixture de integración: valida que el dispatcher HTTP respete read access en uploads.
+    {
+      slug: "uploads-http-private-media",
+      label: "Uploads HTTP Private Media",
+      access: { read: () => false, admin: () => false },
+      upload: { staticDir: "uploads/uploads-http-private-media" },
+      hooks: uploadsHttpHooks,
+      fields: [
+        { name: "alt", type: "text" },
+        { name: "hookTrace", type: "json" },
       ],
     },
     {

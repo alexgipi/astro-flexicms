@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/rest-api/overview.mdx` (Payload)
 - **Ámbito:** REST API únicamente (colecciones, auth, globals, custom endpoints, method override).
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-09-24
 
 ## Requisitos
 
@@ -18,6 +18,14 @@ Rutas montadas bajo `/api/{collection-slug}`:
 - **R6** GET `/api/{col}/{id}` — Find By ID.
 - **R7** PATCH `/api/{col}/{id}` — Update By ID — responde `{ message: 'Updated successfully.', doc }`.
 - **R8** DELETE `/api/{col}/{id}` — Delete By ID — responde con el doc eliminado (200).
+
+### 1.1 Multipart y serving de uploads
+
+El contrato completo de archivos, Local API y storage está en `../upload/spec.md`.
+
+- **R37** POST/PATCH por ID de una colección con uploads acepta `multipart/form-data` con un único campo `file` y `_payload` JSON. REST convierte el body a argumentos de la Local API; validación, hooks, metadata y storage no se implementan en una ruta paralela.
+- **R38** Si la colección no tiene uploads, el campo multipart `file` se rechaza. PATCH bulk por `where` no acepta binario en la primera versión; bulk upload de Admin crea una operación por archivo.
+- **R39** GET `/api/{col}/{id}/file` sirve el binario mediante el adapter configurado y comprueba el `read` access de la colección antes de leerlo. Una URL directa de proveedor requiere opt-in de `disableAccessControl` según `../upload/spec.md` U6.
 
 ### 2. Parámetros de consulta REST
 
@@ -69,7 +77,8 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 
 ## Criterios de aceptación (Definition of Done)
 
-- [x] R1–R8: CRUD completo de colecciones.
+- [x] R1–R8: CRUD JSON de colecciones.
+- [x] R37–R39: multipart, rechazo de archivo en colección normal y serving protegido; cobertura HTTP inicial en `../upload/tasks.md` y `pnpm test:uploads:http`.
 - [x] R9–R16: `depth`, `limit`, `page`, `offset`, `sort`, `where`, `select`, `populate`.
 - [x] R17–R19: `locale`, `fallback-locale` (requieren i18n), `joins` (tipo `join` implementado).
 - [ ] R20–R27: Auth (requiere config `auth`, campo `password`, JWT).

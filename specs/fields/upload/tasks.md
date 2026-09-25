@@ -1,27 +1,33 @@
 # Tasks Upload Field — FlexiCMS
 
-Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
+Checklist del field referencial. La subida del binario está en `../../upload/tasks.md`.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** tipo `upload` implementado como referencia de ID; colección upload, renombrado histórico y storage pendientes (storage es **bloqueante** para la parte de archivos).
+- **Última actualización:** 2026-09-24
+- **Estado:** placeholder de tipo implementado; referencia/picker pendientes.
 
-## Fase 1 — Renombrado (con common Fase 0)
+## Fase 1 — Tipo y validación
 
-- [x] `image → upload` en `types.ts`, `casting.ts`, `postgres.ts`, `mongo.ts`, `Dashboard.svelte`, `flexicms.config.ts`
+- [x] Discriminante `upload` y mapping escalar placeholder (`image → upload`).
+- [ ] Añadir `relationTo`, `hasMany`, `minRows`, `maxRows`, `maxDepth`, `filterOptions`, `displayPreview` y `admin.isSortable` al tipo.
+- [ ] Actualizar config serialization/sanitize/client field.
+- [ ] Validar que cada destino exista y tenga `upload` habilitado.
 
-## Fase 2 — Tipos y config
+## Fase 2 — Persistencia y populate
 
-- [ ] `UploadField` en la unión (common Fase 1)
-- [ ] `validateConfig`: `relationTo` requerido
+- [ ] Validar formas single, polymorphic, hasMany y min/max.
+- [ ] Ajustar casting/DB cuando se activen formas polimórficas/multi; preservar IDs string en single.
+- [ ] Resolver populate por depth con access `read` del documento destino.
+- [ ] Alinear `filterOptions` entre validation server-side y endpoint/picker.
 
-## Fase 3 — Colección upload (bloqueante externo)
+## Fase 3 — Admin
 
-- [ ] Spec de colección `upload` (documento del archivo, endpoints de subida, storage adapter)
-- [ ] `validateConfig`: `relationTo` → colección con `upload: true`
-- [ ] `filterOptions` y picker de archivo (junto a `relationship`)
+- [ ] Implementar picker para single y multi, incluyendo destinos polimórficos.
+- [ ] Renderizar preview vía URL protegida y `displayPreview`.
+- [ ] Aplicar `filterOptions`, `minRows`/`maxRows` y sorting.
 
 ## Fase 4 — Verificación
 
-- [ ] `GET /api/posts` devuelve `heroImage` como string (ID)
-- [ ] Populate del archivo por `depth` cuando exista la colección
-- [ ] Subida y referencia end-to-end cuando exista storage
+- [ ] Tests `validateConfig` de target no existente/no-upload.
+- [ ] Tests payload/API single, polymorphic, hasMany y populate con read denied.
+- [ ] Test de picker + `filterOptions`/preview.
+- [ ] Test end-to-end con archivo creado primero por Local API y referenciado después.

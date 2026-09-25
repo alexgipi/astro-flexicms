@@ -41,15 +41,22 @@ Se añaden según la config de auth; override por merge (`resolveAuthFields`):
 
 ### R3 — Campos de upload
 
-Se añaden con la colección upload (cuando esta exista — ver `../upload/`):
+Se añaden con `upload: true | UploadConfig` (ver `../../upload/spec.md` y `../upload/spec.md`):
 
-| Campos | Cuando |
-| --- | --- |
-| `filename`, `mimeType`, `filesize`, `width`, `height`, `url`, `thumbnailURL` | Uploads habilitados. |
-| `focalX`, `focalY` | Focal points o `imageSizes`/`resizeOptions`. |
-| `sizes` | `imageSizes` configurados. |
+| Campos | Cuando | Exposición |
+| --- | --- | --- |
+| `filename`, `mimeType`, `filesize` | Uploads habilitados y hay binario. | Metadata del documento. |
+| `width`, `height` | El binario es una imagen reconocida. | Metadata del documento. |
+| `url` | El documento representa un archivo persistido. | Derivada de la ruta segura o del adapter; no identifica el objeto. |
+| `sizes` | `imageSizes` configurados. | Metadata por variante. |
+| `focalX`, `focalY` | Cuando focal point está habilitado. | Metadata de imagen. |
+| `thumbnailURL` | Cuando la config de Admin pide thumbnail. | Derivada para Admin, no es key de storage. |
+| `storageKey` | Todo objeto/variante persistido. | Interna, oculta y nunca editable por `data`. |
+| `storageAdapter` | Todo objeto/variante persistido. | Identificador interno del adapter usado; no es editable ni visible en API/Admin. |
+| `prefix` | Si prefixes están habilitados para la colección. | Prefix lógico por documento; se normaliza y no es ruta física. |
 
-- `file` es reservado (no override).
+- `file`, `storageKey` y `storageAdapter` son nombres reservados (no override); `url`/`thumbnailURL` son valores derivados, no keys físicas de storage.
+- En colecciones upload, `filename` se inicializa desde el archivo y solo se puede cambiar mediante el flujo de rename de `../../upload/filename-urls/spec.md`; renombrarlo no altera la identidad del objeto físico.
 
 ### R4 — Política de override
 
@@ -79,10 +86,12 @@ Se añaden con la colección upload (cuando esta exista — ver `../upload/`):
 
 - [x] `id`/`createdAt`/`updatedAt` generados y documentados.
 - [x] `resolveAuthFields` documentado como generador de campos auth con merge.
-- [ ] `deletedAt` (trash), `_status` (drafts) y campos upload documentados como pendientes de sus features.
+- [ ] `deletedAt` (trash) y `_status` (drafts) pendientes de sus features.
+- [x] Campos base administrados de upload generados para colecciones `upload`, con claves internas protegidas; `filename` editable solo mediante el flujo de rename.
+- [x] Generación de dimensiones de imagen y metadata de variantes cuando `imageSizes` está configurado; las keys internas de las variantes no se exponen.
 - [ ] Campos reservados protegidos (rechazar en config si se declaran).
 
 ## Desviaciones del contrato
 
 - `id` es UUID string (Payload permite number/text custom; decisión FlexiCMS).
-- Los campos de trash (`deletedAt`), drafts (`_status`) y upload dependen de features no implementadas; se marcan pendientes.
+- Los campos de trash (`deletedAt`) y drafts (`_status`) dependen de features no implementadas. Los campos base de upload e Image Sizes están implementados; el field referencial y otras extensiones de Admin siguen pendientes según `../../upload/spec.md`.

@@ -124,10 +124,22 @@ export interface FormTabsMeta {
 	fields: FormFieldMeta[];
 }
 
+export interface FormUploadMeta {
+	mimeTypes?: string[];
+	adminThumbnail?: string;
+	adminThumbnailFunction?: boolean;
+	displayPreview: boolean;
+	filesRequiredOnCreate: boolean;
+	hideFileInputOnCreate: boolean;
+	hideRemoveFile: boolean;
+	bulkUpload: boolean;
+}
+
 export interface FormMeta {
 	fields: FormFieldMeta[];
 	isAuth: boolean;
 	verifyEnabled: boolean;
+	upload?: FormUploadMeta;
 }
 
 export interface BuildFormMetaArgs {
@@ -385,9 +397,11 @@ export async function buildFormMeta(args: BuildFormMetaArgs): Promise<FormMeta> 
 	const fields: FormFieldMeta[] = [];
 
 	for (const field of resolveAuthFields(collection)) {
+		const fieldName = (field as { name?: string }).name ?? '';
 		if (field.hidden === true) continue;
-		if (isAuthInternal((field as { name?: string }).name ?? '')) continue;
-		if ((field as { name?: string }).name === 'username' && !declared.has('username')) continue;
+		if (isAuthInternal(fieldName)) continue;
+		if (fieldName === 'username' && !declared.has('username')) continue;
+		if (collection.upload && mode === 'create' && fieldName === 'filename') continue;
 		fields.push(await rootFieldMeta(field, req, config));
 	}
 
@@ -405,9 +419,24 @@ export async function buildFormMeta(args: BuildFormMetaArgs): Promise<FormMeta> 
 		});
 	}
 
+	const upload = collection.upload;
 	return {
 		fields,
 		isAuth,
 		verifyEnabled: Boolean(auth?.verify),
+		...(upload
+			? {
+				upload: {
+					mimeTypes: upload === true ? undefined : upload.mimeTypes,
+					adminThumbnail: upload !== true && typeof upload.adminThumbnail === 'string' ? upload.adminThumbnail : undefined,
+					adminThumbnailFunction: upload !== true && typeof upload.adminThumbnail === 'function',
+					displayPreview: upload === true ? true : upload.displayPreview !== false,
+					filesRequiredOnCreate: upload === true ? true : upload.filesRequiredOnCreate !== false,
+					hideFileInputOnCreate: upload === true ? false : upload.hideFileInputOnCreate === true,
+					hideRemoveFile: upload === true ? false : upload.hideRemoveFile === true,
+					bulkUpload: upload === true ? true : upload.bulkUpload !== false,
+				},
+			}
+			: {}),
 	};
 }

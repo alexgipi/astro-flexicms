@@ -3,10 +3,16 @@ import AdminLayout from "../../../layouts/AdminLayout.astro";
 import CollectionView from "../../../components/admin/CollectionView.svelte";
 import flexicmsConfig from "../../../../flexicms.config";
 import { getCollection, listCollection } from "../../../lib/collections";
-import { hiddenFieldNames } from "../../../lib/auth/fields";
+import { hiddenFieldNames, stripHiddenFields } from "../../../lib/auth/fields";
+import { addUploadURL, adminThumbnailURL } from "../../../lib/uploads/runtime";
 import { buildAccessRequest, resolveAccess } from "../../../lib/access";
 import { DEFAULT_LIMIT } from "../../../lib/pagination";
-import { columnsKey, sanitizeColumns } from "../../../lib/preferences";
+import {
+    collectionViewKey,
+    columnsKey,
+    sanitizeCollectionView,
+    sanitizeColumns,
+} from "../../../lib/preferences";
 import { flattenContainerFields } from "../../../lib/layout";
 
 const { collection } = Astro.params as { collection?: string };
@@ -16,8 +22,10 @@ const title = coll?.label ?? (collection ? collection : "No encontrado");
 const user = Astro.locals.user ?? null;
 let canCreate = false;
 if (coll) {
-	const req = buildAccessRequest(coll, user, flexicmsConfig);
-	canCreate = (await resolveAccess({ owner: coll, operation: "create", req })) === true;
+    const req = buildAccessRequest(coll, user, flexicmsConfig);
+    canCreate =
+        (await resolveAccess({ owner: coll, operation: "create", req })) ===
+        true;
 }
 
 const pageRaw = Number(Astro.url.searchParams.get("page"));
@@ -25,96 +33,134 @@ const initialPage = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
 const initialSearch = Astro.url.searchParams.get("search") ?? "";
 
 const initial = coll
-	? await listCollection(coll, { page: initialPage, limit: DEFAULT_LIMIT, search: initialSearch })
-	: null;
+    ? await listCollection(coll, {
+          page: initialPage,
+          limit: DEFAULT_LIMIT,
+          search: initialSearch,
+      })
+    : null;
+const initialDocs =
+    coll?.upload && initial
+        ? await Promise.all(
+              initial.docs.map(async (doc) => {
+                  const [safeDoc] = stripHiddenFields(
+                      [addUploadURL(coll, doc, flexicmsConfig)],
+                      coll,
+                  );
+                  const thumbnailURL = await adminThumbnailURL(
+                      coll,
+                      doc,
+                      flexicmsConfig,
+                  );
+                  return {
+                      ...safeDoc,
+                      ...(thumbnailURL ? { thumbnailURL } : {}),
+                  };
+              }),
+          )
+        : (initial?.docs ?? []);
 
 let initialColumns: { visible: string[] } | null = null;
 if (coll) {
-	const saved = (await Astro.session?.get(columnsKey(coll.slug))) as
-		| { visible?: unknown }
-		| undefined;
-	const visible = sanitizeColumns(saved?.visible, coll.fields);
-	initialColumns = visible.length > 0 ? { visible } : null;
+    const saved = (await Astro.session?.get(columnsKey(coll.slug))) as
+        { visible?: unknown } | undefined;
+    const visible = sanitizeColumns(saved?.visible, coll.fields);
+    initialColumns = visible.length > 0 ? { visible } : null;
 }
+const initialView = coll?.upload
+    ? sanitizeCollectionView(
+          await Astro.session?.get(collectionViewKey(coll.slug)),
+      )
+    : "list";
 
 const hidden = new Set(coll ? hiddenFieldNames(coll) : []);
 const fields = flattenContainerFields(coll?.fields ?? [])
-	.filter((f) => !hidden.has(f.name))
-	.map((f) => ({
-		name: f.name,
-		type: f.type,
-		label: f.label ?? f.name,
-		relationTo: f.relationTo,
-		hasMany: f.hasMany ?? false,
-	}));
+    .filter((f) => !hidden.has(f.name))
+    .map((f) => ({
+        name: f.name,
+        type: f.type,
+        label: f.label ?? f.name,
+        relationTo: f.relationTo,
+        hasMany: f.hasMany ?? false,
+    }));
 
 const relatedUseAsTitle: Record<string, string> = {};
 for (const c of flexicmsConfig.collections) {
-	if (c.admin?.useAsTitle) relatedUseAsTitle[c.slug] = c.admin.useAsTitle;
+    if (c.admin?.useAsTitle) relatedUseAsTitle[c.slug] = c.admin.useAsTitle;
 }
 
 const defaultColumns = coll?.admin?.defaultColumns?.length
-	? coll.admin.defaultColumns
-	: coll
-		? coll.auth
-			? [
-					"id",
-					"email",
-					"username",
-					...fields
-						.filter((f) => f.name !== "email" && f.name !== "username")
-						.slice(0, 2)
-						.map((f) => f.name),
-				]
-			: ["id", ...fields.slice(0, 3).map((f) => f.name)]
-		: [];
+    ? coll.admin.defaultColumns
+    : coll
+      ? coll.auth
+          ? [
+                "id",
+                "email",
+                "username",
+                ...fields
+                    .filter((f) => f.name !== "email" && f.name !== "username")
+                    .slice(0, 2)
+                    .map((f) => f.name),
+            ]
+          : ["id", ...fields.slice(0, 3).map((f) => f.name)]
+      : [];
 ---
 
 <AdminLayout title={title}>
-	{coll ? (
-		<CollectionView
-			slug={coll.slug}
-			label={coll.label}
-			fields={fields}
-			defaultColumns={defaultColumns}
-			relatedUseAsTitle={relatedUseAsTitle}
-			initialDocs={initial?.docs ?? []}
-			initialTotalDocs={initial?.totalDocs ?? 0}
-			initialTotalPages={initial?.totalPages ?? 1}
-			initialHasPrevPage={initial?.hasPrevPage ?? false}
-			initialHasNextPage={initial?.hasNextPage ?? false}
-			initialPage={initial?.page ?? 1}
-			initialSearch={initialSearch}
-			initialColumns={initialColumns}
-			canCreate={canCreate}
-			client:load
-		/>
-	) : (
-		<section class="admin-notfound">
-			<h1>No encontrado</h1>
-			<p>No existe la colección <code>{collection}</code>.</p>
-			<a href="/admin">← Volver al dashboard</a>
-		</section>
-	)}
+    {coll ? (
+        <CollectionView
+            slug={coll.slug}
+            label={coll.label}
+            uploadEnabled={Boolean(coll.upload)}
+            uploadThumbnailSize={
+                typeof coll.upload === "object" &&
+                typeof coll.upload.adminThumbnail === "string"
+                    ? coll.upload.adminThumbnail
+                    : undefined
+            }
+            fields={fields}
+            defaultColumns={defaultColumns}
+            relatedUseAsTitle={relatedUseAsTitle}
+            initialDocs={initialDocs}
+            initialTotalDocs={initial?.totalDocs ?? 0}
+            initialTotalPages={initial?.totalPages ?? 1}
+            initialHasPrevPage={initial?.hasPrevPage ?? false}
+            initialHasNextPage={initial?.hasNextPage ?? false}
+            initialPage={initial?.page ?? 1}
+            initialSearch={initialSearch}
+            initialColumns={initialColumns}
+            initialView={initialView}
+            canCreate={canCreate}
+            client:load
+        />
+    ) : (
+        <section class="admin-notfound">
+            <h1>No encontrado</h1>
+            <p>
+                No existe la colección <code>{collection}</code>.
+            </p>
+            <a href="/admin">← Volver al dashboard</a>
+        </section>
+    )}
 </AdminLayout>
 
 <style>
-	.admin-notfound h1 {
-		margin: 0 0 var(--admin-space-2);
-		font-size: 1.5rem;
-	}
+    .admin-notfound h1 {
+        margin: 0 0 var(--admin-space-2);
+        font-size: 1.5rem;
+    }
 
-	.admin-notfound p {
-		color: var(--admin-fg-muted);
-	}
+    .admin-notfound p {
+        color: var(--admin-fg-muted);
+    }
 
-	.admin-notfound code {
-		padding: 0 0.25rem;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg-subtle);
-	}
+    .admin-notfound code {
+        padding: 0 0.25rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle);
+    }
 
-	.admin-notfound a {
-		color: var(--admin-accent);
-	}
+    .admin-notfound a {
+        color: var(--admin-accent);
+    }
 </style>

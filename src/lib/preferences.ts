@@ -3,6 +3,9 @@ import { flattenContainerFields } from './layout';
 
 export const SIDEBAR_KEY = 'flexicms-admin-sidebar';
 export const COLUMNS_KEY_PREFIX = 'flexicms-admin-columns-';
+export const COLLECTION_VIEW_KEY_PREFIX = 'flexicms-admin-view-';
+
+export type CollectionViewMode = 'list' | 'grid';
 
 export function columnsKey(slug: string): string {
 	return `${COLUMNS_KEY_PREFIX}${slug}`;
@@ -10,6 +13,18 @@ export function columnsKey(slug: string): string {
 
 export function isColumnsKey(key: string): boolean {
 	return key.startsWith(COLUMNS_KEY_PREFIX);
+}
+
+export function collectionViewKey(slug: string): string {
+	return `${COLLECTION_VIEW_KEY_PREFIX}${slug}`;
+}
+
+export function isCollectionViewKey(key: string): boolean {
+	return key.startsWith(COLLECTION_VIEW_KEY_PREFIX);
+}
+
+export function sanitizeCollectionView(value: unknown): CollectionViewMode {
+	return value === 'grid' ? 'grid' : 'list';
 }
 
 export function sanitizeColumns(visible: unknown, fields: readonly CollectionField[]): string[] {

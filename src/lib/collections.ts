@@ -15,6 +15,7 @@ import { injectSlugFields } from './slug';
 import { flattenContainerFields, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
+import { injectUploadFields } from './uploads/runtime';
 
 export { flexicmsConfig };
 export type { Collection, Global };
@@ -55,7 +56,7 @@ export async function findInvalidRelations(
 export const getCollection = (slug: string): Collection | undefined => {
 	const collection = getCollectionFromConfig(flexicmsConfig, slug);
 	if (!collection) return undefined;
-	return { ...collection, fields: injectSlugFields(collection) };
+	return injectUploadFields({ ...collection, fields: injectSlugFields(collection) });
 };
 
 export const getGlobal = (slug: string): Global | undefined =>
@@ -127,7 +128,7 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 
 	const db = config.db;
 	for (const collection of config.collections) {
-		const fields = flattenContainerFields(injectSlugFields(collection)).filter(
+		const fields = flattenContainerFields(injectSlugFields(injectUploadFields(collection))).filter(
 			(f) => !['join', 'ui'].includes(f.type),
 		);
 		if (!(await db.tableExists(collection.slug))) {

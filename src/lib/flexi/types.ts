@@ -721,10 +721,62 @@ export interface Endpoint {
 	custom?: unknown;
 }
 
+export interface UploadFileInput {
+	name: string;
+	size: number;
+	mimeType: string;
+	data: Uint8Array;
+}
+
+export interface UploadReadResult {
+	stream: ReadableStream<Uint8Array>;
+	contentType?: string;
+	contentLength?: number;
+	etag?: string;
+	lastModified?: Date;
+}
+
+export interface UploadStorageAdapter {
+	name: string;
+	put(args: { collection: string; key: string; file: UploadFileInput }): Promise<void>;
+	get(args: { collection: string; key: string }): Promise<UploadReadResult | null>;
+	delete(args: { collection: string; key: string }): Promise<void>;
+	generateURL?(args: { collection: string; id: string | number; key: string }): string | Promise<string>;
+}
+
+export type ImageSizeFit = 'cover' | 'contain' | 'fill' | 'inside' | 'outside';
+
+export interface UploadConfig {
+	adapter?: UploadStorageAdapter;
+	staticDir?: string;
+	prefix?: string;
+	useCompositePrefixes?: boolean;
+	filesRequiredOnCreate?: boolean;
+	mimeTypes?: string[];
+	imageSizes?: Record<string, { width: number; height: number; fit?: ImageSizeFit }>;
+	adminThumbnail?: string | ((args: { doc: Record<string, unknown>; collection: Collection }) => string | Promise<string>);
+	displayPreview?: boolean;
+	bulkUpload?: boolean;
+	hideFileInputOnCreate?: boolean;
+	hideRemoveFile?: boolean;
+	disableAccessControl?: boolean;
+}
+
+export interface UploadGlobalLimits {
+	requestSizeLimit?: number;
+	limits?: {
+		fileSize?: number;
+		files?: number;
+		fields?: number;
+		fieldSize?: number;
+	};
+}
+
 export interface Collection {
 	slug: string;
 	label: string;
 	fields: Field[];
+	upload?: true | UploadConfig;
 	defaultPopulate?: SelectType;
 	/** Campos siempre incluidos en la proyección de read aunque `select` los excluya (queries/select R15). */
 	forceSelect?: string[];
@@ -795,6 +847,7 @@ export interface FlexiCmsConfig {
 	/** Registro global de bloques para `blockReferences` paridad Payload (blocks/spec R2). */
 	blocks?: BlockConfig[];
 	defaultDepth?: number;
+	upload?: UploadGlobalLimits;
 	secret?: string;
 	serverURL?: string;
 	csrf?: string[];

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '../../../lib/collections';
 import { jsonError } from '../../../lib/api/errors';
-import { columnsKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY } from '../../../lib/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, sanitizeCollectionView } from '../../../lib/preferences';
 
 export const prerender = false;
 
@@ -33,6 +33,22 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 		}
 		const visible = sanitizeColumns(record.visible, collection.fields);
 		await session?.set(columnsKey(collection.slug), { visible });
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	if (isCollectionViewKey(key)) {
+		const slug = key.slice('flexicms-admin-view-'.length);
+		const collection = getCollection(slug);
+		if (!collection || !slug || !collection.upload) {
+			return jsonError(`Unknown upload collection: ${slug}`, 404);
+		}
+		if (value !== 'list' && value !== 'grid') {
+			return jsonError('value debe ser "list" o "grid"', 400);
+		}
+		const view = sanitizeCollectionView(value);
+		await session?.set(collectionViewKey(collection.slug), view);
 		return new Response(JSON.stringify({ ok: true }), {
 			headers: { 'Content-Type': 'application/json' },
 		});

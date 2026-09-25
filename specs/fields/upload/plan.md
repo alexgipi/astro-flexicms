@@ -1,36 +1,31 @@
 # Plan Upload Field — FlexiCMS
 
-Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
+Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-18
-- **Estado:** el tipo `upload` existe como referencia a ID sin colección upload real. Storage y subida de archivos están pendientes.
-- **Prerrequisito:** infraestructura común + capa de archivos (**bloqueante**).
+- **Última actualización:** 2026-09-24
+- **Estado:** el discriminante `upload` existe como placeholder escalar; no resuelve referencias ni tiene picker.
+- **Prerrequisitos:** primero contrato/core de uploads (`../../upload/spec.md`); Local API ya está implementada y su soporte `file`/`filePath` se integra por `../../local-api/spec.md`.
 
-## Estado actual (implementado)
+## Estado actual
 
-- `upload` en `FieldType` (`src/lib/flexi/types.ts`), mapeado a `TEXT` (Postgres) / `string` (Mongo).
-- No hay colección `upload` ni endpoints de subida; `upload` es actualmente un placeholder de ID.
+- `UploadFieldType` existe en `src/lib/flexi/types.ts`, pero actualmente declara solo `type: 'upload'`; falta tipar `relationTo` y demás opciones.
+- `upload` se mapea a `TEXT`/`string` como referencia simple. No hay colecciones habilitadas para uploads ni documentos de archivo.
+- No hay populate ni picker específico; se deben reutilizar las reglas y UI de `relationship` donde corresponda.
 
-## Brechas frente al contrato
+## Brechas
 
 | # | Brecha | Requisito | Impacto |
 | --- | --- | --- | --- |
-| G1 | Sin colección upload real ni storage | R1/R2/R4 | No hay archivos que referenciar |
-| G2 | Sin `filterOptions` | R2 | Picker sin restricciones |
-| G3 | Sin picker de archivo en el Admin | R4 | UX |
+| G1 | Falta tipo/config de referencia completa | F1/F2 | Config no tipada |
+| G2 | Sin `relationTo` contra colecciones upload | F4 | No hay destinos válidos |
+| G3 | Sin validación/persistencia polymorphic y hasMany | F1/F4 | No hay formas avanzadas |
+| G4 | Sin filtro/picker/preview | F3/F5 | UX y validación |
+| G5 | Core uploads aún pendiente | `../../upload/` | No existen documentos de archivo |
 
-## Enfoque de implementación
+## Enfoque
 
-- **G1**: bloqueado por la spec de colección upload y la infraestructura de archivos (common R8). Documentar hitos: modelo de documento del archivo (`filename`, `mimeType`, `filesize`, `url`), endpoint de subida, storage adapter.
-- **G2/G3**: igual que `relationship` (`filterOptions` + picker), reusando su implementación.
-
-## Orden sugerido
-
-1. Renombrado + tipos (G1).
-2. `UploadField` como alias estricto de `relationship` simple con `relationTo` a upload (forma parte de la spec de colección upload).
-3. Picker/filterOptions cuando exista la colección upload.
-
-## Riesgos
-
-- Enviar a la BD IDs sin archivo existente: validar existencia solo cuando exista storage.
-- No duplicar lógica con `relationship` (mismo motor de populate).
+1. Completar `UploadFieldType` y su entrada en el union `ClientField`; alinear `../common/spec.md` con las formas polimórfica y `hasMany`.
+2. Esperar la configuración `Collection.upload` del core para validar cada `relationTo`.
+3. Reutilizar `relationship`/populate para cargar el documento; añadir reglas de forma upload y `filterOptions`.
+4. Implementar el picker después del endpoint/candidatos y del endpoint seguro de serving definidos por la spec core.
+5. Probar selección/populate separadamente de create de archivo; Local API `file`/`filePath` pertenece al flujo collection-level.

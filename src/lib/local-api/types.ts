@@ -1,4 +1,4 @@
-import type { EmailMessage, FlexiCmsConfig, HookContext } from '../flexi/types';
+import type { EmailMessage, FlexiCmsConfig, HookContext, UploadFileInput } from '../flexi/types';
 import type { PopulateType, SelectType, SortKey, Where } from '../db';
 import type { PaginationMeta } from '../pagination';
 
@@ -94,6 +94,8 @@ export interface CountResult {
 export interface CreateOptions extends CommonOperationOptions {
 	collection: string;
 	data: Record<string, unknown>;
+	file?: UploadFileInput;
+	filePath?: string;
 	depth?: number;
 	/** `true` omite el envío del email de verificación en colecciones `auth.verify` (L14). */
 	disableVerificationEmail?: boolean;
@@ -104,6 +106,8 @@ export interface UpdateOptions extends CommonOperationOptions {
 	id?: string | number;
 	where?: Where;
 	data: Record<string, unknown>;
+	file?: UploadFileInput;
+	filePath?: string;
 	depth?: number;
 }
 

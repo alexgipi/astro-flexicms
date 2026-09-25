@@ -47,6 +47,8 @@ import { buildRecord, buildPatch, emptyValue } from '../casting';
 import { flattenContainerFields } from '../layout';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
 import { friendlyDbError } from '../db/errors';
+import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperationUpload, removeUpload, shouldDeleteUpload, storeUpload, stripManagedUploadInput, uploadMetadata, UPLOAD_MANAGED_FIELDS, type StoredUpload } from '../uploads/runtime';
+import { normalizeUploadFilename, normalizeUploadPrefix, UploadValidationError, type NormalizedUploadFile } from '../uploads/storage';
 import type { DatabaseAdapter, ListOptions, SortKey, Where } from '../db';
 import { parseSortParam } from '../parse-sort';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
@@ -72,7 +74,7 @@ import type {
 function resolveCollection(config: FlexiCmsConfig, slug: string): Collection {
 	const collection = getCollectionFromConfig(config, slug);
 	if (!collection) throw new APIError(`Unknown collection: ${slug}`, 404);
-	return { ...collection, fields: injectSlugFields(collection) };
+	return injectUploadFields({ ...collection, fields: injectSlugFields(collection) });
 }
 
 function resolveGlobal(config: FlexiCmsConfig, slug: string): Global {
@@ -125,8 +127,12 @@ function finalDocs(
 	docs: Document[],
 	owner: Collection | Global,
 	showHidden: boolean | undefined,
+	config?: FlexiCmsConfig,
 ): Document[] {
-	return showHidden === true ? docs : stripHiddenFields(docs, owner);
+	const withUploadURLs = config && 'upload' in owner
+			? docs.map((doc) => addUploadURL(owner, doc, config, { includeStorageKeys: showHidden === true }))
+			: docs;
+	return showHidden === true ? withUploadURLs : stripHiddenFields(withUploadURLs, owner);
 }
 
 function invalidRelationsMessage(invalid: { field: string; invalidIds: string[] }[]): string {
@@ -353,7 +359,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 			query: options,
 		});
 		await runCollectionFieldReadPhase(collection, req, ctx, docs, true);
-		return docs;
+		return docs.map((doc) => addUploadURL(collection, doc, config, { includeStorageKeys: options.showHiddenFields === true }));
 	};
 
 	if (!pagination) {
@@ -363,7 +369,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 			collection.hooks?.afterOperation,
 			collectionHookArgs(ctx, { operation: 'read', result: docs }),
 		);
-		return { docs: finalDocs(docs, collection, options.showHiddenFields) };
+		return { docs: finalDocs(docs, collection, options.showHiddenFields, config) };
 	}
 
 	const totalDocs = await config.db.count(collection.slug, resolved);
@@ -374,7 +380,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		collection.hooks?.afterOperation,
 		collectionHookArgs(ctx, { operation: 'read', result: docs }),
 	);
-	return { ...body, docs: finalDocs(docs, collection, options.showHiddenFields) };
+	return { ...body, docs: finalDocs(docs, collection, options.showHiddenFields, config) };
 }
 
 /**
@@ -431,12 +437,13 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		query: { id, depth },
 	});
 	await runCollectionFieldReadPhase(collection, req, ctx, docs, false);
+	docs = docs.map((item) => addUploadURL(collection, item, config, { includeStorageKeys: options.showHiddenFields === true }));
 	await runCollectionEffect(
 		collection.hooks?.afterOperation,
 		collectionHookArgs(ctx, { operation: 'read', result: docs[0] }),
 	);
 
-	const [out] = finalDocs(docs, collection, options.showHiddenFields);
+	const [out] = finalDocs(docs, collection, options.showHiddenFields, config);
 	return out ?? null;
 }
 
@@ -475,20 +482,23 @@ export async function countOperation(flexicms: FlexiCms, options: CountOptions):
 export async function createOperation(flexicms: FlexiCms, options: CreateOptions): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	if (isUploadCollection(collection) && options.data.filename !== undefined) {
+		throw new APIError('filename is derived from the uploaded file and cannot be set during create.', 400);
+	}
+	const inputData = isUploadCollection(collection) ? stripManagedUploadInput(options.data) : options.data;
 	const override = options.overrideAccess ?? true;
 	const hasVerify = Boolean(collection.auth && normalizeAuth(collection.auth).verify);
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
-
 	const writeBody = override
-		? options.data
+		? inputData
 		: await filterFieldsByAccess({
 				owner: collection,
 				operation: 'create',
 				req: accessReq,
-				body: options.data,
+				body: inputData,
 			});
 	if (!override) {
 		const createResolution = await resolveAccess({
@@ -498,6 +508,29 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 			data: writeBody,
 		});
 		if (createResolution !== true) throw forbiddenError();
+	}
+	if (isUploadCollection(collection) && typeof inputData.prefix === 'string') {
+		try {
+			inputData.prefix = normalizeUploadPrefix(inputData.prefix);
+		} catch (error) {
+			throw new APIError(error instanceof Error ? error.message : String(error), 400);
+		}
+	}
+
+	let uploadFile: NormalizedUploadFile | undefined;
+	try {
+		uploadFile = await normalizeOperationUpload({ collection, config, file: options.file, filePath: options.filePath });
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		throw new APIError(message, error instanceof UploadValidationError && message.includes('maximum allowed size') ? 413 : 400);
+	}
+	const uploadConfig = collection.upload === true ? {} : collection.upload;
+	if (isUploadCollection(collection) && !uploadFile && uploadConfig?.filesRequiredOnCreate !== false) {
+		throw new APIError('A file is required to create a document in this upload collection.', 400);
+	}
+	if (uploadFile) {
+		ctx.req.uploadFile = uploadFile;
+		ctx.req.file = uploadFile;
 	}
 
 	const id = randomUUID();
@@ -509,6 +542,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const validateArgs = collectionHookArgs(ctx, { operation: 'create', data: writeBody });
 	await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
 	let record: Record<string, unknown> = { id, ...buildRecord(collection, validateArgs.data) };
+	if (uploadFile) Object.assign(record, uploadMetadata(uploadFile));
 	applyFieldDefaults(collection.fields, record, { user: options.user ?? null, req: options.req });
 	applySlugAutogenerate(collection, record, { flagInBody: new Set(Object.keys(writeBody)) });
 
@@ -541,6 +575,17 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		flexicms,
 	});
 
+	if (isUploadCollection(collection)) {
+		if (typeof record.prefix === 'string') {
+			try {
+				record.prefix = normalizeUploadPrefix(record.prefix);
+			} catch (error) {
+				throw new APIError(error instanceof Error ? error.message : String(error), 400);
+			}
+		}
+		for (const name of UPLOAD_MANAGED_FIELDS) delete record[name];
+		if (uploadFile) Object.assign(record, uploadMetadata(uploadFile));
+	}
 	const validationErrors = validateFieldsData(collection.fields, record, {
 		data: record,
 		operation: 'create',
@@ -559,7 +604,25 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const invalid = await findInvalidRelations(collection, data, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
-	const persisted = await config.db.create(collection.slug, data);
+	let storedUpload: StoredUpload | undefined;
+	if (uploadFile) {
+		storedUpload = await storeUpload({ collection, id, file: uploadFile, data: record });
+		Object.assign(record, storedUpload, uploadMetadata(uploadFile));
+		Object.assign(data, storedUpload, uploadMetadata(uploadFile));
+	}
+	let persisted: Record<string, unknown>;
+	try {
+		persisted = await config.db.create(collection.slug, data);
+	} catch (error) {
+		if (storedUpload) {
+			try {
+				await removeUpload({ collection, ...storedUpload });
+			} catch (cleanupError) {
+				console.error('Failed to clean up upload after document create failed.', { collection: collection.slug, id, key: storedUpload.storageKey, error: cleanupError });
+			}
+		}
+		throw error;
+	}
 	const changeOut = collectionHookArgs(ctx, { operation: 'create', data: record, doc: persisted });
 	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
 	await runFieldHooks('afterChange', {
@@ -594,7 +657,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		}
 	}
 
-	const [visible] = finalDocs([doc], collection, options.showHiddenFields);
+	const [visible] = finalDocs([doc], collection, options.showHiddenFields, config);
 	let responseDoc = visible;
 	if (!override) {
 		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -612,6 +675,9 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
  * Pipeline idéntico a PATCH de `[col]/[id].ts` y `[col].ts`.
  */
 export async function updateOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<UpdateResult> {
+	if (options.where !== undefined && (options.file !== undefined || options.filePath !== undefined)) {
+		throw new APIError('File replacement is not supported for update operations by where.', 400);
+	}
 	if (options.id !== undefined) {
 		return updateByIdOperation(flexicms, options);
 	}
@@ -624,6 +690,14 @@ export async function updateOperation(flexicms: FlexiCms, options: UpdateOptions
 async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	const hasFilenameInput = options.data.filename !== undefined;
+	const hasUploadSource = options.file !== undefined || options.filePath !== undefined;
+	if (isUploadCollection(collection) && hasFilenameInput && hasUploadSource) {
+		throw new APIError('filename cannot be set explicitly when replacing an uploaded file.', 400);
+	}
+	const inputData = isUploadCollection(collection)
+		? stripManagedUploadInput(options.data, { allowFilename: true })
+		: options.data;
 	const id = options.id!;
 	const override = options.overrideAccess ?? true;
 
@@ -633,8 +707,8 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	if (!existing) throw notFoundError();
 
 	const writeBody = override
-		? options.data
-		: await filterFieldsByAccess({ owner: collection, operation: 'update', req: accessReq, body: options.data, id });
+		? inputData
+		: await filterFieldsByAccess({ owner: collection, operation: 'update', req: accessReq, body: inputData, id });
 	let patchData = buildPatch(collection, writeBody);
 
 	if (!override) {
@@ -658,9 +732,27 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	}
 
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	if (isUploadCollection(collection) && typeof inputData.prefix === 'string') {
+		try {
+			inputData.prefix = normalizeUploadPrefix(inputData.prefix);
+		} catch (error) {
+			throw new APIError(error instanceof Error ? error.message : String(error), 400);
+		}
+	}
+	let uploadFile: NormalizedUploadFile | undefined;
+	try {
+		uploadFile = await normalizeOperationUpload({ collection, config, file: options.file, filePath: options.filePath });
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		throw new APIError(message, error instanceof UploadValidationError && message.includes('maximum allowed size') ? 413 : 400);
+	}
+	if (uploadFile) {
+		ctx.req.uploadFile = uploadFile;
+		ctx.req.file = uploadFile;
+	}
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
-		collectionHookArgs(ctx, { operation: 'update', args: { id, body: options.data } }),
+		collectionHookArgs(ctx, { operation: 'update', args: { id, body: inputData } }),
 	);
 
 	const validateArgs = collectionHookArgs(ctx, {
@@ -709,6 +801,28 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		flexicms,
 	});
 
+	if (isUploadCollection(collection)) {
+		if (typeof patchData.prefix === 'string') {
+			try {
+				patchData.prefix = normalizeUploadPrefix(patchData.prefix);
+			} catch (error) {
+				throw new APIError(error instanceof Error ? error.message : String(error), 400);
+			}
+		}
+		for (const name of UPLOAD_MANAGED_FIELDS) {
+			if (name === 'filename' && !uploadFile) continue;
+			delete patchData[name];
+		}
+		if (uploadFile) {
+			Object.assign(patchData, uploadMetadata(uploadFile));
+		} else if (Object.hasOwn(patchData, 'filename')) {
+			try {
+				patchData.filename = normalizeUploadFilename(patchData.filename);
+			} catch (error) {
+				throw new APIError(error instanceof Error ? error.message : String(error), 400);
+			}
+		}
+	}
 	const validationErrors = validateFieldsData(collection.fields, patchData, {
 		data: { ...existing, ...patchData },
 		siblingData: { ...existing, ...patchData },
@@ -722,8 +836,37 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	const invalid = await findInvalidRelations(collection, data, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
-	const result = await config.db.update(collection.slug, id, data);
-	if (!result) throw notFoundError();
+	let storedUpload: StoredUpload | undefined;
+	if (uploadFile) {
+		storedUpload = await storeUpload({ collection, id, file: uploadFile, data: { ...existing, ...patchData } });
+		Object.assign(data, storedUpload, uploadMetadata(uploadFile));
+	}
+	let result: Record<string, unknown> | null;
+	try {
+		result = await config.db.update(collection.slug, id, data);
+		if (!result) throw notFoundError();
+	} catch (error) {
+		if (storedUpload) {
+			try {
+				await removeUpload({ collection, ...storedUpload });
+			} catch (cleanupError) {
+				console.error('Failed to clean up replacement upload after document update failed.', { collection: collection.slug, id, key: storedUpload.storageKey, error: cleanupError });
+			}
+		}
+		throw error;
+	}
+	if (uploadFile && shouldDeleteUpload(existing)) {
+		try {
+			await removeUpload({
+				collection,
+				storageKey: existing.storageKey,
+				storageAdapter: typeof existing.storageAdapter === 'string' ? existing.storageAdapter : undefined,
+				sizes: existing.sizes,
+			});
+		} catch (cleanupError) {
+			console.error('Failed to remove previous upload after replacement.', { collection: collection.slug, id, key: existing.storageKey, error: cleanupError });
+		}
+	}
 
 	const changeOut = collectionHookArgs(ctx, {
 		operation: 'update',
@@ -752,7 +895,7 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		doc = populated ?? doc;
 	}
 
-	const [visible] = finalDocs([doc], collection, options.showHiddenFields);
+	const [visible] = finalDocs([doc], collection, options.showHiddenFields, config);
 	let responseDoc = visible;
 	if (!override) {
 		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -979,6 +1122,18 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	await runCollectionEffect(collection.hooks?.beforeDelete, collectionHookArgs(ctx, { operation: 'delete', id }));
 	const deleted = await config.db.delete(collection.slug, id);
 	if (!deleted) throw notFoundError();
+	if (isUploadCollection(collection) && shouldDeleteUpload(deleted)) {
+		try {
+			await removeUpload({
+				collection,
+				storageKey: deleted.storageKey,
+				storageAdapter: typeof deleted.storageAdapter === 'string' ? deleted.storageAdapter : undefined,
+				sizes: deleted.sizes,
+			});
+		} catch (cleanupError) {
+			console.error('Failed to remove stored upload after document deletion.', { collection: collection.slug, id, key: deleted.storageKey, error: cleanupError });
+		}
+	}
 	await runCollectionEffect(
 		collection.hooks?.afterDelete,
 		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted }),
@@ -1058,6 +1213,21 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
 	} else {
 		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
 		await runDelete(config.db, rows);
+	}
+	if (isUploadCollection(collection)) {
+		for (const deleted of docs) {
+			if (!shouldDeleteUpload(deleted)) continue;
+			try {
+				await removeUpload({
+					collection,
+					storageKey: deleted.storageKey,
+					storageAdapter: typeof deleted.storageAdapter === 'string' ? deleted.storageAdapter : undefined,
+					sizes: deleted.sizes,
+				});
+			} catch (cleanupError) {
+				console.error('Failed to remove stored upload after bulk document deletion.', { collection: collection.slug, id: deleted.id, key: deleted.storageKey, error: cleanupError });
+			}
+		}
 	}
 
 	let visibleDocs = finalDocs(docs, collection, options.showHiddenFields);

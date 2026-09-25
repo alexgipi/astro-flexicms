@@ -12,7 +12,9 @@
     "astro": "astro",
     "db:migrate-timestamps": "tsx scripts/migrate-timestamps.ts",
     "db:migrate-hasmany-arrays": "tsx scripts/migrate-hasmany-arrays.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:uploads": "tsx scripts/uploads-test.ts",
+    "test:uploads:http": "tsx scripts/uploads-http-test.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.5",
@@ -36,5 +38,8 @@
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",
     "tsx": "^4.23.13"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.4"
   }
 }

@@ -1,5 +1,6 @@
 import type { CollectionField, ValidateContext } from '../flexi/types';
-import { rehydrateFieldFunction, type SerializedFieldFunction } from '../flexi/client-field';
+import { rehydrateFieldFunction } from '../flexi/field-functions';
+import type { SerializedFieldFunction } from '../flexi/field-functions';
 import { defaultValidateType } from '../validation';
 import type { FormFieldMeta, FormTabsMeta } from './form-meta';
 import { rowKey } from './path';

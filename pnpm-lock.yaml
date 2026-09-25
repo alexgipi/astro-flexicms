@@ -57,6 +57,10 @@ importers:
       tsx:
         specifier: ^4.23.13
         version: 4.23.13
+    optionalDependencies:
+      sharp:
+        specifier: ^0.35.4
+        version: 0.35.4(@types/node@26.4.1)
 
   packages/email-nodemailer:
     dependencies:

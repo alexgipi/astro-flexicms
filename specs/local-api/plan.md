@@ -2,16 +2,16 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-21
+- **Última actualización:** 2026-09-24
 - **Estado: implementada (F1–F8 verdes).** Ver `tasks.md` para el checklist; `spec.md` para el contrato.
 
-## Estado actual (implementado)
+## Estado actual (implementado salvo pendientes)
 
-- **Sin Local API**: no existe `getFlexicms()`, `req.flexicms` ni instancia singleton. `FlexiCmsRef` es una referencia mínima `{ config }` (`src/lib/flexi/context.ts:16`), expuesta por `buildAccessRequest` (`src/lib/access/resolve-access.ts:41`) y `buildHookRequest` (`src/lib/hooks/context.ts:36`).
-- **Pipeline CRUD inline en rutas REST** (`src/pages/api/[col].ts` 624 líneas; `[col]/[id].ts`; `[col]/count.ts`; `globals/[global].ts`): access, auth fields, slug, defaults, validación, casting, `where`/`sort`/pagination, `populate`, `select`, hooks de colección/global/campo. No reutilizable desde scripts o componentes.
-- **Auth en `src/lib/auth/operations.ts`**: `login/logout/unlock/refresh/verify/me/forgotPassword/resetPassword` devuelven `Response` HTTP (cookies/estrategia acopladas), no datos.
-- **DB adapter** (`src/lib/db/types.ts`): `list/count/create/update/delete/transaction?`. No hay `distinct` ni agregaciones.
-- Componentes listos para reutilizar: access (`src/lib/access/`), hooks (`src/lib/hooks/{context,collections,globals,fields}.ts`), `parseWhere`+`resolveNestedWhere`, `parseSelect`/`parsePopulate`/`resolveSelectColumns` (`src/lib/select.ts`), `paginationMeta` (`src/lib/pagination.ts`), `buildRecord`/`buildPatch` (`src/lib/casting.ts`), auth fields (`src/lib/auth/fields.ts`), email (`src/lib/auth/email.ts`, `sendEmail`), transacción opcional en adapter.
+- `src/lib/local-api/` expone `getFlexicms()`/`createFlexicms()` y la instancia `flexicms`; `req.flexicms` está disponible en hooks/access.
+- `create`, `update`, `delete`, lecturas, globals y auth están implementados en la Local API; las rutas REST delegan en sus operaciones y conservan su contrato HTTP.
+- Los uploads son el siguiente pendiente transversal: `CreateOptions`/`UpdateOptions` todavía no aceptan `file`/`filePath`, y no hay storage ni ruta de serving. Ver `../upload/spec.md` y `../upload/tasks.md`.
+- `src/lib/db/types.ts` no expone `distinct` ni agregaciones; locale/i18n y locks tampoco forman parte del baseline.
+- Verificación implementada según `tasks.md`: Local API 88/88, tests de joins 22/22 y typecheck/build registrados.
 
 ## Brechas frente al contrato
 

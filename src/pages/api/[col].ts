@@ -13,6 +13,7 @@ import { DEFAULT_LIMIT } from '../../lib/pagination';
 import { jsonError } from '../../lib/api/errors';
 import { tryDispatchCustom } from '../../lib/api/custom-endpoints';
 import { createHookContext } from '../../lib/hooks/context';
+import { parseUploadMultipart } from '../../lib/uploads/multipart';
 
 export const prerender = false;
 
@@ -181,15 +182,27 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
 		return jsonError(`Unknown collection: ${col ?? ''}`, 404);
 	}
 
-	const parsedBody = await parseBody(request);
-	if ('error' in parsedBody) return parsedBody.error;
+	let body: Record<string, unknown>;
+	let file: import('../../lib/flexi/types').UploadFileInput | undefined;
+	if ((request.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+		try {
+			({ data: body, file } = await parseUploadMultipart(request, flexicmsConfig));
+		} catch (error) {
+			return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, flexicms: getFlexicms() });
+		}
+	} else {
+		const parsedBody = await parseBody(request);
+		if ('error' in parsedBody) return parsedBody.error;
+		body = parsedBody.body;
+	}
 
 	const hookContext = createHookContext();
 	try {
 		const flexicms = getFlexicms();
 		const doc = await flexicms.create({
 			collection: col,
-			data: parsedBody.body,
+			data: body,
+			file,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,
@@ -211,8 +224,19 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		return jsonError(`Unknown collection: ${col ?? ''}`, 404);
 	}
 
-	const parsedBody = await parseBody(request);
-	if ('error' in parsedBody) return parsedBody.error;
+	let body: Record<string, unknown>;
+	let file: import('../../lib/flexi/types').UploadFileInput | undefined;
+	if ((request.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+		try {
+			({ data: body, file } = await parseUploadMultipart(request, flexicmsConfig));
+		} catch (error) {
+			return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, flexicms: getFlexicms() });
+		}
+	} else {
+		const parsedBody = await parseBody(request);
+		if ('error' in parsedBody) return parsedBody.error;
+		body = parsedBody.body;
+	}
 	const parsedWhere = parseWhere(url.searchParams);
 	if ('error' in parsedWhere) return jsonError(parsedWhere.error, 400);
 
@@ -222,7 +246,8 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		const result = await flexicms.update({
 			collection: col,
 			where: parsedWhere.where,
-			data: parsedBody.body,
+			data: body,
+			file,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-21
-- **Estado: implementada (F1–F8 ✔ + F9 joins ✔).** Verificación: `pnpm typecheck` y `pnpm build` verdes; suites de hooks/access/REST verdes contra el dev server (`scripts/*-test.ts`); `scripts/local-api-test.ts` 88/88 (unit + parity + joins) y `scripts/joins-test.ts` 22/22.
+- **Última actualización:** 2026-09-24
+- **Estado: CRUD y joins implementados (F1–F9); uploads aún pendiente.** Verificación registrada: `pnpm typecheck` y `pnpm build` verdes; suites de hooks/access/REST verdes contra el dev server (`scripts/*-test.ts`); `scripts/local-api-test.ts` 88/88 (unit + parity + joins) y `scripts/joins-test.ts` 22/22.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 
@@ -93,7 +93,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [ ] L12 `locale`/`fallbackLocale` — requiere i18n.
 - [ ] L13 `overrideLock` — requiere locks.
 - [ ] L18 `findDistinct` — requiere `distinct`/agregaciones en adapter.
-- [ ] L14 `filePath`/`file` (uploads) y `duplicateFromID` — requiere uploads / op `duplicate`.
+- [ ] L14.1/L19.1 `file`/`filePath` para uploads — implementar según `../upload/tasks.md`, manteniendo parity REST ↔ Local API.
+- [ ] L14 `duplicateFromID` — requiere op `duplicate`.
 - [ ] L23 `permissions` en `auth` — acceso/permissions.
 - [ ] L36 generación de tipos por documento — requiere generador de tipos.
 

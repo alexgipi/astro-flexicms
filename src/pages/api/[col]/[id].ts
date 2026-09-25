@@ -9,6 +9,7 @@ import { parseJoins } from '../../../lib/parse-joins';
 import { jsonError } from '../../../lib/api/errors';
 import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
 import { createHookContext } from '../../../lib/hooks/context';
+import { parseUploadMultipart } from '../../../lib/uploads/multipart';
 
 export const prerender = false;
 
@@ -79,10 +80,22 @@ export const PATCH: APIRoute = async ({ request, params, locals }) => {
 	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
 
 	let body: Record<string, unknown>;
-	try {
-		body = await request.json();
-	} catch {
-		return jsonError('Invalid JSON body', 400);
+	let file: import('../../../lib/flexi/types').UploadFileInput | undefined;
+	if ((request.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+		try {
+			({ data: body, file } = await parseUploadMultipart(request, flexicmsConfig));
+		} catch (error) {
+			return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, flexicms: getFlexicms() });
+		}
+	} else {
+		try {
+			body = await request.json();
+			if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+				return jsonError('El body debe ser un objeto JSON', 400);
+			}
+		} catch {
+			return jsonError('Invalid JSON body', 400);
+		}
 	}
 
 	const hookContext = createHookContext();
@@ -92,6 +105,7 @@ export const PATCH: APIRoute = async ({ request, params, locals }) => {
 			collection: col,
 			id,
 			data: body,
+			file,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,

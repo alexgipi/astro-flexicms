@@ -6,7 +6,7 @@
 		serializeDraftValue,
 		type DraftFmt,
 	} from '../../lib/admin/field-form';
-	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/client-field';
+	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/field-functions';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import FieldRenderer from './FieldRenderer.svelte';
 

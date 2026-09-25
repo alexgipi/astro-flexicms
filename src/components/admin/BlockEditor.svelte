@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { rowKey } from '../../lib/admin/path';
 	import { effectiveFields, formatDraftValue } from '../../lib/admin/field-form';
-	import { rehydrateFieldFunction, type SerializedFieldFunction } from '../../lib/flexi/client-field';
+	import { rehydrateFieldFunction } from '../../lib/flexi/field-functions';
+	import type { SerializedFieldFunction } from '../../lib/flexi/field-functions';
 	import type { FormFieldMeta, FormBlocksMeta } from '../../lib/admin/form-meta';
 	import FieldRenderer from './FieldRenderer.svelte';
 

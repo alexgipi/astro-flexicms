@@ -29,6 +29,8 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		}
 	}
 
+	validateGlobalUploadConfig(config, errors);
+
 	if (config.email) {
 		if (!config.email.defaultFromAddress || config.email.defaultFromAddress.trim() === '') {
 			errors.push(`'email.defaultFromAddress' es obligatorio cuando 'email' está configurado`);
@@ -80,6 +82,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	}
 
 	for (const collection of config.collections) {
+		validateCollectionUploadConfig(collection, errors);
 		validateFields(collection.slug, collection.fields, collections, errors);
 		validateJoinTargets(collection, config, errors);
 		validateAdmin(collection, errors);
@@ -148,6 +151,67 @@ function validateAccess(
 		}
 		if (typeof fn !== 'function') {
 			errors.push(`${owner}.access.${op} debe ser una función`);
+		}
+	}
+}
+
+function validateGlobalUploadConfig(config: FlexiCmsConfig, errors: string[]): void {
+	const upload = config.upload;
+	if (!upload) return;
+	const validateLimit = (name: string, value: number | undefined) => {
+		if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
+			errors.push(`upload.${name} debe ser un entero finito > 0`);
+		}
+	};
+	validateLimit('requestSizeLimit', upload.requestSizeLimit);
+	validateLimit('limits.fileSize', upload.limits?.fileSize);
+	validateLimit('limits.files', upload.limits?.files);
+	validateLimit('limits.fields', upload.limits?.fields);
+	validateLimit('limits.fieldSize', upload.limits?.fieldSize);
+}
+
+function validateCollectionUploadConfig(collection: Collection, errors: string[]): void {
+	if (collection.upload === undefined) return;
+	const upload = collection.upload === true ? {} : collection.upload;
+	const reserved = new Set(['filename', 'mimeType', 'filesize', 'width', 'height', 'sizes', 'storageKey', 'storageAdapter', 'prefix']);
+	for (const field of flattenContainerFields(collection.fields)) {
+		if (reserved.has(field.name)) errors.push(`collection '${collection.slug}': '${field.name}' está reservado por uploads`);
+	}
+	for (const [name, value] of Object.entries({
+		filesRequiredOnCreate: upload.filesRequiredOnCreate,
+		useCompositePrefixes: upload.useCompositePrefixes,
+		displayPreview: upload.displayPreview,
+		bulkUpload: upload.bulkUpload,
+		hideFileInputOnCreate: upload.hideFileInputOnCreate,
+		hideRemoveFile: upload.hideRemoveFile,
+		disableAccessControl: upload.disableAccessControl,
+	})) {
+		if (value !== undefined && typeof value !== 'boolean') errors.push(`collection '${collection.slug}'.upload.${name} debe ser boolean`);
+	}
+	if (upload.staticDir !== undefined && (typeof upload.staticDir !== 'string' || upload.staticDir.trim() === '' || upload.staticDir.includes('\0'))) {
+		errors.push(`collection '${collection.slug}'.upload.staticDir debe ser una ruta no vacía`);
+	}
+	if (upload.prefix !== undefined && (typeof upload.prefix !== 'string' || upload.prefix.startsWith('/') || upload.prefix.includes('\\') || upload.prefix.split('/').some((part) => part === '.' || part === '..'))) {
+		errors.push(`collection '${collection.slug}'.upload.prefix debe ser una ruta lógica relativa y segura`);
+	}
+	for (const mime of upload.mimeTypes ?? []) {
+		if (typeof mime !== 'string' || !/^[a-z0-9!#$&^_.+-]+\/(?:[a-z0-9!#$&^_.+-]+|\*)$/i.test(mime)) {
+			errors.push(`collection '${collection.slug}'.upload.mimeTypes contiene un MIME inválido: '${String(mime)}'`);
+		}
+	}
+	const imageSizeFits = new Set(['cover', 'contain', 'fill', 'inside', 'outside']);
+	for (const [name, size] of Object.entries(upload.imageSizes ?? {})) {
+		if (!name.trim() || !Number.isSafeInteger(size.width) || size.width <= 0 || !Number.isSafeInteger(size.height) || size.height <= 0) {
+			errors.push(`collection '${collection.slug}'.upload.imageSizes.'${name}' requiere width/height enteros > 0`);
+		}
+		if (size.fit !== undefined && !imageSizeFits.has(size.fit)) {
+			errors.push(`collection '${collection.slug}'.upload.imageSizes.'${name}'.fit debe ser uno de: ${[...imageSizeFits].join(', ')}`);
+		}
+	}
+	if (upload.adapter !== undefined) {
+		const adapter = upload.adapter as unknown as Record<string, unknown>;
+		if (typeof adapter.name !== 'string' || typeof adapter.put !== 'function' || typeof adapter.get !== 'function' || typeof adapter.delete !== 'function') {
+			errors.push(`collection '${collection.slug}'.upload.adapter debe exponer name, put, get y delete`);
 		}
 	}
 }

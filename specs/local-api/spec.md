@@ -2,9 +2,9 @@
 
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
-- **Última actualización:** 2026-09-21
-- **Estado:** no implementada (0/N requisitos).
-- **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec).
+- **Última actualización:** 2026-09-24
+- **Estado:** Local API CRUD implementada; soporte de archivos `file`/`filePath` pendiente y definido en `../upload/spec.md`.
+- **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
 ## Requisitos
@@ -30,12 +30,14 @@
 
 ### 3. Operaciones de colección
 
-- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth). **Pendiente:** `filePath`/`file` (requiere uploads) y `duplicateFromID` (requiere op `duplicate`).
+- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth). La entrada de archivo `file`/`filePath` se especifica en L14.1 y `../upload/spec.md`; `duplicateFromID` sigue pendiente (requiere op `duplicate`).
+- **L14.1** En colecciones upload, `create` acepta `file?: UploadFileInput` o `filePath?: string` (mutuamente excluyentes); las reglas de required, límites, metadata, storage y errores se definen en `../upload/spec.md` U3–U5. `filePath` solo aplica en runtimes Node.
 - **L15** `find` — lista paginada `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Acepta `where`, `sort`, `limit`, `page`, `depth`, `select`, `populate`, `pagination`. (Al recibir `pagination:false`, respuesta sin metadata de páginas.)
 - **L16** `findByID` — doc por `id`, o `null` con `disableErrors`. Acepta `depth`, `select`, `populate`, `showHiddenFields`.
 - **L17** `count` — `{ totalDocs }` sobre `where`.
 - **L18** `findDistinct` — `{ values, field, totalDocs, perPage }` — **Pendiente** (el adapter no expone `distinct` ni agregaciones).
 - **L19** `update` por ID — devuelve el doc actualizado (idem pipeline de create).
+- **L19.1** En colecciones upload, `update` acepta opcionalmente `file` o `filePath` para reemplazar el binario. Sin archivo conserva el existente; `file` y `filePath` son mutuamente excluyentes. Los updates por `where` no aceptan reemplazo de archivo en la primera versión (ver `../upload/spec.md` U3/U4).
 - **L20** `update` por `where` — devuelve `{ docs, errors }` (un error por doc incluye su `id`), como `../rest-api/spec.md` R3.
 - **L21** `delete` por ID — devuelve el doc eliminado.
 - **L22** `delete` por `where` — devuelve `{ docs, errors }`.
@@ -73,7 +75,8 @@
 - [x] L2–L4: `req.flexicms` en hooks/access sustituye al `FlexiCmsRef` minimal.
 - [x] L5–L8: `overrideAccess`/`user`/`context`/`showHiddenFields`.
 - [x] L9–L11: `pagination:false`, `disableErrors`, `disableTransaction`.
-- [x] L14–L22: operaciones de colección completas.
+- [x] L14–L22: operaciones CRUD de colección completas para datos sin archivo.
+- [ ] L14.1/L19.1: entrada/reemplazo de archivos, cubiertos por `../upload/tasks.md`.
 - [x] L23–L28: operaciones de auth.
 - [x] L29–L30: globals.
 - [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).
@@ -88,7 +91,7 @@
 - **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
 - **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
 - **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
-- **Fuera de alcance por ahora:** `findDistinct` (adapter), `locale`/`fallbackLocale` (i18n), `overrideLock` (locks), uploads (`filePath`/`file`), `duplicateFromID`, `permissions` en `auth`, generación de tipos de documentos. Se listan como pendientes, no se implementan en esta iteración.
+- **Pendiente de esta capa:** `findDistinct` (adapter), `locale`/`fallbackLocale` (i18n), `overrideLock` (locks), entrada de archivos `file`/`filePath` según `../upload/spec.md`, `duplicateFromID`, `permissions` en `auth` y generación de tipos de documentos. El soporte de archivos es una extensión del CRUD existente, no una exclusión de la Local API.
 - **`docs/local-api/server-functions.md`** describe React Server Functions (Next.js). En Astro no aplica esa forma concreta; se considera cubierto el concepto por `getFlexicms()` importable desde prerender/middleware/server.
 - **`disableErrors` (L10) extendido a `count` y `findGlobal`** (además de `find`/`findByID` del texto): `count`→`{totalDocs: 0}`, `findGlobal`→`null`. No rompe el contrato; amplía el comportamiento seguro de lecturas.
 - **REST `findGlobal`** ya no devuelve 404 si el registro global falta: crea los defaults (L29). Cambio de contrato respecto a la ruta anterior, alineado con la spec.

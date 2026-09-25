@@ -12,73 +12,92 @@ const coll = collection ? getCollection(collection) : undefined;
 const user = Astro.locals.user ?? null;
 
 let canCreate = false;
-let meta = null;
+let meta: Awaited<ReturnType<typeof buildFormMeta>> | null = null;
 
 if (coll) {
-	const req = buildAccessRequest(coll, user, flexicmsConfig);
-	const createRes = await resolveAccess({ owner: coll, operation: "create", req });
-	canCreate = createRes === true;
-	if (canCreate) {
-		// El meta conserva los contenedores de layout (row/collapsible/tabs) como
-		// nodos de presentación; `getCollection` los aplana (no vale para el form).
-		const rawColl = getRawCollection(flexicmsConfig, collection ?? "");
-		if (rawColl) meta = await buildFormMeta({ collection: rawColl, user, config: flexicmsConfig, mode: "create" });
-	}
+    const req = buildAccessRequest(coll, user, flexicmsConfig);
+    const createRes = await resolveAccess({
+        owner: coll,
+        operation: "create",
+        req,
+    });
+    canCreate = createRes === true;
+    if (canCreate) {
+        // El meta conserva los contenedores de layout (row/collapsible/tabs) como
+        // nodos de presentación; `getCollection` los aplana (no vale para el form).
+        const rawColl = getRawCollection(flexicmsConfig, collection ?? "");
+        if (rawColl)
+            meta = await buildFormMeta({
+                collection: rawColl,
+                user,
+                config: flexicmsConfig,
+                mode: "create",
+            });
+    }
 }
 
-const title = coll && canCreate ? `Nuevo ${coll.label}` : coll ? "No autorizado" : "No encontrado";
+const title =
+    coll && canCreate
+        ? `Nuevo ${coll.label}`
+        : coll
+          ? "No autorizado"
+          : "No encontrado";
 ---
 
 <AdminLayout title={title}>
-	{coll && meta ? (
-		<DocForm
-			slug={coll.slug}
-			label={coll.label}
-			mode="create"
-			fields={meta.fields}
-			isAuth={meta.isAuth}
-			verifyEnabled={meta.verifyEnabled}
-			generate={{}}
-			client:load
-		/>
-	) : coll ? (
-		<section class="admin-denied">
-			<h1>No autorizado</h1>
-			<p>
-				No tienes permiso para crear documentos en <code>{coll.label}</code>.
-			</p>
-			<a href={`/admin/c/${coll.slug}`}>← Volver a {coll.label}</a>
-		</section>
-	) : (
-		<section class="admin-notfound">
-			<h1>No encontrado</h1>
-			<p>No existe la colección <code>{collection}</code>.</p>
-			<a href="/admin">← Volver al dashboard</a>
-		</section>
-	)}
+    {coll && meta ? (
+        <DocForm
+            slug={coll.slug}
+            label={coll.label}
+            mode="create"
+            fields={meta.fields}
+            upload={meta.upload}
+            isAuth={meta.isAuth}
+            verifyEnabled={meta.verifyEnabled}
+            generate={{}}
+            client:load
+        />
+    ) : coll ? (
+        <section class="admin-denied">
+            <h1>No autorizado</h1>
+            <p>
+                No tienes permiso para crear documentos en{" "}
+                <code>{coll.label}</code>.
+            </p>
+            <a href={`/admin/c/${coll.slug}`}>← Volver a {coll.label}</a>
+        </section>
+    ) : (
+        <section class="admin-notfound">
+            <h1>No encontrado</h1>
+            <p>
+                No existe la colección <code>{collection ?? ""}</code>.
+            </p>
+            <a href="/admin">← Volver al dashboard</a>
+        </section>
+    )}
 </AdminLayout>
 
 <style>
-	.admin-denied h1,
-	.admin-notfound h1 {
-		margin: 0 0 var(--admin-space-2);
-		font-size: 1.5rem;
-	}
+    .admin-denied h1,
+    .admin-notfound h1 {
+        margin: 0 0 var(--admin-space-2);
+        font-size: 1.5rem;
+    }
 
-	.admin-denied p,
-	.admin-notfound p {
-		color: var(--admin-fg-muted);
-	}
+    .admin-denied p,
+    .admin-notfound p {
+        color: var(--admin-fg-muted);
+    }
 
-	.admin-denied code,
-	.admin-notfound code {
-		padding: 0 0.25rem;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg-subtle);
-	}
+    .admin-denied code,
+    .admin-notfound code {
+        padding: 0 0.25rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle);
+    }
 
-	.admin-denied a,
-	.admin-notfound a {
-		color: var(--admin-accent);
-	}
+    .admin-denied a,
+    .admin-notfound a {
+        color: var(--admin-accent);
+    }
 </style>

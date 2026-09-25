@@ -2,9 +2,17 @@
 import AdminLayout from "../../../../layouts/AdminLayout.astro";
 import DocForm from "../../../../components/admin/DocForm.svelte";
 import flexicmsConfig from "../../../../../flexicms.config";
-import { getCollection, getDb, ensureSchema } from "../../../../lib/collections";
+import {
+    getCollection,
+    getDb,
+    ensureSchema,
+} from "../../../../lib/collections";
 import { buildFormMeta } from "../../../../lib/admin/form-meta";
-import { buildAccessRequest, resolveAccess, mergeWhere } from "../../../../lib/access";
+import {
+    buildAccessRequest,
+    resolveAccess,
+    mergeWhere,
+} from "../../../../lib/access";
 import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
 import { stripHiddenFields } from "../../../../lib/auth/fields";
 import { generateFieldName } from "../../../../lib/slug";
@@ -12,6 +20,10 @@ import type { FormMeta } from "../../../../lib/admin/form-meta";
 import { getFlexicms } from "../../../../lib/local-api";
 import { resolveJoins } from "../../../../lib/local-api/operations";
 import { createHookContext } from "../../../../lib/hooks/context";
+import {
+    addUploadURL,
+    adminThumbnailURL,
+} from "../../../../lib/uploads/runtime";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -25,123 +37,142 @@ let canDuplicate = false;
 let notFound = false;
 
 if (coll && id) {
-	await ensureSchema();
-	const req = buildAccessRequest(coll, user, flexicmsConfig);
-	const readRes = await resolveAccess({ owner: coll, operation: "read", req, id });
-	doc = await getDb().get(coll.slug, String(id));
-	if (!doc || readRes === false) {
-		notFound = true;
-	} else if (typeof readRes === "object") {
-		// Read restringido: el doc debe cumplir el `Where` de la colección.
-		const rows = await getDb().list(coll.slug, {
-			where: mergeWhere({ id: { equals: String(id) } }, readRes),
-			limit: 1,
-		});
-		if (rows.length === 0) notFound = true;
-	}
+    await ensureSchema();
+    const req = buildAccessRequest(coll, user, flexicmsConfig);
+    const readRes = await resolveAccess({
+        owner: coll,
+        operation: "read",
+        req,
+        id,
+    });
+    doc = await getDb().get(coll.slug, String(id));
+    if (!doc || readRes === false) {
+        notFound = true;
+    } else if (typeof readRes === "object") {
+        // Read restringido: el doc debe cumplir el `Where` de la colección.
+        const rows = await getDb().list(coll.slug, {
+            where: mergeWhere({ id: { equals: String(id) } }, readRes),
+            limit: 1,
+        });
+        if (rows.length === 0) notFound = true;
+    }
 
-	if (!notFound) {
-		// fields/join admin R5: el form viaja por vida server-side (no REST), así
-		// que los joins se resuelven aquí con el user del admin (acceso `read` del
-		// target revalidado; 403 → join `[]`).
-		const context = createHookContext();
-		const [resolvedDoc] = await resolveJoins(getFlexicms(), coll, [doc], {
-			user,
-			context,
-			overrideAccess: false,
-			// Las filas del join pueblan las columnas relación para renderizar el
-			// `useAsTitle` del target en la tabla (join/admin R6).
-			depth: 1,
-		});
-		doc = resolvedDoc;
-		// El meta conserva los contenedores de layout (row/collapsible/tabs) como
-		// nodos de presentación; `getCollection` los aplana (no vale para el form).
-		const rawColl = getRawCollection(flexicmsConfig, collection);
-		if (rawColl) meta = await buildFormMeta({ collection: rawColl, user, config: flexicmsConfig, mode: "edit" });
-		const [updateRes, deleteRes, createRes] = await Promise.all([
-			resolveAccess({ owner: coll, operation: "update", req, id, doc }),
-			resolveAccess({ owner: coll, operation: "delete", req, id, doc }),
-			resolveAccess({ owner: coll, operation: "create", req }),
-		]);
-		canUpdate = updateRes === true;
-		canDelete = deleteRes === true;
-		canDuplicate = createRes === true;
-	}
+    if (!notFound && doc) {
+        // fields/join admin R5: el form viaja por vida server-side (no REST), así
+        // que los joins se resuelven aquí con el user del admin (acceso `read` del
+        // target revalidado; 403 → join `[]`).
+        const context = createHookContext();
+        const [resolvedDoc] = await resolveJoins(getFlexicms(), coll, [doc], {
+            user,
+            context,
+            overrideAccess: false,
+            // Las filas del join pueblan las columnas relación para renderizar el
+            // `useAsTitle` del target en la tabla (join/admin R6).
+            depth: 1,
+        });
+        doc = resolvedDoc;
+        // El meta conserva los contenedores de layout (row/collapsible/tabs) como
+        // nodos de presentación; `getCollection` los aplana (no vale para el form).
+        const rawColl = getRawCollection(flexicmsConfig, coll.slug);
+        if (rawColl)
+            meta = await buildFormMeta({
+                collection: rawColl,
+                user,
+                config: flexicmsConfig,
+                mode: "edit",
+            });
+        const [updateRes, deleteRes, createRes] = await Promise.all([
+            resolveAccess({ owner: coll, operation: "update", req, id, doc }),
+            resolveAccess({ owner: coll, operation: "delete", req, id, doc }),
+            resolveAccess({ owner: coll, operation: "create", req }),
+        ]);
+        canUpdate = updateRes === true;
+        canDelete = deleteRes === true;
+        canDuplicate = createRes === true;
+    }
 }
 
 const created = !notFound && Astro.url.searchParams.get("created") !== null;
 const announce =
-	created && meta
-		? meta.verifyEnabled
-			? "Documento creado. Pendiente de verificación de email."
-			: "Documento creado."
-		: "";
+    created && meta
+        ? meta.verifyEnabled
+            ? "Documento creado. Pendiente de verificación de email."
+            : "Documento creado."
+        : "";
 
 const title =
-	coll && !notFound
-		? `${coll.label} · ${String(doc?.id ?? id)}`
-		: coll
-			? coll.label
-			: "No encontrado";
+    coll && !notFound
+        ? `${coll.label} · ${String(doc?.id ?? id)}`
+        : coll
+          ? coll.label
+          : "No encontrado";
 
-const safeDoc = coll && doc ? (stripHiddenFields([doc], coll)[0] ?? {}) : {};
+let safeDoc: Record<string, unknown> = {};
+if (coll && doc) {
+    safeDoc =
+        stripHiddenFields([addUploadURL(coll, doc, flexicmsConfig)], coll)[0] ??
+        {};
+    const thumbnailURL = await adminThumbnailURL(coll, doc, flexicmsConfig);
+    if (thumbnailURL) safeDoc.thumbnailURL = thumbnailURL;
+}
 
 const generateDefaults: Record<string, boolean> = {};
 if (coll && doc) {
-	for (const f of coll.fields) {
-		if (f.type === "slug") {
-			generateDefaults[f.name] = doc[generateFieldName(f.name)] === true;
-		}
-	}
+    for (const f of coll.fields) {
+        if (f.type === "slug") {
+            generateDefaults[f.name] = doc[generateFieldName(f.name)] === true;
+        }
+    }
 }
 ---
 
 <AdminLayout title={title}>
-	{coll && meta && doc && !notFound ? (
-		<DocForm
-			slug={coll.slug}
-			label={coll.label}
-			mode="edit"
-			fields={meta.fields}
-			initial={safeDoc}
-			isAuth={meta.isAuth}
-			verifyEnabled={meta.verifyEnabled}
-			canSave={canUpdate}
-			canDelete={canDelete}
-			canDuplicate={canDuplicate}
-			announce={announce}
-			generate={generateDefaults}
-			client:load
-		/>
-	) : (
-		<section class="admin-notfound">
-			<h1>No encontrado</h1>
-			<p>
-				No existe el documento <code>{id}</code> en <code>{collection}</code>, o
-				no tienes permiso para verlo.
-			</p>
-			<a href={coll ? `/admin/c/${coll.slug}` : "/admin"}>← Volver</a>
-		</section>
-	)}
+    {coll && meta && doc && !notFound ? (
+        <DocForm
+            slug={coll.slug}
+            label={coll.label}
+            mode="edit"
+            fields={meta.fields}
+            upload={meta.upload}
+            initial={safeDoc}
+            isAuth={meta.isAuth}
+            verifyEnabled={meta.verifyEnabled}
+            canSave={canUpdate}
+            canDelete={canDelete}
+            canDuplicate={canDuplicate}
+            announce={announce}
+            generate={generateDefaults}
+            client:load
+        />
+    ) : (
+        <section class="admin-notfound">
+            <h1>No encontrado</h1>
+            <p>
+                No existe el documento <code>{id}</code> en{" "}
+                <code>{collection}</code>, o no tienes permiso para verlo.
+            </p>
+            <a href={coll ? `/admin/c/${coll.slug}` : "/admin"}>← Volver</a>
+        </section>
+    )}
 </AdminLayout>
 
 <style>
-	.admin-notfound h1 {
-		margin: 0 0 var(--admin-space-2);
-		font-size: 1.5rem;
-	}
+    .admin-notfound h1 {
+        margin: 0 0 var(--admin-space-2);
+        font-size: 1.5rem;
+    }
 
-	.admin-notfound p {
-		color: var(--admin-fg-muted);
-	}
+    .admin-notfound p {
+        color: var(--admin-fg-muted);
+    }
 
-	.admin-notfound code {
-		padding: 0 0.25rem;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg-subtle);
-	}
+    .admin-notfound code {
+        padding: 0 0.25rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle);
+    }
 
-	.admin-notfound a {
-		color: var(--admin-accent);
-	}
+    .admin-notfound a {
+        color: var(--admin-accent);
+    }
 </style>

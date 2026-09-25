@@ -9,7 +9,7 @@ La documentación de Payload CMS en `docs/` sirve como **inspiración de funcion
 - FlexiCMS usa `defineConfig` en `flexicms.config.ts`, mientras Payload usa `buildConfig`
 - Las funcionalidades documentadas en `docs/` (campos, hooks, queries, etc.) deben guiarse por los mismos conceptos que Payload, pero la implementación debe adaptarse a FlexiCMS
 - Si encuentras referencias directas a Payload en `docs/`, no tomarlas al pie de la letra — úsalas como guía conceptual
-- FlexiCMS aún no tiene Local API, no tengas en cuenta la documentación de Local API para completar las tareas hasta que esté implementada la arquitectura de Local API
+- La Local API ya está implementada (`getFlexicms()`, `req.flexicms` y operaciones CRUD); no asumir su ausencia. Consultar `specs/local-api/spec.md` para el contrato y sus pendientes. En particular, `file`/`filePath` para uploads sigue pendiente y se especifica en `specs/upload/spec.md`.
 
 **Nomenclatura**: la instancia/contexto global de FlexiCMS se llama **`flexicms`**, nunca `payload` (aunque Payload la use así). En código y docs: `req.flexicms` (desde hooks/access), `getFlexicms()` (importable en cualquier lugar), `flexicms.find/sendEmail/…`. Los nombres de opciones (p.ej. `overrideAccess`) sí pueden seguir el parity con Payload. `docs/` usa terminología Payload como referencia; no propagarla como nomenclatura de FlexiCMS.
 

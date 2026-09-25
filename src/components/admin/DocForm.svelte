@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { defaultSlugify } from '../../lib/slugify';
 	import {
 		collectErrors,
@@ -9,8 +10,8 @@
 		validateFieldMeta,
 		type DraftFmt,
 	} from '../../lib/admin/field-form';
-	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/client-field';
-	import type { FormFieldMeta, FormTabsMeta } from '../../lib/admin/form-meta';
+	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/field-functions';
+	import type { FormFieldMeta, FormTabsMeta, FormUploadMeta } from '../../lib/admin/form-meta';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	let {
@@ -18,6 +19,7 @@
 		label,
 		mode,
 		fields = [],
+		upload = null,
 		initial = null,
 		isAuth = false,
 		verifyEnabled = false,
@@ -31,6 +33,7 @@
 		label: string;
 		mode: 'create' | 'edit';
 		fields: FormFieldMeta[];
+		upload?: FormUploadMeta | null;
 		initial?: Record<string, unknown> | null;
 		isAuth?: boolean;
 		verifyEnabled?: boolean;
@@ -41,7 +44,33 @@
 		generate?: Record<string, boolean>;
 	} = $props();
 
-	let current = $state<Record<string, unknown> | null>(initial);
+	let current = $state<Record<string, unknown> | null>(untrack(() => initial));
+	let selectedFiles = $state<File[]>([]);
+	let selectedPreviewUrl = $state<string | null>(null);
+	let filenameEdited = $state(false);
+	const currentPreviewUrl = $derived.by(() => {
+		if (typeof current?.thumbnailURL === 'string') return current.thumbnailURL;
+		const sizeName = upload?.adminThumbnail;
+		const sizes = current?.sizes;
+		if (sizeName && sizes && typeof sizes === 'object' && !Array.isArray(sizes)) {
+			const variant = (sizes as Record<string, unknown>)[sizeName];
+			if (variant && typeof variant === 'object' && typeof (variant as Record<string, unknown>).url === 'string') {
+				return (variant as Record<string, unknown>).url as string;
+			}
+		}
+		return typeof current?.url === 'string' ? current.url : null;
+	});
+
+	$effect(() => {
+		const selectedFile = selectedFiles[0];
+		if (!upload?.displayPreview || !selectedFile) {
+			selectedPreviewUrl = null;
+			return;
+		}
+		const previewUrl = URL.createObjectURL(selectedFile);
+		selectedPreviewUrl = previewUrl;
+		return () => URL.revokeObjectURL(previewUrl);
+	});
 
 	// Nota: `fmt` debe declararse antes de `draft`/`initDraft()` (TDZ).
 	const fmt: DraftFmt = {
@@ -229,32 +258,71 @@
 			return;
 		}
 		const body = toBody();
-		try {
-			const url = mode === 'create' ? `/api/${slug}` : `/api/${slug}/${String(initial?.id)}`;
-			const res = await fetch(url, {
-				method: mode === 'create' ? 'POST' : 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body),
-			});
-			if (!res.ok) {
-				const data = await res.json().catch(() => null);
-				throw new Error(errorFrom(data, res.status));
-			}
-			if (mode === 'create') {
-				const data = (await res.json()) as { doc?: { id?: unknown } };
-				window.location.assign(
-					`/admin/c/${slug}/${String(data.doc?.id ?? '')}?created=1`,
-				);
+		if (upload && mode === 'edit' && selectedFiles.length > 0) {
+			const currentFilename = String(current?.filename ?? '');
+			const draftFilename = String(body.filename ?? '');
+			if (filenameEdited && draftFilename !== currentFilename) {
+				error = 'No puedes renombrar y reemplazar el archivo en la misma operación.';
 				return;
 			}
-			const data = (await res.json()) as { doc?: Record<string, unknown> };
-			if (data.doc && typeof data.doc === 'object') {
-				current = data.doc;
+			delete body.filename;
+		}
+		let completedUploads = 0;
+		try {
+			const files = mode === 'create' && upload?.bulkUpload
+				? (selectedFiles.length > 0 ? selectedFiles : [null])
+				: [selectedFiles[0] ?? null];
+			let createdId: unknown;
+			let updatedDoc: Record<string, unknown> | undefined;
+			for (const selectedFile of files) {
+				const url = mode === 'create' ? `/api/${slug}` : `/api/${slug}/${String(initial?.id)}`;
+				let requestBody: BodyInit = JSON.stringify(body);
+				const headers: HeadersInit = { 'Content-Type': 'application/json' };
+				if (upload) {
+					const form = new FormData();
+					form.set('_payload', JSON.stringify(body));
+					if (selectedFile) form.set('file', selectedFile);
+					requestBody = form;
+					delete (headers as Record<string, string>)['Content-Type'];
+				}
+				const res = await fetch(url, {
+					method: mode === 'create' ? 'POST' : 'PATCH',
+					headers,
+					body: requestBody,
+				});
+				if (!res.ok) {
+					const data = await res.json().catch(() => null);
+					throw new Error(errorFrom(data, res.status));
+				}
+				if (mode === 'create') {
+					const data = (await res.json()) as { doc?: { id?: unknown } };
+					createdId = data.doc?.id;
+					completedUploads += selectedFile ? 1 : 0;
+				} else {
+					const data = (await res.json()) as { doc?: Record<string, unknown> };
+					updatedDoc = data.doc;
+				}
+			}
+			if (mode === 'create') {
+				window.location.assign(`/admin/c/${slug}/${String(createdId ?? '')}?created=1`);
+				return;
+			}
+			if (updatedDoc && typeof updatedDoc === 'object') {
+				current = updatedDoc;
 				draft = initDraft();
 			}
+			if (upload?.adminThumbnailFunction) {
+				window.location.reload();
+				return;
+			}
+			selectedFiles = [];
+			filenameEdited = false;
 			message = 'Guardado';
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			const reason = e instanceof Error ? e.message : String(e);
+			error = completedUploads > 0
+				? `${reason} Se crearon ${completedUploads} archivo(s) antes del error.`
+				: reason;
 		}
 	}
 
@@ -320,6 +388,39 @@
 			save();
 		}}
 	>
+		{#if upload?.displayPreview && selectedPreviewUrl}
+			<div class="admin-upload-preview">
+				{#if String(selectedFiles[0]?.type ?? '').startsWith('image/')}
+					<img src={selectedPreviewUrl} alt={String(selectedFiles[0]?.name ?? 'Upload preview')} />
+				{:else}
+					<a href={selectedPreviewUrl} target="_blank" rel="noreferrer">{String(selectedFiles[0]?.name ?? 'Ver archivo seleccionado')}</a>
+				{/if}
+			</div>
+		{:else if upload?.displayPreview && currentPreviewUrl}
+			<div class="admin-upload-preview">
+				{#if String(current?.mimeType ?? '').startsWith('image/')}
+					<img src={currentPreviewUrl} alt={String(current?.filename ?? 'Upload preview')} />
+				{:else}
+					<a href={currentPreviewUrl} target="_blank" rel="noreferrer">{String(current?.filename ?? 'Ver archivo actual')}</a>
+				{/if}
+			</div>
+		{/if}
+		{#if upload && !(mode === 'create' && upload.hideFileInputOnCreate)}
+			<label class="admin-upload-input">
+				<span>{mode === 'create' ? 'Archivo' : 'Reemplazar archivo'}</span>
+				<input
+					type="file"
+					accept={upload.mimeTypes?.join(',')}
+					multiple={mode === 'create' && upload.bulkUpload}
+					required={mode === 'create' && upload.filesRequiredOnCreate}
+					onchange={(event) => {
+						selectedFiles = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
+					}}
+				/>
+				{#if selectedFiles.length > 0}<small>Seleccionados: {selectedFiles.map((file) => file.name).join(', ')}</small>{/if}
+			</label>
+		{/if}
+
 		{#each fields as f, i (f.name || `layout-frame-${i}`)}
 			{#if renderable(f)}
 				<FieldRenderer
@@ -340,6 +441,7 @@
 					onSourceSlug={slugBySource[f.name] ? () => onSourceInput(f.name) : undefined}
 					oninput={(path, value) => {
 						draft[path] = value;
+						if (upload && path === 'filename') filenameEdited = true;
 					}}
 					liveValidate={liveValidate}
 				/>
@@ -394,6 +496,23 @@
 		display: grid;
 		gap: var(--admin-space-3);
 		max-width: 48rem;
+	}
+
+	.admin-upload-input {
+		display: grid;
+		gap: var(--admin-space-1);
+		max-width: 32rem;
+	}
+
+	.admin-upload-input span {
+		font-weight: 600;
+	}
+
+	.admin-upload-preview img {
+		display: block;
+		max-width: min(100%, 32rem);
+		max-height: 24rem;
+		object-fit: contain;
 	}
 
 	.admin-docform-actions {

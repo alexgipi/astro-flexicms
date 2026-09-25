@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ColumnsPanel from './ColumnsPanel.svelte';
-	import { columnsKey } from '../../lib/preferences';
-
-	type FieldType = 'text' | 'textarea' | 'slug' | 'upload' | 'checkbox' | 'number' | 'date' | 'relationship';
+	import { collectionViewKey, columnsKey, type CollectionViewMode } from '../../lib/preferences';
+	import type { FieldType } from '../../lib/flexi/types';
 
 	interface FieldMeta {
 		name: string;
@@ -26,6 +25,8 @@
 	let {
 		slug,
 		label,
+		uploadEnabled = false,
+		uploadThumbnailSize,
 		fields = [],
 		defaultColumns = [],
 		relatedUseAsTitle = {},
@@ -37,10 +38,13 @@
 		initialPage = 1,
 		initialSearch = '',
 		initialColumns = null,
+		initialView = 'list',
 		canCreate = true,
 	}: {
 		slug: string;
 		label: string;
+		uploadEnabled?: boolean;
+		uploadThumbnailSize?: string;
 		fields: FieldMeta[];
 		defaultColumns: string[];
 		relatedUseAsTitle?: Record<string, string>;
@@ -52,6 +56,7 @@
 		initialPage?: number;
 		initialSearch?: string;
 		initialColumns?: ColumnPrefs | null;
+		initialView?: CollectionViewMode;
 		canCreate?: boolean;
 	} = $props();
 
@@ -124,8 +129,13 @@
 		return initialSearch;
 	}
 
+	function initialViewValue(): CollectionViewMode {
+		return initialView;
+	}
+
 	let columnOrder = $state<ColumnDef[]>(columnsFromPrefs(initialColumnsValue()));
 	let columnsPanelOpen = $state(false);
+	let viewMode = $state<CollectionViewMode>(initialViewValue());
 	let items = $state<Record<string, unknown>[]>(initialItemsValue());
 	let page = $state(initialPageValue());
 	let totalPages = $state(initialTotalPagesValue());
@@ -183,10 +193,22 @@
 		});
 	}
 
+	function setViewMode(next: CollectionViewMode) {
+		if (viewMode === next) return;
+		viewMode = next;
+		fetch('/api/admin/preferences', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ key: collectionViewKey(slug), value: next }),
+		}).catch(() => {
+			// La vista cambia localmente aunque no se pueda guardar la preferencia.
+		});
+	}
+
 	function toggleColumn(name: string) {
 		const col = columnOrder.find((c) => c.name === name);
 		if (!col) return;
-		if (col.visible && columnOrder.filter((c) => c.visible).length === 1) {
+		if (col.visible && !uploadEnabled && columnOrder.filter((c) => c.visible).length === 1) {
 			message = 'Debe quedar al menos una columna visible';
 			return;
 		}
@@ -413,6 +435,22 @@
 		return describe(raw);
 	}
 
+	function thumbnailURL(item: Record<string, unknown>): string | undefined {
+		if (typeof item.thumbnailURL === 'string' && item.thumbnailURL) return item.thumbnailURL;
+		if (typeof item.mimeType !== 'string' || !item.mimeType.startsWith('image/')) return undefined;
+
+		const sizes = item.sizes && typeof item.sizes === 'object' && !Array.isArray(item.sizes)
+			? item.sizes as Record<string, unknown>
+			: undefined;
+		const selected = uploadThumbnailSize ? sizes?.[uploadThumbnailSize] : undefined;
+		const firstSize = !uploadThumbnailSize && sizes ? Object.values(sizes)[0] : undefined;
+		const variant = selected ?? firstSize;
+		if (variant && typeof variant === 'object' && typeof (variant as Record<string, unknown>).url === 'string') {
+			return (variant as Record<string, unknown>).url as string;
+		}
+		return typeof item.url === 'string' ? item.url : undefined;
+	}
+
 	function renderCell(name: string, item: Record<string, unknown>): string {
 		if (name === 'id') return String(item.id ?? '');
 		if (name === 'createdAt' || name === 'updatedAt') return formatDate(item[name]);
@@ -442,18 +480,36 @@
 <section class="admin-collection">
 	<div class="admin-collection-header">
 		<h1 class="admin-collection-title">{label}</h1>
-		<button
-			class="admin-collection-columns-button"
-			type="button"
-			onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
-		>
-			Columnas
-		</button>
-		{#if canCreate}
-			<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
-				Crear
-			</a>
-		{/if}
+		<div class="admin-collection-actions">
+			{#if uploadEnabled}
+				<div class="admin-collection-view-switch" role="group" aria-label="Vista de la colección">
+					<button
+						type="button"
+						class:active={viewMode === 'list'}
+						aria-pressed={viewMode === 'list'}
+						onclick={() => setViewMode('list')}
+					>Lista</button>
+					<button
+						type="button"
+						class:active={viewMode === 'grid'}
+						aria-pressed={viewMode === 'grid'}
+						onclick={() => setViewMode('grid')}
+					>Cuadrícula</button>
+				</div>
+			{/if}
+			<button
+				class="admin-collection-columns-button"
+				type="button"
+				onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
+			>
+				Columnas
+			</button>
+			{#if canCreate}
+				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
+					Crear
+				</a>
+			{/if}
+		</div>
 	</div>
 
 	{#if columnsPanelOpen}
@@ -509,6 +565,7 @@
 		</div>
 	{/if}
 
+	{#if !uploadEnabled || viewMode === 'list'}
 	<div class="admin-collection-table-wrap">
 		<table class="admin-collection-table">
 			<thead>
@@ -521,6 +578,9 @@
 							aria-label="Seleccionar todas las filas visibles"
 						/>
 					</th>
+					{#if uploadEnabled}
+						<th class="admin-collection-th admin-collection-th-thumbnail">Archivo</th>
+					{/if}
 					{#each visibleColumns as col (col.name)}
 						<th class="admin-collection-th">{col.label}</th>
 					{/each}
@@ -538,6 +598,17 @@
 								aria-label="Seleccionar fila"
 							/>
 						</td>
+						{#if uploadEnabled}
+							<td class="admin-collection-td-thumbnail">
+								<a href={`/admin/c/${slug}/${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
+									{#if thumbnailURL(item)}
+										<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+									{:else}
+										<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? 'Archivo').split('.').pop()?.toUpperCase()}</span>
+									{/if}
+								</a>
+							</td>
+						{/if}
 						{#each visibleColumns as col, idx (col.name)}
 							<td class="admin-collection-td">
 								{#if idx === 0}
@@ -571,7 +642,7 @@
 					<tr>
 						<td
 							class="admin-collection-empty"
-							colspan={visibleColumns.length + 2}
+							colspan={visibleColumns.length + 2 + (uploadEnabled ? 1 : 0)}
 						>
 							{#if searchTerm !== ''}
 								Sin resultados para "{searchTerm}".
@@ -592,6 +663,66 @@
 			</tbody>
 		</table>
 	</div>
+	{:else}
+		<div class="admin-collection-grid" role="list">
+			{#each items as item (item.id)}
+				<article class="admin-collection-card" role="listitem">
+					<a
+						class="admin-collection-card-preview"
+						href={`/admin/c/${slug}/${item.id}`}
+						aria-label={`Editar ${String(item.filename ?? 'archivo')}`}
+					>
+						{#if thumbnailURL(item)}
+							<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+						{:else}
+							<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? 'Archivo').split('.').pop()?.toUpperCase()}</span>
+						{/if}
+					</a>
+					<div class="admin-collection-card-body">
+						<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${item.id}`}>
+							{String(item.filename ?? item.alt ?? 'Archivo')}
+						</a>
+						{#if typeof item.caption === 'string' && item.caption}
+							<p>{item.caption}</p>
+						{/if}
+					</div>
+					<div class="admin-collection-card-actions">
+						<label class="admin-collection-card-select">
+							<input
+								type="checkbox"
+								checked={isSelected(item.id)}
+								onchange={() => toggleRow(item.id)}
+								aria-label={`Seleccionar ${String(item.filename ?? 'archivo')}`}
+							/>
+							Seleccionar
+						</label>
+						<button class="admin-collection-action" type="button" onclick={() => duplicate(item.id)}>
+							Duplicar
+						</button>
+						<button
+							class="admin-collection-action admin-collection-action-danger"
+							type="button"
+							onclick={() => removeOne(item.id)}
+						>
+							Eliminar
+						</button>
+					</div>
+				</article>
+			{/each}
+			{#if items.length === 0 && !loading}
+				<p class="admin-collection-grid-empty">
+					{#if searchTerm !== ''}
+						Sin resultados para "{searchTerm}".
+						<button class="admin-collection-clear-search" type="button" onclick={() => clearSearch()}>
+							Limpiar búsqueda
+						</button>
+					{:else}
+						No hay documentos todavía.
+					{/if}
+				</p>
+			{/if}
+		</div>
+	{/if}
 
 	{#if totalDocs > 0}
 		<div class="admin-collection-pagination">
@@ -633,16 +764,23 @@
 	.admin-collection-header {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: var(--admin-space-3);
 	}
 
 	.admin-collection-title {
-		margin: 0 0 var(--admin-space-3);
+		margin: 0;
 		font-size: 1.5rem;
 	}
 
+	.admin-collection-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		flex-wrap: wrap;
+	}
+
 	.admin-collection-columns-button {
-		margin-inline-start: auto;
 		padding: var(--admin-space-1) var(--admin-space-3);
 		border: 1px solid var(--admin-border);
 		border-radius: var(--admin-radius-sm);
@@ -655,6 +793,31 @@
 	.admin-collection-columns-button:hover {
 		border-color: var(--admin-accent);
 		color: var(--admin-accent);
+	}
+
+	.admin-collection-view-switch {
+		display: inline-flex;
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		overflow: hidden;
+	}
+
+	.admin-collection-view-switch button {
+		padding: var(--admin-space-1) var(--admin-space-2);
+		border: 0;
+		background: var(--admin-bg);
+		color: var(--admin-fg-muted);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	.admin-collection-view-switch button + button {
+		border-inline-start: 1px solid var(--admin-border);
+	}
+
+	.admin-collection-view-switch button.active {
+		background: var(--admin-accent);
+		color: var(--admin-accent-fg);
 	}
 
 	.admin-collection-create-button {
@@ -816,6 +979,128 @@
 	.admin-collection-th-actions,
 	.admin-collection-td-actions {
 		white-space: nowrap;
+	}
+
+	.admin-collection-th-thumbnail,
+	.admin-collection-td-thumbnail {
+		width: 4.5rem;
+		min-width: 4.5rem;
+		padding-inline: var(--admin-space-2) !important;
+		text-align: center !important;
+	}
+
+	.admin-collection-td-thumbnail a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 3rem;
+		height: 3rem;
+		border-radius: var(--admin-radius-sm);
+		overflow: hidden;
+		background: var(--admin-bg-subtle);
+	}
+
+	.admin-collection-td-thumbnail img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.admin-collection-file-placeholder {
+		max-width: 100%;
+		padding: 0.2rem;
+		font-size: 0.65rem;
+		font-weight: 700;
+		color: var(--admin-fg-muted);
+		text-overflow: ellipsis;
+		overflow: hidden;
+	}
+
+	.admin-collection-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+		gap: var(--admin-space-3);
+		margin-block-end: var(--admin-space-3);
+	}
+
+	.admin-collection-card {
+		min-width: 0;
+		overflow: hidden;
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-md);
+		background: var(--admin-bg);
+	}
+
+	.admin-collection-card-preview {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		background: var(--admin-bg-subtle);
+		text-decoration: none;
+	}
+
+	.admin-collection-card-preview img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.admin-collection-card-preview .admin-collection-file-placeholder {
+		font-size: 1rem;
+	}
+
+	.admin-collection-card-body {
+		padding: var(--admin-space-2) var(--admin-space-3);
+	}
+
+	.admin-collection-card-filename {
+		display: block;
+		overflow: hidden;
+		color: var(--admin-fg);
+		font-weight: 600;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-decoration: none;
+	}
+
+	.admin-collection-card-filename:hover {
+		color: var(--admin-accent);
+	}
+
+	.admin-collection-card-body p {
+		margin: var(--admin-space-1) 0 0;
+		color: var(--admin-fg-muted);
+		font-size: 0.85rem;
+	}
+
+	.admin-collection-card-actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--admin-space-1);
+		padding: 0 var(--admin-space-3) var(--admin-space-2);
+	}
+
+	.admin-collection-card-select {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-1);
+		margin-inline-end: auto;
+		font-size: 0.8rem;
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-collection-grid-empty {
+		grid-column: 1 / -1;
+		padding: var(--admin-space-4);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-md);
+		color: var(--admin-fg-muted);
+		text-align: center;
 	}
 
 	.admin-collection-td {

@@ -50,6 +50,9 @@ const columnType = (field: CollectionField): string => {
 /** Serializa un valor para bind con pg (JSONB no acepta arrays JS crudos; array/spec R4). */
 const toParam = (value: unknown): unknown => {
 	if (value === undefined) return null;
+	if (typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === null) {
+		return JSON.stringify(value);
+	}
 	if (
 		Array.isArray(value) &&
 		value.length > 0 &&
