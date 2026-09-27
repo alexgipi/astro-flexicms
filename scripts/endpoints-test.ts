@@ -74,7 +74,8 @@ async function run(): Promise<void> {
 		headers: { ...(init.headers ?? {}), Authorization: `JWT ${loginToken}` },
 	});
 
-	const post = (await flexicms.create({ collection: 'posts', data: { title: `Endpoints ${randomUUID()}` } })) as { id: string };
+	// `posts` exige `zone`/`zone_2` (row del fixture de `flexicms.config.ts`).
+	const post = (await flexicms.create({ collection: 'posts', data: { title: `Endpoints ${randomUUID()}`, zone: 'Zona test', zone_2: 'Zona 2 test' } })) as { id: string };
 	ok('post creado', typeof post.id === 'string');
 
 	console.log('\n[unit] custom endpoints REST (rest-api R30–R32)');

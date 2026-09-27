@@ -2,10 +2,10 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-09
-- **Estado: ejecutado** — R1–R9 implementados y verificados en Postgres; la verificación live en Mongo sigue pendiente. R10–R11 (Local API) están bloqueados.
+- **Última actualización:** 2026-09-27
+- **Estado: ejecutado** — R1–R11 implementados y verificados en Postgres; la verificación live en Mongo sigue pendiente.
 
-## Estado actual (implementado: R1–R9)
+## Estado actual (implementado: R1–R11)
 
 El sort de campo único ya funciona en REST:
 
@@ -24,7 +24,7 @@ Confirma R1–R5. El parseo y la ordenación multi-clave confirman R6–R7; la v
 
 | # | Brecha | Requisito | Impacto |
 |---|--------|-----------|---------|
-| G1 | No existe la capa Local API | R10/R11 | Bloqueado (fuera de este plan) |
+| G1 | ~~No existe la capa Local API~~ (resuelto) | R10/R11 | `find({ collection, sort })` acepta `SortKey[]` (`{ field, direction }[]`), el mismo tipo que los adaptadores |
 
 ## Enfoque de implementación
 
@@ -69,9 +69,9 @@ Ajustar consumidores:
 - Ampliar `ensureIndexes` en `postgres.ts` y `mongo.ts` para crear índice no único sobre esos campos además de los `unique`.
 - Alineado con la nota de la doc (R9). La doc/spec de configuración de campos (próxima) documentará la propiedad.
 
-### B6 — Local API (G6, bloqueado)
+### B6 — Local API (G1, hecho)
 
-- Fuera de este plan. Se ejecutará cuando exista la capa Local API; reutilizará `parseQuery`/lógica de sort.
+- `find({ collection, sort })` acepta `SortKey[]` (`{ field, direction }[]`), el mismo tipo que los adaptadores; no reutiliza el parseo de `?sort=`, que es la sintaxis de REST (y de `joins[...][sort]`).
 
 ## Orden sugerido
 
@@ -79,7 +79,7 @@ Ajustar consumidores:
 2. B2 (parseo) + B3 (adaptadores) — juntos, R6/R7.
 3. B4 (validación) — R8.
 4. B5 (index) — R9.
-5. B6 — bloqueado.
+5. B6 — hecho (Local API).
 
 ## Riesgos
 

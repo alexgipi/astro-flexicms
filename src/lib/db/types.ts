@@ -63,7 +63,14 @@ export interface Where {
 	[key: string]: FieldFilter | FieldValue | FieldValue[] | Where[] | undefined;
 }
 
-export type SelectType = Record<string, boolean>;
+/**
+ * Proyección de campos (`queries/select`). Un valor `true`/`false` actúa sobre el
+ * campo; un objeto anidado proyecta las sub-claves de un contenedor `group`,
+ * `array` o `blocks` (columna JSONB única): `{ address: { city: true } }`
+ * (select R8). El include/exclude se decide **por nivel**: si el nivel tiene
+ * alguna hoja `true`, incluye; si no, excluye.
+ */
+export type SelectType = { [key: string]: boolean | SelectType };
 export type PopulateType = Record<string, SelectType>;
 
 export interface SortKey {

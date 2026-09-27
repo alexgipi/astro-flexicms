@@ -9,6 +9,13 @@ import config from '../flexicms.config';
 
 const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
 
+/** `posts` exige `zone`/`zone_2` (row del fixture de `flexicms.config.ts`). */
+const postData = (data: Record<string, unknown>): Record<string, unknown> => ({
+	zone: 'Zona test',
+	zone_2: 'Zona 2 test',
+	...data,
+});
+
 let passed = 0;
 let failed = 0;
 
@@ -59,7 +66,7 @@ async function unitTests(): Promise<void> {
 
 	console.log('\n[unit] create posts (L14)');
 	const title = `Local API ${randomUUID()}`;
-	const post = (await flexicms.create({ collection: 'posts', data: { title } })) as {
+	const post = (await flexicms.create({ collection: 'posts', data: postData({ title }) })) as {
 		id: string;
 		slug: string;
 		status: string;
@@ -273,15 +280,24 @@ async function unitTests(): Promise<void> {
 	const pagesMeta = (await flexicms.find({ collection: 'pages', page: 1, limit: pagesCreated.length, select: { title: true } })) as { docs: Record<string, unknown>[]; totalDocs: number; page: number; limit: number };
 	ok('find select mantiene paginationMeta', Array.isArray(pagesMeta.docs) && typeof pagesMeta.totalDocs === 'number');
 
-	const authPost = (await flexicms.create({ collection: 'posts', data: { title: `Populate ${randomUUID()}`, author: createdUserId } })) as { id: string };
+	// sort R10/R11: la Local API toma `SortKey[]` (el string es solo de REST y joins).
+	// Se comparan los dos `pages` del test: el orden se decide en la BD, no en JS.
+	const onlyThesePages = { or: [{ id: { equals: p1.id } }, { id: { equals: p2.id } }] };
+	const sortedDesc = (await flexicms.find({ collection: 'pages', where: onlyThesePages, sort: [{ field: 'title', direction: 'desc' }], select: { title: true } })) as { docs: { title: string }[] };
+	ok('Local API sort [{field,direction}] ordena en BD (desc)', sortedDesc.docs.length === 2 && sortedDesc.docs[0]?.title === p2.title && sortedDesc.docs[1]?.title === p1.title, JSON.stringify(sortedDesc.docs.map((d) => d.title)));
+	const sortedMulti = (await flexicms.find({ collection: 'pages', where: onlyThesePages, sort: [{ field: 'title', direction: 'asc' }, { field: 'id', direction: 'desc' }], select: { title: true } })) as { docs: { title: string }[] };
+	ok('Local API sort multi-clave (asc + desempate)', sortedMulti.docs.length === 2 && sortedMulti.docs[0]?.title === p1.title && sortedMulti.docs[1]?.title === p2.title, JSON.stringify(sortedMulti.docs.map((d) => d.title)));
+
+	// `posts.author` es una relación `hasMany`: siempre llega como array de ids.
+	const authPost = (await flexicms.create({ collection: 'posts', data: postData({ title: `Populate ${randomUUID()}`, author: [createdUserId] }) })) as { id: string };
 	const deep0 = await flexicms.findByID({ collection: 'posts', id: authPost.id, depth: 0 });
-	ok('depth:0 → author sin poblar (raw id)', typeof deep0?.author === 'string', JSON.stringify(deep0?.author));
+	ok('depth:0 → author sin poblar (raw ids)', JSON.stringify(deep0?.author) === JSON.stringify([createdUserId]), JSON.stringify(deep0?.author));
 	const deep1 = await flexicms.findByID({ collection: 'posts', id: authPost.id, depth: 1 });
-	ok('depth:1 → author poblado (objeto)', typeof deep1?.author === 'object' && (deep1?.author as { id: string })?.id === createdUserId, JSON.stringify(deep1?.author));
-	const deep1Author = deep1?.author as Record<string, unknown> | undefined;
+	const deep1Author = (deep1?.author as Record<string, unknown>[] | undefined)?.[0];
+	ok('depth:1 → author poblado (objeto)', (deep1?.author as unknown[] | undefined)?.length === 1 && deep1Author?.id === createdUserId, JSON.stringify(deep1?.author));
 	ok('populate strippea campos ocultos de la relación (sin password/_verificationToken)', deep1Author !== undefined && !('password' in deep1Author) && !('_verificationToken' in deep1Author) && !('loginAttempts' in deep1Author), JSON.stringify(deep1Author));
 	const popped = (await flexicms.find({ collection: 'posts', where: { id: { equals: authPost.id } }, depth: 1, populate: { users: { name: true } } })) as { docs: Record<string, unknown>[] };
-	const author = popped.docs[0]?.author as Record<string, unknown> | undefined;
+	const author = (popped.docs[0]?.author as Record<string, unknown>[] | undefined)?.[0];
 	ok('populate override → autor solo id+name', author !== undefined && Object.keys(author).sort().join(',') === 'id,name', JSON.stringify(author));
 
 	const globSel = await flexicms.findGlobal({ slug: 'site_settings', select: { company_name: true } });
@@ -289,6 +305,117 @@ async function unitTests(): Promise<void> {
 
 	for (const id of pagesCreated) await flexicms.delete({ collection: 'pages', id });
 	await flexicms.delete({ collection: 'posts', id: authPost.id });
+
+	console.log('\n[unit] select anidado en contenedores (specs/queries/select R8)');
+	const nestedPost = (await flexicms.create({
+		collection: 'posts',
+		data: postData({
+			title: `Nested ${randomUUID()}`,
+			address: { street: 'Calle 1', city: 'Madrid', zip: '28001' },
+			gallery: [
+				{ url: 'https://example.test/1.jpg', alt: 'a1', caption: 'c1' },
+				{ url: 'https://example.test/2.jpg', alt: 'a2' },
+			],
+			layout: [
+				{ blockType: 'quote', text: 'cita', author: 'autor' },
+				{ blockType: 'cta', title: 'CTA', button_label: 'Ver' },
+			],
+			metadata: { secret: 's', other: 'o' },
+		}),
+	})) as { id: string };
+	const nestedId = nestedPost.id;
+
+	const groupSel = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { address: { city: true } },
+	})) as Record<string, unknown>;
+	const groupVal = groupSel.address as Record<string, unknown>;
+	ok('select anidado: group include deja solo city', 'address' in groupSel && Object.keys(groupVal).join(',') === 'city', JSON.stringify(groupSel));
+	ok('select anidado: la columna llega porque el include es de una hoja anidada', !('title' in groupSel) && !('gallery' in groupSel) && !('layout' in groupSel), JSON.stringify(Object.keys(groupSel)));
+
+	const groupMixed = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { title: true, address: { city: true } },
+	})) as Record<string, unknown>;
+	ok('select anidado: mixto top-level + grupo', groupMixed.title !== undefined && Object.keys(groupMixed.address as Record<string, unknown>).join(',') === 'city', JSON.stringify(groupMixed));
+
+	const groupExclude = (await flexicms.find({
+		collection: 'posts',
+		where: { id: { equals: nestedId } },
+		select: { address: { city: false } },
+	})) as { docs: Record<string, unknown>[] };
+	const excludedAddress = groupExclude.docs[0]?.address as Record<string, unknown>;
+	ok('select anidado: group exclude quita city y conserva el resto', excludedAddress !== undefined && !('city' in excludedAddress) && excludedAddress.street === 'Calle 1' && excludedAddress.zip === '28001' && 'title' in (groupExclude.docs[0] ?? {}), JSON.stringify(groupExclude.docs[0]));
+
+	const groupAllOut = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { address: { street: false, city: false, zip: false } },
+	})) as Record<string, unknown>;
+	ok('select anidado: group con todo excluido se omite', !('address' in groupAllOut), JSON.stringify(groupAllOut));
+
+	const arraySel = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { gallery: { alt: true } },
+	})) as Record<string, unknown>;
+	const gallerySel = arraySel.gallery as { alt?: string }[];
+	ok('select anidado: array include proyecta cada fila', Array.isArray(gallerySel) && gallerySel.length === 2 && gallerySel.every((r) => Object.keys(r).join(',') === 'alt' && r.alt?.startsWith('a')), JSON.stringify(arraySel.gallery));
+
+	const arrayExclude = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { gallery: { caption: false } },
+	})) as Record<string, unknown>;
+	const galleryOut = arrayExclude.gallery as Record<string, unknown>[];
+	ok('select anidado: array exclude quita la sub-clave de cada fila', Array.isArray(galleryOut) && galleryOut.every((r) => !('caption' in r) && r.url !== undefined && r.alt !== undefined), JSON.stringify(arrayExclude.gallery));
+
+	const blocksSel = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { layout: { text: true } },
+	})) as Record<string, unknown>;
+	const layoutSel = blocksSel.layout as Record<string, unknown>[];
+	ok('select anidado: blocks conserva blockType y solo los campos del bloque', Array.isArray(layoutSel) && layoutSel.length === 2 && layoutSel[0]?.blockType === 'quote' && layoutSel[0]?.text === 'cita' && !('author' in layoutSel[0]) && layoutSel[1]?.blockType === 'cta' && !('title' in layoutSel[1]), JSON.stringify(blocksSel.layout));
+
+	const jsonSel = (await flexicms.findByID({
+		collection: 'posts',
+		id: nestedId,
+		select: { metadata: { secret: true } },
+	})) as Record<string, unknown>;
+	ok('select anidado: json es hoja y no se recorta', Object.keys(jsonSel.metadata as Record<string, unknown>).sort().join(',') === 'other,secret', JSON.stringify(jsonSel.metadata));
+
+	const nestedList = (await flexicms.find({
+		collection: 'posts',
+		where: { id: { equals: nestedId } },
+		select: { address: { city: true } },
+	})) as { docs: Record<string, unknown>[] };
+	ok('select anidado: find (list) proyecta igual que findByID', Object.keys((nestedList.docs[0]?.address ?? {}) as Record<string, unknown>).join(',') === 'city', JSON.stringify(nestedList.docs[0]));
+
+	console.log('\n[unit] select anidado en populate (specs/queries/select R8)');
+	// `site_settings.featured_post` → posts: única relación del fixture que llega
+	// a una colección con `group`, así que sirve para probar el `populate` anidado.
+	// Se lee el valor crudo (findGlobal lo devolvería poblado, y `updateGlobal`
+	// solo acepta ids en una relación).
+	const featuredBefore = ((await flexicms.config.db.get('site_settings', 'site_settings'))?.featured_post ?? null) as string | null;
+	await flexicms.updateGlobal({ slug: 'site_settings', data: { featured_post: nestedId } });
+	const populatedNested = (await flexicms.findGlobal({
+		slug: 'site_settings',
+		depth: 1,
+		populate: { posts: { address: { city: true } } },
+	})) as Record<string, unknown>;
+	const populatedPost = populatedNested.featured_post as Record<string, unknown>;
+	ok('populate anidado: el group del doc poblado viene recortado', populatedPost !== undefined && Object.keys((populatedPost.address ?? {}) as Record<string, unknown>).join(',') === 'city', JSON.stringify(populatedPost));
+	ok('populate anidado: solo se traen id + la columna del group', populatedPost !== undefined && Object.keys(populatedPost).sort().join(',') === 'address,id', JSON.stringify(Object.keys(populatedPost)));
+	if (featuredBefore === null) {
+		// `updateGlobal` rechaza `null` en una relación: se restaura por DB.
+		await flexicms.config.db.update('site_settings', 'site_settings', { featured_post: null });
+	} else {
+		await flexicms.updateGlobal({ slug: 'site_settings', data: { featured_post: featuredBefore } });
+	}
+	await flexicms.delete({ collection: 'posts', id: nestedId });
 
 	console.log('\n[unit] join field (specs/fields/join)');
 	const commentIds: string[] = [];
@@ -367,13 +494,13 @@ async function unitTests(): Promise<void> {
 async function parityTests(): Promise<void> {
 	console.log('\n[parity] Local API ↔ REST');
 	const title = `Parity ${randomUUID()}`;
-	const local = await getFlexicms().create({ collection: 'posts', data: { title } });
+	const local = await getFlexicms().create({ collection: 'posts', data: postData({ title }) });
 
 	const byHttp = await http(`/api/posts/${local.id}`, {});
 	ok('REST GET id → doc creado por Local API', byHttp.status === 200 && byHttp.body?.id === local.id, `status ${byHttp.status} ${JSON.stringify(byHttp.body)}`);
 	ok('REST GET id → mismo title', byHttp.body?.title === title);
 
-	const restCreate = await http('/api/posts', withAuth({ method: 'POST', body: JSON.stringify({ title: `Parity REST ${randomUUID()}` }) }));
+	const restCreate = await http('/api/posts', withAuth({ method: 'POST', body: JSON.stringify(postData({ title: `Parity REST ${randomUUID()}` })) }));
 	ok('REST POST → 201 {message, doc}', restCreate.status === 201 && typeof restCreate.body?.doc?.id === 'string', `status ${restCreate.status} ${JSON.stringify(restCreate.body)}`);
 	const restId = restCreate.body?.doc?.id;
 	if (restId) {
@@ -387,6 +514,27 @@ async function parityTests(): Promise<void> {
 	const restCount = await http('/api/posts/count');
 	const localCount = await getFlexicms().count({ collection: 'posts' });
 	ok('count parity', restCount.status === 200 && restCount.body?.totalDocs === localCount.totalDocs, `rest ${restCount.body?.totalDocs} local ${localCount.totalDocs}`);
+
+	// select anidado por REST: antes de R8 `select[address][city]` respondía 400.
+	const nestedRest = await http('/api/posts', withAuth({
+		method: 'POST',
+		body: JSON.stringify(postData({
+			title: `Nested REST ${randomUUID()}`,
+			address: { street: 'Calle 3', city: 'Sevilla', zip: '41001' },
+			gallery: [{ url: 'https://example.test/3.jpg', alt: 'a3', caption: 'c3' }],
+		})),
+	}));
+	const nestedRestId = nestedRest.body?.doc?.id;
+	ok('REST POST con group+array', nestedRest.status === 201 && typeof nestedRestId === 'string', `status ${nestedRest.status} ${JSON.stringify(nestedRest.body).slice(0, 160)}`);
+	if (nestedRestId) {
+		const restGroup = await http(`/api/posts/${nestedRestId}?select[address][city]=true`);
+		ok('REST ?select[address][city]=true → 200 y group recortado', restGroup.status === 200 && Object.keys((restGroup.body?.address ?? {}) as Record<string, unknown>).join(',') === 'city', `status ${restGroup.status} ${JSON.stringify(restGroup.body).slice(0, 200)}`);
+		const restArray = await http(`/api/posts/${nestedRestId}?select[gallery][alt]=true`);
+		ok('REST ?select[gallery][alt]=true → array recortado', restArray.status === 200 && Array.isArray(restArray.body?.gallery) && restArray.body.gallery.every((r: Record<string, unknown>) => Object.keys(r).join(',') === 'alt'), `status ${restArray.status} ${JSON.stringify(restArray.body?.gallery)}`);
+		const restExclude = await http(`/api/posts/${nestedRestId}?select[address][city]=false`);
+		ok('REST ?select[address][city]=false → quita la sub-clave', restExclude.status === 200 && !('city' in ((restExclude.body?.address ?? {}) as Record<string, unknown>)) && (restExclude.body?.address as Record<string, unknown>)?.street === 'Calle 3', `status ${restExclude.status} ${JSON.stringify(restExclude.body?.address)}`);
+		await http(`/api/posts/${nestedRestId}`, withAuth({ method: 'DELETE' }));
+	}
 
 	const restGlobal = await http('/api/globals/site_settings');
 	const probeGlobal = await getFlexicms().config.db.get('site_settings', 'site_settings');

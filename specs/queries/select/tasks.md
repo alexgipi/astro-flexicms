@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-21
-- **Estado: R1–R22 implementadas ✔** (R14 pendiente por campo `upload`; R8 pendiente por campos `group`/`array` configurable)
+- **Última actualización:** 2026-09-27
+- **Estado: R1–R22 implementadas ✔** (R8 y R14 cerradas; R16 en `Global` no soportado por el contrato)
 
 ## Fase 1 — `select` en REST (R1–R7)
 
@@ -21,12 +21,23 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - `src/lib/select.ts` (`parseSelect`, `knownColumns`, `resolveSelectColumns`)
 - `src/lib/db/types.ts` (`ListOptions.select`), `src/lib/db/postgres.ts`, `src/lib/db/mongo.ts`
 
-## Fase 2 — `select` anidado (R8) — BLOQUEADA
+## Fase 2 — `select` anidado (R8) ✔
 
-- [ ] `select` anidado en `group` (`?select[group][number]=true`) — requiere campo `group`
-- [ ] `select` en `array` (subcampos de array) — requiere campo `array`
+- [x] `select` anidado en `group` (`?select[group][number]=true`) — `coerceSelect` recursivo + `projectNested` (`src/lib/select.ts`)
+- [x] `select` en `array` (subcampos de array) — cada fila conserva su posición
+- [x] `select` en `blocks` — `blockType`/`blockName` nunca se recortan; bloque no resoluble sin recortar
+- [x] Include/exclude decididos por nivel (`isIncludeSelect`); la columna llega si hay una hoja `true` anidada
+- [x] `json` es hoja (no se recorta) y un objeto vacío no excluye nada
+- [x] Proyección aplicada antes de `beforeRead` en `find`/`findByID`/`findGlobal` (`src/lib/local-api/operations.ts`)
+- [x] `populate`/`defaultPopulate` anidados en los docs relacionados (`finalizeRelated` en `src/lib/populate.ts`)
+- [x] Una columna en `forceSelect` no se recorta
 
-> **Bloqueada por:** campos `group`/`array` (docs/specs de campo pendientes de crear).
+### Archivos implicados
+
+- `src/lib/select.ts` (`coerceSelect`, `isIncludeSelect`, `projectNested`, `projectNestedDocs`)
+- `src/lib/db/types.ts` (`SelectType` recursivo)
+- `src/lib/local-api/operations.ts`, `src/lib/populate.ts`
+- `scripts/select-nested-check.ts` (27 checks puros), `scripts/local-api-test.ts` (Local API + REST)
 
 ## Fase 3 — `populate` en REST (R9–R11)
 
@@ -40,11 +51,14 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Aplica al poblar relaciones sin `populate` explícito (`src/lib/populate.ts`)
 - [x] `defaultPopulate` también disponible en `Global`
 
-## Fase 5 — `defaultPopulate` + uploads (R14) — BLOQUEADA
+## Fase 5 — `defaultPopulate` + uploads (R14) ✔
 
-- [ ] Al usar uploads con `defaultPopulate`, incluir `filename: true` junto a `url` (si no, devuelve `url: null`) — requiere campo `upload`
+- [x] Al poblar una colección `upload`, `filename` se fuerza en la proyección (`relateForceSelect` en `src/lib/populate.ts`)
+- [x] `url` (y `sizes`, si la columna viaja) se materializa en el doc poblado (`addUploadURL` en `finalizeRelated`)
+- [x] `storageKey`/`storageAdapter` nunca salen del doc poblado (`stripHiddenFields`)
+- [x] Cubre relaciones y campos `upload`, en docs y globals
 
-> **Bloqueada por:** campo `upload` (doc/spec de campo pendiente de crear).
+> Verificado en `scripts/upload-field-local-api-test.ts`: `filename` + `url` con `populate:{media:{alt:true}}` (y sin `storageKey`), en single, `hasMany` y global.
 
 ## Fase 6 — `forceSelect` (R15) ✔
 
@@ -60,11 +74,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `populate` en `find({ collection, populate })` — override de `defaultPopulate` por consulta
 - [x] La config `defaultPopulate` de la colección relacionada aplica igualmente al poblar desde Local API (`relateSelect` compartido con REST)
 
-> Verificado en `scripts/local-api-test.ts` (76/76): `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select. Joins: en modo include se resuelven si se mencionan (`select:{user_comments:true}`); en modo exclude se exluyen solo con `false` explícito.
+> Verificado en `scripts/local-api-test.ts`: `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select; `select[address][city]=true`→group recortado (Local API y REST); `select[gallery][alt]=true`; `select[address][city]=false`; `populate` anidado en `site_settings.featured_post`. Joins: en modo include se resuelven si se mencionan (`select:{user_comments:true}`); en modo exclude se exluyen solo con `false` explícito.
 
 ## Notas de verificación
 
 - `GET /api/posts?select[title]=true&select[rating]=true` → solo `id`, `title`, `rating`.
 - `GET /api/posts?select[body]=false` → todos menos `body`.
+- `GET /api/posts?select[address][city]=true` → solo `id` + `address: { city }`.
 - `GET /api/posts?populate[users][name]=true` → relación poblada solo con `id`+`name`.
-- La advertencia de `filename` (R14) aplica cuando el campo `upload` exista.
+- `GET /api/posts?populate[media][alt]=true` con `depth>0` → upload poblado con `id`+`alt`+`filename`+`url` (R14).

@@ -1,9 +1,10 @@
-import type { Collection, CollectionField, Global } from './flexi';
-import { getCollection, getDb } from './collections';
+import type { Collection, CollectionField, FlexiCmsConfig, Global } from './flexi';
+import { flexicmsConfig, getCollection, getDb } from './collections';
 import type { DatabaseAdapter, PopulateType, SelectType, Where } from './db';
-import { knownColumns, resolveSelectColumns } from './select';
+import { knownColumns, projectNestedDocs, resolveSelectColumns } from './select';
 import { hiddenFieldNames, stripHiddenFields } from './auth/fields';
 import { flattenContainerFields, type FlattenedField } from './layout';
+import { addUploadURL, isUploadCollection } from './uploads/runtime';
 
 function relationshipRefs(value: unknown, field: CollectionField): { relationTo: string; id: string }[] {
 	const values = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
@@ -58,6 +59,26 @@ function uploadRefs(value: unknown, field: CollectionField): { relationTo: strin
 
 const HARD_DEFAULT_MAX_DEPTH = 0;
 
+/**
+ * Proyección de la fila relacionada antes de incrustarla: sub-claves de
+ * `group`/`array`/`blocks` del `populate`/`defaultPopulate` (select R8) y `url`/`sizes`
+ * de las colecciones `upload` (select R14 — sin `url` materializada el doc poblado
+ * no es utilizable). `storageKey`/`storageAdapter` se van en `stripHiddenFields`.
+ */
+function finalizeRelated(
+	rows: Record<string, unknown>[],
+	target: Collection | Global,
+	raw: SelectType | undefined,
+	force: readonly string[],
+	config: FlexiCmsConfig,
+): Record<string, unknown>[] {
+	const projected = projectNestedDocs(rows, raw, target.fields, force);
+	const withUrls = isUploadCollection(target as Collection)
+		? projected.map((row) => addUploadURL(target as Collection, row, config))
+		: projected;
+	return stripHiddenFields(withUrls, target);
+}
+
 async function resolveLevel(
 	collection: Collection | Global,
 	docs: Record<string, unknown>[],
@@ -66,6 +87,7 @@ async function resolveLevel(
 	levelSelect?: string[],
 	db: DatabaseAdapter = getDb(),
 	canRead?: (target: Collection, id: string) => Promise<Where | false>,
+	config: FlexiCmsConfig = flexicmsConfig,
 ): Promise<Record<string, unknown>[]> {
 	const relationships = relationFields(collection);
 	const effective = relationships
@@ -89,7 +111,7 @@ async function resolveLevel(
 				const relCollection = getCollection(relationTo);
 				if (!relCollection) return;
 				const raw = populateOptions?.[relationTo] ?? relCollection.defaultPopulate;
-				const select = relateSelect(relCollection, raw);
+				const { select, force } = relateSelect(relCollection, raw);
 				let rows: Record<string, unknown>[];
 				if (canRead) {
 					rows = [];
@@ -108,9 +130,9 @@ async function resolveLevel(
 				}
 				const childDepth = depth - 1;
 				const resolvedRows = childDepth > 0 && rows.length > 0
-					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db, canRead)
+					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db, canRead, config)
 					: rows;
-				for (const row of stripHiddenFields(resolvedRows, relCollection)) {
+				for (const row of finalizeRelated(resolvedRows, relCollection, raw, force, config)) {
 					resolvedByRef[`${relationTo}:${String(row.id)}`] = row;
 				}
 			}));
@@ -142,7 +164,7 @@ async function resolveLevel(
 				const target = getCollection(slug);
 				if (!target?.upload) return;
 				const raw = populateOptions?.[slug] ?? target.defaultPopulate;
-				const select = relateSelect(target, raw);
+				const { select, force } = relateSelect(target, raw);
 				const rows: Record<string, unknown>[] = [];
 				if (canRead) {
 					for (const id of ids) {
@@ -164,10 +186,10 @@ async function resolveLevel(
 				}
 				const childDepth = depth - 1;
 				const resolved = childDepth > 0 && rows.length > 0
-					? await resolveLevel(target, rows, childDepth, populateOptions, select, db, canRead)
+					? await resolveLevel(target, rows, childDepth, populateOptions, select, db, canRead, config)
 					: rows;
 				byTarget[slug] = Object.fromEntries(
-					stripHiddenFields(resolved, target).map((row) => [String(row.id), row]),
+					finalizeRelated(resolved, target, raw, force, config).map((row) => [String(row.id), row]),
 				);
 			}));
 			uploadById[field.name] = Object.fromEntries(
@@ -206,10 +228,25 @@ async function resolveLevel(
 	});
 }
 
-function relateSelect(collection: Collection | Global, raw: SelectType | undefined): string[] | undefined {
-	const force = 'forceSelect' in collection ? (collection as Collection).forceSelect ?? [] : [];
+/**
+ * Campos forzados al poblar una colección. En `upload` se añade `filename`
+ * (select R14): la `url` se deriva de `storageKey` + `filename`, así que sin él el
+ * doc poblado no puede materializar su URL.
+ */
+function relateForceSelect(collection: Collection | Global): string[] {
+	const declared = 'forceSelect' in collection ? (collection as Collection).forceSelect ?? [] : [];
+	if (!isUploadCollection(collection as Collection)) return declared;
+	return [...new Set([...declared, 'filename'])];
+}
+
+/** Columnas del doc relacionado + lista de forzados (para la proyección anidada). */
+function relateSelect(
+	collection: Collection | Global,
+	raw: SelectType | undefined,
+): { select: string[] | undefined; force: string[] } {
+	const force = relateForceSelect(collection);
 	const base = raw ?? collection.defaultPopulate;
-	return resolveSelectColumns(knownColumns(collection), base, force);
+	return { select: resolveSelectColumns(knownColumns(collection), base, force), force };
 }
 
 export interface PopulateOptions {
@@ -225,7 +262,17 @@ export async function populate(
 	depth: number,
 	options: PopulateOptions = {},
 	db: DatabaseAdapter = getDb(),
+	config: FlexiCmsConfig = flexicmsConfig,
 ): Promise<Record<string, unknown>[]> {
 	if (depth <= 0 || docs.length === 0) return docs;
-	return resolveLevel(collection, docs, Math.min(depth, HARD_MAX_DEPTH), options.populate, options.select, db, options.canRead);
+	return resolveLevel(
+		collection,
+		docs,
+		Math.min(depth, HARD_MAX_DEPTH),
+		options.populate,
+		options.select,
+		db,
+		options.canRead,
+		config,
+	);
 }

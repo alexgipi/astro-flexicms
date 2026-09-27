@@ -27,12 +27,12 @@
 
 - **R9** La doc recomienda `index: true` en los campos que se ordenan (referencia `../database/indexes`). FlexiCMS debe permitir marcar `index: true` en `CollectionField` y crear el índice correspondiente.
 
-### Local API (futuro — requiere la capa Local API)
+### Local API
 
-- **R10** `find({ collection, sort: '-createdAt' })` — campo único, reutilizando la lógica de sort.
-- **R11** `find({ collection, sort: ['priority', '-createdAt'] })` — array de campos (sintaxis Local API del doc).
+- **R10** `find({ collection, sort: [{ field: 'createdAt', direction: 'desc' }] })` — campo único, reutilizando la lógica de sort (`ListOptions.sort` = `SortKey[]`).
+- **R11** `find({ collection, sort: [{ field: 'priority', direction: 'asc' }, { field: 'createdAt', direction: 'desc' }] })` — multi-clave, en el orden dado.
 
-> **Nota:** R10 y R11 dependen de que exista la capa de Local API (acceso programático a los mismos adaptadores), que aún no se ha implementado. No se implementarán antes.
+> **Nota:** el string (`'-createdAt'`, `'priority,-createdAt'`) es la sintaxis de REST (`?sort=`) y de `joins[...][sort]`. En el `find` de la Local API el orden es el array de `SortKey`, que es lo que consumen los adaptadores.
 
 ## Ejemplos de resultados esperados
 
@@ -58,7 +58,7 @@
 { "errors": [{ "message": "sort inválido" }] }
 ```
 
-### 4. `GET /api/posts?sort=priority,-createdAt` (R6, pendiente)
+### 4. `GET /api/posts?sort=priority,-createdAt` (R6)
 
 ```json
 {
@@ -66,7 +66,7 @@
 }
 ```
 
-### 5. Array vía query string builder (R7, pendiente)
+### 5. Array vía query string builder (R7)
 
 ```ts
 import { stringify } from 'qs-esm'
@@ -78,17 +78,20 @@ const stringifiedQuery = stringify(
 // -> ?sort=priority&sort=-createdAt
 ```
 
-### 6. Local API (R10/R11, futuras)
+### 6. Local API (R10/R11)
 
 ```ts
 const posts = await flexicms.find({
   collection: 'posts',
-  sort: '-createdAt',
+  sort: [{ field: 'createdAt', direction: 'desc' }],
 })
 
 const posts = await flexicms.find({
   collection: 'posts',
-  sort: ['priority', '-createdAt'],
+  sort: [
+    { field: 'priority', direction: 'asc' },
+    { field: 'createdAt', direction: 'desc' },
+  ],
 })
 ```
 
@@ -98,7 +101,7 @@ const posts = await flexicms.find({
 - [x] R6–R7 implementados en `parseQuery`, `ListOptions` y ambos adaptadores (verificado en postgres).
 - [x] R8: sort sobre campo inexistente responde 400 con mensaje claro.
 - [x] **R9**: `index: true` en un campo genera el índice en postgres (`posts_rating_idx`) y está documentado en `docs/database/indexes.mdx`. Índices compuestos y campos localizados de esa doc quedan fuera de alcance (no implementados).
-- [ ] R10–R11 solo cuando exista la capa de Local API.
+- [x] R10–R11: `sort` en `find` de la Local API (simple y multi-clave, verificado en postgres).
 
 ## Fuera de alcance
 
@@ -109,5 +112,5 @@ const posts = await flexicms.find({
 ## Desviaciones del contrato
 
 - Default `createdAt` DESC: alineado con Payload (createdAt desc por defecto).
-- FlexiCMS no tiene campos virtuales ni `group`/`array` aún: R8 se limita a validar contra `knownColumns`.
-- La Local API (R10/R11) queda marcada como futura mientras no exista la capa Local API.
+- FlexiCMS no tiene campos virtuales: R8 se limita a validar contra `knownColumns` (los contenedores `group`/`array` siguen siendo una sola columna JSONB, así que no son ordenables por sub-clave).
+- En la Local API el `sort` es `SortKey[]` y no el string de REST; es la misma forma que consumen los adaptadores.

@@ -475,10 +475,11 @@ async function httpTests(): Promise<void> {
 		`status ${createDenied.status} ${JSON.stringify(createDenied.body)}`,
 	);
 
+	// `posts` exige `zone`/`zone_2` (row del fixture de `flexicms.config.ts`).
 	const create = await http('/api/posts', {
 		method: 'POST',
 		headers: auth,
-		body: JSON.stringify({ title: 'Access Test', slug: `access-test-${Date.now()}` }),
+		body: JSON.stringify({ title: 'Access Test', slug: `access-test-${Date.now()}`, zone: 'Zona test', zone_2: 'Zona 2 test' }),
 	});
 	ok('POST /api/posts (token) → 201', create.status === 201, `status ${create.status} ${JSON.stringify(create.body)}`);
 	const postId = create.body?.doc?.id;

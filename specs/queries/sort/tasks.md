@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Orden: Fase 1 → 4. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-09
-- **Estado: R1–R9 implementadas y verificadas en postgres (R10/R11 bloqueadas; mongo sin instancia para verificación live)**
+- **Última actualización:** 2026-09-27
+- **Estado: R1–R11 implementadas y verificadas en postgres (mongo sin instancia para verificación live)**
 
 ## Fase 1 — Campo único en REST (hecho)
 
@@ -37,14 +37,16 @@ Checklist de ejecución. Orden: Fase 1 → 4. Ver `plan.md` para el enfoque y `s
 
 > **Nota:** `docs/database/indexes.mdx` también documenta índices compuestos (`indexes` en Collection Config) y campos localizados. Ni los compuestos ni la localización están implementados en FlexiCMS aún (fuera del ámbito de este spec).
 
-## Fase 5 — Local API (R10/R11) — BLOQUEADA
+## Fase 5 — Local API (R10/R11) ✔
 
-- [ ] **B6** `find({ collection, sort: '-createdAt' })` — reutilizando lógica de sort
-- [ ] **B6** `find({ collection, sort: ['priority', '-createdAt'] })`
+- [x] **B6** `find({ collection, sort: [{ field: 'createdAt', direction: 'desc' }] })` — la Local API reutiliza `ListOptions.sort` (`SortKey[]`), el mismo tipo que los adaptadores
+- [x] **B6** Multi-clave: `find({ collection, sort: [{ field: 'title', direction: 'asc' }, { field: 'id', direction: 'desc' }] })`
+- [x] **Nota de contrato:** el string (`'-createdAt'`, `'priority,-createdAt'`) es la sintaxis de REST (`?sort=`) y de `joins[...][sort]`; en el `find` de la Local API el orden es el array de `SortKey` (`src/lib/local-api/types.ts`)
 
-> **Bloqueada por:** no existe la capa de Local API. Se desbloqueará al crearla.
+> Verificado en `scripts/local-api-test.ts`: orden descendente y multi-clave sobre postgres.
 
 ## Notas de verificación
 
 - Verificado en postgres (dev server): campo único asc/desc, coma (`?sort=rating,-createdAt`), array (`?sort=rating&sort=-createdAt`), mixto (`?sort=-rating,createdAt`), `sort=-` → 400 y campo inexistente → 400.
+- Local API: `sort: [{ field, direction }]` (simple y multi-clave) → `ORDER BY` en postgres.
 - Mongo: cambios compilados (typecheck/build) pero **sin verificación live** (no hay instancia Mongo levantada).

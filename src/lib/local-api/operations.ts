@@ -35,7 +35,7 @@ import { runFieldHooks } from '../hooks/fields';
 import { populate } from '../populate';
 import { resolveNestedWhere } from '../nested-where';
 import { resolveGeoWhere } from '../geo-where';
-import { knownColumns, resolveSelectColumns } from '../select';
+import { isIncludeSelect, knownColumns, projectNestedDocs, resolveSelectColumns } from '../select';
 import { buildSearchWhere, SEARCH_TERM_MAX } from '../search';
 import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
 import { injectSlugFields, applySlugAutogenerate } from '../slug';
@@ -393,7 +393,7 @@ export async function resolveJoins(
 	if (joins.length === 0 || docs.length === 0) return docs;
 
 	const rawSelect = options.select;
-	const includeMode = !!rawSelect && Object.values(rawSelect).some((v) => v === true);
+	const includeMode = isIncludeSelect(rawSelect);
 	const joinsToResolve = joins.filter((join) => {
 		if (join.hidden === true && options.showHiddenFields !== true) return false;
 		if (rawSelect === undefined) return true;
@@ -558,14 +558,19 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	);
 
 	const readDocs = async (rows: Record<string, unknown>[]): Promise<Document[]> => {
-		let docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, rows, {
+		// select R8: las columnas planas ya vienen recortadas por la BD; las
+		// sub-claves de group/array/blocks (columna JSONB) se proyectan aquí,
+		// antes de `beforeRead` —igual que la proyección SQL— para que hooks y
+		// access vean el mismo doc que se va a devolver.
+		let docs = projectNestedDocs(rows, options.select, collection.fields, collection.forceSelect ?? []);
+		docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, docs, {
 			query: options,
 		});
 		docs = await populate(collection, docs, depth, {
 			populate: options.populate,
 			select,
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
-		}, config.db);
+		}, config.db, config);
 		if (!options.skipJoins) {
 			docs = await resolveJoins(flexicms, collection, docs, options);
 		}
@@ -642,14 +647,20 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'read', args: { id, depth } }),
 	);
-	let docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, [doc], {
+	let docs = projectNestedDocs(
+		[doc],
+		options.select,
+		collection.fields,
+		collection.forceSelect ?? [],
+	);
+	docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, docs, {
 		query: { id, depth },
 	});
 	docs = await populate(collection, docs, depth, {
 		populate: options.populate,
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
-	}, config.db);
+	}, config.db, config);
 	docs = await resolveJoins(flexicms, collection, docs, options);
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: collection, req, docs });
@@ -883,7 +894,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
-		}, config.db);
+		}, config.db, config);
 		doc = populated ?? doc;
 	}
 
@@ -1178,7 +1189,7 @@ async function updateByIdOperation(
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
-		}, config.db);
+		}, config.db, config);
 		doc = populated ?? doc;
 	}
 
@@ -1605,7 +1616,8 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		if (!matches[0]) throw notFoundError();
 	}
 
-	let docs = await runGlobalReadTransform(ctx, global.hooks?.beforeRead, [doc], {
+	let docs = projectNestedDocs([doc], options.select, global.fields);
+	docs = await runGlobalReadTransform(ctx, global.hooks?.beforeRead, docs, {
 		query: { depth },
 		findMany: false,
 	});
@@ -1613,7 +1625,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		populate: options.populate,
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
-	}, config.db);
+	}, config.db, config);
 	docs = await resolveJoins(flexicms, global, docs, options);
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: global, req: accessReq, docs });
@@ -1785,7 +1797,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(global, [out], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
-		}, config.db);
+		}, config.db, config);
 		out = populated ?? out;
 	}
 	[out] = finalDocs([out], global, options.showHiddenFields);

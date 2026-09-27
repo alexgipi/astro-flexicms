@@ -52,7 +52,9 @@ class MemoryDatabase implements DatabaseAdapter {
 		const start = options.offset ?? 0;
 		return sorted
 			.slice(start, options.limit && options.limit > 0 ? start + options.limit : undefined)
-			.map((row) => ({ ...row }));
+			// Proyección de columnas como en Postgres: sin ella `filename`/`storageKey`
+			// viajarían siempre en la fila y no se probaría `forceSelect` (select R14).
+			.map((row) => projectColumns(row, options.select));
 	}
 
 	async get(name: string, id: string | number): Promise<Record<string, unknown> | null> {
@@ -89,6 +91,16 @@ class MemoryDatabase implements DatabaseAdapter {
 		table.delete(String(id));
 		return { ...row };
 	}
+}
+
+function projectColumns(
+	row: Record<string, unknown>,
+	select: string[] | undefined,
+): Record<string, unknown> {
+	if (!select) return { ...row };
+	const out: Record<string, unknown> = {};
+	for (const column of select) if (column in row) out[column] = row[column];
+	return out;
 }
 
 function matches(row: Record<string, unknown>, where?: Where): boolean {
@@ -338,6 +350,35 @@ async function main(): Promise<void> {
 		);
 		assert.equal(populated.shallow, undefined, 'A field without maxDepth must stay at depth 0');
 
+		console.log('[local-api] R14: a populated upload always carries filename and url');
+		const projected = await flexicms.findByID({
+			collection: 'posts',
+			id: postId,
+			depth: 1,
+			populate: { media: { alt: true } },
+		});
+		const projectedHero = projected?.hero as Record<string, unknown>;
+		assert.equal(projectedHero.filename, 'hero.png', 'R14: filename is forced next to url');
+		assert.equal(projectedHero.url, `/api/media/${imageId}/file/hero.png`, 'R14: url is materialised in the populated upload');
+		assert.equal(projectedHero.alt, 'Hero image', 'R14: the override still selects the requested field');
+		assert.equal('caption' in projectedHero, false, 'R14: the override still limits the other fields');
+		assert.equal('storageKey' in projectedHero, false, 'R14: storage keys never reach the populated upload');
+		assert.equal('storageAdapter' in projectedHero, false, 'R14: storage keys never reach the populated upload');
+		const projectedGallery = projected?.gallery as Array<Record<string, unknown>>;
+		assert.deepEqual(
+			projectedGallery.map((doc) => doc.filename),
+			['hero.png', 'notes.txt'],
+			'R14: every hasMany item is materialised',
+		);
+		assert.deepEqual(
+			projectedGallery.map((doc) => doc.url),
+			[`/api/media/${imageId}/file/hero.png`, `/api/media/${notesId}/file/notes.txt`],
+			'R14: every hasMany item gets its url',
+		);
+		const fullUpload = populated.hero as Record<string, unknown>;
+		assert.equal(fullUpload.url, `/api/media/${imageId}/file/hero.png`, 'R14: a full populate also materialises the url');
+		assert.equal('sizes' in fullUpload, true, 'R14: a full populate keeps the sizes column');
+
 		console.log('[local-api] invalid shapes, targets and identifiers are rejected');
 		const rejectionCases: Array<[string, () => Promise<unknown>, (error: unknown) => boolean]> = [
 			['missing target', () => flexicms.create({ collection: 'posts', data: { title: 'x', hero: missingId } }), (error) => error instanceof ValidationError],
@@ -447,6 +488,12 @@ async function main(): Promise<void> {
 			depth: 1,
 		});
 		assert.equal((globalUpdated.logo as Record<string, unknown>).id, imageId);
+		assert.equal((globalUpdated.logo as Record<string, unknown>).filename, 'hero.png', 'R14: globals populate uploads with filename');
+		assert.equal(
+			(globalUpdated.logo as Record<string, unknown>).url,
+			`/api/media/${imageId}/file/hero.png`,
+			'R14: globals populate uploads with url',
+		);
 		await assert.rejects(
 			() => flexicms.updateGlobal({ slug: 'site_settings', data: { logo: missingId } }),
 			(error: unknown) => error instanceof ValidationError,
