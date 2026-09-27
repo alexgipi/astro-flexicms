@@ -1,0 +1,14 @@
+---
+import Welcome from "../../components/Welcome.astro";
+import Layout from "../../layouts/Layout.astro";
+import flexicmsConfig from "../../../flexicms.config";
+---
+
+<Layout title={flexicmsConfig.name}>
+    <h1>{flexicmsConfig.name}</h1>
+    <p>
+        Colecciones definidas en flexicms.config.ts:{" "}
+        {flexicmsConfig.collections.map((c) => c.slug).join(", ")}
+    </p>
+    <Welcome />
+</Layout>
