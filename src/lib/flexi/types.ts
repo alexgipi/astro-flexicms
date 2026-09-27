@@ -1,4 +1,4 @@
-import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, Where } from '../db';
+import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, SortKey, Where } from '../db';
 import type { FlexiCms } from '../local-api/types';
 import type {
 	BaseOperationArgs,
@@ -287,11 +287,11 @@ export interface FieldBase {
 	validate?: (value: unknown, ctx: ValidateContext) => true | string;
 	/** Hooks per-field (R7.1; ejecución pendiente). */
 	hooks?: FieldHooks;
-	/** Solo `relationship`/`upload`: colección destino (R1.4). */
+	/** Colección destino de los campos relationship/upload. */
 	relationTo?: string;
-	/** Multi-valor (R1.4): `relationship`, `select`, `number`. */
+	/** Multi-valor (R1.4): `relationship`, `upload`, `select`, `number`. */
 	hasMany?: boolean;
-	/** Solo `relationship`: profundidad máxima de populate (R1.4). */
+	/** Profundidad máxima de populate para `relationship`/`upload` (R1.4). */
 	maxDepth?: number;
 	/** Solo `type: 'slug'`: campo del que se genera el slug. Default `title`. */
 	useAsSlug?: string;
@@ -335,9 +335,26 @@ export interface SlugFieldType extends FieldBase {
 }
 
 /** `type: 'upload'` — referencia a una colección upload (R1.3/R1.4, `../upload/`). */
-export interface UploadFieldType extends FieldBase {
+export interface UploadFieldType extends Omit<FieldBase, 'relationTo'> {
 	type: 'upload';
+	relationTo: string | string[];
+	minRows?: number;
+	maxRows?: number;
+	filterOptions?: Where | UploadFilterOptionsFunction;
+	displayPreview?: boolean;
+	admin?: AdminField & { isSortable?: boolean };
 }
+
+/** Filtro server-side de candidatos para un campo `upload`. */
+export type UploadFilterOptionsFunction = (args: {
+	relationTo: string;
+	id?: string;
+	data: Record<string, unknown>;
+	siblingData: Record<string, unknown>;
+	operation: 'create' | 'update';
+	req?: FlexiCmsRequest;
+	path: string;
+}) => Where | boolean;
 
 /** `type: 'checkbox'` — booleano con UI de toggle (R1.5, `../checkbox/`). */
 export interface CheckboxFieldType extends FieldBase {
@@ -367,8 +384,24 @@ export interface DateFieldType extends FieldBase {
 }
 
 /** `type: 'relationship'` (R1.4, `../relationship/`). */
-export interface RelationshipFieldType extends FieldBase {
+export interface RelationshipFieldType extends Omit<FieldBase, 'relationTo'> {
 	type: 'relationship';
+	relationTo: string | string[];
+	filterOptions?: Where | RelationshipFilterOptionsFunction;
+	sortOptions?: SortKey[] | RelationshipSortOptionsFunction;
+	admin?: AdminField & { isSortable?: boolean };
+}
+
+export type RelationshipFilterOptionsFunction = (args: RelationshipOptionArgs) => Where | boolean | Promise<Where | boolean>;
+export type RelationshipSortOptionsFunction = (args: RelationshipOptionArgs) => SortKey[] | Promise<SortKey[]>;
+export interface RelationshipOptionArgs {
+	relationTo: string;
+	id?: string;
+	data: Record<string, unknown>;
+	siblingData: Record<string, unknown>;
+	operation: 'create' | 'update';
+	req?: FlexiCmsRequest;
+	path: string;
 }
 
 /** `type: 'email'` — variante validada de `text` (R1.5, `../email/`). */

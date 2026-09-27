@@ -14,6 +14,7 @@ export function getGlobal(config: FlexiCmsConfig, slug: string): Global | undefi
 export function validateConfig(config: FlexiCmsConfig): string[] {
 	const errors: string[] = [];
 	const collections = new Set(config.collections.map((c) => c.slug));
+	const uploadCollections = new Set(config.collections.filter((c) => c.upload).map((c) => c.slug));
 	const globalSlugs = config.globals?.map((g) => g.slug) ?? [];
 
 	if (config.defaultDepth !== undefined && config.defaultDepth < 0) {
@@ -84,6 +85,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	for (const collection of config.collections) {
 		validateCollectionUploadConfig(collection, errors);
 		validateFields(collection.slug, collection.fields, collections, errors);
+		validateUploadTargets(collection.slug, collection.fields, uploadCollections, errors);
 		validateJoinTargets(collection, config, errors);
 		validateAdmin(collection, errors);
 		validateAuth(collection, errors);
@@ -91,6 +93,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	}
 	for (const global of config.globals ?? []) {
 		validateFields(global.slug, global.fields, collections, errors);
+		validateUploadTargets(global.slug, global.fields, uploadCollections, errors);
 		validateAccess(global.slug, global.access, GLOBAL_ACCESS_OPS, errors);
 	}
 
@@ -308,6 +311,23 @@ function validateFields(
 	}
 }
 
+function validateUploadTargets(
+	owner: string,
+	fields: readonly CollectionField[],
+	uploadCollections: Set<string>,
+	errors: string[],
+): void {
+	walkFieldTree(fields, (field) => {
+		if (field.type !== 'upload' || !field.relationTo) return;
+		const targets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
+		for (const target of targets) {
+			if (typeof target === 'string' && target.trim() !== '' && !uploadCollections.has(target)) {
+				errors.push(`${owner}.${field.name}: upload 'relationTo' debe apuntar a una colección con 'upload' habilitado ('${target}')`);
+			}
+		}
+	});
+}
+
 /** Reglas per-field, reutilizadas por `validateConfig` y `sanitizeFields` (R3.1). */
 export function validateFieldConfig(
 	owner: string,
@@ -323,19 +343,93 @@ export function validateFieldConfig(
 			`${owner}.${fieldName}: type '${field.type}' no está implementado todavía (ver specs/fields/common, Fase 8)`,
 		);
 	}
-	if (field.type === 'relationship' && !field.relationTo) {
-		errors.push(`${owner}.${fieldName}: type 'relationship' requiere 'relationTo'`);
+	if (field.type === 'relationship') {
+		const relationship = field as CollectionField & {
+			relationTo?: unknown;
+			hasMany?: unknown;
+			filterOptions?: unknown;
+			sortOptions?: unknown;
+			admin?: { isSortable?: unknown };
+		};
+		const relationTo = relationship.relationTo;
+		const validTarget = (target: unknown): target is string => typeof target === 'string' && target.trim() !== '';
+		if (!validTarget(relationTo) && !(Array.isArray(relationTo) && relationTo.length > 0 && relationTo.every(validTarget))) {
+			errors.push(`${owner}.${fieldName}: type 'relationship' requiere 'relationTo' (slug o array de slugs)`);
+		}
+		if (relationship.hasMany !== undefined && typeof relationship.hasMany !== 'boolean') {
+			errors.push(`${owner}.${fieldName}: 'hasMany' debe ser boolean`);
+		}
+		if (relationship.filterOptions !== undefined && typeof relationship.filterOptions !== 'function' && !isPlainWhere(relationship.filterOptions)) {
+			errors.push(`${owner}.${fieldName}: 'filterOptions' debe ser un objeto Where válido o una función`);
+		}
+		if (relationship.sortOptions !== undefined && typeof relationship.sortOptions !== 'function' &&
+			(!Array.isArray(relationship.sortOptions) || relationship.sortOptions.some((sort) =>
+				!sort || typeof sort !== 'object' || typeof sort.field !== 'string' ||
+				(sort.direction !== 'asc' && sort.direction !== 'desc')))) {
+			errors.push(`${owner}.${fieldName}: 'sortOptions' debe ser SortKey[] o una función`);
+		}
+		if (relationship.admin?.isSortable !== undefined && typeof relationship.admin.isSortable !== 'boolean') {
+			errors.push(`${owner}.${fieldName}: 'admin.isSortable' debe ser boolean`);
+		}
 	}
-	if (field.type === 'upload' && !field.relationTo) {
-		errors.push(`${owner}.${fieldName}: type 'upload' requiere 'relationTo'`);
+	if (field.type === 'upload') {
+		const uploadField = field as CollectionField & {
+			relationTo?: unknown;
+			hasMany?: unknown;
+			minRows?: unknown;
+			maxRows?: unknown;
+			maxDepth?: unknown;
+			filterOptions?: unknown;
+			displayPreview?: unknown;
+			admin?: { isSortable?: unknown };
+		};
+		const relationTo = uploadField.relationTo;
+		if (
+			!(typeof relationTo === 'string' && relationTo.trim() !== '') &&
+			!(Array.isArray(relationTo) && relationTo.length > 0 && relationTo.every((slug) => typeof slug === 'string' && slug.trim() !== ''))
+		) {
+			errors.push(`${owner}.${field.name}: type 'upload' requiere 'relationTo' (slug string o array de slugs)`);
+		}
+		if (uploadField.hasMany !== undefined && typeof uploadField.hasMany !== 'boolean') {
+			errors.push(`${owner}.${field.name}: 'hasMany' debe ser boolean`);
+		}
+		if (uploadField.hasMany === true && uploadField.unique === true) {
+			errors.push(`${owner}.${field.name}: 'unique' no es compatible con 'hasMany: true' en fields de tipo upload`);
+		}
+		if (uploadField.hasMany !== true && (uploadField.minRows !== undefined || uploadField.maxRows !== undefined)) {
+			errors.push(`${owner}.${field.name}: 'minRows'/'maxRows' solo son válidos con 'hasMany: true'`);
+		}
+		for (const [option, value] of [['minRows', uploadField.minRows], ['maxRows', uploadField.maxRows]] as const) {
+			if (value !== undefined && (!Number.isInteger(value) || (value as number) < 0)) {
+				errors.push(`${owner}.${field.name}: '${option}' debe ser un entero >= 0`);
+			}
+		}
+		if (
+			uploadField.minRows !== undefined &&
+			uploadField.maxRows !== undefined &&
+			Number.isInteger(uploadField.minRows) &&
+			Number.isInteger(uploadField.maxRows) &&
+			(uploadField.minRows as number) > (uploadField.maxRows as number)
+		) {
+			errors.push(`${owner}.${field.name}: 'minRows' no puede ser mayor que 'maxRows'`);
+		}
+		if (uploadField.filterOptions !== undefined && typeof uploadField.filterOptions !== 'function' && !isPlainWhere(uploadField.filterOptions)) {
+			errors.push(`${owner}.${field.name}: 'filterOptions' debe ser un objeto Where válido o una función`);
+		}
+		if (uploadField.displayPreview !== undefined && typeof uploadField.displayPreview !== 'boolean') {
+			errors.push(`${owner}.${field.name}: 'displayPreview' debe ser boolean`);
+		}
+		if (uploadField.admin?.isSortable !== undefined && typeof uploadField.admin.isSortable !== 'boolean') {
+			errors.push(`${owner}.${field.name}: 'admin.isSortable' debe ser boolean`);
+		}
 	}
 	if (field.relationTo !== undefined && field.type !== 'relationship' && field.type !== 'upload') {
 		errors.push(
 			`${owner}.${fieldName}: 'relationTo' solo es válido con type 'relationship'/'upload'`,
 		);
 	}
-	if (field.maxDepth !== undefined && field.type !== 'relationship' && field.type !== 'join') {
-		errors.push(`${owner}.${fieldName}: 'maxDepth' solo es válido con type 'relationship'/'join'`);
+	if (field.maxDepth !== undefined && field.type !== 'relationship' && field.type !== 'upload' && field.type !== 'join') {
+		errors.push(`${owner}.${fieldName}: 'maxDepth' solo es válido con type 'relationship'/'upload'/'join'`);
 	}
 	if (field.type === 'array') {
 		const arrayField = field as CollectionField & { fields?: CollectionField[]; minRows?: number; maxRows?: number };
@@ -577,10 +671,15 @@ export function validateFieldConfig(
 			errors.push(`${owner}.${field.name}.slugify debe ser una función`);
 		}
 	}
-	if (checkRelationExistence && field.relationTo && !relationTargets.has(field.relationTo)) {
-		errors.push(
-			`${owner}.${field.name}: 'relationTo' apunta a la colección inexistente '${field.relationTo}'`,
-		);
+	if (checkRelationExistence && field.relationTo) {
+		const targets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo as string];
+		for (const target of targets) {
+			if (!relationTargets.has(target)) {
+				errors.push(
+					`${owner}.${field.name}: 'relationTo' apunta a la colección inexistente '${target}'`,
+				);
+			}
+		}
 	}
 	if (field.maxDepth !== undefined && (!Number.isInteger(field.maxDepth) || field.maxDepth < 0)) {
 		errors.push(`${owner}.${field.name}: 'maxDepth' debe ser un entero >= 0`);

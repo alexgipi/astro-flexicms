@@ -84,6 +84,8 @@ async function main(): Promise<void> {
 	let mediaId: string | undefined;
 	let privateMediaId: string | undefined;
 	let privateLocalMediaId: string | undefined;
+	let fieldMediaId: string | undefined;
+	let uploadFieldPostId: string | undefined;
 	let token: string | undefined;
 
 	try {
@@ -106,6 +108,10 @@ async function main(): Promise<void> {
 		unauthenticatedForm.set('_payload', JSON.stringify({ alt: 'unauthorized' }));
 		unauthenticatedForm.set('file', new File(['denied'], 'denied.txt', { type: 'text/plain' }));
 		await expectError(await multipart('/api/media', undefined, unauthenticatedForm), 403, /not allowed/i);
+		const missingRequiredFieldForm = new FormData();
+		missingRequiredFieldForm.set('_payload', JSON.stringify({}));
+		missingRequiredFieldForm.set('file', new File(['missing alt'], `missing-alt-${uuid}.txt`, { type: 'text/plain' }));
+		await expectError(await multipart('/api/media', token, missingRequiredFieldForm), 400, /Alt es obligatorio/i);
 
 		const uploadForm = new FormData();
 		uploadForm.set('_payload', JSON.stringify({ alt: 'REST upload integration test' }));
@@ -121,6 +127,73 @@ async function main(): Promise<void> {
 		assert.equal(created.alt, 'REST upload integration test');
 		assert.equal(created.url, `/api/media/${mediaId}/file/http-${uuid}.txt`);
 		assert.equal('storageKey' in created, false);
+
+		console.log('[HTTP] upload field options and reference lifecycle');
+		const fieldMedia = await flexicms.create({
+			collection: 'media',
+			data: { alt: 'Local API upload field integration' },
+			file: uploadInput(`field-${uuid}.txt`, 'Local API upload field bytes'),
+		});
+		fieldMediaId = String(fieldMedia.id);
+		const uploadFieldOptionsResponse = await request('/api/admin/upload-field/options', {
+			method: 'POST',
+			headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+			body: JSON.stringify({
+				ownerCollection: 'posts',
+				fieldPath: 'post_image',
+				data: {},
+				siblingData: {},
+				operation: 'create',
+				relationTo: 'media',
+				includeCreateFields: true,
+				validateSelected: true,
+				selected: [{ relationTo: 'media', id: fieldMediaId }],
+			}),
+		});
+		assert.equal(uploadFieldOptionsResponse.status, 200, await uploadFieldOptionsResponse.clone().text());
+		const uploadFieldOptions = await uploadFieldOptionsResponse.json() as {
+			targets?: Array<{ slug: string; canCreate: boolean }>;
+			createFields?: Array<{ name: string; required: boolean }>;
+			selectedDocs?: Array<{ relationTo: string; doc: Record<string, unknown> }>;
+		};
+		assert.equal(uploadFieldOptions.targets?.find((target) => target.slug === 'media')?.canCreate, true);
+		assert.deepEqual(uploadFieldOptions.createFields?.map((field) => ({ name: field.name, required: field.required })), [
+			{ name: 'alt', required: true },
+		]);
+		assert.equal(uploadFieldOptions.selectedDocs?.[0]?.doc.id, fieldMediaId);
+
+		const ownerPost = await flexicms.create({
+			collection: 'posts',
+			data: {
+				title: `Upload field ${uuid}`,
+				slug: `upload-field-${uuid}`,
+				zone: 'zone',
+				zone_2: 'zone-2',
+				address: { city: 'Test city' },
+				gallery: [{ url: 'https://example.com/image.png' }],
+				layout: [{ blockType: 'quote', text: 'Upload field integration' }],
+				post_image: [fieldMediaId],
+			},
+		});
+		uploadFieldPostId = String(ownerPost.id);
+		const ownerPostAtDepthZero = await flexicms.findByID({ collection: 'posts', id: uploadFieldPostId, depth: 0 });
+		assert.deepEqual(ownerPostAtDepthZero?.post_image, [fieldMediaId]);
+		await flexicms.update({ collection: 'posts', id: uploadFieldPostId, data: { post_image: [] } });
+		assert.ok(await flexicms.findByID({ collection: 'media', id: fieldMediaId }), 'Removing a reference must not delete its upload.');
+
+		console.log('[HTTP] multipart payload cannot supply a local filePath');
+		const filePathCreateForm = new FormData();
+		filePathCreateForm.set('_payload', JSON.stringify({ alt: 'filePath must not be accepted', filePath: 'secret.txt' }));
+		filePathCreateForm.set('file', new File(['ignored bytes'], `ignored-${uuid}.txt`, { type: 'text/plain' }));
+		await expectError(await multipart('/api/media', token, filePathCreateForm), 400, /cannot include "filePath"/i);
+
+		const filePathUpdateForm = new FormData();
+		filePathUpdateForm.set('_payload', JSON.stringify({ alt: 'filePath must not be accepted', filePath: 'secret.txt' }));
+		filePathUpdateForm.set('file', new File(['ignored replacement'], `ignored-replacement-${uuid}.txt`, { type: 'text/plain' }));
+		await expectError(await multipart(`/api/media/${mediaId}`, token, filePathUpdateForm, 'PATCH'), 400, /cannot include "filePath"/i);
+		const unchangedAfterFilePathAttempt = await flexicms.findByID({ collection: 'media', id: mediaId, showHiddenFields: true });
+		assert.equal(unchangedAfterFilePathAttempt?.filename, `http-${uuid}.txt`);
+		assert.equal(unchangedAfterFilePathAttempt?.alt, 'REST upload integration test');
 
 		console.log('[HTTP] legacy/canonical serving, public read access, and rename redirect');
 		const legacyResponse = await request(`/api/media/${mediaId}/file`);
@@ -214,6 +287,40 @@ async function main(): Promise<void> {
 		assert.equal(privateReplacementBody.doc?.alt, localPrivateUpdatedDoc.alt);
 		assert.deepEqual(privateReplacementBody.doc?.hookTrace, localPrivateUpdatedDoc.hookTrace);
 
+		console.log('[HTTP] REST and Local API regular updates preserve uploads and hooks');
+		const localBeforeRegularUpdate = await flexicms.findByID({ collection: privateSlug, id: privateLocalMediaId, showHiddenFields: true });
+		const restBeforeRegularUpdate = await flexicms.findByID({ collection: privateSlug, id: privateMediaId, showHiddenFields: true });
+		assert.ok(localBeforeRegularUpdate && restBeforeRegularUpdate);
+		const objectsBeforeRegularUpdate = (await readdir(privateStorageDir)).sort();
+		const regularUpdateAlt = `regular-update-${uuid}`;
+		const localRegularUpdated = await flexicms.update({
+			collection: privateSlug,
+			id: privateLocalMediaId,
+			data: { alt: regularUpdateAlt },
+		});
+		assert.ok(!('docs' in localRegularUpdated));
+		const localRegularUpdatedDoc = localRegularUpdated as Record<string, unknown>;
+		assert.equal(localRegularUpdatedDoc.alt, `changed:validated:${regularUpdateAlt}`);
+		assert.deepEqual(localRegularUpdatedDoc.hookTrace, expectedUploadHookTrace('update'));
+
+		const regularUpdateResponse = await request(`/api/${privateSlug}/${privateMediaId}`, {
+			method: 'PATCH',
+			headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+			body: JSON.stringify({ alt: regularUpdateAlt }),
+		});
+		assert.equal(regularUpdateResponse.status, 200, await regularUpdateResponse.clone().text());
+		const regularUpdateBody = (await regularUpdateResponse.json()) as { doc?: Record<string, unknown> };
+		assert.equal(regularUpdateBody.doc?.alt, localRegularUpdatedDoc.alt);
+		assert.deepEqual(regularUpdateBody.doc?.hookTrace, localRegularUpdatedDoc.hookTrace);
+
+		const localAfterRegularUpdate = await flexicms.findByID({ collection: privateSlug, id: privateLocalMediaId, showHiddenFields: true });
+		const restAfterRegularUpdate = await flexicms.findByID({ collection: privateSlug, id: privateMediaId, showHiddenFields: true });
+		assert.equal(localAfterRegularUpdate?.storageKey, localBeforeRegularUpdate.storageKey);
+		assert.equal(restAfterRegularUpdate?.storageKey, restBeforeRegularUpdate.storageKey);
+		assert.equal(localAfterRegularUpdate?.filename, localBeforeRegularUpdate.filename);
+		assert.equal(restAfterRegularUpdate?.filename, restBeforeRegularUpdate.filename);
+		assert.deepEqual((await readdir(privateStorageDir)).sort(), objectsBeforeRegularUpdate);
+
 		console.log('[HTTP] hook failures leave documents and storage unchanged');
 		const localBeforeFailure = await flexicms.findByID({ collection: privateSlug, id: privateLocalMediaId, showHiddenFields: true });
 		assert.ok(localBeforeFailure);
@@ -296,6 +403,23 @@ async function main(): Promise<void> {
 		const oversizedBodyResponse = await requestWithOversizedBody('/api/media', requestSizeLimit);
 		await expectError(oversizedBodyResponse, 413, /Request body exceeds/i);
 
+		console.log('[HTTP] remove file preserves the upload document and respects update access');
+		await expectError(await request(`/api/media/${mediaId}/file`, { method: 'DELETE' }), 403, /not allowed/i);
+		const removeFileResponse = await request(`/api/media/${mediaId}/file`, {
+			method: 'DELETE',
+			headers: authHeaders(token),
+		});
+		assert.equal(removeFileResponse.status, 200, await removeFileResponse.clone().text());
+		const removeFileBody = (await removeFileResponse.json()) as { doc?: Record<string, unknown> };
+		assert.equal(removeFileBody.doc?.id, mediaId);
+		assert.equal(removeFileBody.doc?.filename, null);
+		assert.equal(removeFileBody.doc?.alt, 'REST replacement integration test');
+		assert.equal(removeFileBody.doc?.url, undefined);
+		const documentAfterFileRemoval = await request(`/api/media/${mediaId}`);
+		assert.equal(documentAfterFileRemoval.status, 200);
+		const removedFileResponse = await request(`/api/media/${mediaId}/file`);
+		assert.equal(removedFileResponse.status, 404);
+
 		console.log('[HTTP] missing Media returns 404');
 		const missingResponse = await request(`/api/media/${randomUUID()}/file/absent.txt`);
 		assert.equal(missingResponse.status, 404);
@@ -310,6 +434,12 @@ async function main(): Promise<void> {
 		}
 		if (privateLocalMediaId) {
 			await flexicms.delete({ collection: 'uploads-http-private-media', id: privateLocalMediaId }).catch(() => undefined);
+		}
+		if (uploadFieldPostId) {
+			await flexicms.delete({ collection: 'posts', id: uploadFieldPostId }).catch(() => undefined);
+		}
+		if (fieldMediaId) {
+			await flexicms.delete({ collection: 'media', id: fieldMediaId }).catch(() => undefined);
 		}
 		if (userId) {
 			await flexicms.delete({ collection: 'users', id: userId }).catch(() => undefined);

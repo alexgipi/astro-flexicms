@@ -2,14 +2,14 @@
 
 Análisis de la implementación actual y enfoque para implementar `spec.md`.
 
-- **Última actualización:** 2026-09-25
-- **Estado:** implementación parcial verificada. Configuración básica, storage local, Local API, parser REST multipart, serving protegido, URLs descriptivas/renombrado, Image Sizes con Sharp opcional y `adminThumbnail` están implementados. Hay cobertura HTTP inicial de las rutas Astro; un body realmente sobredimensionado y la denegación `read` se prueban por el dispatcher HTTP, incluyendo filename obsoleto sin redirect. Los tests core cubren además fallo de `put` de una variante y fallo de `db.update` durante replace, verificando cleanup de objetos nuevos y conservación del estado previo; al borrar, se prueba el fallo de una variante, el log de su storage key y el reintento. Los tests HTTP comparan hooks de create/replace por REST y Local API y aseguran que un error de `beforeChange` no altera documento ni storage. Pendientes principales: otros fallos parciales DB/storage/adapters, más paridad de hooks, opciones Admin, picker/populate del field y adapters externos. `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build` pasan según `tasks.md`.
+- **Última actualización:** 2026-09-26
+- **Estado:** implementación parcial verificada. Configuración básica, storage local, Local API, parser REST multipart, serving protegido, URLs descriptivas/renombrado, Image Sizes con Sharp opcional y Admin de colección están implementados. La cobertura HTTP prueba límites, access control y rutas Astro; REST multipart rechaza `filePath` en create/replace y REST/Local API comparan hooks en create/replace/update regular. El core cubre fallos de DB/storage en create, replace y delete, incluido cleanup fallido tras replace exitoso con log/reintento, keys únicas e idempotencia ante objetos ausentes. También se verifica que uploads opcionales sin archivo admiten create/read/update. La cobertura base está cerrada para el adapter local y las rutas implementadas. `removeUploadFile`/`DELETE /api/{collection}/{id}/file` quitan el binario y metadatos sin eliminar el documento; `hideRemoveFile` oculta quitar y reemplazar un archivo existente sin ocultar las acciones para eliminar documentos. El field referencial ya cuenta con picker/modal, preview que usa primero el objeto populado, fallback de hidratación, selección existente, captura de los campos requeridos con control compatible y bloqueo de los tipos complejos en la subida rápida; `unique` + `hasMany` está restringido en config y sus pruebas Local API, HTTP y de componentes están cerradas. También siguen pendientes compatibilidad de prefixes, runtime de `disableAccessControl`/`generateURL` y adapters externos.
 
 ## Estado actual
 
-- `type: 'upload'` sigue siendo un placeholder para el field referencial, pero el sistema de colección `upload: true | UploadConfig` y sus metadatos ya están implementados.
+- El sistema de colección `upload: true | UploadConfig`, sus metadatos y la implementación base del field referencial `type: 'upload'` están implementados. El field selecciona uploads existentes en un modal, muestra directamente el objeto populado si está disponible, sube nuevos por el create normal y captura en `_payload` los campos requeridos con control compatible del destino.
 - `FlexiCms.create`/`update` aceptan `file` y `filePath`; el almacenamiento local y la limpieza del ciclo de vida están integrados con la Local API.
-- REST admite multipart `file` + `_payload` en las rutas estándar y delega create/update en la Local API. `scripts/uploads-http-test.ts` verifica por HTTP create, reemplazo, rename, forma de respuesta, errores de parser y límites; quedan casos de paridad y fallos parciales.
+- REST admite multipart `file` + `_payload` en las rutas estándar y delega create/update en la Local API. `scripts/uploads-http-test.ts` verifica por HTTP create, reemplazo, rename, forma de respuesta, errores de parser y límites, rechaza `filePath` en create/replace y compara hooks también en updates regulares.
 - El serving protegido conserva `GET /api/{collection}/{id}/file` y añade la ruta descriptiva por ID + filename, canonicalizada con `308`; el test HTTP verifica ambas rutas, redirect, 404 y denegación `read` por dispatcher con una colección privada fixture, incluyendo que filename obsoleto no revele `Location`. Faltan casos de error de adapters.
 - El tipo público `UploadStorageAdapter` ya existe en `src/lib/flexi/types.ts`. El adapter local está en core; no existen paquetes `@flexicms/storage-*` en `packages/`.
 
@@ -17,28 +17,25 @@ Análisis de la implementación actual y enfoque para implementar `spec.md`.
 
 | # | Brecha | Requisitos | Impacto |
 | --- | --- | --- | --- |
-| G2 | Cobertura de integración REST/access y fallos parciales incompleta | U3–U6 | `pnpm test:uploads:http` cubre rutas Astro, multipart, permisos de escritura, serving público, un body sobredimensionado real y read denegado a través del dispatcher; la prueba usa una colección privada fixture para comprobar los handlers legacy/canónico y filename obsoleto. `pnpm test:uploads` cubre fallos de `put` de variante y `db.update` en replace con cleanup y conservación del estado anterior. Faltan otros fallos DB/storage/adapters y paridad de hooks en más escenarios |
-| G3 | El field referencial `type: 'upload'` no tiene picker/populate | field spec | Los documentos aún no pueden seleccionar referencias desde Admin |
+| G3 | Cerrada — el field referencial captura los campos requeridos con control compatible, bloquea los tipos complejos, restringe `unique` + `hasMany` y tiene pruebas Local API, HTTP y de componentes | field spec | — |
 | G4 | Los adapters externos no están implementados; `generateURL` solo existe en el tipo y no se consume en runtime | storage-adapters spec | Solo está disponible el storage local del core |
-| G5 | Algunas opciones Admin no se aplican, incluido `hideRemoveFile` | U1/U7 | La opción se valida y se pasa como metadata, pero el formulario no la usa |
 
 ## Enfoque por capas
 
 1. **Implementado — Contrato y tipos:** `UploadConfig`, límites globales, `UploadFileInput` y `UploadStorageAdapter` están definidos/exportados; la config upload valida opciones y campos gestionados.
-2. **Implementado — Storage y lifecycle:** storage local, keys independientes del filename, normalización y operaciones de objeto están integrados. Las variantes se persisten por objeto. Se prueban fallos de `put` de variante y `db.update` durante replace, con cleanup de objetos nuevos y conservación del estado previo; al borrar, el test verifica que un fallo de variante se registra con la clave y admite reintento. Faltan casos de collisions, retries generales y otros fallos.
-3. **Implementado — Local API:** `file`/`filePath`, validación, hooks/access y ciclo de vida básico de create/update/delete están integrados. Se prueba la paridad de hooks para create/replace de uploads y que un error en `beforeChange` no almacena el nuevo archivo; faltan otros hooks, transacciones y fallos parciales.
-4. **Implementado parcialmente — REST multipart:** parsea `file` + `_payload`, limita el body antes de `Request.formData()` y delega en Local API. Un body que supera realmente el límite ya se prueba por el dispatcher HTTP; también se compara la paridad de hooks para create/replace con Local API y el fallo de `beforeChange`. Sigue materializando los bytes en memoria; faltan tests de paridad HTTP en otros escenarios.
+2. **Implementado — Storage y lifecycle:** storage local, keys independientes del filename, normalización y operaciones de objeto están integrados. Las variantes se persisten por objeto. Se prueban collisions por filename, fallos de create/update/delete en DB y storage, cleanup después de replace con fallo, logs y retry de objetos huérfanos e idempotencia ante objetos ausentes. Queda pendiente ampliar cobertura de composición/backward compatibility de prefixes.
+3. **Implementado — Local API:** `file`/`filePath`, validación, hooks/access y ciclo de vida de create/update/delete están integrados. Se prueba paridad de hooks en create/replace y update regular, y que un error en `beforeChange` no almacena el nuevo archivo. La spec no incluye transacción distribuida; puede ampliarse cobertura de otros escenarios de hooks.
+4. **Implementado parcialmente — REST multipart:** parsea `file` + `_payload`, rechaza `filePath` en el payload, limita el body antes de `Request.formData()` y delega en Local API. Un body que supera realmente el límite se prueba por el dispatcher HTTP; se compara la paridad de hooks en create/replace y update regular, incluyendo el fallo de `beforeChange`. Sigue materializando los bytes en memoria; pueden añadirse más escenarios de paridad.
 5. **Implementado — Serving/access:** rutas legacy, descriptiva y de variantes, búsqueda por ID, access `read` y redirect `308` hacia el filename actual. Los tests HTTP prueban serving legacy/descriptivo y read denegado por dispatcher sin redirect ante filename obsoleto; faltan pruebas HTTP de variantes y errores de adapters.
 6. **Pendiente — Adapters externos:** crear paquetes conforme a `storage-adapters/spec.md`; el tipo del contrato y el adapter local ya existen.
-7. **Implementado parcialmente — Admin y field:** UI básica, preview, reemplazo, rename y bulk upload existen. Faltan opciones como `hideRemoveFile` y el picker/populate del field `upload`.
-8. **Parcial — Verificación ampliada:** hay tests core y pruebas HTTP contra Astro para las rutas de upload/serving. Un body real que supera el límite y read access denegado, incluido un filename obsoleto sin revelar `Location`, se prueban a través del dispatcher HTTP. Los fallos de `put` de variante y `db.update` durante replace ya se cubren en core. Completar otros fallos DB/storage/adapters y paridad de hooks.
+7. **Implementado — Admin y field:** UI básica, preview, reemplazo, rename y bulk upload existen. `removeUploadFile` quita el archivo manteniendo el documento; `hideRemoveFile` oculta quitar/reemplazar un archivo existente, pero permite seleccionar uno si el documento aún no tiene. Las acciones para eliminar documentos siguen independientes. El field `upload` tiene picker/modal, selección existente, populate, preview inmediato del objeto disponible, subida nueva mediante el create normal, captura de campos requeridos con control compatible y bloqueo de los tipos complejos. La cobertura se cierra con `test:upload-field:local-api`, `test:upload-field:http` y los checks de componentes, sin navegador.
+8. **Implementado para el adapter local — Verificación ampliada:** hay tests core y pruebas HTTP contra Astro para las rutas de upload/serving. Un body real que supera el límite y read access denegado, incluido un filename obsoleto sin revelar `Location`, se prueban a través del dispatcher HTTP. La matriz core cubre fallos parciales de DB/storage, cleanup/retry e idempotencia; errores de proveedores externos quedan para G4.
 
 ## Orden sugerido
 
-1. Completar cobertura REST HTTP, access control y fallos parciales de DB/storage (G2).
-2. Completar las opciones Admin pendientes (G5).
-3. Implementar picker/populate del field referencial según `../fields/upload/` (G3).
-4. Implementar adapters externos y decidir/implementar el uso runtime de `generateURL` según `storage-adapters/plan.md` (G4).
+1. Completado — cobertura base REST HTTP/access y fallos parciales de DB/storage para el adapter local.
+2. Completado — field referencial según `../fields/upload/`: campos requeridos con control compatible en `_payload`, bloqueo de tipos complejos, `unique` + `hasMany` restringido y pruebas del endpoint de opciones, create multipart y Local API. El picker/populate y la subida base por create normal ya están implementados.
+3. Implementar adapters externos y decidir/implementar el uso runtime de `generateURL` según `storage-adapters/plan.md` (G4).
 
 ## Riesgos
 
@@ -50,12 +47,14 @@ Análisis de la implementación actual y enfoque para implementar `spec.md`.
 
 ## Verificación
 
-Ya ejecutados y registrados como passing en `tasks.md`: `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build`.
+Los comandos `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build` figuran como ejecutados y passing en `tasks.md`.
 
-Pendiente para completar la spec:
+La cobertura registrada para el adapter local incluye create/reemplazo multipart, rechazo de `filePath`, errores del parser, límites, respuestas, serving, permisos, paridad de hooks en create/replace/update regular y fallos core de DB/storage con cleanup/reintento. También incluye `hideRemoveFile`, `removeUploadFile`, el comportamiento de documentos sin archivo, Image Sizes y `adminThumbnail`; consultar `tasks.md` para el detalle.
 
-- Completados parcialmente: tests REST HTTP de create/reemplazo multipart, errores del parser, límites de campo, respuestas y serving; hooks de create/replace se comparan con Local API. Ampliar la paridad a otros escenarios.
-- El body sobredimensionado y el read access denegado ya se prueban a través del dispatcher HTTP Astro. La denegación usa la colección fixture `uploads-http-private-media` y comprueba que un filename obsoleto no revela `Location`.
-- Los tests core verifican fallo de create en DB con cleanup, fallos de `put` de variante/`db.update` durante replace con conservación del estado previo y fallo de borrado de variante con clave registrada/reintento. El test HTTP compara hooks de create/replace por REST y Local API y confirma que un `beforeChange` fallido no cambia documento ni storage. Siguen pendientes otros errores de DB/storage/adapters.
-- Tests de opciones Admin y field referencial. Image Sizes y `adminThumbnail` tienen cobertura core en `pnpm test:uploads`.
-- Typecheck/tests por paquete cuando se implementen adapters externos.
+El field referencial se verifica con `pnpm test:upload-field` (config, runtime y componentes), `pnpm test:upload-field:local-api` y `pnpm test:upload-field:http` (requiere el dev server).
+
+Pendiente:
+
+- Ampliar la paridad de hooks/escenarios Local API y probar errores de adapters externos.
+- Añadir compatibilidad de prefixes y runtime de `disableAccessControl`/`generateURL`.
+- Añadir typecheck/tests por paquete cuando se implementen adapters externos.

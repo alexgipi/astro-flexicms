@@ -1,104 +1,122 @@
 # Spec Relationship Field — FlexiCMS
 
-- **Referencia:** `docs/fields/relationship.md` (Payload)
-- **Ámbito:** campo `relationship`: guarda la referencia (ID) a uno o varios documentos de otras colecciones, con populate por `depth`. Incluye relación polimórfica (`relationTo` array) y multi-valor (`hasMany`).
-- **Última actualización:** 2026-09-18
-- **Prerrequisitos:** `specs/fields/common/spec.md` y `specs/queries/depth/spec.md` (populate por profundidad).
+- **Referencia:** `docs/fields/relationship.md` (Payload), adaptada a FlexiCMS.
+- **Ámbito:** referencias a documentos de otras colecciones, persistencia, validación, populate por profundidad y edición desde Admin.
+- **Última actualización:** 2026-09-26
+- **Estado:** implementado el field relationship simple y polimórfico, `hasMany`, validación de referencias y filtros, persistencia por adapter, populate con control de lectura y picker Admin con búsqueda/orden/reordenamiento. La verificación automatizada cubre configuración y runtime con adapter simulado; faltan pruebas HTTP/UI del picker y round-trip de persistencia contra PostgreSQL y MongoDB.
+- **Prerrequisitos:** `../common/spec.md` y `../../queries/depth/spec.md`.
+- **Relacionado:** la relación inversa `join` se documenta en `../join/`.
 
 ## Contexto
 
-`relationship` es el campo de unión entre colecciones: en la BD guarda el ID (o array de IDs) del documento objetivo. Solo es un valor serializado (la subida de `join` para la relación inversa se documenta en `../join/`). El populate por `depth` ya existe en FlexiCMS (`src/lib/populate.ts`, spec `../queries/depth/`). En FlexiCMS hoy existe como tipo nativo `relation`; se renombra a `relationship`.
+`relationship` conecta una colección con otra. La forma simple persiste un ID o un array de IDs. La forma polimórfica conserva el discriminante de colección mediante `{ relationTo, value }`. Con profundidad positiva, FlexiCMS puede sustituir las referencias por los documentos relacionados. Esto es distinto de `upload`, que referencia documentos de colecciones upload y además ofrece preview/subida.
+
+El discriminante vigente es `relationship`; el antiguo nombre `relation` no forma parte del contrato actual.
 
 ## Requisitos
 
-### R1 — Tipo
+### R1 — Tipo y forma del valor
 
 ```ts
 interface RelationshipField extends FieldBase {
-	name: string;
-	type: 'relationship';
+  type: 'relationship';
+  relationTo: string | string[];
+  hasMany?: boolean;
+  maxDepth?: number;
+  filterOptions?: Where | RelationshipFilterOptionsFunction;
+  sortOptions?: SortKey[] | RelationshipSortOptionsFunction;
+  admin?: AdminField & { isSortable?: boolean };
 }
 ```
 
-- **R1.1** `relationTo: string | string[]`. String único → relación simple. Array → **polimórfica**.
-- **R1.2** `hasMany: boolean`. Único → almacena un ID. `hasMany: true` → array de IDs. Polimórfica + `hasMany` → cada ítem es `{ relationTo, value }`.
-- **R1.3** Valor en la API: single = `string \| null`; simple+`hasMany` = `string[]`; polimórfica = `{ relationTo, value }` (o array con `hasMany`).
-- **R1.4** `maxDepth`: `0` deja el ID crudo (sin populate); `> 0` populate hasta N niveles. Delegado a `../queries/depth/`.
+- **R1.1** `relationTo` es requerido. Un string identifica un destino simple; un array de slugs habilita destino polimórfico. Todos los destinos se validan contra las colecciones configuradas.
+- **R1.2** `hasMany` default `false`. Una referencia simple usa `string | null`; una relación simple multi usa `string[]`.
+- **R1.3** En una referencia polimórfica, cada elemento tiene forma `{ relationTo, value }`, donde `relationTo` debe estar entre los destinos configurados y `value` es un ID string. Con `hasMany`, el valor es un array de esas referencias.
+- **R1.4** `maxDepth: 0` desactiva el populate del field. Si se omite, el field utiliza la profundidad efectiva de la operación, limitada por el máximo global.
+- **R1.5** `filterOptions` puede ser un `Where` o callback que devuelve `Where | boolean`; `sortOptions` puede ser una lista de `SortKey` o callback. Los callbacks se ejecutan en servidor.
 
-### R2 — Opciones específicas
+**Estado:** implementado en los tipos y validación de config, incluidas relaciones polimórficas.
 
-| Opción | Aplica a | Default | Descripción |
+### R2 — Opciones de selección
+
+| Opción | Default | Descripción | Estado |
 | --- | --- | --- | --- |
-| `relationTo` \* | relationship | — | Colección(es) destino; requerido. |
-| `hasMany` | relationship | `false` | Multi-valor. |
-| `maxDepth` | relationship | `0` | Profundidad máxima de populate. |
-| `filterOptions` | relationship | — | Función `({ id, data, siblingData, operation, req, path }) => Where \| true` que restringe candidatos en el picker. |
-| `sortOptions` | relationship | — | Orden de los candidatos en el picker (función o `Where`). |
-| `admin.isSortable` | relationship | `true` | Reordenar ítems en `hasMany`. |
+| `relationTo` * | — | Colección(es) destino permitidas. | Implementado: destino simple y polimórfico. |
+| `hasMany` | `false` | Permite varias referencias. | Implementado. |
+| `maxDepth` | profundidad de la operación | Límite de populate de este field. | Implementado. |
+| `filterOptions` | — | Restringe candidatos y referencias aceptadas al guardar. | Implementado en endpoint Admin y Local API. |
+| `sortOptions` | — | Ordena candidatos del picker. | Implementado en endpoint Admin. |
+| `admin.isSortable` | `true` | Permite reordenar la selección múltiple. | Implementado en el picker. |
 
-_\* Obligatorio._
+El cliente no recibe funciones ejecutables de configuración. El endpoint Admin resuelve `filterOptions` y `sortOptions` desde la configuración del servidor.
 
-- `minDepth` se ignora (deprecated en Payload).
+### R3 — Configuración y validación
 
-### R3 — Validación default
+1. `validateConfig` requiere `relationTo`, comprueba que cada destino exista y valida `hasMany`, `filterOptions`, `sortOptions`, `admin.isSortable` y `maxDepth`. **Implementado.**
+2. Create/update de Local API comprueban que los IDs referenciados existan. Se valida la cardinalidad single/multi, la forma polimórfica y que cada destino esté permitido; el recorrido incluye campos anidados. **Implementado.**
+3. No hay una validación sintáctica UUID independiente: la existencia se determina consultando la colección destino. **Contrato actual.**
+4. `filterOptions` se aplica al listar opciones y también al guardar referencias, para evitar que un cliente eluda el picker. **Implementado para create/update y updateMany.**
+5. La validación de existencia consulta el adapter directamente. Esto verifica que el documento exista, pero no sustituye la autorización `access.read`; los resultados de lectura/populate y el picker sí aplican el acceso configurado. **Decisión actual:** no exigir permiso de lectura para crear una referencia válida, salvo que un `filterOptions` lo limite.
 
-1. `relationTo` referenciado en `validateConfig` debe existir entre las colecciones.
-2. Cada valor debe ser un ID string válido (UUID de FlexiCMS).
-3. Polimórfica: `{ relationTo, value }` con `relationTo` ∈ `relationTo` array.
-4. `access`/`filterOptions` del destino: el populate solo devuelve doc si el usuario tiene `read` (ver `../access-control/`).
+### R4 — Persistencia y populate
 
-### R4 — Comportamiento common y del motor de queries
+- PostgreSQL: relación simple single `TEXT`, relación simple `hasMany` `TEXT[]`; relación polimórfica `JSONB`.
+- MongoDB: relación simple como string/array de strings; polimórfica como objeto/array de objetos.
+- El casting conserva las formas contractuales; populate admite destinos simples y polimórficos, `hasMany`, `depth`, `maxDepth` y selección de campos del destino.
+- Si la operación solicita `overrideAccess: false`, populate comprueba el `access.read` del documento destino antes de devolverlo. Los destinos denegados/no encontrados se omiten (`null` en single y se excluyen del array). Cuando se omite el populate por profundidad, permanece el valor de referencia persistido.
+- `ensureColumns` agrega columnas ausentes, pero no convierte automáticamente una columna `TEXT` ya existente a `TEXT[]`. Para fields simple `hasMany` que ya tenían columna `TEXT`, `pnpm db:migrate-hasmany-arrays` convierte tanto IDs escalares como literales de array PostgreSQL al array nativo; debe ejecutarse explícitamente con backup de la base.
+- **Migración pendiente:** cambiar un field existente de relación simple a polimórfica cambia el tipo PostgreSQL esperado (`TEXT`/`TEXT[]` a `JSONB`); ese cambio no lo cubre la migración `hasMany`.
 
-- `index` → índice sobre el ID (BD).
-- `unique` → no más de un doc por valor (vigilar con `hasMany`).
-- Persistencia BD: `TEXT` (ID simple) o `TEXT[]` (`hasMany` simple); polimórfica → `JSONB` (cuando exista); mongo guarda el valor tal cual.
-- Populate: `populate.ts` ya filtra `type === 'relationship'` y resuelve `depth` y `select`/`limit`.
+### R5 — Admin
 
-## Ejemplos
+- `FieldRenderer` usa `RelationshipField.svelte`, que presenta las referencias seleccionadas por título (`useAsTitle` cuando está disponible) y recurre al ID.
+- El picker incluye búsqueda, selección single/multi, selector de colección para destinos polimórficos y controles para quitar/reordenar. `admin.isSortable: false` desactiva el reordenamiento.
+- `POST /api/admin/relationship-field/options` devuelve destinos/opciones y títulos, aplica `filterOptions`/`sortOptions`, y usa Local API con `overrideAccess: false` para proteger candidatos y referencias seleccionadas.
+- El picker envía referencias como IDs simples o `{ relationTo, value }`; el server vuelve a validar existencia y filtros al guardar.
+- **Cobertura pendiente:** no hay pruebas automatizadas HTTP/UI del ciclo completo del picker (incluyendo búsqueda, filtros, orden y permisos).
 
-### Simple
+## Ejemplos contractuales
+
+### Relación simple
 
 ```ts
 { name: 'author', type: 'relationship', relationTo: 'users', maxDepth: 1 }
 ```
 
-### Polimórfica
-
-```ts
-{
-	name: 'featuredMedia',
-	type: 'relationship',
-	relationTo: ['posts', 'images'],
-}
-```
-
-### HasMany
+### Relación múltiple simple
 
 ```ts
 { name: 'relatedPosts', type: 'relationship', relationTo: 'posts', hasMany: true, maxDepth: 1 }
 ```
 
-### Polimórfica + hasMany + filterOptions
+### Relación polimórfica
 
 ```ts
 {
-	name: 'links',
-	type: 'relationship',
-	relationTo: ['posts', 'pages'],
-	hasMany: true,
-	filterOptions: ({ siblingData }) => ({ status: { equals: 'published' } }),
+  name: 'featuredMedia',
+  type: 'relationship',
+  relationTo: ['posts', 'images'],
 }
 ```
 
-## Criterios de aceptación (Definition of Done)
+Un valor polimórfico single es `{ relationTo: 'images', value: 'document-id' }`; con `hasMany`, es un array de referencias con esa forma.
 
-- [ ] `RelationshipField` en la unión; renombrado `relation → relationship` aplicado (common Fase 0).
-- [ ] Simple, polimórfica y `hasMany` tipados y casteados (payload de API correcto).
-- [ ] `validateConfig`: `relationTo` requerido y existente; `maxDepth >= 0`; no mixturas con otras props.
-- [ ] Populate por `depth` con el motor existente.
-- [ ] Picker en el Admin con `filterOptions`/`sortOptions` (UI).
+## Verificación y Definition of Done
 
-## Desviaciones del contrato
+- [x] Tipos/configuración para relación simple y polimórfica, `hasMany`, filtros, orden y `admin.isSortable`.
+- [x] Casting y asignación de tipos PostgreSQL/MongoDB para relaciones simples y polimórficas.
+- [x] Validación de forma/cardinalidad, destinos/IDs existentes y campos anidados.
+- [x] `filterOptions` aplicado a la lista de candidatos y validado al escribir.
+- [x] Populate simple/polimórfico con depth, maxDepth, selección y `access.read`.
+- [x] Picker Admin con búsqueda, selección single/multi, destino polimórfico y reordenamiento opcional.
+- [x] Prueba runtime/config (`scripts/relationship-runtime-test.ts`) para config, casting, tipos PostgreSQL, referencias simples/polimórficas, filtros, referencias inválidas/nested y populate con acceso permitido/denegado.
+- [ ] Pruebas del endpoint/picker Admin para búsqueda, permisos, filtros, sorting, multi-select y callbacks.
+- [ ] Round-trip automatizado contra PostgreSQL y MongoDB (la prueba runtime actual no sustituye integración con los adapters reales).
+- [x] Permitir que la migración `db:migrate-hasmany-arrays` convierta columnas legacy `TEXT` de relationship simple con `hasMany` a `TEXT[]`, tanto desde literal de array como desde un ID escalar.
+- [ ] Definir y probar migración PostgreSQL al cambiar de simple a polimórfico.
 
-- No hay check de existencia del destino en `create` por defecto (Payload tampoco lo fuerza salvo config); queda documentado.
-- `admin.isRelatedCollection`/`backLink` (UI de listado relacionado) fuera de scope por ahora.
+## Decisiones de FlexiCMS
+
+- `relationship` persiste referencias; no crea ni elimina documentos relacionados.
+- La relación inversa se modela con `join`, no mediante escritura automática en el destino.
+- `admin.isRelatedCollection`/`backLink` y otras vistas inversas siguen fuera de alcance.

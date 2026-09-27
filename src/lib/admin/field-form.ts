@@ -73,17 +73,87 @@ export function formatDatetime(value: unknown): string {
 	return s.length >= 16 ? s.slice(0, 16) : s;
 }
 
-export function relationIds(value: unknown): string {
-	const pick = (v: unknown): string => {
-		if (v === null || v === undefined) return '';
-		if (typeof v === 'object') {
-			const id = (v as Record<string, unknown>).id;
-			return id === null || id === undefined ? '' : String(id);
+function referenceId(value: unknown): string | null {
+	if (value === null || value === undefined || value === '') return null;
+	if (typeof value === 'object' && !Array.isArray(value)) {
+		const id = (value as Record<string, unknown>).id;
+		return id === null || id === undefined || id === '' ? null : String(id);
+	}
+	return String(value);
+}
+
+function formatRelationshipDraft(field: CollectionField | FormFieldMeta, value: unknown): unknown {
+	const polymorphic = Array.isArray(field.relationTo);
+	const normalize = (item: unknown): unknown => {
+		if (polymorphic) {
+			if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+			const ref = item as Record<string, unknown>;
+			const id = referenceId(ref.value);
+			return typeof ref.relationTo === 'string' && id ? { relationTo: ref.relationTo, value: id } : null;
 		}
-		return String(v);
+		return referenceId(item) ?? '';
 	};
-	if (Array.isArray(value)) return value.map(pick).filter((s) => s.length > 0).join(', ');
-	return pick(value);
+	if (field.hasMany) return Array.isArray(value) ? value.map(normalize).filter((item) => item !== null && item !== '') : [];
+	if (value === null || value === undefined || value === '') return polymorphic ? null : '';
+	return normalize(value);
+}
+
+function serializeRelationshipDraft(field: CollectionField | FormFieldMeta, value: unknown): unknown {
+	const polymorphic = Array.isArray(field.relationTo);
+	const normalize = (item: unknown): unknown => {
+		if (polymorphic) {
+			if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+			const ref = item as Record<string, unknown>;
+			const id = referenceId(ref.value);
+			return typeof ref.relationTo === 'string' && id ? { relationTo: ref.relationTo, value: id } : null;
+		}
+		return referenceId(item);
+	};
+	if (field.hasMany) return Array.isArray(value) ? value.map(normalize).filter((item) => item !== null) : [];
+	if (value === null || value === undefined || value === '') return null;
+	return normalize(value);
+}
+
+function uploadRefId(value: unknown): string | null {
+	if (typeof value === 'string' && value !== '') return value;
+	if (value && typeof value === 'object' && !Array.isArray(value)) {
+		const id = (value as Record<string, unknown>).id;
+		return id === null || id === undefined || id === '' ? null : String(id);
+	}
+	return null;
+}
+
+function formatUploadDraft(field: CollectionField | FormFieldMeta, value: unknown): unknown {
+	const polymorphic = Array.isArray(field.relationTo);
+	const normalize = (item: unknown): unknown => {
+		if (polymorphic) {
+			if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+			const ref = item as Record<string, unknown>;
+			const relationTo = ref.relationTo;
+			const id = uploadRefId(ref.value);
+			return typeof relationTo === 'string' && id ? { relationTo, value: id } : null;
+		}
+		return uploadRefId(item) ?? '';
+	};
+	if (field.hasMany) return Array.isArray(value) ? value.map(normalize).filter((item) => item !== null && item !== '') : [];
+	if (value === null || value === undefined || value === '') return polymorphic ? null : '';
+	return normalize(value);
+}
+
+function serializeUploadDraft(field: CollectionField | FormFieldMeta, value: unknown): unknown {
+	const polymorphic = Array.isArray(field.relationTo);
+	const normalize = (item: unknown): unknown => {
+		if (polymorphic) {
+			if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+			const ref = item as Record<string, unknown>;
+			const id = uploadRefId(ref.value);
+			return typeof ref.relationTo === 'string' && id ? { relationTo: ref.relationTo, value: id } : null;
+		}
+		return uploadRefId(item);
+	};
+	if (field.hasMany) return Array.isArray(value) ? value.map(normalize).filter((item) => item !== null) : [];
+	if (value === null || value === undefined || value === '') return null;
+	return normalize(value);
 }
 
 export function jsonDraftValue(value: unknown): string {
@@ -169,7 +239,9 @@ export function formatDraftValue(
 		case 'date':
 			return formatDatetime(raw);
 		case 'relationship':
-			return relationIds(raw);
+			return formatRelationshipDraft(field, raw);
+		case 'upload':
+			return formatUploadDraft(field, raw);
 		case 'join':
 			// fields/join admin R5: campo virtual read-only; el valor ya es
 			// `{docs,hasNextPage,totalDocs?}` (Svelte no lo puede tocar).
@@ -293,13 +365,9 @@ const out: Record<string, unknown> = {};
 			return Number.isNaN(date.getTime()) ? null : date.toISOString();
 		}
 		case 'relationship':
-			if (field.hasMany === true) {
-				return String(raw ?? '')
-					.split(',')
-					.map((s) => s.trim())
-					.filter((s) => s.length > 0);
-			}
-			return raw === '' || raw === null || raw === undefined ? null : String(raw);
+			return serializeRelationshipDraft(field, raw);
+		case 'upload':
+			return serializeUploadDraft(field, raw);
 		case 'join':
 			// fields/join admin R5: nunca se envía al servidor (campo virtual).
 			return undefined;

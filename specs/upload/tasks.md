@@ -2,8 +2,8 @@
 
 Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, `../fields/upload/tasks.md` y `../local-api/tasks.md`.
 
-- **Última actualización:** 2026-09-25
-- **Estado:** core local, Local API, parser REST, serving proxy, URLs descriptivas/renombrado e Image Sizes implementados. Los tests HTTP cubren denegación `read` en las rutas Astro legacy/canónica y que filenames obsoletos no redirijan antes del access check usando una colección privada fixture. En create, verifican cleanup de original y variantes ante fallo de DB; en replace con variantes, verifican cleanup de objetos nuevos y conservación del documento/objetos anteriores ante fallos de `put` y `db.update`; al borrar, cubren fallo de variante con log y reintento. REST y Local API también se comparan en hooks de create/replace y en errores de `beforeChange` sin cambios ni objetos huérfanos. Siguen pendientes otros fallos parciales y errores de adapters. `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build` pasan. También siguen pendientes opciones Admin incompletas, field referencial y adapters externos.
+- **Última actualización:** 2026-09-26
+- **Estado:** core local, Local API, parser REST limitado, serving proxy, URLs descriptivas/rename, Image Sizes y Admin de colección implementados. G2 está cerrado para el adapter local y las rutas actuales; no implica conformidad de adapters externos. El field referencial recoge campos escalares requeridos y bloquea tipos complejos no soportados; hay cobertura HTTP del endpoint de opciones y del ciclo Local API → referencia → quitar referencia. Pendientes: controles para campos complejos, prueba visual del modal, compatibilidad de prefixes, runtime de `disableAccessControl`/`generateURL` y adapters externos.
 
 ## Fase 1 — Contrato y configuración (U1/U2)
 
@@ -18,7 +18,7 @@ Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, 
 - [x] Implementar normalización de filename, detección de contenido/MIME, metadata y validación antes de persistir.
 - [x] Implementar create, replace y delete con orden seguro, cleanup idempotente y logging de objetos huérfanos.
 - [x] Añadir tests básicos de filename/traversal, MIME, límite de archivo y lifecycle Local API create/replace/delete.
-- [ ] Añadir tests de collisions, composición/backward compatibility de prefixes, retries generales y otros fallos parciales de storage/DB. Ya se cubren fallo de create en DB con cleanup de original/variantes, fallos de `put` de una variante y `db.update` durante replace, y fallo de delete de una variante con log de la clave/reintento.
+- [ ] Añadir tests de composición/backward compatibility de prefixes. Se cubren collisions (keys distintas para el mismo filename), retry tras fallos de limpieza, fallo de create DB con cleanup, fallos de `put`/`db.update` en replace, fallo de delete DB sin tocar storage, fallo de cleanup tras replace y fallo de delete de variante con log/reintento.
 
 ## Fase 3 — Local API (U3/U4; `local-api/spec.md`)
 
@@ -39,7 +39,7 @@ Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, 
 - [x] Añadir tests del parser multipart para `file` + `_payload`, duplicados y payload ausente.
 - [x] Añadir tests HTTP REST contra Astro para multipart create, forma de respuesta, PATCH multipart de reemplazo, rename JSON y errores de payload inválido/ausente, archivo duplicado, archivo requerido y archivo enviado a colección sin uploads.
 - [x] Verificar 403 al crear sin permisos, 413 por tamaño de campo vía HTTP y 413 al enviar un body realmente sobredimensionado a través del dispatcher HTTP Astro.
-- [ ] Completar casos REST pendientes: confirmar que `filePath` dentro de `_payload` se rechaza por HTTP y ampliar paridad de hooks más allá de create/replace.
+- [x] Confirmar por HTTP que `filePath` dentro de `_payload` se rechaza en create y replace, y ampliar la paridad de hooks REST/Local API a updates regulares.
 
 ## Fase 5 — Serving protegido (U6)
 
@@ -63,13 +63,19 @@ Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, 
 - [x] Generar URL descriptiva del original y URLs servibles de variantes; resolver `adminThumbnail` por nombre o callback server-side.
 - [x] UI Admin básica de archivo, preview del archivo persistido/seleccionado, rename y reemplazo.
 - [x] `bulkUpload` crea un documento por archivo usando el mismo endpoint/pipeline.
-- [ ] Completar opciones Admin pendientes (`hideRemoveFile` no está aplicado en el formulario).
-- [ ] Integrar `fields/upload`: picker, `filterOptions`, `displayPreview`, populate y validación (seguir `../fields/upload/tasks.md` por separado).
+- [x] Implementar `removeUploadFile` y `DELETE /api/{collection}/{id}/file`: quita el binario/metadatos y conserva el documento; usa access/hooks de update y cleanup seguro después de persistir. `hideRemoveFile` oculta la X y el selector `Reemplazar archivo` cuando ya hay un archivo, sin ocultar acciones para eliminar el documento en DocForm/tabla/tarjetas/lote; si no hay archivo, el selector permanece visible. Verificado por Local API, HTTP y compilación SSR.
+- [x] Implementar `fields/upload`: picker/modal de existentes, búsqueda, preview, selección single/multi/polimórfica, `filterOptions`, populate y validación; la carga abre una zona file-picker/drag-and-drop y envía multipart al create normal de la colección destino. Ver `../fields/upload/tasks.md`.
+- [x] Completar la UI para recoger y enviar los campos requeridos con control compatible de la colección destino en `_payload` (`json` con editor JSON).
+- [x] Bloquear la subida rápida cuando queda un campo requerido `array`, `blocks`, `group`, `relationship` o `upload`, con aviso que dirige a crear el documento desde su colección. No se implementarán controles para ellos en este scope.
+- [x] Añadir pruebas HTTP del endpoint de opciones y del ciclo Local API → referencia → quitar referencia sin borrar el documento upload.
+- [x] Cubrir el picker/modal sin navegador: `scripts/upload-field-http-test.ts` para endpoint de opciones, `createFields`, `access.create`, hooks, `filterOptions`, previews y serving con `?size=`; `scripts/upload-field-component-check.ts` compila ambos componentes con `svelte/compiler` y verifica el contrato del bloqueo.
 
 ## Fase 7 — Verificación global
 
 - [x] Añadir `scripts/uploads-test.ts` y el comando `pnpm test:uploads` para core Local API/storage/parser, image sizes, metadata, serving y limpieza de variantes.
 - [x] Añadir `scripts/uploads-http-test.ts` y `pnpm test:uploads:http` para cubrir las rutas Astro de REST/upload, permisos de escritura, límites, serving y rename.
-- [ ] Ampliar fallos parciales de storage/DB, lifecycle y paridad de hooks. El test core cubre fallo de create en DB, fallos de `put` de variante/`db.update` durante replace y fallo de delete de variante con log/reintento. REST y Local API se comparan para hooks en create/replace; un fallo de `beforeChange` no altera documento ni storage. El body sobredimensionado y la denegación `read` se prueban por el dispatcher HTTP Astro.
-- [ ] Verificar que documentos existentes sin file mantienen lecturas/updates regulares.
-- [x] `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build` pasan.
+- [x] Cubrir fallos parciales de storage/DB, lifecycle y paridad de hooks del core local. Los tests verifican fallo de create en DB con cleanup, fallos de `put`/`db.update` al reemplazar, fallo de delete DB sin tocar storage, fallo de cleanup del objeto anterior tras replace exitoso con log/reintento, fallo de delete de objeto con log/reintento, keys únicas e idempotencia cuando un objeto ya no existe. REST y Local API se comparan para hooks en create/replace y update regular; un `beforeChange` fallido no altera documento ni storage. El body sobredimensionado y la denegación `read` se prueban por el dispatcher HTTP Astro. La conformidad con proveedores externos queda en la fase de adapters.
+- [x] Verificar que documentos de una colección upload creados sin archivo mantienen lecturas y updates regulares.
+- [x] `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build` pasan; `scripts/ssr-check-docform.ts` verifica `hideRemoveFile` y `scripts/ssr-check-collection-view.ts` verifica que borrar documentos sea independiente.
+- [x] `scripts/upload-field-config-check.ts` verifica targets/configuración/serialización; `scripts/upload-field-runtime-test.ts` verifica casting, validación básica y populate con read denegado; `scripts/upload-field-local-api-test.ts` y `scripts/upload-field-http-test.ts` cubren el pipeline Local API y el endpoint de opciones/create multipart.
+- [ ] Añadir compatibilidad de prefixes y runtime de `disableAccessControl`/`generateURL`.

@@ -8,6 +8,7 @@ import { generateFieldName } from '../slug';
 import { resolveBlocks } from '../flexi/blocks';
 import { flattenContainerFields } from '../layout';
 import type { BlockConfig } from '../flexi/types';
+import type { SortKey, Where } from '../db';
 
 /**
  * Meta de cada campo que el formulario del Admin necesita para renderizar y
@@ -22,7 +23,9 @@ export interface FormFieldMeta {
 	required: boolean;
 	unique?: boolean;
 	hasMany?: boolean;
-	relationTo?: string;
+	relationTo?: string | string[];
+	maxDepth?: number;
+	displayPreview?: boolean;
 	writeProtected?: boolean;
 	/** Campo sintético `password` en colecciones con auth (F2.3). */
 	kind?: 'password';
@@ -89,7 +92,11 @@ export interface FormFieldMeta {
 	/** Slugs de bloques referenciados a nivel config (`blocks` debe estar vacío). */
 	blockReferences?: string[];
 	/** `filterOptions` serializada (blocks/spec R2/R4.4). */
-	filterOptions?: SerializedFieldFunction | null;
+	filterOptions?: Where | SerializedFieldFunction | null;
+	/** `sortOptions` estática o callback serializado de relationship. */
+	sortOptions?: SortKey[] | SerializedFieldFunction | null;
+	/** `admin.useAsTitle` por colección destino para mostrar referencias ya populadas. */
+	relationTitleFields?: Record<string, string>;
 	/** `relationTo` de `join` (colección objetivo, via client-field/list R2.2). */
 	joinTypeLabel?: string;
 	/** Columnas efectivas de la tabla de `join` (join/admin R5). */
@@ -122,6 +129,34 @@ export interface FormTabsMeta {
 	/** `admin.condition` de la pestaña serializada. */
 	condition?: SerializedFieldFunction | null;
 	fields: FormFieldMeta[];
+}
+
+export function requiredCreateFields(fields: readonly FormFieldMeta[]): FormFieldMeta[] {
+	const collect = (fieldList: readonly FormFieldMeta[], parentPath = ''): FormFieldMeta[] =>
+		fieldList.flatMap((field) => {
+			if (!field.allowedCreate || field.writeProtected) return [];
+			const fieldPath = [parentPath, field.name].filter(Boolean).join('.');
+
+			if (field.type === 'row' || field.type === 'collapsible') {
+				return collect(field.fields ?? [], parentPath);
+			}
+
+			if (field.type === 'tabs') {
+				return (field.tabs ?? []).flatMap((tab) =>
+					collect(tab.fields, tab.name ? [parentPath, tab.name].filter(Boolean).join('.') : parentPath),
+				);
+			}
+
+			if (field.type === 'group') {
+				const children = collect(field.fields ?? [], fieldPath);
+				if (children.length > 0) return children;
+			}
+
+			if (!field.required || field.defaultValue !== undefined) return [];
+			return [{ ...field, name: fieldPath }];
+		});
+
+	return collect(fields);
 }
 
 export interface FormUploadMeta {
@@ -232,6 +267,36 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 			return meta;
 		});
 	}
+	if (field.type === 'upload') {
+		withScalars.minRows = client.minRows;
+		withScalars.maxRows = client.maxRows;
+		withScalars.maxDepth = client.maxDepth;
+		withScalars.displayPreview = client.displayPreview;
+		withScalars.filterOptions = client.filterOptions as Where | SerializedFieldFunction | null | undefined;
+		withScalars.isSortable = client.admin?.isSortable;
+	}
+	if (field.type === 'relationship') {
+		const relationship = field as CollectionField & { filterOptions?: unknown; sortOptions?: unknown };
+		withScalars.isSortable = client.admin?.isSortable;
+		if (config) {
+			const targets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
+			const titleFields = Object.fromEntries(targets.flatMap((slug) => {
+				const titleField = config.collections.find((collection) => collection.slug === slug)?.admin?.useAsTitle;
+				return typeof titleField === 'string' ? [[slug, titleField]] : [];
+			}));
+			if (Object.keys(titleFields).length > 0) withScalars.relationTitleFields = titleFields;
+		}
+		if (typeof relationship.filterOptions === 'function') {
+			withScalars.filterOptions = serializeFieldFunction(relationship.filterOptions);
+		} else if (relationship.filterOptions && typeof relationship.filterOptions === 'object') {
+			withScalars.filterOptions = relationship.filterOptions as Where;
+		}
+		if (typeof relationship.sortOptions === 'function') {
+			withScalars.sortOptions = serializeFieldFunction(relationship.sortOptions);
+		} else if (Array.isArray(relationship.sortOptions)) {
+			withScalars.sortOptions = relationship.sortOptions as SortKey[];
+		}
+	}
 	if (field.type === 'blocks') {
 		const blocksField = field as {
 			labels?: { singular?: string; plural?: string };
@@ -301,7 +366,7 @@ function resolveJoinMeta(
 			name,
 			label: f?.label ?? (name === 'id' ? 'ID' : name),
 		};
-		if (f && (f.type === 'relationship' || f.type === 'upload') && f.relationTo) {
+		if (f && (f.type === 'relationship' || f.type === 'upload') && typeof f.relationTo === 'string') {
 			const related = config.collections.find((c) => c.slug === f.relationTo);
 			if (related?.admin?.useAsTitle) m.useAsTitle = related.admin.useAsTitle;
 		}

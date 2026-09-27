@@ -15,6 +15,7 @@ class MemoryDatabase implements DatabaseAdapter {
 	private tables = new Map<string, Map<string, Record<string, unknown>>>();
 	failCreateFor: string | null = null;
 	failUpdateFor: string | null = null;
+	failDeleteFor: string | null = null;
 
 	async tableExists(name: string): Promise<boolean> { return this.tables.has(name); }
 	async createTable(name: string, _fields: CollectionField[]): Promise<void> { this.tables.set(name, new Map()); }
@@ -74,6 +75,10 @@ class MemoryDatabase implements DatabaseAdapter {
 	}
 
 	async delete(name: string, id: string | number): Promise<Record<string, unknown> | null> {
+		if (this.failDeleteFor === name) {
+			this.failDeleteFor = null;
+			throw new Error(`simulated database delete failure: ${name}`);
+		}
 		const table = this.tables.get(name);
 		const row = table?.get(String(id));
 		if (!table || !row) return null;
@@ -159,12 +164,13 @@ async function main(): Promise<void> {
 				{ slug: 'image-media', label: 'Image Media', access: { read: () => true }, upload: { staticDir: join(root, 'image-storage'), imageSizes: { thumbnail: { width: 10, height: 10 }, card: { width: 20, height: 20 }, cover: { width: 10, height: 10, fit: 'cover' } }, adminThumbnail: 'thumbnail' }, fields: [] },
 				{ slug: 'failing-image-media', label: 'Failing Image Media', access: { read: () => true }, upload: { adapter: trackingAdapter, imageSizes: { thumbnail: { width: 10, height: 10 }, card: { width: 20, height: 20 } } }, fields: [] },
 				{ slug: 'private-media', label: 'Private Media', upload: { staticDir: join(root, 'private') }, access: { read: () => false }, fields: [] },
+				{ slug: 'optional-media', label: 'Optional Media', access: { read: () => true }, upload: { staticDir: join(root, 'optional-storage'), filesRequiredOnCreate: false, hideRemoveFile: true }, fields: [{ name: 'title', type: 'text' }] },
 				{ slug: 'plain', label: 'Plain', fields: [{ name: 'filename', type: 'text' }] },
 			],
 		};
 		const flexicms = createFlexicms(config);
 
-		const created = await flexicms.create({ collection: 'media', data: {}, file: file('hello.txt', 'hello upload') });
+		const created = await flexicms.create({ collection: 'media', data: { alt: 'Upload test' }, file: file('hello.txt', 'hello upload') });
 		assert.equal(created.filename, 'hello.txt');
 		assert.equal(created.mimeType, 'text/plain');
 		assert.equal(created.filesize, 12);
@@ -256,6 +262,40 @@ async function main(): Promise<void> {
 		assert.equal(trackedRenamedDoc.url, `/api/tracked-media/${trackedDoc.id}/file/tracked-renamed.txt`);
 		assert.deepEqual(adapterCalls, { put: 0, get: 0, delete: 0 });
 		assert.equal((await db.get('tracked-media', String(trackedDoc.id)))?.storageKey, trackedKey);
+
+		const removableDoc = await flexicms.create({ collection: 'tracked-media', data: {}, file: file('remove-me.txt', 'remove only the binary') });
+		const removableRaw = await db.get('tracked-media', String(removableDoc.id));
+		const removableKey = String(removableRaw?.storageKey);
+		adapterCalls.delete = 0;
+		db.failUpdateFor = 'tracked-media';
+		await assert.rejects(
+			() => flexicms.removeUploadFile({ collection: 'tracked-media', id: String(removableDoc.id) }),
+			/simulated database update failure/,
+		);
+		assert.equal((await db.get('tracked-media', String(removableDoc.id)))?.storageKey, removableKey);
+		assert.equal(adapterObjects.has(removableKey), true);
+		assert.equal(adapterCalls.delete, 0, 'Storage must remain intact when removing file metadata fails to persist.');
+
+		const removedFileDoc = await flexicms.removeUploadFile({ collection: 'tracked-media', id: String(removableDoc.id) });
+		assert.equal(removedFileDoc.id, removableDoc.id);
+		assert.equal(removedFileDoc.filename, null);
+		assert.equal(removedFileDoc.storageKey, undefined);
+		assert.equal(removedFileDoc.url, undefined);
+		assert.ok(await db.get('tracked-media', String(removableDoc.id)), 'Removing a file must preserve its document.');
+		assert.equal((await db.get('tracked-media', String(removableDoc.id)))?.storageKey, null);
+		assert.equal(adapterObjects.has(removableKey), false);
+		assert.equal(adapterCalls.delete, 1);
+
+		const collisionOne = await flexicms.create({ collection: 'tracked-media', data: {}, file: file('same-name.txt', 'first object') });
+		const collisionTwo = await flexicms.create({ collection: 'tracked-media', data: {}, file: file('same-name.txt', 'second object') });
+		const collisionOneKey = String((await db.get('tracked-media', String(collisionOne.id)))?.storageKey);
+		const collisionTwoKey = String((await db.get('tracked-media', String(collisionTwo.id)))?.storageKey);
+		assert.notEqual(collisionOneKey, collisionTwoKey);
+		assert.equal(new TextDecoder().decode(adapterObjects.get(collisionOneKey)?.data), 'first object');
+		assert.equal(new TextDecoder().decode(adapterObjects.get(collisionTwoKey)?.data), 'second object');
+		await flexicms.delete({ collection: 'tracked-media', id: String(collisionOne.id) });
+		await flexicms.delete({ collection: 'tracked-media', id: String(collisionTwo.id) });
+
 		await assert.rejects(
 			() => flexicms.update({ collection: 'media', id: String(created.id), data: { filename: '../unsafe.txt' } }),
 			/traversal/,
@@ -385,6 +425,81 @@ async function main(): Promise<void> {
 		});
 		assert.equal(adapterCalls.delete, 6);
 		for (const key of preservedKeys) assert.equal(adapterObjects.has(key), false);
+
+		const cleanupFailureDoc = await flexicms.create({
+			collection: 'failing-image-media',
+			data: {},
+			file: { name: 'cleanup-before.png', size: imageBytes.byteLength, mimeType: 'image/png', data: imageBytes },
+		});
+		const cleanupFailureRawBefore = await db.get('failing-image-media', String(cleanupFailureDoc.id));
+		assert.ok(cleanupFailureRawBefore);
+		const cleanupPreviousKeys = [
+			String(cleanupFailureRawBefore.storageKey),
+			...Object.values(cleanupFailureRawBefore.sizes as Record<string, Record<string, unknown>>).map((size) => String(size.storageKey)),
+		];
+
+		db.failDeleteFor = 'failing-image-media';
+		adapterCalls.delete = 0;
+		await assert.rejects(
+			() => flexicms.delete({ collection: 'failing-image-media', id: String(cleanupFailureDoc.id) }),
+			/simulated database delete failure/,
+		);
+		assert.ok(await db.get('failing-image-media', String(cleanupFailureDoc.id)));
+		assert.equal(adapterCalls.delete, 0, 'Storage must not be touched when the database delete fails.');
+		for (const key of cleanupPreviousKeys) assert.equal(adapterObjects.has(key), true);
+
+		const failedCleanupKey = cleanupPreviousKeys[1]!;
+		failDeleteKey = failedCleanupKey;
+		adapterCalls.put = 0;
+		adapterCalls.delete = 0;
+		const replacementCleanupLogs: unknown[][] = [];
+		const consoleErrorBeforeReplacement = console.error;
+		console.error = (...args: unknown[]) => replacementCleanupLogs.push(args);
+		let cleanupReplacement: Record<string, unknown>;
+		try {
+			const updated = await flexicms.update({
+				collection: 'failing-image-media',
+				id: String(cleanupFailureDoc.id),
+				data: {},
+				file: { name: 'cleanup-after.png', size: imageBytes.byteLength, mimeType: 'image/png', data: imageBytes },
+			});
+			assert.ok(!('docs' in updated));
+			cleanupReplacement = updated as Record<string, unknown>;
+		} finally {
+			console.error = consoleErrorBeforeReplacement;
+		}
+		assert.equal(cleanupReplacement.filename, 'cleanup-after.png');
+		const cleanupFailureRawAfter = await db.get('failing-image-media', String(cleanupFailureDoc.id));
+		assert.ok(cleanupFailureRawAfter);
+		const cleanupReplacementKeys = [
+			String(cleanupFailureRawAfter.storageKey),
+			...Object.values(cleanupFailureRawAfter.sizes as Record<string, Record<string, unknown>>).map((size) => String(size.storageKey)),
+		];
+		assert.notDeepEqual(cleanupReplacementKeys, cleanupPreviousKeys);
+		for (const key of cleanupPreviousKeys) assert.equal(adapterObjects.has(key), key === failedCleanupKey);
+		for (const key of cleanupReplacementKeys) assert.equal(adapterObjects.has(key), true);
+		assert.ok(replacementCleanupLogs.some(([message, details]) =>
+			message === 'Failed to remove previous upload after replacement.'
+			&& typeof details === 'object'
+			&& details !== null
+			&& 'error' in details
+			&& details.error instanceof AggregateError
+			&& details.error.message.includes(failedCleanupKey),
+		), 'Expected failed replace cleanup to be logged with the orphan storage key.');
+
+		await removeUpload({
+			collection: failingImageCollection,
+			storageKey: String(cleanupFailureRawBefore.storageKey),
+			storageAdapter: String(cleanupFailureRawBefore.storageAdapter),
+			sizes: cleanupFailureRawBefore.sizes,
+		});
+		for (const key of cleanupPreviousKeys) assert.equal(adapterObjects.has(key), false);
+		for (const key of cleanupReplacementKeys) assert.equal(adapterObjects.has(key), true);
+
+		adapterObjects.delete(cleanupReplacementKeys[0]!);
+		await flexicms.delete({ collection: 'failing-image-media', id: String(cleanupFailureDoc.id) });
+		assert.equal(await db.get('failing-image-media', String(cleanupFailureDoc.id)), null);
+		for (const key of cleanupReplacementKeys) assert.equal(adapterObjects.has(key), false);
 
 		const imageDoc = await flexicms.create({
 			collection: 'image-media',
@@ -566,6 +681,36 @@ async function main(): Promise<void> {
 			() => flexicms.create({ collection: 'media', data: {}, file: file('bad.exe', 'hello') }),
 			/unsafe|MIME type/,
 		);
+
+		const optionalMedia = await flexicms.create({ collection: 'optional-media', data: { title: 'metadata without a file' } });
+		assert.equal(optionalMedia.title, 'metadata without a file');
+		assert.equal('filename' in optionalMedia, false);
+		assert.equal('storageKey' in optionalMedia, false);
+		const optionalRead = await flexicms.findByID({ collection: 'optional-media', id: String(optionalMedia.id), showHiddenFields: true });
+		assert.equal(optionalRead?.title, 'metadata without a file');
+		assert.equal('filename' in (optionalRead ?? {}), false);
+		assert.equal('storageKey' in (optionalRead ?? {}), false);
+		const optionalUpdated = await flexicms.update({
+			collection: 'optional-media',
+			id: String(optionalMedia.id),
+			data: { title: 'updated metadata without a file' },
+		});
+		assert.equal((optionalUpdated as Record<string, unknown>).title, 'updated metadata without a file');
+		assert.equal('filename' in (optionalUpdated as Record<string, unknown>), false);
+		assert.equal('storageKey' in (optionalUpdated as Record<string, unknown>), false);
+		const optionalUpdatedRead = await flexicms.findByID({ collection: 'optional-media', id: String(optionalMedia.id), showHiddenFields: true });
+		assert.equal(optionalUpdatedRead?.title, 'updated metadata without a file');
+		assert.equal('filename' in (optionalUpdatedRead ?? {}), false);
+		assert.equal('storageKey' in (optionalUpdatedRead ?? {}), false);
+
+		const hiddenRemoveFileDoc = await flexicms.create({
+			collection: 'optional-media',
+			data: { title: 'API deletion remains available' },
+			file: file('api-delete.txt', 'server-side delete remains enabled'),
+		});
+		await flexicms.delete({ collection: 'optional-media', id: String(hiddenRemoveFileDoc.id) });
+		assert.equal(await db.get('optional-media', String(hiddenRemoveFileDoc.id)), null);
+
 		console.log('Uploads core checks passed.');
 	} finally {
 		await rm(root, { recursive: true, force: true });

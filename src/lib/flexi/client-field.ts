@@ -1,5 +1,6 @@
 import type { CollectionField, FieldType } from './types';
-import { validateFieldConfig } from './config-helpers';
+import type { Where } from '../db';
+import { isPlainWhere, validateFieldConfig } from './config-helpers';
 import { resolveBlocks } from './blocks';
 import {
 	serializeFieldFunction,
@@ -66,7 +67,7 @@ export interface ClientField {
 	required: boolean;
 	unique?: boolean;
 	hasMany?: boolean;
-	relationTo?: string;
+	relationTo?: string | string[];
 	maxDepth?: number;
 	writeProtected?: boolean;
 	hidden?: boolean;
@@ -96,7 +97,8 @@ export interface ClientField {
 	/** Slugs de bloques referenciados a nivel config (`blocks` debe estar vacío). */
 	blockReferences?: string[];
 	/** `filterOptions` serializada (R3.3/R4.4 blocks). */
-	filterOptions?: SerializedFieldFunction | null;
+	filterOptions?: Where | SerializedFieldFunction | null;
+	displayPreview?: boolean;
 }
 
 /** Pestaña de un campo `tabs` viajando al Admin (tabs/spec R3, serializable). */
@@ -225,6 +227,10 @@ export function toClientField(field: CollectionField): ClientField {
 		if (client.relationTo === undefined) delete client.relationTo;
 	}
 	if (field.maxDepth !== undefined) client.maxDepth = field.maxDepth;
+	else if (field.type === 'upload') client.maxDepth = 0;
+	if (field.type === 'upload' && typeof (field as { displayPreview?: unknown }).displayPreview === 'boolean') {
+		client.displayPreview = (field as { displayPreview: boolean }).displayPreview;
+	}
 	if (field.writeProtected === true) client.writeProtected = true;
 	if (field.hidden === true) client.hidden = true;
 	if (field.saveToJWT !== undefined) client.saveToJWT = field.saveToJWT;
@@ -290,6 +296,18 @@ export function toClientField(field: CollectionField): ClientField {
 		);
 	}
 
+	if (field.type === 'upload') {
+		const filterOptions = (field as { filterOptions?: unknown }).filterOptions;
+		if (
+			filterOptions !== undefined &&
+			typeof filterOptions !== 'function' &&
+			isPlainWhere(filterOptions) &&
+			isJsonSerializable(filterOptions)
+		) {
+			client.filterOptions = filterOptions as Where;
+		}
+	}
+
 	if (field.type === 'blocks') {
 		const bf = field as CollectionField & { blockReferences?: string[] };
 		const resolved = resolveBlocks(field);
@@ -318,16 +336,19 @@ export function toClientField(field: CollectionField): ClientField {
 	}
 
 	const admin = field.admin;
-	if (admin) {
+	if (admin || (field.type === 'upload' && field.hasMany === true)) {
 		const ca: ClientAdminField = {};
 		for (const key of ADMIN_WHITELIST) {
-			const value = (admin as Record<string, unknown>)[key];
+			const value = (admin as Record<string, unknown> | undefined)?.[key];
 			if (value !== undefined) (ca as Record<string, unknown>)[key] = value;
 		}
-		if (typeof admin.condition === 'function') {
+		if (field.type === 'upload' && field.hasMany === true && ca.isSortable === undefined) {
+			ca.isSortable = true;
+		}
+		if (typeof admin?.condition === 'function') {
 			ca.condition = serializeFieldFunction(admin.condition);
 		}
-		const rowLabel = (admin as Record<string, unknown>).rowLabel;
+		const rowLabel = (admin as Record<string, unknown> | undefined)?.rowLabel;
 		if (typeof rowLabel === 'function') {
 			ca.rowLabel = serializeFieldFunction(rowLabel);
 		} else if (rowLabel !== undefined) {
@@ -368,6 +389,16 @@ function hasFunction(value: unknown): boolean {
 	if (Array.isArray(value)) return value.some(hasFunction);
 	if (value && typeof value === 'object') return Object.values(value).some(hasFunction);
 	return false;
+}
+
+function isJsonSerializable(value: unknown): boolean {
+	if (hasFunction(value)) return false;
+	try {
+		JSON.stringify(value);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /**

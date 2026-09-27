@@ -142,6 +142,8 @@ export function defaultValidateType(
 		case 'radio':
 		case 'select':
 			return validateOptionsField(field, value);
+		case 'upload':
+			return validateUploadField(field, value);
 		case 'array': {
 			const arrayField = field as CollectionField & { minRows?: number; maxRows?: number };
 			const rows = Array.isArray(value) ? value : value === null || value === undefined ? [] : null;
@@ -226,6 +228,51 @@ export function defaultValidateType(
 	return true;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validateUploadField(field: CollectionField, value: unknown): true | string {
+	const upload = field as CollectionField & { minRows?: number; maxRows?: number };
+	const polymorphic = Array.isArray(field.relationTo);
+	const targets = polymorphic ? field.relationTo as unknown[] : [field.relationTo];
+	const empty = value === null || value === undefined || value === '';
+	if (field.hasMany) {
+		if (empty) {
+			return field.required === true ? requiredMsg(field) : true;
+		}
+		if (!Array.isArray(value)) return `El campo ${label(field)} debe ser un array de referencias`;
+		if (field.required === true && value.length === 0) return requiredMsg(field);
+		if (upload.minRows !== undefined && value.length < upload.minRows) {
+			return `El campo ${label(field)} debe tener al menos ${upload.minRows} uploads`;
+		}
+		if (upload.maxRows !== undefined && value.length > upload.maxRows) {
+			return `El campo ${label(field)} no puede superar ${upload.maxRows} uploads`;
+		}
+		for (const item of value) {
+			const result = validateUploadReference(targets, polymorphic, item);
+			if (result !== true) return result;
+		}
+		return true;
+	}
+	if (empty) return field.required === true ? requiredMsg(field) : true;
+	return validateUploadReference(targets, polymorphic, value);
+}
+
+function validateUploadReference(targets: unknown[], polymorphic: boolean, value: unknown): true | string {
+	let id: unknown = value;
+	if (polymorphic) {
+		if (!value || typeof value !== 'object' || Array.isArray(value)) {
+			return 'La referencia de upload polimórfica debe incluir relationTo y value';
+		}
+		const reference = value as Record<string, unknown>;
+		if (!targets.includes(reference.relationTo)) return 'La colección de destino no está permitida para este upload';
+		id = reference.value;
+	} else if (typeof value !== 'string') {
+		return 'La referencia de upload debe ser un ID string';
+	}
+	if (typeof id !== 'string' || !UUID_REGEX.test(id)) return 'La referencia de upload debe ser un UUID válido';
+	return true;
+}
+
 const validateOptionsField = (
 	field: CollectionField,
 	value: unknown,
@@ -261,6 +308,10 @@ export function validateFieldValue(
 	value: unknown,
 	ctx: ValidateContext,
 ): true | string {
+	if (field.type === 'upload') {
+		const result = defaultValidateType(field, value);
+		if (result !== true) return result;
+	}
 	if (field.validate !== undefined) {
 		const result = field.validate(value, ctx);
 		if (result === true || typeof result === 'string') return result;

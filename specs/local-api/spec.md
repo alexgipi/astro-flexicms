@@ -3,7 +3,7 @@
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
 - **Última actualización:** 2026-09-24
-- **Estado:** Local API CRUD implementada; soporte de archivos `file`/`filePath` pendiente y definido en `../upload/spec.md`.
+- **Estado:** Local API CRUD y lifecycle de uploads (`file`/`filePath` y `removeUploadFile`) implementados; el contrato específico se define en `../upload/spec.md`.
 - **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
@@ -13,7 +13,7 @@
 
 - **L1** `getFlexicms()` — importable en cualquier lugar (`src/lib/flexi/index.ts`, junto a `defineConfig`). Devuelve una instancia singleton de la Local API. Sin argumentos, carga la config del proyecto (`flexicms.config.ts`); acepta `getFlexicms({ config })` opcional (scripts, tests, multi-config). Equivalente a `getPayload({ config })` de Payload.
 - **L2** `req.flexicms` — dentro de hooks, access, validación y (futuros) custom endpoints, `req.flexicms` es la instancia con las operaciones disponibles (`req.flexicms.find`, `req.flexicms.sendEmail`, …), tal como se documenta en `docs/local-api/overview.md`. Sustituye al actual `FlexiCmsRef` minimal `{ config }` de `src/lib/flexi/context.ts`.
-- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`.
+- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`.
 - **L4** Threading de `req` — las operaciones aceptan `req?: Request` opcional y lo propagan a `req.flexicms`/`req.context` de hooks y access (parity con `docs/local-api/overview.md` § Transactions). Sin `req` la operación funciona igual, con un contexto sintético.
 
 ### 2. Opciones comunes (tabla de `docs/local-api/overview.md`)
@@ -32,6 +32,7 @@
 
 - **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth). La entrada de archivo `file`/`filePath` se especifica en L14.1 y `../upload/spec.md`; `duplicateFromID` sigue pendiente (requiere op `duplicate`).
 - **L14.1** En colecciones upload, `create` acepta `file?: UploadFileInput` o `filePath?: string` (mutuamente excluyentes); las reglas de required, límites, metadata, storage y errores se definen en `../upload/spec.md` U3–U5. `filePath` solo aplica en runtimes Node.
+- **L14.2** `removeUploadFile({ collection, id })` quita el binario/metadatos y conserva el documento. Respeta `update` access, hooks y lifecycle de storage según `../upload/spec.md` U3.11/U4.6.
 - **L15** `find` — lista paginada `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Acepta `where`, `sort`, `limit`, `page`, `depth`, `select`, `populate`, `pagination`. (Al recibir `pagination:false`, respuesta sin metadata de páginas.)
 - **L16** `findByID` — doc por `id`, o `null` con `disableErrors`. Acepta `depth`, `select`, `populate`, `showHiddenFields`.
 - **L17** `count` — `{ totalDocs }` sobre `where`.
@@ -76,7 +77,7 @@
 - [x] L5–L8: `overrideAccess`/`user`/`context`/`showHiddenFields`.
 - [x] L9–L11: `pagination:false`, `disableErrors`, `disableTransaction`.
 - [x] L14–L22: operaciones CRUD de colección completas para datos sin archivo.
-- [ ] L14.1/L19.1: entrada/reemplazo de archivos, cubiertos por `../upload/tasks.md`.
+- [x] L14.1/L19.1/L14.2: entrada, reemplazo y eliminación independiente del binario en colecciones upload, cubiertos por `../upload/tasks.md`.
 - [x] L23–L28: operaciones de auth.
 - [x] L29–L30: globals.
 - [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).

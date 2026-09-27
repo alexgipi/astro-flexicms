@@ -8,7 +8,7 @@
 		name: string;
 		label: string;
 		type: FieldType;
-		relationTo?: string;
+		relationTo?: string | string[];
 		hasMany?: boolean;
 	}
 
@@ -418,14 +418,24 @@
 	}
 
 	function renderRelation(field: FieldMeta, raw: unknown): string {
-		const useAsTitle = field.relationTo ? relatedUseAsTitle[field.relationTo] : undefined;
 		const describe = (ref: unknown): string => {
 			if (ref !== null && typeof ref === 'object') {
 				const obj = ref as Record<string, unknown>;
+				const relationTo = typeof obj.relationTo === 'string'
+					? obj.relationTo
+					: typeof field.relationTo === 'string'
+						? field.relationTo
+						: undefined;
+				const relatedDoc = obj.value !== null && typeof obj.value === 'object'
+					? obj.value as Record<string, unknown>
+					: obj;
+				const useAsTitle = relationTo ? relatedUseAsTitle[relationTo] : undefined;
 				if (useAsTitle) {
-					const t = obj[useAsTitle];
-					if (t !== undefined && t !== null && t !== '') return String(t);
+					const title = relatedDoc[useAsTitle];
+					if (title !== undefined && title !== null && title !== '') return String(title);
 				}
+				if (relatedDoc.id !== undefined) return String(relatedDoc.id);
+				if (obj.value !== undefined) return String(obj.value);
 				if (obj.id !== undefined) return String(obj.id);
 			}
 			if (ref === null || ref === undefined) return '';

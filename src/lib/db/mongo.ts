@@ -221,16 +221,28 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				if (field.required) required.push(field.name);
 				const multiString = (field.type === 'relationship' || field.type === 'select') && field.hasMany;
 				const multiNumber = field.type === 'number' && field.hasMany;
+				const polymorphicRelationship = field.type === 'relationship' && Array.isArray(field.relationTo);
+				const polymorphicRefType = (field.type === 'upload' || polymorphicRelationship) && Array.isArray(field.relationTo)
+					? {
+						bsonType: 'object',
+						required: ['relationTo', 'value'],
+						properties: { relationTo: { bsonType: 'string' }, value: { bsonType: 'string' } },
+					}
+					: null;
 				properties[field.name] =
 					field.type === 'json' || field.type === 'array' || field.type === 'blocks' || field.type === 'group'
 						? {}
 						: field.type === 'point'
 							? pointValidatorSpec()
-							: multiString
-								? { bsonType: 'array', items: { bsonType: 'string' } }
-								: multiNumber
-									? { bsonType: 'array', items: { bsonType: 'double' } }
-									: { bsonType: fieldBsonType(field.type) };
+							: (field.type === 'upload' || field.type === 'relationship') && field.hasMany
+								? { bsonType: 'array', items: polymorphicRefType ?? { bsonType: 'string' } }
+								: polymorphicRefType
+									? polymorphicRefType
+									: multiString
+										? { bsonType: 'array', items: { bsonType: 'string' } }
+										: multiNumber
+											? { bsonType: 'array', items: { bsonType: 'double' } }
+											: { bsonType: fieldBsonType(field.type) };
 			}
 			await database.createCollection(name, {
 				validator: {

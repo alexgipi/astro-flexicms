@@ -117,6 +117,11 @@ export interface DeleteOptions extends CommonOperationOptions {
 	where?: Where;
 }
 
+export interface RemoveUploadFileOptions extends CommonOperationOptions {
+	collection: string;
+	id: string | number;
+}
+
 /** Resultado multi-doc (update/delete por `where`): un error por fila incluye su id (L20/L22). */
 export interface ManyResult {
 	docs: Document[];
@@ -217,6 +222,7 @@ export type OperationArgs = {
 	create: CreateOptions;
 	update: UpdateOptions;
 	delete: DeleteOptions;
+	removeUploadFile: RemoveUploadFileOptions;
 	findGlobal: FindGlobalOptions;
 	updateGlobal: UpdateGlobalOptions;
 	auth: AuthOptions;
@@ -240,6 +246,7 @@ export interface FlexiCms {
 	create(args: CreateOptions): Promise<Document>;
 	update(args: UpdateOptions): Promise<UpdateResult>;
 	delete(args: DeleteOptions): Promise<DeleteResult>;
+	removeUploadFile(args: RemoveUploadFileOptions): Promise<Document>;
 	findGlobal(args: FindGlobalOptions): Promise<Document>;
 	updateGlobal(args: UpdateGlobalOptions): Promise<Document>;
 	auth(args: AuthOptions): Promise<AuthResult>;

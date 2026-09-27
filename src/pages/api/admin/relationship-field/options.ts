@@ -1,0 +1,210 @@
+import flexicmsConfig from '../../../../../flexicms.config';
+import type { APIRoute } from 'astro';
+import type { CollectionField, FlexiCmsRequest } from '../../../../lib/flexi/types';
+import type { SortKey, Where } from '../../../../lib/db';
+import { getCollection as getRawCollection, findFieldByPath } from '../../../../lib/flexi/config-helpers';
+import { createHookContext } from '../../../../lib/hooks/context';
+import { getFlexicms } from '../../../../lib/local-api';
+import { jsonError } from '../../../../lib/api/errors';
+import { handleLocalError } from '../../../../lib/local-api/errors';
+
+export const prerender = false;
+
+interface RelationshipRef {
+	relationTo: string;
+	id: string;
+}
+
+interface FilterArgs {
+	relationTo: string;
+	id?: string;
+	data: Record<string, unknown>;
+	siblingData: Record<string, unknown>;
+	operation: 'create' | 'update';
+	req: FlexiCmsRequest;
+	path: string;
+}
+
+const json = (data: unknown, status = 200): Response =>
+	new Response(JSON.stringify(data), {
+		status,
+		headers: { 'Content-Type': 'application/json' },
+	});
+
+function record(value: unknown): Record<string, unknown> | undefined {
+	return value !== null && typeof value === 'object' && !Array.isArray(value)
+		? value as Record<string, unknown>
+		: undefined;
+}
+
+function normalizedPath(value: string): string[] {
+	return value.split('.').filter((part) => part !== '' && !/^\d+$/.test(part));
+}
+
+function refs(value: unknown): RelationshipRef[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((item) => {
+		const ref = record(item);
+		return ref && typeof ref.relationTo === 'string' && typeof ref.id === 'string'
+			? [{ relationTo: ref.relationTo, id: ref.id }]
+			: [];
+	});
+}
+
+function titleFor(slug: string, doc: Record<string, unknown>): Record<string, unknown> {
+	const titleField = flexicmsConfig.collections.find((collection) => collection.slug === slug)?.admin?.useAsTitle;
+	const titleValue = titleField ? doc[titleField] : undefined;
+	const title = typeof titleValue === 'string' || typeof titleValue === 'number'
+		? String(titleValue)
+		: undefined;
+	return title ? { ...doc, __flexicmsTitle: title } : doc;
+}
+
+function validSort(value: unknown): SortKey[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((item) => {
+		const sort = record(item);
+		return sort && typeof sort.field === 'string' && (sort.direction === 'asc' || sort.direction === 'desc')
+			? [{ field: sort.field, direction: sort.direction }]
+			: [];
+	});
+}
+
+export const POST: APIRoute = async ({ request, locals }) => {
+	let body: Record<string, unknown>;
+	try {
+		body = await request.json() as Record<string, unknown>;
+	} catch {
+		return jsonError('Invalid JSON body', 400);
+	}
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonError('El body debe ser un objeto JSON', 400);
+
+	const ownerSlug = typeof body.ownerCollection === 'string' ? body.ownerCollection : '';
+	const fieldPath = typeof body.fieldPath === 'string' ? body.fieldPath : '';
+	if (!ownerSlug || !fieldPath) return jsonError('Faltan ownerCollection o fieldPath', 400);
+
+	const owner = getRawCollection(flexicmsConfig, ownerSlug);
+	if (!owner) return jsonError(`Unknown collection: ${ownerSlug}`, 404);
+	const field = findFieldByPath(owner.fields, normalizedPath(fieldPath));
+	if (!field || field.type !== 'relationship' || !field.relationTo) {
+		return jsonError('El path no corresponde a un field relationship', 400);
+	}
+
+	const targetSlugs = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
+	const requestedTarget = typeof body.relationTo === 'string' ? body.relationTo : undefined;
+	if (requestedTarget && !targetSlugs.includes(requestedTarget)) {
+		return jsonError('La colección no está permitida para este field relationship', 400);
+	}
+	if (body.operation !== 'create' && body.operation !== 'update') {
+		return jsonError("'operation' debe ser 'create' o 'update'", 400);
+	}
+	const user = locals.user ?? null;
+	const flexicms = getFlexicms();
+	const context = createHookContext();
+	const operation = body.operation;
+	const data = record(body.data) ?? {};
+	const siblingData = record(body.siblingData) ?? data;
+	const search = typeof body.search === 'string' ? body.search.trim().slice(0, 100) : undefined;
+	const selected = refs(body.selected);
+	const relationship = field as CollectionField & { filterOptions?: unknown; sortOptions?: unknown };
+	const filter = relationship.filterOptions;
+	const sortOptions = relationship.sortOptions;
+
+	async function filterFor(relationTo: string, id?: string): Promise<Where | true | false> {
+		if (typeof filter === 'function') {
+			return await (filter as (args: FilterArgs) => Where | boolean)({
+				relationTo,
+				...(id ? { id } : {}),
+				data,
+				siblingData,
+				operation,
+				req: request as FlexiCmsRequest,
+				path: fieldPath,
+			});
+		}
+		if (filter && typeof filter === 'object' && !Array.isArray(filter)) return filter as Where;
+		return true;
+	}
+
+	async function sortFor(relationTo: string): Promise<SortKey[] | undefined> {
+		if (typeof sortOptions === 'function') {
+			return validSort(await (sortOptions as (args: Omit<FilterArgs, 'id'>) => unknown)({
+				relationTo,
+				data,
+				siblingData,
+				operation,
+				req: request as FlexiCmsRequest,
+				path: fieldPath,
+			}));
+		}
+		return Array.isArray(sortOptions) ? validSort(sortOptions) : undefined;
+	}
+
+	try {
+		const targets = targetSlugs.flatMap((slug) => {
+			const targetCollection = flexicmsConfig.collections.find((collection) => collection.slug === slug);
+			return targetCollection ? [{ slug, label: targetCollection.label }] : [];
+		});
+		let docs: Record<string, unknown>[] = [];
+
+		if (requestedTarget) {
+			const targetFilter = await filterFor(requestedTarget);
+			if (targetFilter !== false) {
+				const result = await flexicms.find({
+					collection: requestedTarget,
+					where: targetFilter === true ? {} : targetFilter,
+					...(search ? { search } : {}),
+					sort: await sortFor(requestedTarget),
+					limit: 40,
+					pagination: false,
+					depth: 0,
+					overrideAccess: false,
+					user,
+					req: request,
+					context,
+				});
+				docs = result.docs.map((doc) => titleFor(requestedTarget, doc));
+			}
+		}
+
+		const selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown> }> = [];
+		for (const ref of selected) {
+			if (!targetSlugs.includes(ref.relationTo)) continue;
+			try {
+				const doc = await flexicms.findByID({
+					collection: ref.relationTo,
+					id: ref.id,
+					depth: 0,
+					overrideAccess: false,
+					user,
+					req: request,
+					context,
+				});
+				if (!doc) continue;
+				const selectedFilter = await filterFor(ref.relationTo, ref.id);
+				if (selectedFilter === false) continue;
+				if (selectedFilter !== true) {
+					const match = await flexicms.find({
+						collection: ref.relationTo,
+						where: { and: [{ id: { equals: ref.id } }, selectedFilter] },
+						limit: 1,
+						pagination: false,
+						depth: 0,
+						overrideAccess: false,
+						user,
+						req: request,
+						context,
+					});
+					if (match.docs.length === 0) continue;
+				}
+				selectedDocs.push({ relationTo: ref.relationTo, doc: titleFor(ref.relationTo, doc) });
+			} catch {
+				// Selected documents outside the caller's read access stay undisclosed.
+			}
+		}
+
+		return json({ targets, docs, selectedDocs });
+	} catch (error) {
+		return handleLocalError({ error, config: flexicmsConfig, user, context, flexicms });
+	}
+};

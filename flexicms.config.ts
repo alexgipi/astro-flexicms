@@ -318,6 +318,36 @@ export default defineConfig({
           admin: { placeholder: "Escribe el contenido", rows: 6 },
         },
         {
+          name: "post_image",
+          type: "upload",
+          label: "Imagen del post",
+          relationTo: "media",
+          hasMany: true,
+          maxDepth: 1,
+          displayPreview: true,
+        },
+        // Fixtures de integración: filtro Where estático, `displayPreview` heredado
+        // de `UploadConfig`, destino polimórfico y `filterOptions` por operación.
+        {
+          name: "post_hero",
+          type: "upload",
+          label: "Portada del post",
+          relationTo: "media",
+          maxDepth: 1,
+          displayPreview: true,
+          filterOptions: { mimeType: { equals: "image/png" } },
+        },
+        {
+          name: "post_asset",
+          type: "upload",
+          label: "Documento del post",
+          relationTo: ["media", "uploads-field-readonly-media", "uploads-field-hooks-media"],
+          maxDepth: 1,
+          displayPreview: false,
+          filterOptions: ({ operation }) =>
+            operation === "update" ? true : { alt: { equals: "picker-allowed" } },
+        },
+        {
           type: "row",
           label: "Datos de la fila",
           fields: [
@@ -471,6 +501,7 @@ export default defineConfig({
         {
           name: "author",
           type: "relationship",
+          hasMany: true,
           label: "Author",
           relationTo: "users",
           maxDepth: 2,
@@ -608,6 +639,7 @@ export default defineConfig({
       label: "Media",
       access: { read: () => true },
       upload: {
+        // hideRemoveFile: true,
         imageSizes: {
           thumbnail: { width: 400, height: 400, fit: "cover" },
           card: { width: 800, height: 600, fit: "cover" },
@@ -615,7 +647,7 @@ export default defineConfig({
         adminThumbnail: "thumbnail",
       },
       fields: [
-        { name: "alt", type: "text", label: "Alt" },
+        { name: "alt", type: "text", label: "Alt", required: true },
         { name: "caption", type: "text", label: "Caption" },
       ],
     },
@@ -628,6 +660,28 @@ export default defineConfig({
       hooks: uploadsHttpHooks,
       fields: [
         { name: "alt", type: "text" },
+        { name: "hookTrace", type: "json" },
+      ],
+    },
+    // Fixture de integración: el picker oculta la subida nueva cuando el destino
+    // no permite `create`, y `uploads-field-readonly-media` no admite multipart.
+    {
+      slug: "uploads-field-readonly-media",
+      label: "Uploads Field Readonly Media",
+      access: { read: () => true, create: () => false },
+      upload: { staticDir: "uploads/uploads-field-readonly-media" },
+      fields: [{ name: "alt", type: "text", label: "Alt", required: true }],
+    },
+    // Fixture de integración: la subida rápida del picker reutiliza el create normal,
+    // por lo que los hooks del destino se ejecutan igual que por Local API o REST.
+    {
+      slug: "uploads-field-hooks-media",
+      label: "Uploads Field Hooks Media",
+      access: { read: () => true },
+      upload: { staticDir: "uploads/uploads-field-hooks-media" },
+      hooks: uploadsHttpHooks,
+      fields: [
+        { name: "alt", type: "text", label: "Alt", required: true },
         { name: "hookTrace", type: "json" },
       ],
     },

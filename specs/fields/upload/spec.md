@@ -1,16 +1,16 @@
 # Spec Upload Field — FlexiCMS
 
 - **Referencia:** `docs/fields/upload.md` (Payload).
-- **Ámbito:** campo `upload` que referencia uno o más documentos de colecciones habilitadas para uploads. No gestiona el binario; ver `../../upload/spec.md`.
-- **Última actualización:** 2026-09-24
-- **Estado:** el discriminante existe como placeholder; la referencia, populate y picker están pendientes.
+- **Ámbito:** campo `upload` que referencia uno o más documentos de colecciones habilitadas para uploads. Puede crear un documento destino mediante el endpoint normal de uploads, pero no implementa por sí mismo storage/serving del binario; ver `../../upload/spec.md`.
+- **Última actualización:** 2026-09-26
+- **Estado:** tipos, validación, persistencia, populate y picker/modal implementados. La subida rápida captura campos requeridos con control compatible (escalares y `json`), bloquea los tipos complejos y `unique` con `hasMany` se rechaza en config. Los tipos requeridos complejos quedan como limitación documentada, no como trabajo pendiente.
 - **Prerrequisitos:** `../common/spec.md`, `../relationship/spec.md`, `../../queries/depth/spec.md` y `../../upload/spec.md`.
 
 ## Contexto
 
 En Payload, `type: 'upload'` es una referencia especial a una colección configurada con `upload: true`. FlexiCMS también lo mantiene como tipo nativo para tipado y UI, pero la capacidad que almacena/entrega archivos pertenece a la colección upload.
 
-El field selecciona documentos de archivo existentes en Admin, serializa sus IDs y los puede popular mediante `depth`. La creación de un archivo sucede por el flujo de la colección upload (REST o Local API); no por el field referencial.
+El field selecciona documentos existentes desde un modal y serializa sus IDs; también los puede popular mediante `depth`. El control ofrece “Seleccionar existente” y “Subir nuevo archivo”: la segunda acción abre un file picker con drag-and-drop y envía `file` + `_payload` al endpoint normal de create de la colección destino. No navega al formulario de colección ni duplica el pipeline de validación/storage/serving. Tras una creación válida, selecciona el documento automáticamente.
 
 ## Requisitos
 
@@ -43,6 +43,7 @@ interface UploadField extends FieldBase {
 - **F1.4** `minRows`/`maxRows` solo aplican con `hasMany`; limitan la cantidad de uploads cuando el valor está presente.
 - **F1.5** `maxDepth` default `0`; por encima de cero, populate usa el motor común de `relationship`/depth y respeta `access.read` según `overrideAccess` de la operación.
 - **F1.6** `UploadField` y la whitelist del union `ClientField` reflejan únicamente opciones serializables. `filterOptions` se evalúa en servidor; la función no se envía al Admin.
+- **F1.7** El populate resuelve los fields upload del nivel superior del documento. Los contenedores presentacionales (`row`, `collapsible` y `tabs` sin nombre) son transparentes, igual que en `relationship`; los uploads dentro de contenedores de datos (`group`, `array`, `blocks`) se validan y persisten con su forma, pero conservan el ID y no se populan.
 
 ### F2 — Opciones específicas
 
@@ -73,15 +74,27 @@ La opción común `access` sigue siendo el objeto `FieldBase.access`, no una lis
 2. El valor debe tener la forma acorde a `relationTo`/`hasMany`; IDs usan la convención string UUID de FlexiCMS.
 3. `minRows`/`maxRows`, `required`, validación custom y `filterOptions` se aplican server-side en create/update.
 4. La referencia debe resolver a un documento existente; con `overrideAccess: false`, el usuario debe tener permiso `read`. La política de referencia inválida sigue alineada con relationship y access control.
-5. Persistencia sigue los formatos de `relationship`: ID simple, array de IDs, objeto(s) polimórficos. Las decisiones del adapter DB se documentan en `../relationship/spec.md` y no se duplica el motor de populate.
-6. `unique` solo garantiza unicidad de la representación completa del field; con `hasMany`, su semántica debe validarse/restringirse durante `validateConfig`, no asumirse como unicidad por cada item.
+5. Persistencia sigue los formatos de `relationship`: ID simple, array de IDs, objeto(s) polimórficos. En PostgreSQL, un upload escalar `hasMany` usa `TEXT[]` y uno polimórfico usa `JSONB`; una columna legacy `TEXT` de un upload escalar `hasMany` se convierte con `pnpm db:migrate-hasmany-arrays`. Las demás decisiones del adapter DB se documentan en `../relationship/spec.md` y no se duplica el motor de populate.
+- **F4.6** `unique` no es compatible con `hasMany: true` para fields `upload`: no se interpreta como unicidad por item ni de la representación completa del array. `validateConfig` rechaza explícitamente esta combinación.
+- **F4.7** `create`/`update` por `id` lanzan `ValidationError` y no escriben nada cuando una referencia no resuelve. `update` por `where` evalúa la validación documento a documento y devuelve `{ docs, errors }`: los documentos con errores no se modifican y el resto del lote sí.
 
 ### F5 — Admin y separación del upload real
 
 - Picker ofrece documentos desde las colecciones declaradas y filtra por access + `filterOptions`.
-- Preview usa `displayPreview` y la URL/thumbnail del documento upload, pero la descarga vuelve a pasar por el endpoint protegido de uploads.
-- Añadir/quitar un elemento cambia solo referencias. Para subir un archivo nuevo, se usa el flujo de create de la colección upload; el Admin puede ofrecerlo como acción conveniente.
+- El field permite tanto seleccionar uploads existentes como subir uno nuevo desde el propio control. Tras una subida correcta, el documento recién creado queda seleccionado automáticamente.
+- La subida nueva usa el flujo normal de create de la colección destino, incluidos sus campos requeridos, `access.create`, hooks, validación, MIME, storage y procesamiento de imágenes. En destino polimórfico se elige primero la colección; con `hasMany`, puede añadirse más de un upload respetando `maxRows`.
+- La acción de subida nueva solo está disponible si el usuario puede crear en el destino. El upload creado debe cumplir también `filterOptions`; una subida fallida o no elegible no añade una referencia al field.
+- El listado de candidatos aparece solo dentro del modal de selección existente; no se renderiza como una galería inline en el formulario.
+- La zona de subida permite elegir un archivo o arrastrarlo y respeta `mimeTypes` en el control; la validación real permanece server-side.
+- Preview usa el objeto ya populado si está disponible, sin esperar la carga de candidatos; para valores que solo contienen ID se hidrata la referencia como fallback. La imagen se sirve mediante URL protegida y respeta `displayPreview`.
+- Añadir/quitar un elemento cambia solo referencias; quitar una referencia no elimina el documento ni el archivo.
 - Populate sigue `access.read` del destino y el `overrideAccess` de la operación Local API/REST; no concede acceso al archivo por sí mismo.
+
+El modal solicita al endpoint de opciones los campos requeridos de la colección destino y los envía en `_payload` al create normal, que conserva hooks, access, validación, MIME y storage. La subida rápida admite campos escalares comunes (`text`, `slug`, `email`, `textarea`, `code`, `number`, `date`, `checkbox`, `select`, `radio`, `point`) más `json` con editor JSON, y aplanamiento de campos requeridos dentro de grupos/layouts.
+
+Si queda un campo requerido de tipo `array`, `blocks`, `group`, `relationship` o `upload`, la subida rápida **se bloquea**: no se ofrece ningún control (tampoco un textarea JSON), el modal muestra el motivo por campo y dirige al usuario a crear el documento desde su colección y seleccionarlo después en el picker. El bloqueo es explícito y no envía un `_payload` incompleto al create del destino.
+
+El filtro del field se comprueba después del create y antes de añadir la referencia.
 
 ## Ejemplos
 
@@ -124,15 +137,23 @@ La opción común `access` sigue siendo el objeto `FieldBase.access`, no una lis
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `UploadField` en la unión con `relationTo`, `hasMany`, `minRows`, `maxRows`, `maxDepth`, `filterOptions` y `displayPreview`.
-- [ ] `validateConfig` verifica slugs existentes y `upload` habilitado en todos los destinos.
-- [ ] Casting/persistencia cubren single, polymorphic y hasMany con forma API estable.
-- [ ] Populate reutiliza el motor existente y respeta access `read`.
-- [ ] Picker Admin lista candidatos con `filterOptions`, preview y soporte de multi select.
-- [ ] El contrato de selección no duplica create/storage/serving de `../../upload/spec.md`.
+- [x] `UploadField` en la unión con `relationTo`, `hasMany`, `minRows`, `maxRows`, `maxDepth`, `filterOptions` y `displayPreview`.
+- [x] `validateConfig` verifica slugs existentes y `upload` habilitado en todos los destinos.
+- [x] Casting y persistencia implementan las formas single, polimórfica y `hasMany` con IDs string.
+- [x] Populate reutiliza el motor existente y respeta access `read`/depth; el formulario de edición Admin carga el objeto populado cuando está permitido.
+- [x] Picker Admin en modal ofrece búsqueda/selección existente, `filterOptions`, preview, multi-select, límites y sorting.
+- [x] La subida nueva usa el create REST normal, respeta `access.create` y el pipeline de validación/hooks/MIME/storage, comprueba `filterOptions` antes de añadir la referencia y selecciona automáticamente los documentos elegibles.
+- [x] El contrato del field no duplica create/storage/serving de `../../upload/spec.md`; reutiliza su pipeline.
+- [x] Capturar y enviar en `_payload` los campos requeridos con control compatible de la colección destino (`json` con editor JSON).
+- [x] Bloquear la subida rápida cuando queda un campo requerido `array`, `blocks`, `group`, `relationship` o `upload`, con aviso por campo que dirige a crear el documento desde su colección.
+- [x] Definir/restringir `unique` con `hasMany` en `validateConfig`; `unique: true` junto a `hasMany: true` es inválido.
+- [x] Tests de integración Local API (`pnpm test:upload-field:local-api`): persistencia single/polimórfica/`hasMany`, `minRows`/`maxRows`, `filterOptions` por operación, lectura denegada del destino, `update` por `id` y por `where`, globals y borrado de referencia sin tocar storage.
+- [x] Tests HTTP (`pnpm test:upload-field:http`): endpoint de opciones con `Where` y función por operación, `createFields`, `canCreate` por `access.create`, `displayPreview` del field, `validateSelected`, búsqueda, previews, subida rápida con hooks y acceso denegado, y serving con `?size=`. Sin navegador: el comportamiento visual del picker queda cubierto por los checks de compilación del componente.
 
 ## Desviaciones/decisiones de FlexiCMS
 
 - `upload` se mantiene como tipo nativo de FlexiCMS en vez de tratarlo internamente solo como `relationship`.
 - Los IDs son strings UUID; no se incorpora otro ID type.
 - La carga binaria y el access a su URL están separados del valor del field.
+- Los tipos requeridos complejos no tienen control en la subida rápida: se bloquean en lugar de editarlos como JSON, y su creación sigue siendo responsibility de la colección destino.
+- El populate de uploads dentro de `group`/`array`/`blocks` no se implementa; se mantiene la misma limitación que en `relationship` para no duplicar el motor.

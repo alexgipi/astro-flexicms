@@ -19,6 +19,7 @@ import { generateFieldName } from "../../../../lib/slug";
 import type { FormMeta } from "../../../../lib/admin/form-meta";
 import { getFlexicms } from "../../../../lib/local-api";
 import { resolveJoins } from "../../../../lib/local-api/operations";
+import { populate } from "../../../../lib/populate";
 import { createHookContext } from "../../../../lib/hooks/context";
 import {
     addUploadURL,
@@ -62,7 +63,33 @@ if (coll && id) {
         // que los joins se resuelven aquí con el user del admin (acceso `read` del
         // target revalidado; 403 → join `[]`).
         const context = createHookContext();
-        const [resolvedDoc] = await resolveJoins(getFlexicms(), coll, [doc], {
+        const flexicms = getFlexicms();
+        const [populatedDoc] = await populate(
+            coll,
+            [doc],
+            flexicmsConfig.defaultDepth ?? 2,
+            {
+                canRead: async (target, targetId) => {
+                    const targetReq = buildAccessRequest(
+                        target,
+                        user,
+                        flexicmsConfig,
+                        context,
+                        flexicms,
+                    );
+                    const access = await resolveAccess({
+                        owner: target,
+                        operation: "read",
+                        req: targetReq,
+                        id: targetId,
+                    });
+                    return access === true ? {} : access;
+                },
+            },
+            getDb(),
+        );
+        doc = populatedDoc ?? doc;
+        const [resolvedDoc] = await resolveJoins(flexicms, coll, [doc], {
             user,
             context,
             overrideAccess: false,

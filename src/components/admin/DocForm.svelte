@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { setContext, untrack } from 'svelte';
 	import { defaultSlugify } from '../../lib/slugify';
 	import {
 		collectErrors,
@@ -44,10 +44,16 @@
 		generate?: Record<string, boolean>;
 	} = $props();
 
+	setContext('flexicms:ownerCollection', () => slug);
+
 	let current = $state<Record<string, unknown> | null>(untrack(() => initial));
 	let selectedFiles = $state<File[]>([]);
 	let selectedPreviewUrl = $state<string | null>(null);
 	let filenameEdited = $state(false);
+	let fileInput = $state<HTMLInputElement>();
+	const currentFileUrl = $derived(typeof current?.url === 'string' ? current.url : null);
+	const hasCurrentUpload = $derived(typeof current?.filename === 'string' && current.filename.length > 0);
+	const canSelectUpload = $derived(!(mode === 'edit' && upload?.hideRemoveFile && hasCurrentUpload));
 	const currentPreviewUrl = $derived.by(() => {
 		if (typeof current?.thumbnailURL === 'string') return current.thumbnailURL;
 		const sizeName = upload?.adminThumbnail;
@@ -58,8 +64,26 @@
 				return (variant as Record<string, unknown>).url as string;
 			}
 		}
-		return typeof current?.url === 'string' ? current.url : null;
+		return currentFileUrl;
 	});
+
+	function formatBytes(value: unknown): string {
+		if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return '';
+		if (value < 1024) return `${value} B`;
+		const units = ['KB', 'MB', 'GB'];
+		let size = value / 1024;
+		let unit = units[0];
+		for (let index = 1; size >= 1024 && index < units.length; index++) {
+			size /= 1024;
+			unit = units[index];
+		}
+		return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${unit}`;
+	}
+
+	function clearSelectedFiles() {
+		selectedFiles = [];
+		if (fileInput) fileInput.value = '';
+	}
 
 	$effect(() => {
 		const selectedFile = selectedFiles[0];
@@ -295,7 +319,7 @@
 					throw new Error(errorFrom(data, res.status));
 				}
 				if (mode === 'create') {
-					const data = (await res.json()) as { doc?: { id?: unknown } };
+					const data = (await res.json()) as { doc?: Record<string, unknown> };
 					createdId = data.doc?.id;
 					completedUploads += selectedFile ? 1 : 0;
 				} else {
@@ -315,7 +339,7 @@
 				window.location.reload();
 				return;
 			}
-			selectedFiles = [];
+			clearSelectedFiles();
 			filenameEdited = false;
 			message = 'Guardado';
 		} catch (e) {
@@ -339,6 +363,35 @@
 				throw new Error(errorFrom(data, res.status));
 			}
 			window.location.assign(`/admin/c/${slug}`);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	async function removeUploadFile() {
+		if (!confirm('¿Quitar el archivo de este documento? El documento se conservará.')) return;
+		resetMessages();
+		try {
+			const res = await fetch(`/api/${slug}/${String(initial?.id)}/file`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(errorFrom(data, res.status));
+			}
+			const data = (await res.json()) as { doc?: Record<string, unknown> };
+			if (data.doc) {
+				current = data.doc;
+				draft = initDraft();
+			}
+			clearSelectedFiles();
+			filenameEdited = false;
+			if (upload?.adminThumbnailFunction) {
+				window.location.reload();
+				return;
+			}
+			message = 'Archivo quitado';
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		}
@@ -388,27 +441,58 @@
 			save();
 		}}
 	>
-		{#if upload?.displayPreview && selectedPreviewUrl}
-			<div class="admin-upload-preview">
-				{#if String(selectedFiles[0]?.type ?? '').startsWith('image/')}
-					<img src={selectedPreviewUrl} alt={String(selectedFiles[0]?.name ?? 'Upload preview')} />
-				{:else}
-					<a href={selectedPreviewUrl} target="_blank" rel="noreferrer">{String(selectedFiles[0]?.name ?? 'Ver archivo seleccionado')}</a>
-				{/if}
+		{#if upload && selectedFiles.length > 0}
+			<div class="admin-upload-card" aria-live="polite">
+				<div class="admin-upload-thumbnail">
+					{#if upload.displayPreview && selectedPreviewUrl && String(selectedFiles[0]?.type ?? '').startsWith('image/')}
+						<img src={selectedPreviewUrl} alt={`Preview: ${selectedFiles[0]?.name ?? 'archivo seleccionado'}`} />
+					{:else}
+						<span aria-hidden="true">{String(selectedFiles[0]?.name ?? 'FILE').split('.').pop()?.slice(0, 5).toUpperCase()}</span>
+					{/if}
+				</div>
+				<div class="admin-upload-details">
+					<strong title={selectedFiles[0]?.name}>{selectedFiles[0]?.name}</strong>
+					<div class="admin-upload-metadata">
+						{#if formatBytes(selectedFiles[0]?.size)}<span>{formatBytes(selectedFiles[0]?.size)}</span>{/if}
+						{#if selectedFiles[0]?.type}<span>{selectedFiles[0].type}</span>{/if}
+					</div>
+					{#if selectedFiles.length > 1}<small>{selectedFiles.length} archivos seleccionados para carga masiva</small>{/if}
+					{#if selectedPreviewUrl && !String(selectedFiles[0]?.type ?? '').startsWith('image/')}
+						<a href={selectedPreviewUrl} target="_blank" rel="noreferrer">Vista previa</a>
+					{/if}
+				</div>
+				<button type="button" class="admin-upload-remove" aria-label="Cancelar selección de archivo" title="Cancelar selección" onclick={clearSelectedFiles}>×</button>
 			</div>
-		{:else if upload?.displayPreview && currentPreviewUrl}
-			<div class="admin-upload-preview">
-				{#if String(current?.mimeType ?? '').startsWith('image/')}
-					<img src={currentPreviewUrl} alt={String(current?.filename ?? 'Upload preview')} />
-				{:else}
-					<a href={currentPreviewUrl} target="_blank" rel="noreferrer">{String(current?.filename ?? 'Ver archivo actual')}</a>
+		{:else if upload && typeof current?.filename === 'string' && current.filename}
+			<div class="admin-upload-card">
+				<div class="admin-upload-thumbnail">
+					{#if upload.displayPreview && currentPreviewUrl && String(current?.mimeType ?? '').startsWith('image/')}
+						<img src={currentPreviewUrl} alt={`Preview: ${current.filename}`} />
+					{:else}
+						<span aria-hidden="true">{String(current.filename).split('.').pop()?.slice(0, 5).toUpperCase()}</span>
+					{/if}
+				</div>
+				<div class="admin-upload-details">
+					<strong title={current.filename}>{current.filename}</strong>
+					<div class="admin-upload-metadata">
+						{#if formatBytes(current.filesize)}<span>{formatBytes(current.filesize)}</span>{/if}
+						{#if typeof current.width === 'number' && typeof current.height === 'number'}<span>{current.width} × {current.height}</span>{/if}
+						{#if typeof current.mimeType === 'string'}<span>{current.mimeType}</span>{/if}
+					</div>
+					{#if upload.displayPreview && currentFileUrl}
+						<a href={currentFileUrl} target="_blank" rel="noreferrer">Vista previa</a>
+					{/if}
+				</div>
+				{#if mode === 'edit' && canSave && !upload.hideRemoveFile}
+					<button type="button" class="admin-upload-remove" aria-label="Quitar archivo" title="Quitar archivo" onclick={removeUploadFile}>×</button>
 				{/if}
 			</div>
 		{/if}
-		{#if upload && !(mode === 'create' && upload.hideFileInputOnCreate)}
-			<label class="admin-upload-input">
-				<span>{mode === 'create' ? 'Archivo' : 'Reemplazar archivo'}</span>
+		{#if upload && !(mode === 'create' && upload.hideFileInputOnCreate) && canSelectUpload}
+			<label class="admin-upload-picker">
+				<span>{selectedFiles.length > 0 ? 'Cambiar selección' : current?.filename ? 'Reemplazar archivo' : 'Seleccionar archivo'}</span>
 				<input
+					bind:this={fileInput}
 					type="file"
 					accept={upload.mimeTypes?.join(',')}
 					multiple={mode === 'create' && upload.bulkUpload}
@@ -417,7 +501,6 @@
 						selectedFiles = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
 					}}
 				/>
-				{#if selectedFiles.length > 0}<small>Seleccionados: {selectedFiles.map((file) => file.name).join(', ')}</small>{/if}
 			</label>
 		{/if}
 
@@ -427,6 +510,7 @@
 					field={f}
 					path={f.name}
 					value={draft[f.name]}
+					initialValue={current?.[f.name]}
 					data={draft}
 					sibling={draft}
 					errors={fieldErrors}
@@ -498,21 +582,124 @@
 		max-width: 48rem;
 	}
 
-	.admin-upload-input {
+	.admin-upload-card {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-3);
+		min-height: 5.5rem;
+		padding: var(--admin-space-2);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg-subtle, var(--admin-bg));
+	}
+
+	.admin-upload-thumbnail {
 		display: grid;
-		gap: var(--admin-space-1);
-		max-width: 32rem;
+		flex: 0 0 7.5rem;
+		place-items: center;
+		width: 7.5rem;
+		height: 5.5rem;
+		overflow: hidden;
+		background: var(--admin-bg);
+		color: var(--admin-fg-muted);
+		font-size: 0.75rem;
+		font-weight: 700;
 	}
 
-	.admin-upload-input span {
-		font-weight: 600;
+	.admin-upload-thumbnail img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 
-	.admin-upload-preview img {
-		display: block;
-		max-width: min(100%, 32rem);
-		max-height: 24rem;
-		object-fit: contain;
+	.admin-upload-details {
+		display: grid;
+		min-width: 0;
+		gap: 0.25rem;
+		padding-inline-end: 2.5rem;
+	}
+
+	.admin-upload-details strong {
+		overflow: hidden;
+		font-size: 0.9rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.admin-upload-metadata {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.4rem;
+		color: var(--admin-fg-muted);
+		font-size: 0.8rem;
+	}
+
+	.admin-upload-metadata span + span::before {
+		content: '· ';
+	}
+
+	.admin-upload-details small {
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-upload-details a {
+		width: fit-content;
+		color: var(--admin-accent);
+		font-size: 0.85rem;
+	}
+
+	.admin-upload-remove {
+		position: absolute;
+		top: var(--admin-space-2);
+		right: var(--admin-space-2);
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		padding: 0;
+		border: 1px solid var(--admin-border);
+		border-radius: 50%;
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		font-size: 1.1rem;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.admin-upload-remove:hover {
+		border-color: #cf222e;
+		color: #cf222e;
+	}
+
+	.admin-upload-picker {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		width: fit-content;
+		padding: var(--admin-space-2) var(--admin-space-3);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.admin-upload-picker:hover,
+	.admin-upload-picker:focus-within {
+		border-color: var(--admin-accent);
+		color: var(--admin-accent);
+	}
+
+	.admin-upload-picker input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		clip-path: inset(50%);
 	}
 
 	.admin-docform-actions {

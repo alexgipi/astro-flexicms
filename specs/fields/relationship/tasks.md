@@ -1,38 +1,53 @@
 # Tasks Relationship Field — FlexiCMS
 
-Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
+Checklist contrastado con la implementación actual. El contrato está en `spec.md`.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** tipo base (`relation`) implementado; renombrado y ampliaciones pendientes (requiere common Fases 0–5).
+- **Última actualización:** 2026-09-26
+- **Estado:** funcionalidad core y picker Admin implementados para relaciones simples/polimórficas. Ya existe una prueba runtime/config; faltan integración con adapters PostgreSQL/MongoDB y pruebas HTTP/UI del picker. También falta definir la conversión de esquema PostgreSQL al cambiar un field existente de simple a polimórfico.
 
-## Fase 1 — Renombrado (con common Fase 0)
+## Fase 1 — Tipo y configuración
 
-- [ ] `relation → relationship` en `types.ts`, `config-helpers.ts`, `casting.ts`, `postgres.ts`, `mongo.ts`, `populate.ts`, `nested-where.ts`, `collections.ts`, `Dashboard.svelte`, `flexicms.config.ts`, `specs/queries/depth/spec.md`
+- [x] Usar `relationship` como discriminante vigente en tipos, configuración, casting, adapters, populate y Admin.
+- [x] Requerir `relationTo` y validar uno o varios slugs contra las colecciones configuradas.
+- [x] Tipar/validar `hasMany`, `maxDepth`, `filterOptions`, `sortOptions` y `admin.isSortable`.
+- [x] Definir las formas de valor simple y polimórfica en los tipos/casting.
 
-## Fase 2 — Polimórfica (R1.1/R1.3)
+## Fase 2 — Casting, validación y persistencia
 
-- [ ] `relationTo: string | string[]` en `RelationshipField`
-- [ ] Payload shape: simple `string`; `hasMany` `string[]`; polimórfica `{ relationTo, value }` (y array con `hasMany`)
-- [ ] Casting y populate ajustados a la forma polimórfica
-- [ ] `validateConfig`: `relationTo` existente en colecciones
+- [x] Persistir referencias simples single/multi como `TEXT`/`TEXT[]` en PostgreSQL y string/array en MongoDB.
+- [x] Persistir referencias polimórficas single/multi como `JSONB` en PostgreSQL y objeto/array en MongoDB.
+- [x] Rechazar forma/cardinalidad incorrecta y destinos/IDs inválidos en create/update.
+- [x] Validar relaciones en grupos, arrays, bloques y otros paths anidados soportados por `flattenFieldPaths`.
+- [x] Aplicar `filterOptions` también al guardar referencias (create, update y updateMany).
+- [x] Comprobar existencia de referencias contra el adapter.
+- [x] Extender `db:migrate-hasmany-arrays` para migrar columnas `TEXT` legacy de relationships simples `hasMany` a `TEXT[]`, incluyendo literales PostgreSQL almacenados y valores single antiguos.
+- [ ] Añadir prueba de round-trip con adapters PostgreSQL y MongoDB reales; los tests actuales verifican mapeo PostgreSQL/runtime con adapter simulado y el parser de migración.
+- [ ] Diseñar y probar migración de columna al convertir una relación simple existente a polimórfica (`TEXT`/`TEXT[]` → `JSONB`).
 
-## Fase 3 — Validación
+## Fase 3 — Populate y permisos
 
-- [ ] Valores = ID string válido (single y multi)
-- [ ] Polimórfica: `relationTo` ∈ array configurado, en server y cliente
+- [x] Poblar relaciones simples y polimórficas con `depth`, `maxDepth` y selección del documento destino.
+- [x] Respetar `access.read` del destino cuando la operación usa `overrideAccess: false`.
+- [x] Omitir el documento denegado/inexistente sin exponerlo en la respuesta populada.
+- [x] Añadir cobertura runtime de populate simple/polimórfico con read access permitido y denegado.
+- [ ] Ampliar integración para validar permisos a través de las operaciones REST/Local API y profundidad anidada.
 
-## Fase 4 — filterOptions / sortOptions (R2)
+## Fase 4 — Admin
 
-- [ ] Tipado `filterOptions`/`sortOptions` (función → Where serializada)
-- [ ] Evaluación server-side en el picker (endpoint de candidatos)
+- [x] Reemplazar el input manual de IDs por `RelationshipField.svelte`.
+- [x] Añadir endpoint `POST /api/admin/relationship-field/options` con búsqueda y límites de resultados.
+- [x] Aplicar access `read` usando Local API con `overrideAccess: false` a opciones y referencias seleccionadas.
+- [x] Aplicar `filterOptions` y `sortOptions` server-side a candidatos.
+- [x] Mostrar títulos (`useAsTitle` si está configurado) incluso para objetos que ya llegan populados, sin esperar a abrir el picker; fallback al ID.
+- [x] Implementar selección single/multi y destino para fields polimórficos.
+- [x] Implementar quitar y reordenar elementos; respetar `admin.isSortable: false`.
+- [x] Serializar valores seleccionados en forma simple o `{ relationTo, value }`.
+- [ ] Añadir pruebas HTTP del endpoint: búsqueda, sorting, filtros estáticos/callback y denegación de acceso.
+- [ ] Añadir pruebas de interacción del componente para single/multi, cambio de destino polimórfico y reordenamiento.
 
-## Fase 5 — UI (requiere common Fase 3)
+## Fase 5 — Verificación
 
-- [ ] `RelationshipField.svelte`: búsqueda, multi (hasMany), isSortable
-- [ ] Populate por depth visible en el Admin (si aplica)
-
-## Fase 6 — Verificación
-
-- [ ] `GET /api/posts` devuelve la relación con la forma correcta (simple/polimórfica/hasMany)
-- [ ] `maxDepth` limita el populate
-- [ ] Guardar un ID inexistente no rompe (o valida según decisión)
+- [x] Crear `scripts/relationship-runtime-test.ts` con comprobaciones de configuración, formas de payload, filtro, referencias inválidas/anidadas, tipo PostgreSQL y populate/access.
+- [x] Verificar typecheck y build del proyecto.
+- [x] Incorporar el runtime test como `pnpm test:relationship`.
+- [ ] Añadir cobertura de integración del endpoint/picker y de ambos adapters de base de datos.

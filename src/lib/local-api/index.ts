@@ -10,6 +10,7 @@ export type {
 	CreateOptions,
 	UpdateOptions,
 	DeleteOptions,
+	RemoveUploadFileOptions,
 	ManyResult,
 	UpdateResult,
 	DeleteResult,

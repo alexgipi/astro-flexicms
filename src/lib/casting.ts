@@ -9,7 +9,6 @@ export function castValue(type: FieldType, value: unknown): unknown {
 		case 'text':
 		case 'textarea':
 		case 'slug':
-		case 'upload':
 		case 'email':
 		case 'code':
 		case 'radio':
@@ -42,7 +41,8 @@ export function castValue(type: FieldType, value: unknown): unknown {
 			return Number.isNaN(date.getTime()) ? null : date;
 		}
 		case 'relationship':
-			if (Array.isArray(value)) return value.map((v) => String(v));
+			return value;
+		case 'upload':
 			return String(value);
 		case 'point': {
 			if (Array.isArray(value)) {
@@ -106,11 +106,12 @@ export function emptyValue(field: CollectionField): unknown {
 		case 'text':
 		case 'textarea':
 		case 'slug':
-		case 'upload':
 		case 'email':
 		case 'code':
 		case 'radio':
 			return '';
+		case 'upload':
+			return field.hasMany ? [] : null;
 		case 'checkbox':
 			return false;
 		case 'number':
@@ -124,7 +125,7 @@ export function emptyValue(field: CollectionField): unknown {
 		case 'select':
 			return field.hasMany ? [] : '';
 		case 'relationship':
-			return field.hasMany ? [] : '';
+			return field.hasMany ? [] : null;
 		case 'array':
 			return [];
 		case 'blocks':
@@ -160,6 +161,8 @@ function castField(field: CollectionField, value: FieldValue): unknown {
 		if (typeof value !== 'object' || Array.isArray(value)) return value;
 		return castGroup(field, value as Record<string, unknown>);
 	}
+	if (field.type === 'upload') return castUploadValue(field, value);
+	if (field.type === 'relationship') return castRelationshipValue(field, value);
 	const hasManyFieldTypes = ['relationship', 'select', 'number'] as const;
 	if (!hasManyFieldTypes.includes(field.type as (typeof hasManyFieldTypes)[number]) || !field.hasMany) {
 		return castValue(field.type, value);
@@ -172,6 +175,34 @@ function castField(field: CollectionField, value: FieldValue): unknown {
 	}
 	const strings = items.map((v) => String(v));
 	return strings.filter((v) => v.length > 0);
+}
+
+function castRelationshipValue(field: CollectionField, value: FieldValue): unknown {
+	if (value === null || value === undefined) return null;
+	const polymorphic = Array.isArray(field.relationTo);
+	const castItem = (item: unknown): unknown => {
+		if (!polymorphic) return item;
+		if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+		const reference = item as Record<string, unknown>;
+		if (typeof reference.relationTo !== 'string' || typeof reference.value !== 'string') return item;
+		return { relationTo: reference.relationTo, value: reference.value };
+	};
+	if (field.hasMany) return Array.isArray(value) ? value.map(castItem) : value;
+	if (Array.isArray(value)) return value;
+	return castItem(value);
+}
+
+function castUploadValue(field: CollectionField, value: FieldValue): unknown {
+	if (value === null || value === undefined || value === '') return field.hasMany ? [] : null;
+	const polymorphic = Array.isArray(field.relationTo);
+	const castItem = (item: unknown): unknown => {
+		if (!polymorphic || item === null || typeof item !== 'object' || Array.isArray(item)) return item;
+		const reference = item as Record<string, unknown>;
+		if (!('relationTo' in reference) || !('value' in reference)) return item;
+		return { relationTo: reference.relationTo, value: reference.value };
+	};
+	if (field.hasMany) return Array.isArray(value) ? value.map(castItem) : value;
+	return castItem(value);
 }
 
 /**

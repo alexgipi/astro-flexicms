@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Collection, CollectionField, FlexiCmsConfig, Global, HookContext, JoinFieldType } from '../flexi';
+import type { Collection, CollectionField, FlexiCmsConfig, FlexiCmsRequest, Global, HookContext, JoinFieldType } from '../flexi';
 import {
 	getCollection as getCollectionFromConfig,
 	getGlobal as getGlobalFromConfig,
@@ -44,7 +44,7 @@ import { generateUsername } from '../auth/usernames';
 import { sendVerificationEmail } from '../auth/email';
 import { findInvalidRelations } from '../collections';
 import { buildRecord, buildPatch, emptyValue } from '../casting';
-import { flattenContainerFields } from '../layout';
+import { flattenContainerFields, flattenFieldPaths } from '../layout';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
 import { friendlyDbError } from '../db/errors';
 import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperationUpload, removeUpload, shouldDeleteUpload, storeUpload, stripManagedUploadInput, uploadMetadata, UPLOAD_MANAGED_FIELDS, type StoredUpload } from '../uploads/runtime';
@@ -65,6 +65,7 @@ import type {
 	FindResponse,
 	FlexiCms,
 	ManyResult,
+	RemoveUploadFileOptions,
 	UpdateGlobalOptions,
 	UpdateOptions,
 	UpdateResult,
@@ -135,9 +136,221 @@ function finalDocs(
 	return showHidden === true ? withUploadURLs : stripHiddenFields(withUploadURLs, owner);
 }
 
-function invalidRelationsMessage(invalid: { field: string; invalidIds: string[] }[]): string {
+async function validateUploadReferences(args: {
+	collection: Collection | Global;
+	data: Record<string, unknown>;
+	fullData: Record<string, unknown>;
+	operation: 'create' | 'update';
+	user?: Record<string, unknown> | null;
+	context: HookContext;
+	flexicms: FlexiCms;
+	overrideAccess: boolean;
+	req?: Request;
+}): Promise<{ field: string; message: string }[]> {
+	const errors: { field: string; message: string }[] = [];
+	const { config } = args.flexicms;
+	const uploadFields = flattenFieldPaths(args.collection.fields).filter(({ field }) => field.type === 'upload');
+	for (const { path, field } of uploadFields) {
+		const occurrences = getUploadFieldOccurrences(args.fullData, path);
+		for (const occurrence of occurrences) {
+			const { value } = occurrence;
+			if (value === null || value === undefined || value === '') continue;
+			const references = Array.isArray(value) ? value : [value];
+			const polymorphic = Array.isArray(field.relationTo);
+			for (const reference of references) {
+				const relationTo = polymorphic
+					? reference && typeof reference === 'object' && !Array.isArray(reference)
+						? String((reference as Record<string, unknown>).relationTo ?? '')
+						: ''
+					: String(field.relationTo ?? '');
+				const id = polymorphic
+					? reference && typeof reference === 'object' && !Array.isArray(reference)
+						? String((reference as Record<string, unknown>).value ?? '')
+						: ''
+					: String(reference);
+				const target = getCollectionFromConfig(config, relationTo);
+				if (!target || !target.upload || !id) {
+					errors.push({ field: path, message: 'La referencia de upload no apunta a un documento válido' });
+					continue;
+				}
+
+				let filterWhere: Where = {};
+				const filter = (field as CollectionField & { filterOptions?: unknown }).filterOptions;
+				if (typeof filter === 'function') {
+					try {
+						const result = filter({
+							relationTo,
+							id,
+							data: args.fullData,
+							siblingData: occurrence.siblingData,
+							operation: args.operation,
+							req: args.req as FlexiCmsRequest | undefined,
+							path,
+						});
+						if (result === false) {
+							errors.push({ field: path, message: 'El upload no está permitido por filterOptions' });
+							continue;
+						}
+						if (result !== true) {
+							if (!result || typeof result !== 'object' || Array.isArray(result)) {
+								errors.push({ field: path, message: 'filterOptions debe devolver un Where, true o false' });
+								continue;
+							}
+							filterWhere = result as Where;
+						}
+					} catch {
+						errors.push({ field: path, message: 'No se pudo evaluar filterOptions para el upload' });
+						continue;
+					}
+				} else if (filter && typeof filter === 'object') {
+					filterWhere = filter as Where;
+				}
+
+				let accessWhere: Where = {};
+				if (!args.overrideAccess) {
+					const targetReq = buildAccessRequest(target, args.user, config, args.context, args.flexicms);
+					const access = await resolveAccess({
+						owner: target,
+						operation: 'read',
+						req: targetReq,
+						id,
+					});
+					if (access === false) {
+						errors.push({ field: path, message: 'No se permite leer el documento de upload referenciado' });
+						continue;
+					}
+					if (access !== true) accessWhere = access;
+				}
+				const matches = await config.db.list(relationTo, {
+					where: { and: [{ id: { equals: id } }, filterWhere, accessWhere] },
+					limit: 1,
+				});
+				if (!matches[0]) {
+					errors.push({ field: path, message: 'El documento de upload no existe o no cumple las restricciones de acceso/filtro' });
+				}
+			}
+		}
+	}
+	return errors;
+}
+
+async function validateRelationshipFilters(args: {
+	collection: Collection | Global;
+	data: Record<string, unknown>;
+	fullData: Record<string, unknown>;
+	operation: 'create' | 'update';
+	db: DatabaseAdapter;
+	req?: Request;
+}): Promise<{ field: string; message: string }[]> {
+	const errors: { field: string; message: string }[] = [];
+	for (const { path, field } of flattenFieldPaths(args.collection.fields).filter(({ field }) => field.type === 'relationship')) {
+		const occurrences = getUploadFieldOccurrences(args.data, path);
+		for (const { value, siblingData } of occurrences) {
+			if (value === null || value === undefined) continue;
+			const polymorphic = Array.isArray(field.relationTo);
+			const allowed: readonly string[] = Array.isArray(field.relationTo)
+				? field.relationTo
+				: typeof field.relationTo === 'string' ? [field.relationTo] : [];
+			const values = Array.isArray(value) ? value : [value];
+			for (const item of values) {
+				let relationTo: unknown = field.relationTo;
+				let id: unknown = item;
+				if (polymorphic) {
+					if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+					const ref = item as Record<string, unknown>;
+					relationTo = ref.relationTo;
+					id = ref.value;
+				}
+				if (typeof relationTo !== 'string' || !allowed.includes(relationTo) || typeof id !== 'string' || id.trim() === '') continue;
+				const filter = (field as CollectionField & { filterOptions?: unknown }).filterOptions;
+				if (filter === undefined) continue;
+				let where: Where = {};
+				if (typeof filter === 'function') {
+					try {
+						const result = await filter({
+							relationTo,
+							id,
+							data: args.fullData,
+							siblingData,
+							operation: args.operation,
+							req: args.req as FlexiCmsRequest | undefined,
+							path,
+						});
+						if (result === false) {
+							errors.push({ field: path, message: `la referencia '${id}' está excluida por filterOptions` });
+							continue;
+						}
+						if (result !== true) {
+							if (!result || typeof result !== 'object' || Array.isArray(result)) {
+								errors.push({ field: path, message: 'filterOptions debe devolver un Where, true o false' });
+								continue;
+							}
+							where = result as Where;
+						}
+					} catch {
+						errors.push({ field: path, message: 'No se pudo evaluar filterOptions para la relación' });
+						continue;
+					}
+				} else {
+					where = filter as Where;
+				}
+				const matches = await args.db.list(relationTo, {
+					where: { and: [{ id: { equals: id } }, where] },
+					limit: 1,
+				});
+				if (!matches[0]) errors.push({ field: path, message: `la referencia '${id}' no cumple filterOptions` });
+			}
+		}
+	}
+	return errors;
+}
+
+function getUploadFieldOccurrences(
+	data: Record<string, unknown>,
+	path: string,
+): Array<{ value: unknown; siblingData: Record<string, unknown> }> {
+	let nodes: Array<{ value: unknown; siblingData: Record<string, unknown> }> = [
+		{ value: data, siblingData: data },
+	];
+	const segments = path.split('.');
+	for (let index = 0; index < segments.length; index++) {
+		const segment = segments[index];
+		const isLeaf = index === segments.length - 1;
+		const next: Array<{ value: unknown; siblingData: Record<string, unknown> }> = [];
+		const visit = (value: unknown) => {
+			if (Array.isArray(value)) {
+				for (const item of value) visit(item);
+				return;
+			}
+			if (!value || typeof value !== 'object') return;
+			const parent = value as Record<string, unknown>;
+			if (!Object.hasOwn(parent, segment)) return;
+			next.push({ value: parent[segment], siblingData: parent });
+		};
+		for (const node of nodes) visit(node.value);
+		nodes = next;
+		if (isLeaf) break;
+	}
+	return nodes;
+}
+
+function populateReadAccess(
+	flexicms: FlexiCms,
+	user: Record<string, unknown> | null | undefined,
+	context: HookContext,
+	overrideAccess: boolean | undefined,
+) {
+	if (overrideAccess !== false) return undefined;
+	return async (collection: Collection, id: string): Promise<Where | false> => {
+		const req = buildAccessRequest(collection, user, flexicms.config, context, flexicms);
+		const resolution = await resolveAccess({ owner: collection, operation: 'read', req, id });
+		return resolution === true ? {} : resolution;
+	};
+}
+
+function invalidRelationsMessage(invalid: { field: string; invalidIds: string[]; message?: string }[]): string {
 	return `Referencias de relación inválidas: ${invalid
-		.map((p) => `${p.field}: ${p.invalidIds.join(', ')}`)
+		.map((p) => `${p.field}: ${p.message ?? p.invalidIds.join(', ')}`)
 		.join('; ')}`;
 }
 
@@ -348,7 +561,11 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		let docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, rows, {
 			query: options,
 		});
-		docs = await populate(collection, docs, depth, { populate: options.populate, select }, config.db);
+		docs = await populate(collection, docs, depth, {
+			populate: options.populate,
+			select,
+			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+		}, config.db);
 		if (!options.skipJoins) {
 			docs = await resolveJoins(flexicms, collection, docs, options);
 		}
@@ -428,7 +645,11 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 	let docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, [doc], {
 		query: { id, depth },
 	});
-	docs = await populate(collection, docs, depth, { populate: options.populate, select }, config.db);
+	docs = await populate(collection, docs, depth, {
+		populate: options.populate,
+		select,
+		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+	}, config.db);
 	docs = await resolveJoins(flexicms, collection, docs, options);
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: collection, req, docs });
@@ -601,6 +822,27 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		data.username = await generateUsername(config.db, collection.slug, data.email);
 	}
 
+	const relationshipErrors = await validateRelationshipFilters({
+		collection,
+		data,
+		fullData: data,
+		operation: 'create',
+		db: config.db,
+		req: options.req,
+	});
+	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
+	const uploadErrors = await validateUploadReferences({
+		collection,
+		data,
+		fullData: data,
+		operation: 'create',
+		user: options.user,
+		context,
+		flexicms,
+		overrideAccess: override,
+		req: options.req,
+	});
+	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
 	const invalid = await findInvalidRelations(collection, data, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
@@ -639,7 +881,9 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 
 	let doc = changeOut.doc as Document;
 	if (options.depth !== undefined && options.depth > 0) {
-		const [populated] = await populate(collection, [doc], options.depth, {}, config.db);
+		const [populated] = await populate(collection, [doc], options.depth, {
+			canRead: populateReadAccess(flexicms, options.user, context, override),
+		}, config.db);
 		doc = populated ?? doc;
 	}
 
@@ -687,11 +931,26 @@ export async function updateOperation(flexicms: FlexiCms, options: UpdateOptions
 	throw new APIError('update requiere `id` o `where`', 400);
 }
 
-async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<Document> {
+export async function removeUploadFileOperation(
+	flexicms: FlexiCms,
+	options: RemoveUploadFileOptions,
+): Promise<Document> {
+	return updateByIdOperation(flexicms, { ...options, data: {} }, true);
+}
+
+async function updateByIdOperation(
+	flexicms: FlexiCms,
+	options: UpdateOptions,
+	removeFile = false,
+): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	if (removeFile && !isUploadCollection(collection)) {
+		throw new APIError(`Collection "${collection.slug}" does not have uploads enabled.`, 400);
+	}
 	const hasFilenameInput = options.data.filename !== undefined;
 	const hasUploadSource = options.file !== undefined || options.filePath !== undefined;
+	if (removeFile && hasUploadSource) throw new APIError('Cannot remove and replace an upload in the same operation.', 400);
 	if (isUploadCollection(collection) && hasFilenameInput && hasUploadSource) {
 		throw new APIError('filename cannot be set explicitly when replacing an uploaded file.', 400);
 	}
@@ -813,7 +1072,9 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 			if (name === 'filename' && !uploadFile) continue;
 			delete patchData[name];
 		}
-		if (uploadFile) {
+		if (removeFile) {
+			for (const name of UPLOAD_MANAGED_FIELDS) patchData[name] = null;
+		} else if (uploadFile) {
 			Object.assign(patchData, uploadMetadata(uploadFile));
 		} else if (Object.hasOwn(patchData, 'filename')) {
 			try {
@@ -833,6 +1094,27 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
 	const data = await prepareAuthWriteData(collection, patchData);
+	const relationshipErrors = await validateRelationshipFilters({
+		collection,
+		data,
+		fullData: { ...existing, ...data },
+		operation: 'update',
+		db: config.db,
+		req: options.req,
+	});
+	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
+	const uploadErrors = await validateUploadReferences({
+		collection,
+		data,
+		fullData: { ...existing, ...data },
+		operation: 'update',
+		user: options.user,
+		context,
+		flexicms,
+		overrideAccess: override,
+		req: options.req,
+	});
+	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
 	const invalid = await findInvalidRelations(collection, data, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
@@ -855,7 +1137,7 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		}
 		throw error;
 	}
-	if (uploadFile && shouldDeleteUpload(existing)) {
+	if ((uploadFile || removeFile) && shouldDeleteUpload(existing)) {
 		try {
 			await removeUpload({
 				collection,
@@ -864,7 +1146,10 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				sizes: existing.sizes,
 			});
 		} catch (cleanupError) {
-			console.error('Failed to remove previous upload after replacement.', { collection: collection.slug, id, key: existing.storageKey, error: cleanupError });
+			const message = removeFile
+				? 'Failed to remove stored upload after file removal.'
+				: 'Failed to remove previous upload after replacement.';
+			console.error(message, { collection: collection.slug, id, key: existing.storageKey, error: cleanupError });
 		}
 	}
 
@@ -891,7 +1176,9 @@ async function updateByIdOperation(flexicms: FlexiCms, options: UpdateOptions): 
 
 	let doc = changeOut.doc as Document;
 	if (options.depth !== undefined && options.depth > 0) {
-		const [populated] = await populate(collection, [doc], options.depth, {}, config.db);
+		const [populated] = await populate(collection, [doc], options.depth, {
+			canRead: populateReadAccess(flexicms, options.user, context, override),
+		}, config.db);
 		doc = populated ?? doc;
 	}
 
@@ -1011,6 +1298,38 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				});
 				if (vErrors.length > 0) {
 					errors.push(`${prefix}${vErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
+					continue;
+				}
+				const relationshipErrors = await validateRelationshipFilters({
+					collection,
+					data: perRow,
+					fullData: { ...row, ...perRow },
+					operation: 'update',
+					db,
+					req: options.req,
+				});
+				if (relationshipErrors.length > 0) {
+					errors.push(`${prefix}${relationshipErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
+					continue;
+				}
+				const invalidRowRelations = await findInvalidRelations(collection, perRow, db);
+				if (invalidRowRelations.length > 0) {
+					errors.push(`${prefix}${invalidRelationsMessage(invalidRowRelations)}`);
+					continue;
+				}
+				const uploadErrors = await validateUploadReferences({
+					collection,
+					data: perRow,
+					fullData: { ...row, ...perRow },
+					operation: 'update',
+					user: options.user,
+					context,
+					flexicms,
+					overrideAccess: override,
+					req: options.req,
+				});
+				if (uploadErrors.length > 0) {
+					errors.push(`${prefix}${uploadErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
 					continue;
 				}
 				const data = await prepareAuthWriteData(collection, perRow);
@@ -1290,7 +1609,11 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		query: { depth },
 		findMany: false,
 	});
-	docs = await populate(global, docs, depth, { populate: options.populate, select }, config.db);
+	docs = await populate(global, docs, depth, {
+		populate: options.populate,
+		select,
+		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+	}, config.db);
 	docs = await resolveJoins(flexicms, global, docs, options);
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: global, req: accessReq, docs });
@@ -1396,6 +1719,27 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		req: options.req,
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
+	const relationshipErrors = await validateRelationshipFilters({
+		collection: global,
+		data,
+		fullData: { ...(existing ?? {}), ...data },
+		operation: 'update',
+		db: config.db,
+		req: options.req,
+	});
+	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
+	const uploadErrors = await validateUploadReferences({
+		collection: global,
+		data,
+		fullData: { ...(existing ?? {}), ...data },
+		operation: 'update',
+		user: options.user,
+		context,
+		flexicms,
+		overrideAccess: override,
+		req: options.req,
+	});
+	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
 
 	const invalid = await findInvalidRelations(global, data, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
@@ -1436,7 +1780,9 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 
 	let out = changeOut.doc as Document;
 	if (options.depth !== undefined && options.depth > 0) {
-		const [populated] = await populate(global, [out], options.depth, {}, config.db);
+		const [populated] = await populate(global, [out], options.depth, {
+			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+		}, config.db);
 		out = populated ?? out;
 	}
 	[out] = finalDocs([out], global, options.showHiddenFields);

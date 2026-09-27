@@ -92,5 +92,8 @@ export async function parseUploadMultipart(request: Request, config: FlexiCmsCon
 		payload = parsed as Record<string, unknown>;
 	}
 	if (!payloadSeen) throw new APIError('The multipart "_payload" field is required.', 400);
+	if (Object.hasOwn(payload, 'filePath')) {
+		throw new APIError('The multipart "_payload" cannot include "filePath"; upload files through the "file" field.', 400);
+	}
 	return { data: payload, file };
 }

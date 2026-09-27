@@ -9,6 +9,7 @@ import {
 	createOperation,
 	updateOperation,
 	deleteOperation,
+	removeUploadFileOperation,
 	findGlobalOperation,
 	updateGlobalOperation,
 } from './operations';
@@ -74,6 +75,7 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 		create: run(createOperation),
 		update: run(updateOperation),
 		delete: run(deleteOperation),
+		removeUploadFile: run(removeUploadFileOperation),
 		findGlobal: read(findGlobalOperation, null as never),
 		updateGlobal: run(updateGlobalOperation),
 		auth: run(localAuth),

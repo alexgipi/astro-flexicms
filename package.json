@@ -14,7 +14,11 @@
     "db:migrate-hasmany-arrays": "tsx scripts/migrate-hasmany-arrays.ts",
     "typecheck": "tsc --noEmit",
     "test:uploads": "tsx scripts/uploads-test.ts",
-    "test:uploads:http": "tsx scripts/uploads-http-test.ts"
+    "test:uploads:http": "tsx scripts/uploads-http-test.ts",
+    "test:upload-field": "tsx scripts/upload-field-config-check.ts && tsx scripts/upload-field-runtime-test.ts && tsx scripts/upload-field-component-check.ts",
+    "test:upload-field:local-api": "tsx scripts/upload-field-local-api-test.ts",
+    "test:upload-field:http": "tsx scripts/upload-field-http-test.ts",
+    "test:relationship": "tsx scripts/relationship-runtime-test.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.5",

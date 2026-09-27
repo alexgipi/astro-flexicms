@@ -12,12 +12,11 @@ export interface PostgresAdapterOptions {
 	transactionOptions?: { isolationLevel?: 'read uncommitted' | 'read committed' | 'repeatable read' | 'serializable' } | false;
 }
 
-const columnType = (field: CollectionField): string => {
+export const postgresColumnType = (field: CollectionField): string => {
 	switch (field.type) {
 		case 'text':
 		case 'textarea':
 		case 'slug':
-		case 'upload':
 		case 'email':
 		case 'code':
 		case 'radio':
@@ -40,8 +39,11 @@ const columnType = (field: CollectionField): string => {
 		case 'date':
 			return 'TIMESTAMPTZ';
 		case 'relationship':
-			if (!field.hasMany) return 'TEXT';
-			return Array.isArray(field.relationTo) ? 'JSONB' : 'TEXT[]';
+			if (Array.isArray(field.relationTo)) return 'JSONB';
+			return field.hasMany ? 'TEXT[]' : 'TEXT';
+		case 'upload':
+			if (Array.isArray(field.relationTo)) return 'JSONB';
+			return field.hasMany ? 'TEXT[]' : 'TEXT';
 		default:
 			throw new Error(`Adaptador Postgres: tipo de campo no implementado todavía: '${field.type}'`);
 	}
@@ -181,7 +183,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		async createTable(name, fields) {
 			const columnDefs = [
 				sql`${sql.identifier('id')} ${idColumnDef}`,
-				...flattenContainerFields(fields).map((f) => sql`${sql.identifier(f.name)} ${sql.raw(columnType(f))}`),
+				...flattenContainerFields(fields).map((f) => sql`${sql.identifier(f.name)} ${sql.raw(postgresColumnType(f))}`),
 				sql`${sql.identifier('createdAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`,
 				sql`${sql.identifier('updatedAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`,
 			];
@@ -220,7 +222,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		async ensureColumns(name, fields) {
 			for (const field of flattenContainerFields(fields)) {
 				await db.execute(
-					sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN IF NOT EXISTS ${sql.identifier(field.name)} ${sql.raw(columnType(field))}`,
+					sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN IF NOT EXISTS ${sql.identifier(field.name)} ${sql.raw(postgresColumnType(field))}`,
 				);
 			}
 		},

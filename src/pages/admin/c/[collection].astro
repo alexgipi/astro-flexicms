@@ -112,6 +112,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             slug={coll.slug}
             label={coll.label}
             uploadEnabled={Boolean(coll.upload)}
+
             uploadThumbnailSize={
                 typeof coll.upload === "object" &&
                 typeof coll.upload.adminThumbnail === "string"

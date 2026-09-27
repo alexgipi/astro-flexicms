@@ -12,7 +12,7 @@ import { buildSearchWhere, SEARCH_TERM_MAX } from './search';
 import { DEFAULT_LIMIT, paginationMeta, type PaginationMeta } from './pagination';
 import { hasAuth, normalizeAuth } from './auth/fields';
 import { injectSlugFields } from './slug';
-import { flattenContainerFields, type FlattenedField } from './layout';
+import { flattenContainerFields, flattenFieldPaths, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
 import { injectUploadFields } from './uploads/runtime';
@@ -23,6 +23,29 @@ export type { Collection, Global };
 export interface InvalidRelation {
 	field: string;
 	invalidIds: string[];
+	message?: string;
+}
+
+function relationOccurrences(data: Record<string, unknown>, path: string): Array<{ value: unknown; siblingData: Record<string, unknown> }> {
+	let nodes: Array<{ value: unknown; siblingData: Record<string, unknown> }> = [{ value: data, siblingData: data }];
+	const segments = path.split('.');
+	for (let index = 0; index < segments.length; index++) {
+		const segment = segments[index];
+		const next: typeof nodes = [];
+		const visit = (value: unknown) => {
+			if (Array.isArray(value)) {
+				for (const item of value) visit(item);
+				return;
+			}
+			if (!value || typeof value !== 'object') return;
+			const parent = value as Record<string, unknown>;
+			if (Object.hasOwn(parent, segment)) next.push({ value: parent[segment], siblingData: parent });
+		};
+		for (const node of nodes) visit(node.value);
+		nodes = next;
+		if (index === segments.length - 1) break;
+	}
+	return nodes;
 }
 
 export async function findInvalidRelations(
@@ -31,25 +54,61 @@ export async function findInvalidRelations(
 	db: DatabaseAdapter = getDb(),
 ): Promise<InvalidRelation[]> {
 	const problems: InvalidRelation[] = [];
+	const relationFields = flattenFieldPaths(owner.fields).filter(({ field }) => field.type === 'relationship');
 
-	for (const field of owner.fields) {
-		if (field.type !== 'relationship' || !field.relationTo) continue;
-		const raw = data[field.name];
-		if (raw === null || raw === undefined) continue;
-
-		const ids = (Array.isArray(raw) ? raw : [raw])
-			.map((v) => String(v).trim())
-			.filter((v) => v.length > 0);
-		if (ids.length === 0) continue;
-
-		const rows = await db.list(field.relationTo, { where: { id: ids } });
-		const found = new Set(rows.map((r) => String(r.id)));
-		const invalidIds = ids.filter((id) => !found.has(id));
-		if (invalidIds.length > 0) {
-			problems.push({ field: field.name, invalidIds });
+	for (const { path, field } of relationFields) {
+		for (const occurrence of relationOccurrences(data, path)) {
+			const raw = occurrence.value;
+			if (raw === null || raw === undefined) {
+				if (field.hasMany) problems.push({ field: path, invalidIds: [], message: 'hasMany requiere un array de IDs' });
+				continue;
+			}
+			const isMany = field.hasMany === true;
+			if (isMany !== Array.isArray(raw)) {
+				problems.push({ field: path, invalidIds: [], message: isMany ? 'hasMany requiere un array de IDs' : 'una relación single requiere un ID u objeto' });
+				continue;
+			}
+			const polymorphic = Array.isArray(field.relationTo);
+			const allowedTargets: readonly string[] = Array.isArray(field.relationTo)
+				? field.relationTo
+				: typeof field.relationTo === 'string' ? [field.relationTo] : [];
+			const refs: Array<{ relationTo: string; id: string }> = [];
+			const values = isMany ? raw as unknown[] : [raw];
+			let malformed = false;
+			for (const value of values) {
+				let target: unknown = field.relationTo;
+				let id: unknown = value;
+				if (polymorphic) {
+					if (!value || typeof value !== 'object' || Array.isArray(value)) {
+						malformed = true;
+						continue;
+					}
+					const ref = value as Record<string, unknown>;
+					target = ref.relationTo;
+					id = ref.value;
+				}
+				if (typeof target !== 'string' || !allowedTargets.includes(target) || typeof id !== 'string' || id.trim() === '') {
+					malformed = true;
+					continue;
+				}
+				refs.push({ relationTo: target, id });
+			}
+			if (malformed) {
+				problems.push({ field: path, invalidIds: [], message: 'la referencia debe tener un destino permitido y un ID string válido' });
+			}
+			const byTarget = new Map<string, Set<string>>();
+			for (const ref of refs) {
+				if (!byTarget.has(ref.relationTo)) byTarget.set(ref.relationTo, new Set());
+				byTarget.get(ref.relationTo)!.add(ref.id);
+			}
+			for (const [target, ids] of byTarget) {
+				const rows = await db.list(target, { where: { id: [...ids] } });
+				const found = new Set(rows.map((row) => String(row.id)));
+				const invalidIds = [...ids].filter((id) => !found.has(id));
+				if (invalidIds.length) problems.push({ field: path, invalidIds });
+			}
 		}
 	}
-
 	return problems;
 }
 

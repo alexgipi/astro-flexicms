@@ -18,7 +18,7 @@ const CONTAINER_TYPES = new Set(['group', 'array', 'blocks']);
 
 function findRelation(collection: Collection, name: string): FlattenedField | undefined {
 	return flattenContainerFields(collection.fields).find(
-		(f) => f.name === name && f.type === 'relationship' && f.relationTo,
+		(f) => f.name === name && f.type === 'relationship' && typeof f.relationTo === 'string' && f.relationTo !== '',
 	);
 }
 
@@ -81,10 +81,14 @@ async function resolveNode(
 		(group.where as Record<string, unknown>)[subKey] = value;
 	}
 
-for (const group of groups.values()) {
-			const related = getCollection(group.field.relationTo ?? '');
+		for (const group of groups.values()) {
+			const relationTo = group.field.relationTo;
+			if (typeof relationTo !== 'string' || relationTo === '') {
+				return { error: `Colección relacionada desconocida: ${String(relationTo ?? '')}` };
+			}
+			const related = getCollection(relationTo);
 			if (!related) {
-				return { error: `Colección relacionada desconocida: ${group.field.relationTo}` };
+				return { error: `Colección relacionada desconocida: ${relationTo}` };
 			}
 
 			const resolved = await resolveNode(related, group.where, depth + 1);

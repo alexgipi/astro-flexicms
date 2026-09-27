@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '../../lib/admin/field-form';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import FieldWrapper from './FieldWrapper.svelte';
@@ -14,6 +15,8 @@
 	import CollapsibleField from './CollapsibleField.svelte';
 	import TabsField from './TabsField.svelte';
 	import JoinField from './JoinField.svelte';
+	import UploadReferenceField from './UploadReferenceField.svelte';
+	import RelationshipField from './RelationshipField.svelte';
 
 	interface Props {
 		field: FormFieldMeta;
@@ -21,6 +24,8 @@
 		path: string;
 		/** Valor draft en ese path. */
 		value: unknown;
+		/** Valor original del documento antes de convertir referencias a IDs de draft. */
+		initialValue?: unknown;
 		/** Documento raíz completo (data de condition). */
 		data: Record<string, unknown>;
 		/** Objeto padre del campo (draft para top-level, fila para anidados). */
@@ -53,6 +58,7 @@
 		field,
 		path,
 		value,
+		initialValue = undefined,
 		data,
 		sibling,
 		errors,
@@ -66,6 +72,8 @@
 		liveValidate = undefined,
 	}: Props = $props();
 
+	const getOwnerCollection = getContext<(() => string) | undefined>('flexicms:ownerCollection');
+	const ownerCollection = getOwnerCollection?.() ?? '';
 	const operation = $derived(mode === 'create' ? 'create' : 'update');
 
 	const visible = $derived(evalFieldCondition(field, data, sibling, operation, path));
@@ -176,7 +184,7 @@
 			error={errors[path]}
 			inline={field.type === 'checkbox'}
 			hideLabel={field.type === 'array' || field.type === 'group'}
-			htmlFor={field.type === 'array' || field.type === 'blocks' || field.type === 'group' ? undefined : controlId}
+			htmlFor={field.type === 'array' || field.type === 'blocks' || field.type === 'group' || field.type === 'upload' ? undefined : controlId}
 		>
 			{#if field.autogenName && field.type === 'slug'}
 				<span class="fr-gen">
@@ -271,6 +279,20 @@
 							) ?? '';
 					}}
 				/>
+			{:else if field.type === 'upload'}
+				<UploadReferenceField
+					{field}
+					{path}
+					{value}
+					{initialValue}
+					{data}
+					{sibling}
+					{mode}
+					{id}
+					{disabled}
+					{ownerCollection}
+					oninput={(p, next) => emit(next)}
+				/>
 			{:else if field.type === 'textarea' || field.type === 'code' || field.type === 'email' || field.type === 'relationship'}
 				{#if field.type === 'code'}
 					<TextField
@@ -297,14 +319,18 @@
 						oninput={(v) => emit(v)}
 					/>
 				{:else if field.type === 'relationship'}
-					<TextField
-						kind="text"
-						id={controlId}
-						value={String(value ?? '')}
-						placeholder={field.hasMany ? 'IDs separados por coma' : field.placeholder}
-						maxLength={field.maxLength}
-						disabled={disabled}
-						oninput={(v) => emit(v)}
+					<RelationshipField
+						{field}
+						{path}
+						{value}
+						{initialValue}
+						{data}
+						{sibling}
+						{mode}
+						{id}
+						{disabled}
+						{ownerCollection}
+						oninput={(p, next) => emit(next)}
 					/>
 				{:else}
 					<TextField
