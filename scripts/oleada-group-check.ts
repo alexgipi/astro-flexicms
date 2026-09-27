@@ -32,7 +32,7 @@ assert.deepEqual(
 );
 assert.equal(g.fields.find((f: any) => f.name === "city").required, true);
 
-const meta = toNestedFieldMeta(g);
+const meta = await toNestedFieldMeta(g);
 assert.equal(meta.type, "group");
 assert.equal(meta.fields?.length, 3);
 

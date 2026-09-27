@@ -12,7 +12,7 @@ import {
 	resolveAccess,
 	filterFieldsByAccess,
 	stripFieldAccess,
-	deniedFieldNames,
+	deniedFieldPaths,
 	type AccessOperation,
 } from '../access';
 import { createHookContext } from '../hooks/context';
@@ -1622,7 +1622,10 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		query: { depth },
 		findMany: false,
 	});
-	const readExcluded = await deniedFieldNames(global, 'read', accessReq, {
+	const readExcluded = await deniedFieldPaths({
+		owner: global,
+		operation: 'read',
+		req: accessReq,
 		id: global.slug,
 		doc: docs[0],
 	});

@@ -2,10 +2,10 @@
 
 - **Referencia:** `docs/acess-control/` (Payload): `overview.md`, `collections.md`, `globals.md`, `fields.md`.
 - **Nomenclatura:** los docs de `docs/acess-control` son referencia de Payload, no implementación literal. En FlexiCMS **no existe** una instancia llamada `payload`: la instancia/contexto global se llama `flexicms` (`req.flexicms` desde hooks/access, `getFlexicms()` para importarla en cualquier lugar, `flexicms.find/sendEmail/…`). `overrideAccess` sí se conserva como nombre de opción (parity con Payload). Este spec no la implementa (ver Local API), pero fija el nombre para el futuro.
-- **Ámbito:** Capa de Access Control completa: contrato `access` en `Collection`/`Global`/`CollectionField`, default access fiel a Payload (`Boolean(user)`), enforcement en el CRUD REST (`/api/*`), globals, y los privilegios auth-only (`admin`, `unlock`). **Enforcement solo server-side**; la reflexión de permisos para el Admin (Payload Access Operation) y los reflejos visuales en el Admin quedan fuera (seguimiento).
+- **Ámbito:** Capa de Access Control completa: contrato `access` en `Collection`/`Global`/`CollectionField`, default access fiel a Payload (`Boolean(user)`), enforcement en el CRUD REST (`/api/*`), globals, field access **recursivo** (`group`/`array`/`blocks`/layouts) y los privilegios auth-only (`admin`, `unlock`). **Enforcement server-side y reflejo en los formularios del Admin**; la reflexión de permisos para el listado y el Access Operation endpoint quedan fuera (seguimiento).
 - **Depende de:** `specs/authentication` (auth ya plumb-ea `locals.user`/`locals.strategy`) y `specs/queries/*` (`Where`, `resolveNestedWhere`, `buildSearchWhere`).
 - **Desbloquea:** `specs/local-api` (próximo: `req.flexicms`-like, `getFlexicms`-like y `flexicms.sendEmail` reutilizarán este access).
-- **Última actualización:** 2026-09-19
+- **Última actualización:** 2026-09-27
 
 ## Requisitos
 
@@ -24,10 +24,10 @@
   - `update` (colección): `{ req, id?, data? }`; global: `{ req, data }`.
   - `delete` (colección): `{ req, id?, data? }`.
   - Field `create`/`update`: `{ req, id?, data, siblingData }`. Field `read`: `{ req, id, doc, siblingData }`.
-  - `siblingData` = datos del contexto padre del campo (los hermanos directos del campo; en campos de nivel raíz equivale al propio doc, igual que en Payload). El modelo de campos vigente es plano, pero no es restricción de diseño: `group`/`array`/`blocks` están previstos (ver A6).
+  - `siblingData` = datos del contexto padre del campo (los hermanos directos del campo; en campos de nivel raíz equivale al propio doc, igual que en Payload). Es el **contenedor directo** en cada nivel: el valor del `group`, la fila del `array`, el item del bloque.
 - **A4** `req.user` = usuario ya resuelto por auth (`locals.user`, ver `src/middleware.ts:105` y `src/lib/auth/strategies.ts`), con los campos internos eliminados. `req.collection`/`req.config` permiten contexto auxiliar. No hay `req.locale` ni `req.flexicms` todavía — quedan para el spec de Local API (desviación, ver abajo).
 - **A5** Los `access` de auth-op no aplican CRUD: `login`, `logout`, `me`, `refresh-token`, `verify/[token]`, `forgot-password`, `reset-password` y `admin/preferences` **no** se evalúan contra `create/read/update/delete`. Solo `unlock` y `admin` consultan sus access propios (F).
-- **A6** Contrato forward para campos anidados (futuro): `siblingData` será siempre el objeto contenedor directo del campo (`siblingData === data` en top-level); `read` recibirá además el `doc` completo. La resolución recursiva por path (campos dentro de `group`/`array`/`blocks`) queda **bloqueada por** esos field types (specs per-field pendientes, ver `../fields/common`); la recursión no altera este contrato.
+- **A6** Contrato forward para campos anidados: `siblingData` es siempre el objeto contenedor directo del campo (`siblingData === data` en top-level); `read` recibe además el `doc` completo, y `create`/`update` el `data` completo. La resolución es **recursiva** a cualquier profundidad: los hijos de `group`/`array`/`blocks` (y de `row`/`collapsible`/tabs) evalúan su propio `access` con el `siblingData` de su nivel. Contenedores de presentación (`row`, `collapsible`, tabs sin `name`) son transparentes: sus hijos comparten contenedor y no añaden nivel. Un tab con `name` se comporta como un `group`. Un contenedor denegado corta su subárbol.
 
 ### 2. Default Access (B)
 
@@ -63,12 +63,16 @@
 - **E2** Field `create`: `false` → el valor enviado se **descarta silenciosamente** antes de `buildRecord`/`prepareAuthWriteData` (como `writeProtected`). No es error.
 - **E3** Field `update`: `false` → el valor enviado se **descarta silenciosamente** en `buildPatch` (no es error; el valor persistido no cambia).
 - **E4** Relación con `hidden`/`writeProtected` existentes: el campo se considera restringido si `hidden`/`writeProtected` **o** `access` lo deniega; se conserva el comportamiento actual.
+- **E5** **Recursión (A6)**: E1–E3 aplican a cualquier profundidad, no solo al nivel raíz. El enforcement recorre el árbol de campos **junto con los datos**, así que el `siblingData` de cada nivel es el real y la decisión es **por fila**: si el access de un hijo de `array` depende de `siblingData`, solo se omiten/descartan los valores de las filas que lo deniegan, no los de todas. Un contenedor (`group`/`array`/`blocks`/tab con `name`) denegado se omite/descarta entero, sin evaluar sus hijos.
+- **E6** El prune es **no mutante**: se clona solo la cadena de ascendientes afectada y se conserva la referencia original cuando nada cambió; los docs sin field access ([[#G5]]) salen intactos.
+- **E7** El `afterRead` de un campo denegado **no se ejecuta**. Como el set de exclusión se indexa por path **sin índices** (`address.secret`, `rows.ssn`), un denial anidado no colisiona con un homónimo de otra rama, y un denial en una fila de un `array` desactiva el hook en todas las filas del path (conservador: preferible a ejecutar un hook sobre datos que el usuario no puede leer).
+- **E8** El Admin (E1–E3) refleja el mismo access: `buildFormMeta` evalúa los flags `allowedRead`/`allowedCreate`/`allowedUpdate` en todos los niveles, y cada editor anidado (`GroupEditor`, `ArrayEditor`, `BlockEditor`, `RowField`, `CollapsibleField`, `TabsField`, `GlobalView`) oculta o deshabilita según esos flags. El listado de la colección aplica `stripFieldAccess` a las filas y excluye del conjunto de columnas los campos denegados en read.
 
 ### 6. Auth ops y Admin (F)
 
 - **F1** `unlock` (`POST /api/{col}/unlock`): `unlockOperation` consulta `access.unlock` con `{ req }` del usuario actual; deny → `403`. (Cumple lo diferido en `specs/authentication/spec.md` D3.)
 - **F2** `admin`: `access.admin` de la colección admin (`admin.user` o la primera con auth) decide el acceso a `/admin/*`. Evaluado en `src/middleware.ts` tras el login gate. Default `Boolean(user)` → sin cambio para configs sin `access`.
-- **F3** El Admin (páginas SSR y `admin/preferences`) **no** se evalúa contra el access CRUD: lee BD directo. Brecha documentada (coincide con `specs/admin/auth/spec.md:91`); la reflexión de permisos (`/api/access`) queda como seguimiento.
+- **F3** El Admin **sí** aplica field access a los formularios (E8) y al listado, pero **no** al gate CRUD de la colección: las páginas SSR del Admin leen BD directo (`listCollection`) y no consultan `access.read` de la colección para filtrar filas. Brecha documentada (coincide con `specs/admin/auth/spec.md:91`); la reflexión de permisos (`/api/access`) queda como seguimiento.
 
 ### 7. Infraestructura común (G)
 
@@ -79,6 +83,11 @@
 - **G2** `req` del access debe ser el **mismo** contexto para CRUD, access y futuro Local API: se construye desde `locals.user` + `getCollection`/`getGlobal` + `flexicmsConfig`. Sin instancia `payload` global todavía.
 - **G3** Las constraints `Where` de access pasan por `resolveNestedWhere` igual que las del request (soporta relaciones); se resuelven **una vez** tras fusionar.
 - **G4** Middleware: `resolveRequestUser` hoy devuelve `user: null` para colecciones sin auth (`strategies.ts:50`). Para que `req.user` exista en access de colecciones públicas, `/api/*` intentará resolver el usuario contra la colección admin (si existe) cuando la colección destino no tenga auth. Coste: una resolución de token por request solo en colecciones sin auth y con `access` presente (o siempre, si el coste es aceptable — se decide en implementación).
+- **G5** `src/lib/access/fields.ts` expone el field access con tres piezas:
+  - `declaresFieldAccess(fields, operation, config)`: comprobación **estática** (no lee valores) de si algún campo del subárbol declara `access[operation]`, cacheada por array de campos + operación. Es el fast-path: si el owner no declara field access, no se clona ni se recorre ningún documento.
+  - `pruneContainer(args, ctx)`: recorrido estructural campos+datos que aplica E1–E3 y E5 en profundidad. Devuelve la misma referencia si nada cambió.
+  - `deniedFieldPaths(args)`: set de paths **sin índices** de los campos denegados; lo consumen la exclusión de `afterRead` (E7) y `deniedFieldNames` (listado).
+  `filterFieldsByAccess` (create/update) y `stripFieldAccess` (read) son las dos entradas públicas.
 
 ### 8. Formato de errores (parity Payload)
 
@@ -93,17 +102,19 @@
 - [x] C1–C6: create 403, read con constraint/false, update/delete bulk y per-id, duplicate (read+create).
 - [x] D1–D2: globals read/update.
 - [x] E1–E4: campos omitidos en read; descartados en create/update.
-- [x] F1–F3: `unlock` con access; `admin` gate en middleware; Admin sigue sin evaluar (brecha documentada).
-- [x] G1–G4: módulo `src/lib/access/`; `req` unificado; where resuelto una vez; user resuelto en colecciones sin auth.
+- [x] E5–E8: field access recursivo en `group`/`array`/`blocks`/layouts, decisión por fila, prune no mutante, exclusión de `afterRead` anidado y reflejo en los formularios y el listado del Admin.
+- [x] F1–F3: `unlock` con access; `admin` gate en middleware; field access aplicado en el Admin (el gate CRUD de la colección sigue fuera).
+- [x] G1–G5: módulo `src/lib/access/`; `req` unificado; where resuelto una vez; user resuelto en colecciones sin auth; field access con fast-path estático y recorrido estructural.
 - [x] H1–H3: errores REST con envoltura `{ errors: [{ message }] }`; mensajes canónicos de `403`/`404`; clientes adaptados.
 - [x] `pnpm typecheck` y `pnpm build` en verde; smoke tests de los escenarios del DoD.
+- [x] `pnpm test` (agregado offline) en verde, incluidos los checks de field access recursivo de `scripts/access-control-test.ts`.
 
 ## Fuera de alcance
 
 - Access Operation endpoint (`POST /api/access` / reflexión de permisos para el Admin) — seguimiento (admin spec).
-- Reflejos visuales del Admin (ocultar/readOnly colecciones y campos según access) — seguimiento.
+- Aplicar el `access.read`/`update`/`delete` de la **colección** a las filas del listado del Admin (hoy lee BD directo; solo se aplica el field access, E8).
 - Local API (`flexicms`/`getFlexicms`, `flexicms.sendEmail`) — próximo spec; este access será su puerta por defecto (`overrideAccess`).
-- Access por campos anidados (`group`/`array`/`blocks`) — no fuera de producto, sino **bloqueado por** esos field types (A6); el contrato de `siblingData` queda definido ya.
+- Flags de field access **por fila** en la meta del Admin: en `array`/`blocks` la meta es un esquema único, así que se evalúa sin `siblingData` (caso estático). El access real por fila lo aplica el servidor en cada petición (E5).
 - Versions/`readVersions`, trash/soft-delete, locale (`req.locale`), GraphQL.
 - Hooks (`beforeChange`/`afterChange`) que en Payload conviven con access.
 
@@ -111,7 +122,7 @@
 
 - **Default en colecciones sin auth**: Payload aplica `Boolean(user)` de forma global; FlexiCMS hace lo mismo, pero como auth solo existe en la colección admin, el user de requests sin token es `null` → default = deny. Se documenta y se ofrece mitigación de demo (B4). Igual que Payload, el ejemplo típico de docs (`read: () => true`) es la vía para abrir colecciones públicas.
 - **`req` reducido**: Payload expone `req.payload`, `req.locale`, etc. FlexiCMS expone solo `{ user, collection, config }` + datos de operación; `req.flexicms` se añadirá con la Local API (contexto `AuthStrategyContext.flexicms` ya lo anticipa en `types.ts:63`).
-- **Access Operation / Admin UI**: diferidos (Payload los incluye en el mismo subsistema).
+- **Access Operation / Admin UI**: el reflejo de field access en los formularios y el listado del Admin sí está (E8); el Access Operation endpoint (`POST /api/access`) y el gate CRUD de la colección en el listado del Admin siguen diferidos (Payload los incluye en el mismo subsistema).
 - **`Where` en `create` y en `update` de globales**: se trata como deny (Payload no los aplica como constraint en esas operaciones). En `read` de globales sí se aplica como constraint.
 - **Envoltura de error**: Payload incluye `field`/`name` en errores de validación (`formatErrors`); FlexiCMS de momento solo emite `message` (se ampliará con la validación).
 - No hay `req.locale` sin i18n.

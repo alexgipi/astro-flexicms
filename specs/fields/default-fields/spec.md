@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/default-fields.md` (Payload)
 - **Ámbito:** campos que flexicms **genera automáticamente** en colecciones/globals según su configuración (`id`, timestamps, auth, upload, drafts), y su política de override.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-27
 - **Prerrequisitos:** `specs/fields/common/spec.md`.
 
 ## Contexto
@@ -37,7 +37,7 @@ Se añaden según la config de auth; override por merge (`resolveAuthFields`):
 | `loginAttempts`, `lockUntil` | `maxLoginAttempts > 0`. |
 | `sessions` | `useSessions`. |
 
-- `salt` y `hash` son reservados (no override) — parity Payload.
+- `salt` y `hash` son reservados (no override) — parity Payload. `_verificationToken` **no** es reservado: es un campo auth más y se_override por merge como cualquier otro (ver R4.4).
 
 ### R3 — Campos de upload
 
@@ -64,6 +64,22 @@ Se añaden con `upload: true | UploadConfig` (ver `../../upload/spec.md` y `../u
 2. Para auth/upload, el campo definido **se deep-mergea** con el default (se preservan hooks y admin del default).
 3. Otros campos internos (reservados) no deben declararse en `fields`.
 
+#### R4.1 — Nombres reservados
+
+Lista vigente: `salt`, `hash`, `file`, `storageKey`, `storageAdapter`.
+
+- `validateConfig` rechaza un campo top-level cuyo `name` esté en la lista: error `'<collection>.<name>: es un nombre de campo interno reservado'`.
+- **Solo se comprueba la raíz efectiva del documento.** Un `name` reservado dentro de `group`/`array`/`blocks` es una clave normal del subdocumento y **no** colisiona con nada.
+- Sí se comprueban los campos **promovidos a raíz** por un layout (`row`, `collapsible`, `tabs` sin `name`), porque acaban siendo claves del documento.
+- `_verificationToken` (y el resto de campos auth) quedan fuera de la lista: se hace merge con el default, igual que `apiKey`.
+
+#### R4.2 — Tipos de los overrides de documento
+
+- `id` → debe declararse como `text`.
+- `createdAt`/`updatedAt` → deben declararse como `date`.
+
+Cualquier otro tipo es un error de config explícito, para no romper el contrato de la API.
+
 ### R5 — Comportamiento common aplicado
 
 - Los campos generados se tratan como del esquema de la colección (casting, proyectos, validación, access).
@@ -82,6 +98,27 @@ Se añaden con `upload: true | UploadConfig` (ver `../../upload/spec.md` y `../u
 }
 ```
 
+### Override de timestamps con layout
+
+```ts
+{
+	type: 'collapsible',
+	label: 'Auditoría',
+	fields: [
+		{ name: 'createdAt', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' } } },
+		{ name: 'updatedAt', type: 'date' },
+	],
+}
+```
+
+### Inválido: reservado y tipo incorrecto
+
+```ts
+{ name: 'storageKey', type: 'text' }   // ❌ reservado en la raíz
+{ name: 'createdAt', type: 'text' }    // ❌ debe ser 'date'
+{ name: 'meta', type: 'group', fields: [{ name: 'storageKey', type: 'text' }] } // ✅ clave normal del subdocumento
+```
+
 ## Criterios de aceptación (Definition of Done)
 
 - [x] `id`/`createdAt`/`updatedAt` generados y documentados.
@@ -89,7 +126,7 @@ Se añaden con `upload: true | UploadConfig` (ver `../../upload/spec.md` y `../u
 - [ ] `deletedAt` (trash) y `_status` (drafts) pendientes de sus features.
 - [x] Campos base administrados de upload generados para colecciones `upload`, con claves internas protegidas; `filename` editable solo mediante el flujo de rename.
 - [x] Generación de dimensiones de imagen y metadata de variantes cuando `imageSizes` está configurado; las keys internas de las variantes no se exponen.
-- [ ] Campos reservados protegidos (rechazar en config si se declaran).
+- [x] Campos reservados protegidos: `validateConfig` los rechaza en la raíz efectiva, con override de tipos de `id`/`createdAt`/`updatedAt`.
 
 ## Desviaciones del contrato
 

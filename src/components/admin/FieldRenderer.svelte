@@ -17,6 +17,8 @@
 	import JoinField from './JoinField.svelte';
 	import UploadReferenceField from './UploadReferenceField.svelte';
 	import RelationshipField from './RelationshipField.svelte';
+	import UIField from './UIField.svelte';
+	import SlugField from './SlugField.svelte';
 
 	interface Props {
 		field: FormFieldMeta;
@@ -42,6 +44,8 @@
 		onAutogenToggle?: (checked: boolean) => void;
 		/** Extra (top-level): regenerar slugs desde el campo fuente al teclear. */
 		onSourceSlug?: () => void;
+		/** Extra (top-level, `slug`): regenerar **este** slug desde su campo `useAsSlug`. */
+		onRegenerate?: () => void;
 		/**
 		 * Validación en vivo del campo (sobrescribe la default de tipo).
 		 * DocForm la provee para respetar autogen; sin ella se usa
@@ -69,6 +73,7 @@
 		autogenActive = false,
 		onAutogenToggle = undefined,
 		onSourceSlug = undefined,
+		onRegenerate = undefined,
 		liveValidate = undefined,
 	}: Props = $props();
 
@@ -173,6 +178,8 @@
 		{:else}
 			<TabsField {field} basePath={containerBase} {sibling} {data} {mode} {id} {disabled} {errors} {oninput} {autogenActive} {onAutogenToggle} {onSourceSlug} {liveValidate} />
 		{/if}
+	{:else if field.type === 'ui'}
+		<UIField {field} />
 	{:else}
 	<div class="fr">
 		<FieldWrapper
@@ -186,17 +193,6 @@
 			hideLabel={field.type === 'array' || field.type === 'group'}
 			htmlFor={field.type === 'array' || field.type === 'blocks' || field.type === 'group' || field.type === 'upload' ? undefined : controlId}
 		>
-			{#if field.autogenName && field.type === 'slug'}
-				<span class="fr-gen">
-					<input
-						type="checkbox"
-						id={`gen-${path}`}
-						checked={autogenActive}
-						onchange={(e) => onAutogenToggle?.((e.currentTarget as HTMLInputElement).checked)}
-					/>
-					<label for={`gen-${path}`}>Autogenerar</label>
-				</span>
-			{/if}
 			{#if field.type === 'array'}
 				<ArrayEditor
 					{field}
@@ -437,6 +433,21 @@
 					disabled={disabled}
 					oninput={(v) => emit(v)}
 				/>
+			{:else if field.type === 'slug'}
+				<SlugField
+					id={controlId}
+					value={String(value ?? '')}
+					placeholder={field.placeholder}
+					disabled={disabled}
+					required={required}
+					maxLength={field.maxLength}
+					autoComplete={field.autoComplete}
+					autogenActive={autogenActive}
+					hasAutogen={Boolean(field.autogenName)}
+					oninput={(v) => emit(v)}
+					onAutogenToggle={onAutogenToggle}
+					onRegenerate={onRegenerate}
+				/>
 			{:else}
 				<TextField
 					kind="text"
@@ -446,7 +457,6 @@
 					autoComplete={field.autoComplete}
 					maxLength={field.maxLength}
 					disabled={disabled}
-					readonly={field.autogenName ? autogenActive : false}
 					oninput={(v) => emit(v)}
 				/>
 			{/if}
@@ -459,23 +469,6 @@
 	.fr {
 		display: grid;
 		gap: var(--admin-space-1);
-	}
-
-	.fr-gen {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-		font-size: 0.85rem;
-		color: var(--admin-fg-muted);
-	}
-
-	.fr-gen label {
-		cursor: pointer;
-	}
-
-	.fr-gen input[type='checkbox'] {
-		width: 1rem;
-		height: 1rem;
 	}
 
 	.fr-checkbox {

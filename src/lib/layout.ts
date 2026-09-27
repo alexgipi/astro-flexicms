@@ -13,7 +13,7 @@ export type FlattenedField = CollectionField & { name: string };
  * `name` en la tab se tratan como un `group` con ese nombre).
  */
 export function isLayoutField(field: CollectionField): boolean {
-	return field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs';
+	return field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs' || field.type === 'ui';
 }
 
 /**
@@ -39,6 +39,8 @@ export function flattenContainerFields(fields: readonly CollectionField[]): Flat
 					out.push(...flattenContainerFields(tab.fields ?? []));
 				}
 			}
+		} else if (field.type === 'ui') {
+			continue;
 		} else {
 			out.push(field as FlattenedField);
 		}
@@ -85,6 +87,8 @@ export function flattenFieldPaths(fields: readonly CollectionField[], prefix: st
 					out.push(...flattenFieldPaths(tab.fields ?? [], prefix));
 				}
 			}
+		} else if (field.type === 'ui') {
+			continue;
 		} else {
 			const next = [...prefix, field.name!];
 			out.push({ path: next.join('.'), field: field as FlattenedField });

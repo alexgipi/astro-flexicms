@@ -1,42 +1,46 @@
 # Plan Slug Field — FlexiCMS
 
-Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas. El tipo ya está implementado.
+Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** ✅ implementado (server-side). Pendiente: integración con la unión `Field`, validaciones finas y UI.
+- **Última actualización:** 2026-09-27
+- **Estado:** ✅ implementado (Opción 2). Queda la verificación end-to-end contra la API.
 
 ## Estado actual (implementado)
 
-- `slug` en `FieldType` (`src/lib/flexi/types.ts`), mapeado a `TEXT`/`string`.
-- `src/lib/slug.ts`: `generateFieldName`, `injectSlugFields` (inyecta el flag `{name}_generateSlug`), `applySlugAutogenerate` (POST/PATCH), reutilizando `defaultSlugify` (`src/lib/slugify.ts`).
-- `slugify` configurable (default `({ valueToSlugify }) => defaultSlugify(...)`), con `data` en args.
+- `SlugFieldType` en `src/lib/flexi/types.ts`, mapeado a `TEXT`/`string`.
+- `src/lib/slug.ts`:
+  - `generateFieldName` / `injectSlugFields` (flag `checkbox` hidden `{name}_generateSlug` o `checkboxName`).
+  - `slugFields`, `applySlugAutogenerate` (POST/PATCH con `existing` y `flagInBody`).
+  - `effectiveUnique` / `withEffectiveUnique` para `disableUnique`.
+- `slugify` configurable (`defaultSlugify` por defecto, `src/lib/slugify.ts`), con `data` y `req` opcional en args.
+- `slugify` serializado al Admin (`toClientField`) y rehidratado (`rehydrateFieldFunction`) → la regeneración del cliente usa la misma función.
+- `validateConfig`: `useAsSlug` existe y es string, `checkboxName` válido y sin colisión, `useAsSlug`/`slugify` solo en `type: 'slug'`.
 - Choque `unique` → error legible vía `src/lib/db/errors.ts`.
-- El flag usa `type: 'checkbox'` (renombrado completado en common Fase 0; antes `boolean`).
+- `SlugField.svelte`: input (readonly con autogeneración activa) + checkbox + botón Regenerar.
 
 ## Brechas frente al contrato
 
 | # | Brecha | Requisito | Impacto |
 | --- | --- | --- | --- |
-| G1 | Por implementar en la unión `SlugField` (hoy `FieldType` con props sueltas) | R1 | Tipado |
-| G2 | Sin `validateConfig` de `useAsSlug` existente en la colección | R4 | Config inválida silenciosa |
-| G3 | Sin UI (label lock/regenerar) en el Admin | R5 | UX (pendiente Fase UI) |
-| G4 | `slugify` sin `req` (no expuesto por capa de operaciones) | R2 | Args incompletos |
-| G5 | Flag hoy `boolean` vs. `checkbox` | R5 | Renombrado transversal |
+| — | Ninguna de implementación | — | — |
+| G1 | `req` no lo pasan todos los puntos de llamada a `slugify` | R2 | Args incompletos en algunos flujos |
+| G2 | Verificación end-to-end contra la API (POST/PATCH/`unique`) | DoD | QA |
 
-## Enfoque de implementación
+## Decisiones de diseño
 
-- **G1/G5**: se cubren con common Fases 0–1 (renombrado + unión).
-- **G2**: regla en `validateConfig`: `useAsSlug` ∈ nombres de la colección (después de sanitize/reinjection).
-- **G3**: `SlugField.svelte` (input + checkbox de bloqueo + botón regenerar) cuando existe la Fase UI.
-- **G4**: dejar `req` opcional; cuando la capa de operaciones exponga request se completa la firma.
+- **`disableUnique` como noción de `unique` efectivo**: en lugar de sprinklear `if (!disableUnique)` en la generación de índices, el campo se normaliza una vez con `withEffectiveUnique`. Así la BD y el Admin ven el mismo `unique`, y cualquier consumidor futuro hereda la regla.
+- **Botón Regenerar siempre disponible**: en Payload solo aparece al bloquear el campo, porque la autogeneración automática ya refresca el valor. En FlexiCMS el valor solo se recalcula al guardar, así que el botón es útil con la autogeneración activa; conectar su acción a `onRegenerate` (y no a `onSourceSlug`) evita que desaparezca al cambiar el flag.
+- **Un solo `slugify` para cliente y servidor**: serializar la función evita duplicar la lógica de normalización en el Admin, que era la fuente de discrepancias (p.ej. diacríticos en el navegador).
+- **Nombres reservados por campo, no por colección**: `{name}_generateSlug` admite varios slugs por colección; `checkboxName` permite incluso un flag compartido.
 
-## Orden sugerido
+## Orden sugerido (completado)
 
-1. Common Fase 0/1 (renombrado + unión).
-2. `validateConfig` de `useAsSlug`.
-3. UI del slug (con Fase UI).
+1. Common Fase 0/1 (renombrado + unión). ✅
+2. `validateConfig` de `useAsSlug`/`checkboxName`. ✅
+3. UI del slug + `slugify` en el cliente. ✅
+4. `disableUnique` efectivo. ✅
 
 ## Riesgos
 
-- El flag inyectado y los nombres derivados deben sobrevivir al sanitize/serialización (no perder el `hidden`).
-- La regeneración no debe sobreescribir un slug manual en PATCH parcial (el estado del flag se hereda correctamente: revisar el caso flag ausente + `existing`).
+- ~~El flag inyectado debe sobrevivir al sanitize/serialización~~ → cubierto: se inyecta antes de serializar y el Admin lo manda explícitamente.
+- La regeneración no debe sobreescribir un slug manual en PATCH parcial → cubierto por la herencia del flag desde `existing`; verificado en `pnpm test:fields:option2`.

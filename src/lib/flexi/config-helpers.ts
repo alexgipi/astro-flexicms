@@ -129,7 +129,16 @@ const IMPLEMENTED_FIELD_TYPES = [
 	'tabs',
 	'join',
 	'point',
+	'ui',
 ];
+
+/**
+ * Nombres internos que **no** admiten override en `fields` (default-fields R4.3):
+ * `salt`/`hash` (parity Payload) y las claves de storage de uploads, que nunca
+ * son editables por `data`. El resto de campos generados (`email`, `username`,
+ * `apiKey`, `_verified`, `filename`, …) sí admiten override por merge (R4.2).
+ */
+const RESERVED_FIELD_NAMES = ['salt', 'hash', 'file', 'storageKey', 'storageAdapter'] as const;
 
 /** Tipos que aceptan `options` (`{ label, value }[]`). */
 const OPTIONS_FIELD_TYPES = ['radio', 'select'];
@@ -309,6 +318,34 @@ function validateFields(
 	for (const field of fields) {
 		validateFieldConfig(owner, field, errors, fields, relationTargets);
 	}
+	validateTopLevelFieldNames(owner, fields, errors);
+}
+
+/**
+ * Nombres de campo protegidos a nivel raíz del documento (default-fields R4.3/R5):
+ * los internos de FlexiCMS que **no** admiten override y los overrides de los
+ * campos generados, que solo se aceptan con el tipo correcto.
+ *
+ * Solo aplica a la raíz: los nombres reservados son claves del documento, no de
+ * un `group`/`array`/`blocks` anidado (p.ej. `seo.file` es legítimo).
+ */
+function validateTopLevelFieldNames(
+	owner: string,
+	fields: CollectionField[],
+	errors: string[],
+): void {
+	for (const field of flattenContainerFields(fields)) {
+		if ((RESERVED_FIELD_NAMES as readonly string[]).includes(field.name)) {
+			errors.push(`${owner}.${field.name}: '${field.name}' es un nombre de campo interno reservado`);
+			continue;
+		}
+		if ((field.name === 'createdAt' || field.name === 'updatedAt') && field.type !== 'date') {
+			errors.push(`${owner}.${field.name}: el override de '${field.name}' debe ser de tipo 'date'`);
+		}
+		if (field.name === 'id' && field.type !== 'text') {
+			errors.push(`${owner}.id: el override de 'id' debe ser de tipo 'text'`);
+		}
+	}
 }
 
 function validateUploadTargets(
@@ -342,6 +379,15 @@ export function validateFieldConfig(
 		errors.push(
 			`${owner}.${fieldName}: type '${field.type}' no está implementado todavía (ver specs/fields/common, Fase 8)`,
 		);
+	}
+	if (field.type === 'ui') {
+		const uiField = field as CollectionField & { required?: unknown; unique?: unknown; index?: unknown; defaultValue?: unknown; validate?: unknown };
+		if (uiField.required === true || uiField.unique === true || uiField.index === true) {
+			errors.push(`${owner}.${fieldName}: type 'ui' no soporta 'required', 'unique' ni 'index'`);
+		}
+		if (uiField.defaultValue !== undefined || uiField.validate !== undefined) {
+			errors.push(`${owner}.${fieldName}: type 'ui' no soporta 'defaultValue' ni 'validate'`);
+		}
 	}
 	if (field.type === 'relationship') {
 		const relationship = field as CollectionField & {
@@ -658,7 +704,13 @@ export function validateFieldConfig(
 		errors.push(`${owner}.${field.name}: 'useAsSlug'/'slugify' solo son válidos con type 'slug'`);
 	}
 	if (field.type === 'slug') {
-		const source = field.useAsSlug ?? 'title';
+		const slugField = field as CollectionField & {
+			useAsSlug?: unknown;
+			slugify?: unknown;
+			checkboxName?: unknown;
+			disableUnique?: unknown;
+		};
+		const source = (slugField.useAsSlug as string | undefined) ?? 'title';
 		const target = flattenContainerFields(fields).find((f) => f.name === source);
 		if (!target) {
 			errors.push(
@@ -667,8 +719,18 @@ export function validateFieldConfig(
 		} else if (!STRING_FIELD_TYPES.includes(target.type)) {
 			errors.push(`${owner}.${field.name}.useAsSlug: '${source}' debe ser un campo de tipo string`);
 		}
-		if (field.slugify !== undefined && typeof field.slugify !== 'function') {
+		if (slugField.slugify !== undefined && typeof slugField.slugify !== 'function') {
 			errors.push(`${owner}.${field.name}.slugify debe ser una función`);
+		}
+		if (slugField.checkboxName !== undefined) {
+			if (typeof slugField.checkboxName !== 'string' || !slugField.checkboxName.trim() || !/^[a-zA-Z0-9_]+$/.test(slugField.checkboxName)) {
+				errors.push(`${owner}.${field.name}.checkboxName debe ser un string válido de identificador`);
+			} else if (flattenContainerFields(fields).some((f) => f !== field && f.name === slugField.checkboxName)) {
+				errors.push(`${owner}.${field.name}.checkboxName: '${slugField.checkboxName}' colisiona con un campo existente`);
+			}
+		}
+		if (slugField.disableUnique !== undefined && typeof slugField.disableUnique !== 'boolean') {
+			errors.push(`${owner}.${field.name}.disableUnique debe ser boolean`);
 		}
 	}
 	if (checkRelationExistence && field.relationTo) {

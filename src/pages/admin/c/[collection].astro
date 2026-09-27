@@ -6,6 +6,7 @@ import { getCollection, listCollection } from "../../../lib/collections";
 import { hiddenFieldNames, stripHiddenFields } from "../../../lib/auth/fields";
 import { addUploadURL, adminThumbnailURL } from "../../../lib/uploads/runtime";
 import { buildAccessRequest, resolveAccess } from "../../../lib/access";
+import { deniedFieldNames, stripFieldAccess } from "../../../lib/access/fields";
 import { DEFAULT_LIMIT } from "../../../lib/pagination";
 import {
     collectionViewKey,
@@ -21,8 +22,9 @@ const title = coll?.label ?? (collection ? collection : "No encontrado");
 
 const user = Astro.locals.user ?? null;
 let canCreate = false;
-if (coll) {
-    const req = buildAccessRequest(coll, user, flexicmsConfig);
+// `req` se comparte entre el access de la colección y el field access del listado.
+const req = coll ? buildAccessRequest(coll, user, flexicmsConfig) : null;
+if (coll && req) {
     canCreate =
         (await resolveAccess({ owner: coll, operation: "create", req })) ===
         true;
@@ -73,9 +75,21 @@ const initialView = coll?.upload
       )
     : "list";
 
+// El listado es una vista de la colección: se aplica el mismo field access que
+// en la API (E1) para no exponer campos denegados ni en las filas ni en las
+// columnas. `deniedFieldNames` solo mira el nivel raíz, que es el de las columnas.
+const deniedRead =
+    coll && req
+        ? await deniedFieldNames({ owner: coll, operation: "read", req })
+        : new Set<string>();
+const listedDocs =
+    coll && req
+        ? await stripFieldAccess({ owner: coll, req, docs: initialDocs })
+        : initialDocs;
+
 const hidden = new Set(coll ? hiddenFieldNames(coll) : []);
 const fields = flattenContainerFields(coll?.fields ?? [])
-    .filter((f) => !hidden.has(f.name))
+    .filter((f) => !hidden.has(f.name) && !deniedRead.has(f.name))
     .map((f) => ({
         name: f.name,
         type: f.type,
@@ -122,7 +136,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             fields={fields}
             defaultColumns={defaultColumns}
             relatedUseAsTitle={relatedUseAsTitle}
-            initialDocs={initialDocs}
+            initialDocs={listedDocs}
             initialTotalDocs={initial?.totalDocs ?? 0}
             initialTotalPages={initial?.totalPages ?? 1}
             initialHasPrevPage={initial?.hasPrevPage ?? false}

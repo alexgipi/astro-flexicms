@@ -12,6 +12,7 @@
 	} from '../../lib/admin/field-form';
 	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/field-functions';
 	import type { FormFieldMeta, FormTabsMeta, FormUploadMeta } from '../../lib/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	let {
@@ -133,6 +134,8 @@
 					}
 					continue;
 				}
+				// `ui` es solo-presentación: no aporta valor ni entra en el body.
+				if (f.type === 'ui') continue;
 				out.push(f);
 			}
 		};
@@ -191,16 +194,34 @@
 		return Boolean(f.autogenName && (autogen[f.name] ?? true));
 	}
 
+	/** `slugify` del campo (serializada); si no, `defaultSlugify`. */
+	function slugifyValue(f: FormFieldMeta, source: string): string {
+		const custom = rehydrateFieldFunction<(args: { valueToSlugify: string; data: Record<string, unknown> }) => string>(
+			f.slugify,
+		);
+		if (custom) {
+			try {
+				return custom({ valueToSlugify: source, data: draft });
+			} catch {
+				// un slugify custom que falla en el cliente no debe romper la edición
+			}
+		}
+		return defaultSlugify(source);
+	}
+
 	function onSourceInput(name: string) {
 		for (const f of slugBySource[name] ?? []) {
-			if (autogen[f.name]) draft[f.name] = defaultSlugify(String(draft[name] ?? ''));
+			if (autogen[f.name]) draft[f.name] = slugifyValue(f, String(draft[name] ?? ''));
 		}
 	}
 
+	/** Regenera el slug del campo desde su `useAsSlug` (botón "Regenerar"). */
+	function regenerateSlug(f: FormFieldMeta) {
+		if (f.useAsSlug) draft[f.name] = slugifyValue(f, String(draft[f.useAsSlug] ?? ''));
+	}
+
 	function onGenerateChange(f: FormFieldMeta) {
-		if (autogen[f.name] && f.useAsSlug) {
-			draft[f.name] = defaultSlugify(String(draft[f.useAsSlug] ?? ''));
-		}
+		if (autogen[f.name]) regenerateSlug(f);
 	}
 
 	function initDraft(): Record<string, unknown> {
@@ -213,15 +234,11 @@
 	}
 
 	function renderable(f: FormFieldMeta): boolean {
-		if (f.kind === 'password') return true;
-		if (mode === 'create') return f.allowedRead && f.allowedCreate;
-		return f.allowedRead;
+		return isFieldRenderable(f, mode);
 	}
 
 	function disabledField(f: FormFieldMeta): boolean {
-		if (f.kind === 'password') return false;
-		if (f.readOnly || f.writeProtected) return true;
-		return mode === 'edit' && !f.allowedUpdate;
+		return isFieldDisabled(f, mode);
 	}
 
 	/** R5: validación en vivo por path (autogen skip + custom serializada + default). */
@@ -523,6 +540,7 @@
 						if (checked) onGenerateChange(f);
 					}}
 					onSourceSlug={slugBySource[f.name] ? () => onSourceInput(f.name) : undefined}
+				onRegenerate={f.autogenName && f.useAsSlug ? () => regenerateSlug(f) : undefined}
 					oninput={(path, value) => {
 						draft[path] = value;
 						if (upload && path === 'filename') filenameEdited = true;

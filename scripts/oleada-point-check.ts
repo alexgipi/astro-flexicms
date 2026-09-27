@@ -30,7 +30,7 @@ const loc = flattenContainerFields(sanitized).find((f: any) => f.name === "locat
 assert.equal(loc.type, "point");
 assert.equal(loc.label, "Ubicación");
 assert.equal(loc.admin?.description, "Coordenadas [longitud, latitud]");
-const meta = toNestedFieldMeta(loc);
+const meta = await toNestedFieldMeta(loc);
 assert.equal(meta.type, "point");
 assert.equal(meta.label, "Ubicación");
 

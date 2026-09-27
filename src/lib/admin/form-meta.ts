@@ -1,5 +1,5 @@
 import type { AccessRequest } from '../flexi/types';
-import type { Collection, CollectionField, FieldType, FlexiCmsConfig } from '../flexi/types';
+import type { Collection, CollectionField, FieldType, FlexiCmsConfig, SlugFieldType } from '../flexi/types';
 import { toClientField, serializeFieldFunction, type SerializedFieldFunction } from '../flexi/client-field';
 import { AUTH_HIDDEN_FIELDS, AUTH_WRITE_PROTECTED_FIELDS, normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { buildAccessRequest, resolveAccess } from '../access';
@@ -32,6 +32,8 @@ export interface FormFieldMeta {
 	/** Campo slug: autogeneración desde `useAsSlug` (checkbox autogenerar). */
 	useAsSlug?: string;
 	autogenName?: string;
+	/** `slugify` custom serializada: la regeneración en el Admin usa la misma que el servidor. */
+	slugify?: SerializedFieldFunction | null;
 	allowedCreate: boolean;
 	allowedUpdate: boolean;
 	allowedRead: boolean;
@@ -77,6 +79,8 @@ export interface FormFieldMeta {
 	initCollapsed?: boolean;
 	/** `admin.width` (row/spec R1.3): ancho porcentual dentro de la fila. */
 	width?: number;
+	style?: Record<string, string>;
+	className?: string;
 	/** `admin.isSortable` (array/spec R2, default `true`). */
 	isSortable?: boolean;
 	/** `admin.addRowLabel` (array/spec R2). */
@@ -182,6 +186,12 @@ export interface BuildFormMetaArgs {
 	user: Record<string, unknown> | null;
 	config: FlexiCmsConfig;
 	mode: 'create' | 'edit';
+	/**
+	 * Documento en edición (`edit`). Permite que el access de campos anidados en
+	 * `group`/tabs con `name` se evalúe contra el `siblingData` real; en `create`
+	 * no existe documento y el access se evalúa sin `siblingData`.
+	 */
+	doc?: Record<string, unknown>;
 }
 
 /** `true` si el campo es un interno de auth y no debe pintarse en el form. */
@@ -189,8 +199,49 @@ function isAuthInternal(name: string): boolean {
 	return (AUTH_HIDDEN_FIELDS as readonly string[]).includes(name) || (AUTH_WRITE_PROTECTED_FIELDS as readonly string[]).includes(name);
 }
 
-/** Meta de un campo anidado (array): access de fila out of scope → allowed por defecto. */
-export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfig): FormFieldMeta {
+/**
+ * Contexto de evaluación de field access para la meta del Admin. `siblingData`
+ * es el contenedor directo del nivel (`doc` en root, el valor del `group`, la
+ * fila del `array`…), y `doc` el documento completo cuando se está editando.
+ *
+ * En filas de `array` y en items de `blocks` el valor varía por fila, así que la
+ * meta se calcula **sin** `siblingData`: el flags resultante es el caso estático
+ * (access incondicional). El access real por fila lo aplica el servidor en cada
+ * petición, que sí evalúa con el `siblingData` de esa fila.
+ */
+export interface FieldAccessContext {
+	req: AccessRequest;
+	siblingData?: Record<string, unknown>;
+	doc?: Record<string, unknown>;
+	id?: string | number;
+}
+
+const isRecordValue = (value: unknown): value is Record<string, unknown> =>
+	Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const visible = (field: CollectionField): boolean => (field as { hidden?: boolean }).hidden !== true;
+
+/** Contexto de un hijo de datos: baja al valor del contenedor con ese nombre. */
+function descend(access: FieldAccessContext, name: string): FieldAccessContext {
+	const value = access.siblingData?.[name];
+	return {
+		req: access.req,
+		siblingData: isRecordValue(value) ? value : undefined,
+		doc: access.doc,
+		id: access.id,
+	};
+}
+
+/**
+ * Meta de un campo anidado. Con `access` se evalúan recursivamente los flags de
+ * field access en todos los niveles; sin él, todo se marca como permitido (uso
+ * estructural desde los checks y desde `g/[global]` legacy).
+ */
+export async function toNestedFieldMeta(
+	field: CollectionField,
+	config?: FlexiCmsConfig,
+	access?: FieldAccessContext,
+): Promise<FormFieldMeta> {
 	const client = toClientField(field);
 	const fieldName = (field as { name?: string }).name ?? '';
 	const withScalars: FormFieldMeta = {
@@ -211,6 +262,8 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 		readOnly: client.admin?.readOnly,
 		width: client.admin?.width,
 		description: client.admin?.description,
+		style: client.admin?.style,
+		className: client.admin?.className,
 		minLength: client.minLength,
 		maxLength: client.maxLength,
 		min: client.min,
@@ -224,12 +277,28 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 		validate: client.validate,
 		defaultValue: client.defaultValue,
 		...(field.type === 'slug'
-			? { useAsSlug: field.useAsSlug ?? 'title', autogenName: generateFieldName(field.name) }
+			? {
+					useAsSlug: field.useAsSlug ?? 'title',
+					autogenName: (field as SlugFieldType).checkboxName ?? generateFieldName(field.name),
+					slugify: client.slugify ?? null,
+			  }
 			: {}),
 	};
+	if (access) {
+		const [createRes, updateRes, readRes] = await Promise.all([
+			resolveAccess({ owner: field, operation: 'create', req: access.req, siblingData: access.siblingData, doc: access.doc, id: access.id }),
+			resolveAccess({ owner: field, operation: 'update', req: access.req, siblingData: access.siblingData, doc: access.doc, id: access.id }),
+			resolveAccess({ owner: field, operation: 'read', req: access.req, siblingData: access.siblingData, doc: access.doc, id: access.id }),
+		]);
+		withScalars.allowedCreate = createRes === true;
+		withScalars.allowedUpdate = updateRes === true;
+		withScalars.allowedRead = readRes === true;
+	}
 	if (field.type === 'array') {
 		const arrayField = field as { fields?: CollectionField[]; labels?: { singular?: string; plural?: string }; minRows?: number; maxRows?: number };
-		withScalars.fields = (arrayField.fields ?? []).map((f) => toNestedFieldMeta(f, config));
+		// Sin `siblingData`: el access de fila lo resuelve el servidor por fila.
+		const rowAccess = access ? { req: access.req, doc: access.doc, id: access.id } : undefined;
+		withScalars.fields = await mapChildren(arrayField.fields, rowAccess, config);
 		withScalars.labels = arrayField.labels;
 		withScalars.minRows = arrayField.minRows;
 		withScalars.maxRows = arrayField.maxRows;
@@ -240,11 +309,12 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 	}
 	if (field.type === 'group') {
 		const groupField = field as CollectionField & { fields?: CollectionField[] };
-		withScalars.fields = (groupField.fields ?? []).map((f) => toNestedFieldMeta(f, config));
+		withScalars.fields = await mapChildren(groupField.fields, access, config, fieldName);
 	}
 	if (field.type === 'row' || field.type === 'collapsible') {
 		const containerField = field as CollectionField & { fields?: CollectionField[] };
-		withScalars.fields = (containerField.fields ?? []).map((f) => toNestedFieldMeta(f, config));
+		// Transparente: sus hijos comparten el mismo `siblingData` y `path`.
+		withScalars.fields = await mapChildren(containerField.fields, access, config);
 		if (field.type === 'collapsible') {
 			withScalars.initCollapsed = client.admin?.initCollapsed;
 		}
@@ -253,19 +323,22 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 		const tabsField = field as CollectionField & {
 			tabs?: { label?: string; name?: string; description?: string; admin?: { condition?: unknown }; fields?: CollectionField[] }[];
 		};
-		withScalars.tabs = (tabsField.tabs ?? []).map((tab) => {
-			const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
-			const meta: FormTabsMeta = {
-				label: tab.label ?? tabLabelFromName(tabName ?? ''),
-				fields: (tab.fields ?? []).map((f) => toNestedFieldMeta(f, config)),
-			};
-			if (tabName !== undefined) meta.name = tabName;
-			if (tab.description !== undefined) meta.description = tab.description;
-			if (typeof tab.admin?.condition === 'function') {
-				meta.condition = serializeFieldFunction(tab.admin.condition);
-			}
-			return meta;
-		});
+		withScalars.tabs = await Promise.all(
+			(tabsField.tabs ?? []).map(async (tab) => {
+				const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
+				const meta: FormTabsMeta = {
+					label: tab.label ?? tabLabelFromName(tabName ?? ''),
+					// Tab con `name`: se comporta como un `group`; sin `name`, es transparente.
+					fields: await mapChildren(tab.fields, access, config, tabName),
+				};
+				if (tabName !== undefined) meta.name = tabName;
+				if (tab.description !== undefined) meta.description = tab.description;
+				if (typeof tab.admin?.condition === 'function') {
+					meta.condition = serializeFieldFunction(tab.admin.condition);
+				}
+				return meta;
+			}),
+		);
 	}
 	if (field.type === 'upload') {
 		withScalars.minRows = client.minRows;
@@ -303,7 +376,9 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 			minRows?: number;
 			maxRows?: number;
 		};
-		withScalars.blocks = resolveBlocks(field).map((b) => blockMeta(b, config));
+		// Sin `siblingData`: el access de item lo resuelve el servidor por item.
+		const itemAccess = access ? { req: access.req, doc: access.doc, id: access.id } : undefined;
+		withScalars.blocks = await Promise.all(resolveBlocks(field).map((b) => blockMeta(b, config, itemAccess)));
 		withScalars.labels = blocksField.labels;
 		withScalars.minRows = blocksField.minRows;
 		withScalars.maxRows = blocksField.maxRows;
@@ -311,7 +386,7 @@ export function toNestedFieldMeta(field: CollectionField, config?: FlexiCmsConfi
 		withScalars.isSortable = client.admin?.isSortable;
 		const refs = (field as { blockReferences?: string[] }).blockReferences;
 		if (Array.isArray(refs) && refs.length > 0) withScalars.blockReferences = refs;
-if (typeof (field as { filterOptions?: unknown }).filterOptions === 'function') {
+		if (typeof (field as { filterOptions?: unknown }).filterOptions === 'function') {
 			withScalars.filterOptions = serializeFieldFunction(
 				(field as { filterOptions: (args: { siblingData: Record<string, unknown> }) => string[] | true })
 					.filterOptions,
@@ -324,6 +399,26 @@ if (typeof (field as { filterOptions?: unknown }).filterOptions === 'function') 
 	return withScalars;
 }
 
+/**
+ * Meta de los hijos visibles de un contenedor. `descendInto` es el nombre del
+ * campo de datos que contiene a los hijos (`group`/tab con `name`); si se omite,
+ * el nivel es transparente y comparte `siblingData`.
+ */
+async function mapChildren(
+	fields: readonly CollectionField[] | undefined,
+	access: FieldAccessContext | undefined,
+	config: FlexiCmsConfig | undefined,
+	descendInto?: string,
+): Promise<FormFieldMeta[]> {
+	const childAccess =
+		access && descendInto ? descend(access, descendInto) : access;
+	return Promise.all(
+		(fields ?? [])
+			.filter(visible)
+			.map((f) => toNestedFieldMeta(f, config, childAccess)),
+	);
+}
+
 /** Label por defecto de una pestaña sin `label`: `name` convertido a palabras (tabs/spec R1.3). */
 function tabLabelFromName(name: string): string {
 	if (name.trim() === '') return 'Tab';
@@ -334,12 +429,16 @@ function tabLabelFromName(name: string): string {
 }
 
 /** Meta de un bloque (labels/disableBlockName/group + fields recursivos). */
-function blockMeta(block: BlockConfig, config?: FlexiCmsConfig): FormBlocksMeta {
+async function blockMeta(
+	block: BlockConfig,
+	config?: FlexiCmsConfig,
+	access?: FieldAccessContext,
+): Promise<FormBlocksMeta> {
 	const meta: FormBlocksMeta = {
 		slug: block.slug,
 		label: block.labels?.singular ?? block.slug,
 		...(block.labels ? { labels: block.labels } : {}),
-		fields: (block.fields ?? []).map((f) => toNestedFieldMeta(f, config)),
+		fields: await mapChildren(block.fields, access, config),
 	};
 	if (block.labels && (block.labels.singular || block.labels.plural)) meta.labels = block.labels;
 	if (block.admin?.disableBlockName === true) meta.disableBlockName = true;
@@ -393,56 +492,18 @@ function resolveJoinMeta(
 	};
 }
 
-/** Meta de un campo a nivel de raíz (F2): scalar/estructural de `toNestedFieldMeta` +
- * flags de access evaluados con el user del admin. En contenedores de raíz
- * (`row`/`collapsible`/`tabs`) se evalúa además el access de cada hijo (decision C),
- * salvo los hijos de `tab` con `name`, que se comportan como `group` (sub-objeto valorado). */
-async function rootFieldMeta(field: CollectionField, req: AccessRequest, config: FlexiCmsConfig): Promise<FormFieldMeta> {
-	const [createRes, updateRes, readRes] = await Promise.all([
-		resolveAccess({ owner: field, operation: 'create', req }),
-		resolveAccess({ owner: field, operation: 'update', req }),
-		resolveAccess({ owner: field, operation: 'read', req }),
-	]);
-
-	const meta: FormFieldMeta = {
-		...toNestedFieldMeta(field, config),
-		allowedCreate: createRes === true,
-		allowedUpdate: updateRes === true,
-		allowedRead: readRes === true,
-	};
-
-	if (field.type === 'row' || field.type === 'collapsible') {
-		const childFields = ((field as CollectionField & { fields?: CollectionField[] }).fields ?? []).filter(
-			(c) => (c as { hidden?: boolean }).hidden !== true,
-		);
-		meta.fields = await Promise.all(childFields.map((f) => rootFieldMeta(f, req, config)));
-	} else if (field.type === 'tabs') {
-		const tabs =
-			(field as CollectionField & {
-				tabs?: { label?: string; name?: string; description?: string; admin?: { condition?: unknown }; fields?: CollectionField[] }[];
-			}).tabs ?? [];
-		meta.tabs = await Promise.all(
-			tabs.map(async (tab) => {
-				const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
-				const tabMeta: FormTabsMeta = {
-					label: tab.label ?? tabLabelFromName(tab.name ?? ''),
-					fields: await Promise.all(
-						((tab.fields ?? []).filter((c) => (c as { hidden?: boolean }).hidden !== true)).map((f) =>
-							rootFieldMeta(f, req, config),
-						),
-					),
-				};
-				if (tabName !== undefined) tabMeta.name = tabName;
-				if (tab.description !== undefined) tabMeta.description = tab.description;
-				if (typeof tab.admin?.condition === 'function') {
-					tabMeta.condition = serializeFieldFunction(tab.admin.condition);
-				}
-				return tabMeta;
-			}),
-		);
-	}
-
-	return meta;
+/**
+ * Meta de un campo a nivel de raíz (F2): delega en `toNestedFieldMeta` pasando el
+ * contexto de access del documento, de modo que los flags se evalúan también en
+ * los niveles anidados (row/collapsible/tabs, group, filas de array y campos de
+ * blocks) en lugar de quedar todos como permitidos.
+ */
+async function rootFieldMeta(
+	field: CollectionField,
+	access: FieldAccessContext,
+	config: FlexiCmsConfig,
+): Promise<FormFieldMeta> {
+	return toNestedFieldMeta(field, config, access);
 }
 
 /**
@@ -458,6 +519,12 @@ export async function buildFormMeta(args: BuildFormMetaArgs): Promise<FormMeta> 
 	const auth = isAuth ? normalizeAuth(collection.auth) : undefined;
 	const declared = new Set(flattenContainerFields(collection.fields).map((f) => f.name));
 	const req: AccessRequest = buildAccessRequest(collection, user, config, createHookContext());
+	const access: FieldAccessContext = {
+		req,
+		siblingData: args.doc,
+		doc: args.doc,
+		id: args.doc?.id as string | number | undefined,
+	};
 
 	const fields: FormFieldMeta[] = [];
 
@@ -467,7 +534,7 @@ export async function buildFormMeta(args: BuildFormMetaArgs): Promise<FormMeta> 
 		if (isAuthInternal(fieldName)) continue;
 		if (fieldName === 'username' && !declared.has('username')) continue;
 		if (collection.upload && mode === 'create' && fieldName === 'filename') continue;
-		fields.push(await rootFieldMeta(field, req, config));
+		fields.push(await rootFieldMeta(field, access, config));
 	}
 
 	if (isAuth) {

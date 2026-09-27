@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -43,27 +44,29 @@
 
 <div class="f-row" class:f-row-disabled={disabled}>
 	{#each field.fields ?? [] as nested, i (nested.name || `rf-${i}`)}
-		<div
-			class="f-row__field"
-			style:flex={nested.width !== undefined ? `1 0 ${Math.min(Math.max(nested.width, 0), 100)}%` : '1 1 0'}
-		>
-			<FieldRenderer
-				field={nested}
-				path={basePath ? `${basePath}.${nested.name || ''}` : (nested.name || '')}
-				value={sibling[nested.name || '']}
-				{data}
-				sibling={sibling}
-				{errors}
-				{mode}
-				{id}
-				disabled={Boolean(disabled || nested.readOnly)}
-				oninput={oninput}
-				autogenActive={autogenActive}
-				{onAutogenToggle}
-				{onSourceSlug}
-				{liveValidate}
-			/>
-		</div>
+		{#if isFieldRenderable(nested, mode)}
+			<div
+				class="f-row__field"
+				style:flex={nested.width !== undefined ? `1 0 ${Math.min(Math.max(nested.width, 0), 100)}%` : '1 1 0'}
+			>
+				<FieldRenderer
+					field={nested}
+					path={basePath ? `${basePath}.${nested.name || ''}` : (nested.name || '')}
+					value={sibling[nested.name || '']}
+					{data}
+					sibling={sibling}
+					{errors}
+					{mode}
+					{id}
+					disabled={isFieldDisabled(nested, mode, disabled)}
+					oninput={oninput}
+					autogenActive={autogenActive}
+					{onAutogenToggle}
+					{onSourceSlug}
+					{liveValidate}
+				/>
+			</div>
+		{/if}
 	{/each}
 </div>
 

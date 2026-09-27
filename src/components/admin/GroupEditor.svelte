@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -45,21 +46,23 @@
 		<div class="ge-title">{field.label}</div>
 		<div class="ge-body">
 			{#each field.fields ?? [] as nested, i (nested.name || `ge-${i}`)}
-				<FieldRenderer
-					field={nested}
-					path={`${path}.${nested.name}`}
-					value={enclosing[nested.name]}
-					data={data}
-					sibling={enclosing}
-					errors={errors}
-					mode={mode}
-					id={id}
-					disabled={Boolean(disabled || nested.readOnly)}
-					oninput={(nestedPath, nestedValue) => {
-						handleNestedInput(nested.name, nestedValue);
-						onvalidate(nestedPath, nested, nestedValue, enclosing);
-					}}
-				/>
+				{#if isFieldRenderable(nested, mode)}
+					<FieldRenderer
+						field={nested}
+						path={`${path}.${nested.name}`}
+						value={enclosing[nested.name]}
+						data={data}
+						sibling={enclosing}
+						errors={errors}
+						mode={mode}
+						id={id}
+						disabled={isFieldDisabled(nested, mode, disabled)}
+						oninput={(nestedPath, nestedValue) => {
+							handleNestedInput(nested.name, nestedValue);
+							onvalidate(nestedPath, nested, nestedValue, enclosing);
+						}}
+					/>
+				{/if}
 			{/each}
 		</div>
 	</fieldset>

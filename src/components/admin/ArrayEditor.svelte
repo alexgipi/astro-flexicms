@@ -6,6 +6,7 @@
 		isSerializedFieldFunction,
 		rehydrateFieldFunction,
 	} from '../../lib/flexi/field-functions';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -229,22 +230,24 @@
 			{#if !isCollapsed(row)}
 				<div class="ae-body">
 					{#each field.fields ?? [] as nested, fi (nested.name || `af-${fi}`)}
-						<FieldRenderer
-							field={nested}
-							path={`${path}.${i}.${nested.name}`}
-							value={row[nested.name]}
-							data={data}
-							sibling={row}
-							errors={errors}
-							mode={mode}
-							id={id}
-							disabled={Boolean(disabled || nested.readOnly)}
-							oninput={(nestedPath, nestedValue) => {
-								const fieldName = nestedPath.split('.').pop() ?? nested.name;
-								handleRowInput(i, fieldName, nestedValue);
-								onvalidate(nestedPath, nested, nestedValue, row);
-							}}
-						/>
+						{#if isFieldRenderable(nested, mode)}
+							<FieldRenderer
+								field={nested}
+								path={`${path}.${i}.${nested.name}`}
+								value={row[nested.name]}
+								data={data}
+								sibling={row}
+								errors={errors}
+								mode={mode}
+								id={id}
+								disabled={isFieldDisabled(nested, mode, disabled)}
+								oninput={(nestedPath, nestedValue) => {
+									const fieldName = nestedPath.split('.').pop() ?? nested.name;
+									handleRowInput(i, fieldName, nestedValue);
+									onvalidate(nestedPath, nested, nestedValue, row);
+								}}
+							/>
+						{/if}
 					{/each}
 				</div>
 			{/if}

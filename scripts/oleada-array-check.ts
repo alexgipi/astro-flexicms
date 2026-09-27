@@ -35,7 +35,7 @@ assert.deepEqual(
 );
 assert.equal(g.fields.find((f: any) => f.name === "url").required, true);
 
-const meta = toNestedFieldMeta(g);
+const meta = await toNestedFieldMeta(g);
 assert.equal(meta.type, "array");
 assert.equal(meta.minRows, 1);
 assert.equal(meta.isSortable, true);

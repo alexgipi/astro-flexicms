@@ -11,7 +11,7 @@ import { populate } from './populate';
 import { buildSearchWhere, SEARCH_TERM_MAX } from './search';
 import { DEFAULT_LIMIT, paginationMeta, type PaginationMeta } from './pagination';
 import { hasAuth, normalizeAuth } from './auth/fields';
-import { injectSlugFields } from './slug';
+import { injectSlugFields, withEffectiveUnique } from './slug';
 import { flattenContainerFields, flattenFieldPaths, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
@@ -179,6 +179,17 @@ export async function listCollection(
 
 let usernamesBackfilled = false;
 
+/**
+ * Campos efectivos de esquema/BD de una colección o global: layout expandido,
+ * sin los campos sin persistencia (`ui`) ni los virtuales (`join`), y con
+ * `unique` ya resuelto según `disableUnique` de los slugs (slug/spec R2).
+ */
+function schemaFields(fields: readonly CollectionField[]): FlattenedField[] {
+	return flattenContainerFields(fields)
+		.filter((f) => !['join', 'ui'].includes(f.type))
+		.map((f) => withEffectiveUnique(f));
+}
+
 export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 	const errors = validateConfigFromConfig(config);
 	if (errors.length > 0) {
@@ -187,9 +198,7 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 
 	const db = config.db;
 	for (const collection of config.collections) {
-		const fields = flattenContainerFields(injectSlugFields(injectUploadFields(collection))).filter(
-			(f) => !['join', 'ui'].includes(f.type),
-		);
+		const fields = schemaFields(injectSlugFields(injectUploadFields(collection)));
 		if (!(await db.tableExists(collection.slug))) {
 			await db.createTable(collection.slug, fields);
 		} else {
@@ -208,9 +217,7 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 	}
 
 	for (const global of config.globals ?? []) {
-		const fields = flattenContainerFields(global.fields).filter(
-			(f) => !['join', 'ui'].includes(f.type),
-		);
+		const fields = schemaFields(global.fields);
 		if (!(await db.tableExists(global.slug))) {
 			await db.createTable(global.slug, fields);
 			await db.create(global.slug, {

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** Fases 0-6 completadas para campos planos y anidados (`array`, `group`, `blocks`). Pendiente: opciones de layout (`row`, `tabs`, `collapsible`, `ui`), hooks y reflejo visual de access en el Admin.
+- **Última actualización:** 2026-09-27
+- **Estado:** Fases 0-7 completadas para campos planos, anidados (`array`, `group`, `blocks`) y de layout (`row`, `tabs`, `collapsible`, `ui`), más `slug`. Hooks y field access (server-side recursivo + reflejo en el Admin) implementados. Pendiente: opciones visuales de layout (`width`, `position`), `beforeDuplicate` desde la Local API, `localized`, `virtual` y `admin.components.*`.
 
 ## Fase 0 — Renombrado de tipos (bloqueante)
 
@@ -63,14 +63,16 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Prefill del form en cliente (create en `DocForm`; valor vacío en `GlobalView`)
 - [x] Función serializada (`{ __flexicmsFn }`) y rehidratada en el cliente
 
-## Fase 7 — Hooks y access (R7) — PARCIAL
+## Fase 7 — Hooks y access (R7) — COMPLETADA
 
-- [ ] Firmas tipadas en `FieldBase`
-- [ ] Ejecución de hooks en create/update/read — requiere capa de operaciones
+- [x] Firmas tipadas en `FieldBase`
+- [x] Ejecución de hooks en create/update/read — `src/lib/hooks/fields.ts` (`runFieldHooks`, recorrido recursivo de contenedores) invocado desde `src/lib/local-api/operations.ts` en los pipelines de colección y global; verificado con `scripts/field-hooks-test.ts` (29/29) y `scripts/hooks-overview-test.ts` (26/26)
 - [x] `access` field-level: enforcement server-side en `/api/*` (`src/lib/access/`, ver `../access-control/`)
-- [ ] `access` field-level y su efecto en el Admin (ocultar/readOnly) — requiere Admin Panel
+- [x] `access` field-level **recursivo** en `group`/`array`/`blocks`/layouts, con decisión por fila (`../access-control/spec.md` E5–E7)
+- [x] `access` field-level y su efecto en el Admin: `buildFormMeta` evalúa los flags en todos los niveles (con el doc en edición para el `siblingData`) y los editores anidados ocultan/deshabilitan vía `src/lib/admin/field-access.ts`; el listado aplica `stripFieldAccess` a las filas y excluye columnas denegadas (R7.3, E8)
+- [ ] `beforeDuplicate` per-field: la fase está implementada y el endpoint REST la dispara, pero no es alcanzable desde la Local API porque no existe la operación `duplicate` (ver `../local-api/tasks.md`)
 
-> **Pendiente:** capa de operaciones (hooks) y reflejo visual en el Admin. El enforcement server-side de `access` ya está implementado.
+> **Pendiente:** `beforeDuplicate` accesible desde la Local API. El enforcement server-side de `access` (incluido el caso anidado) y su reflejo en el Admin están implementados.
 
 ## Fase 8 — Implementación per-field (roadmap, specs en R10)
 
@@ -78,14 +80,17 @@ Cada campo tiene su propia spec/plan/tasks en `specs/fields/<campo>/`. Orden ori
 
 - [x] **Oleada A (scalares):** `text` (banco de pruebas) → `checkbox`, `number`, `date`, `email`, `radio`, `select`, `code`, `json` — **✅ casi completo (2026-09-19)**: los 5 escalares nuevos (email, radio, select con `hasMany`, code, json) implementados con validación server/cliente, casting, adaptadores y UI dedicada; `checkbox`/`number`/`date` pulidos (required/min/max/step). Pendientes: `select.isSearchable` (UI) y `number.hasMany` (oleada transversal de hasMany).
 - [ ] **Oleada B (compuestos):** `relationship`, `upload`; `array`, `group` y el núcleo de `blocks` **✅ completados (2026-09-19)**. Pendientes: `relationship` y `upload`; `blocks` conserva la integración futura con `richText`.
-- [ ] **Oleada C (layout):** `row`, `collapsible`, `tabs`, `ui` (requieren renderizador anidado `FieldWrapper`). `group` **✅ completado** y sirve como contenedor anidado.
+- [x] **Oleada C (layout):** `row`, `collapsible`, `tabs` y `ui` — **✅ completados (2026-09-27)**: los cuatro contenedores presentacionales se renderizan; `ui` es solo-presentación (sin draft ni body) con saneado por allowlist. `group` **✅ completado** y sirve como contenedor anidado.
 - [ ] **⭐ Blocks (prioritario, usuario 2026-09-18):** `blocks` con `richText` integrando bloques; roadmap propio en `../blocks/plan.md`
-- [ ] **Nativos/dependientes:** `slug` (dentro de text/UI), `point` (geo queries), `join` **✅ implementado (2026-09-21)**, `default-fields` (parcial)
+- [ ] **Nativos/dependientes:** `point` (geo queries), `relationship`/`upload` pendientes. `slug` **✅ implementado (2026-09-27)**, `join` **✅ (2026-09-21)**, `default-fields` parcial (id/timestamps + reservados ✅; trash/drafts ❌)
 
-> Los campos presentacionales y `blocks` comparten el renderizador anidado de campos (Fase 3 UI). Los `hooks`, `localized`, `admin.components.*` y `virtual` son transversales y quedan bloqueados por sus capas.
+> Los campos presentacionales y `blocks` comparten el renderizador anidado de campos (Fase 3 UI). `localized`, `admin.components.*` y `virtual` son transversales y quedan bloqueados por sus capas; los `hooks` están implementados (Fase 7).
 
 ## Notas de verificación
 
 - `GET /api/posts` sigue funcionando tras el renombrado y los tipos nuevos.
 - El Admin renderiza globals y documentos con campos tipados (placeholder, readOnly, condition).
 - Ninguna prop no serializable llega al cliente (assert en desarrollo).
+- `pnpm test:fields:option2` cubre la Opción 2 (`slug`, `ui`, nombres reservados y tipos de override).
+- `pnpm test:access` cubre el field access recursivo (server + meta del Admin), incluido el caso por fila.
+- `pnpm typecheck` sin errores.

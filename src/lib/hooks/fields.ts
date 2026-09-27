@@ -43,7 +43,12 @@ export interface FieldHookRunOptions {
 	previousSiblingDoc?: Record<string, unknown>;
 	/** Solo `afterRead`: la operación lee varios documentos. */
 	findMany?: boolean;
-	/** Solo `afterRead`: nombres top-level excluidos (denegados por access) cuyos hooks no corren. */
+	/**
+	 * Solo `afterRead`: paths de campos denegados por field access (notación de
+	 * puntos **sin índices**, p.ej. `address.secret` o `rows.ssn`) cuyos hooks no
+	 * corren. Al no llevar índice, un denial de un campo anidado no colisiona con
+	 * un homónimo de otra rama.
+	 */
 	excluded?: ReadonlySet<string>;
 	/** Verdadero si la operación anula el access control (siempre `false` en REST). */
 	overrideAccess?: boolean;
@@ -87,6 +92,7 @@ export async function runFieldHooks(phase: FieldHookPhase, options: FieldHookRun
 		previousContainer,
 		'',
 		'',
+		'',
 		phase,
 		options,
 		req,
@@ -99,6 +105,7 @@ async function walkFields(
 	previousContainer: Record<string, unknown> | undefined,
 	dataPath: string,
 	schemaPath: string,
+	accessPath: string,
 	phase: FieldHookPhase,
 	options: FieldHookRunOptions,
 	req: HookRequest,
@@ -109,6 +116,8 @@ async function walkFields(
 		const fieldName = (field as { name?: string }).name ?? '';
 		const fieldPath = dataPath ? `${dataPath}.${fieldName}` : fieldName;
 		const fieldSchemaPath = schemaPath ? `${schemaPath}.${fieldName}` : fieldName;
+		// Path de acceso sin índices: dos filas del mismo array comparten path.
+		const fieldAccessPath = accessPath ? `${accessPath}.${fieldName}` : fieldName;
 
 		if (field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs') {
 			if (field.type === 'tabs') {
@@ -125,6 +134,7 @@ async function walkFields(
 								isRecord(prev) ? prev : undefined,
 								dataPath ? `${dataPath}.${tab.name}` : tab.name,
 								fieldSchemaPath ? `${fieldSchemaPath}.${tab.name}` : tab.name,
+								fieldAccessPath ? `${fieldAccessPath}.${tab.name}` : tab.name,
 								phase,
 								options,
 								req,
@@ -137,6 +147,7 @@ async function walkFields(
 							previousContainer,
 							dataPath,
 							fieldSchemaPath ? `${fieldSchemaPath}.${tab.label ?? 'tab'}` : (tab.label ?? 'tab'),
+							accessPath,
 							phase,
 							options,
 							req,
@@ -150,6 +161,7 @@ async function walkFields(
 					previousContainer,
 					dataPath,
 					fieldSchemaPath,
+					accessPath,
 					phase,
 					options,
 					req,
@@ -157,7 +169,7 @@ async function walkFields(
 			}
 			continue;
 		}
-		if (phase === 'afterRead' && options.excluded?.has(field.name)) continue;
+		if (phase === 'afterRead' && options.excluded?.has(fieldAccessPath)) continue;
 
 		const hooks: readonly ((args: FieldHookArgs) => unknown)[] | undefined = field.hooks?.[phase];
 		if (hooks && hooks.length > 0) {
@@ -200,6 +212,7 @@ async function walkFields(
 					isRecord(prev) ? prev : undefined,
 					fieldPath,
 					fieldSchemaPath,
+					fieldAccessPath,
 					phase,
 					options,
 					req,
@@ -220,6 +233,7 @@ async function walkFields(
 							isRecord(prevRow) ? prevRow : undefined,
 							`${fieldPath}.${i}`,
 							`${fieldSchemaPath}.${i}`,
+							fieldAccessPath,
 							phase,
 							options,
 							req,
@@ -244,6 +258,7 @@ async function walkFields(
 								isRecord(prevItem) ? prevItem : undefined,
 								`${fieldPath}.${i}`,
 								`${fieldSchemaPath}.${i}`,
+								fieldAccessPath,
 								phase,
 								options,
 								req,

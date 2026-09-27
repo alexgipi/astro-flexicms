@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -45,22 +46,24 @@
 	<summary class="cf-summary">{field.label}</summary>
 	<div class="cf-body">
 		{#each field.fields ?? [] as nested, i (nested.name || `cf-${i}`)}
-			<FieldRenderer
-				field={nested}
-				path={basePath ? `${basePath}.${nested.name || ''}` : (nested.name || '')}
-				value={sibling[nested.name || '']}
-				{data}
-				sibling={sibling}
-				{errors}
-				{mode}
-				{id}
-				disabled={Boolean(disabled || nested.readOnly)}
-				oninput={oninput}
-				autogenActive={autogenActive}
-				{onAutogenToggle}
-				{onSourceSlug}
-				{liveValidate}
-			/>
+			{#if isFieldRenderable(nested, mode)}
+				<FieldRenderer
+					field={nested}
+					path={basePath ? `${basePath}.${nested.name || ''}` : (nested.name || '')}
+					value={sibling[nested.name || '']}
+					{data}
+					sibling={sibling}
+					{errors}
+					{mode}
+					{id}
+					disabled={isFieldDisabled(nested, mode, disabled)}
+					oninput={oninput}
+					autogenActive={autogenActive}
+					{onAutogenToggle}
+					{onSourceSlug}
+					{liveValidate}
+				/>
+			{/if}
 		{/each}
 	</div>
 </details>

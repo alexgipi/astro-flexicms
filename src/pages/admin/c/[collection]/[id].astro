@@ -107,6 +107,8 @@ if (coll && id) {
                 user,
                 config: flexicmsConfig,
                 mode: "edit",
+                // El doc permite evaluar el access anidado con el `siblingData` real.
+                doc,
             });
         const [updateRes, deleteRes, createRes] = await Promise.all([
             resolveAccess({ owner: coll, operation: "update", req, id, doc }),
@@ -147,7 +149,8 @@ const generateDefaults: Record<string, boolean> = {};
 if (coll && doc) {
     for (const f of coll.fields) {
         if (f.type === "slug") {
-            generateDefaults[f.name] = doc[generateFieldName(f.name)] === true;
+            const flag = generateFieldName(f.name, (f as { checkboxName?: string }).checkboxName);
+            generateDefaults[f.name] = doc[flag] === true;
         }
     }
 }

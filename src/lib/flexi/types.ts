@@ -295,8 +295,9 @@ export interface FieldBase {
 	maxDepth?: number;
 	/** Solo `type: 'slug'`: campo del que se genera el slug. Default `title`. */
 	useAsSlug?: string;
-	/** Solo `type: 'slug'`: override del slugify por defecto. */
-	slugify?: (args: { valueToSlugify: string; data: Record<string, unknown> }) => string;
+	/** Solo `type: 'slug'`: override del slugify por defecto. `req` llega cuando la
+	 *  capa de operaciones exponga el request (slug/spec R2). */
+	slugify?: (args: { valueToSlugify: string; data: Record<string, unknown>; req?: Request }) => string;
 }
 
 export interface TextAdminOptions {
@@ -332,6 +333,13 @@ export interface TextareaFieldType extends FieldBase {
 /** `type: 'slug'` — campo slug autogenerable (R1.3, `../slug/`). */
 export interface SlugFieldType extends FieldBase {
 	type: 'slug';
+	/** Nombre del flag boolean que controla la autogeneración (default: '{name}_generateSlug'). */
+	checkboxName?: string;
+	/** Desactiva el índice unique de BD para permitir compuestos o no únicos (default: false). */
+	disableUnique?: boolean;
+	minLength?: number;
+	maxLength?: number;
+	admin?: AdminField & TextAdminOptions;
 }
 
 /** `type: 'upload'` — referencia a una colección upload (R1.3/R1.4, `../upload/`). */
@@ -610,9 +618,18 @@ export interface CollapsibleFieldType extends Omit<FieldBase, 'name'> {
 	admin?: AdminField & CollapsibleAdminOptions;
 }
 
-/** `type: 'ui'` — solo presentación, sin datos (R10, `../ui/`). */
-export interface UIFieldType extends FieldBase {
+/**
+ * `type: 'ui'` — solo presentación, sin datos (R10, `../ui/`).
+ * `name` es opcional (identifica el nodo en el árbol del Admin). Las opciones de
+ * dato (`required`, `unique`, `index`, `defaultValue`, `validate`) se mantienen
+ * en el tipo por compatibilidad con el resto de la unión, pero `validateConfig`
+ * las rechaza si se declaran: el nodo no participa del documento.
+ */
+export interface UIFieldType extends Omit<FieldBase, 'name'> {
 	type: 'ui';
+	name?: string;
+	label?: string;
+	admin?: AdminField;
 }
 
 /** `type: 'join'` — virtual; se resuelve en read vía la Local API (R10, `../join/`, R8). */

@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** infraestructura común implementada para campos planos y anidados. Pendientes: hooks, layout avanzado, reflejo visual de access en Admin y campos todavía bloqueados por dependencias.
+- **Última actualización:** 2026-09-27
+- **Estado:** infraestructura común implementada para campos planos, anidados y de layout, incluidos los hooks de campo y el field access recursivo con reflejo en el Admin. Pendientes: opciones visuales de layout (`width`, `position`), `beforeDuplicate` desde la Local API, `localized`, `virtual` y `admin.components.*`.
 
 ## Estado actual (implementado)
 
@@ -12,11 +12,15 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `FieldRenderer` y `FieldWrapper` renderizan campos planos y anidados en el Admin.
 - `condition`, `validate`, `defaultValue` y el enforcement server-side de `access` están implementados.
 - `array`, `group` y `blocks` reutilizan el renderizador recursivo.
-- Las opciones de layout (`width`, `position`, `style`, `className`), hooks y algunas integraciones de campos siguen pendientes.
+- Contenedores de layout `row`, `collapsible` y `tabs` renderizados; `ui` como nodo de presentación sin datos.
+- `slug` nativo completo: autogeneración server-side, flag oculto, `useAsSlug`/`checkboxName`/`disableUnique` y UI con botón Regenerar.
+- Hooks de campo (`beforeValidate`/`beforeChange`/`afterChange`/`afterRead`) ejecutados desde la capa de operaciones, con recorrido recursivo de contenedores y exclusión por field access en `afterRead`.
+- Field access **recursivo** en `group`/`array`/`blocks`/layouts, con decisión por fila, y reflejo en los formularios del Admin (flags por nivel) y en el listado (filas + columnas).
+- Las opciones visuales de layout (`width`, `position`) y algunas integraciones de campos siguen pendientes.
 
 ## Estado frente al contrato
 
-Las brechas de las Fases 0–6 están resueltas para campos planos y anidados. La Fase 7 queda parcial: `access` tiene enforcement server-side, pero hooks y reflejo visual de permisos en el Admin requieren capas adicionales. Las opciones de layout y algunos tipos compuestos continúan en sus specs específicas.
+Las brechas de las Fases 0–7 están resueltas para campos planos, anidados y de layout: `access` tiene enforcement server-side y reflejo en el Admin, y los hooks se ejecutan en la capa de operaciones. Otros tipos compuestos continúan en sus specs específicas.
 
 ## Estudio complementario (2026-09-18)
 
@@ -27,10 +31,9 @@ Las brechas de las Fases 0–6 están resueltas para campos planos y anidados. L
 
 ## Trabajo pendiente
 
-1. Completar el renderizado de layout con `row`, `tabs`, `collapsible` y `ui`.
-2. Implementar hooks en la capa de operaciones.
-3. Reflejar `access.read`/`access.update` en la UX del Admin.
-4. Completar `relationship`, `upload`, `richText` y los campos dependientes según sus roadmaps.
+1. Exponer la operación `duplicate` en la Local API para que `beforeDuplicate` sea alcanzable.
+2. Opciones visuales de layout (`width`, `position`).
+3. Completar `relationship`, `upload`, `richText` y los campos dependientes según sus roadmaps.
 
 ## Orden sugerido
 
@@ -39,7 +42,7 @@ Las brechas de las Fases 0–6 están resueltas para campos planos y anidados. L
 3. Sanitize + serialización (G3/G4).
 4. UI: edit view + FieldWrapper + TextField + store (G5/G6) — habilita condition y opciones admin.
 5. Validate server (G7 parcial).
-6. Hooks/access (G7) — con capa de operaciones + auth.
+6. Hooks/access (G7) — con capa de operaciones + auth. **✅ hecho**: hooks ejecutados desde `operations.ts`; field access recursivo y su reflejo en el Admin.
 
 ## Riesgos
 

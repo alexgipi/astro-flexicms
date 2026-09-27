@@ -2,23 +2,25 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** parcial (id/createdAt/updatedAt ✅; auth parcial).
+- **Última actualización:** 2026-09-27
+- **Estado:** parcial (id/createdAt/updatedAt ✅; auth/upload vía `resolveAuthFields`; trash/drafts ❌ por features pendientes).
 
 ## Fase 1 — Protección de config (G5)
 
-- [ ] `validateConfig` rechaza campos internos reservados no soportados
-- [ ] Overrides `id`/`createdAt`/`updatedAt` permitidos solo con tipos correctos (`date` para timestamps)
+- [x] `validateConfig` rechaza campos internos reservados no soportados (`salt`, `hash`, `file`, `storageKey`, `storageAdapter`)
+- [x] La comprobación es solo de raíz efectiva (incluye los campos promovidos por `row`/`collapsible`/`tabs`, excluye `group`/`array`/`blocks`)
+- [x] Overrides `id`/`createdAt`/`updatedAt` permitidos solo con tipos correctos (`text` para `id`, `date` para timestamps)
+- [x] `_verificationToken` no se reserva (se mergea con el default, como `apiKey`)
 
 ## Fase 2 — Campos auth
 
-- [ ] Revisar `resolveAuthFields` contra el contrato (email/password/username/apiKey/verify/sessions)
-- [ ] Documentar merge de overrides + reservados (`salt`, `hash`)
+- [x] Revisar `resolveAuthFields` contra el contrato (email/password/username/apiKey/verify/sessions)
+- [x] Documentar merge de overrides + reservados (`salt`, `hash`)
 
 ## Fase 3 — Campos upload (con `../upload/`)
 
-- [ ] `filename`, `mimeType`, `filesize`, `width`, `height`, `url`, `thumbnailURL` generados al habilitar upload
-- [ ] `focalX/focalY`, `sizes` según config
+- [x] `filename`, `mimeType`, `filesize`, `width`, `height`, `url`, `thumbnailURL` generados al habilitar upload
+- [x] `focalX/focalY`, `sizes` según config
 
 ## Fase 4 — trash / drafts (features pendientes)
 
@@ -29,4 +31,5 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [ ] Toda colección tiene `id`/`createdAt`/`updatedAt` en la API y en BD
 - [ ] Override de `apiKey` mergea (access/hooks preservados)
-- [ ] Declarar `salt` en la config falla en arranque
+- [x] Declarar `salt` en la raíz falla al arrancar (`pnpm test:fields:option2`)
+- [x] Declarar `storageKey` dentro de un `group` es válido

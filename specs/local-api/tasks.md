@@ -94,7 +94,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [ ] L13 `overrideLock` — requiere locks.
 - [ ] L18 `findDistinct` — requiere `distinct`/agregaciones en adapter.
 - [ ] L14.1/L19.1 `file`/`filePath` para uploads — implementar según `../upload/tasks.md`, manteniendo parity REST ↔ Local API.
-- [ ] L14 `duplicateFromID` — requiere op `duplicate`.
+- [ ] L14 `duplicateFromID` — requiere op `duplicate`. **Impacto colateral:** mientras no exista, el field hook `beforeDuplicate` (fase implementada en `src/lib/hooks/fields.ts`) solo es alcanzable por el endpoint REST `src/pages/api/[col]/[id]/duplicate.ts`; la Local API no puede dispararlo (ver `../fields/common/tasks.md` Fase 7).
 - [ ] L23 `permissions` en `auth` — acceso/permissions.
 - [ ] L36 generación de tipos por documento — requiere generador de tipos.
 

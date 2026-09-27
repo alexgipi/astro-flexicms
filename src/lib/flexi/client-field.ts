@@ -1,6 +1,7 @@
 import type { CollectionField, FieldType } from './types';
 import type { Where } from '../db';
 import { isPlainWhere, validateFieldConfig } from './config-helpers';
+import { effectiveUnique } from '../slug';
 import { resolveBlocks } from './blocks';
 import {
 	serializeFieldFunction,
@@ -98,6 +99,8 @@ export interface ClientField {
 	blockReferences?: string[];
 	/** `filterOptions` serializada (R3.3/R4.4 blocks). */
 	filterOptions?: Where | SerializedFieldFunction | null;
+	/** `slugify` custom serializada (`type: 'slug'`, slug/spec R2). */
+	slugify?: SerializedFieldFunction | null;
 	displayPreview?: boolean;
 }
 
@@ -219,7 +222,7 @@ export function toClientField(field: CollectionField): ClientField {
 		required: field.required === true,
 	};
 
-	if (field.unique === true) client.unique = true;
+	if (effectiveUnique(field)) client.unique = true;
 	if (field.hasMany === true) client.hasMany = true;
 	if (field.relationTo !== undefined) client.relationTo = field.relationTo;
 	if (field.type === 'join') {
@@ -294,6 +297,11 @@ export function toClientField(field: CollectionField): ClientField {
 					return tab;
 				},
 		);
+	}
+
+	if (field.type === 'slug') {
+		const slugify = (field as { slugify?: unknown }).slugify;
+		if (typeof slugify === 'function') client.slugify = serializeFieldFunction(slugify);
 	}
 
 	if (field.type === 'upload') {

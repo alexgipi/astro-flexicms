@@ -89,7 +89,7 @@ const titleConfig = {
 	...config,
 	collections: [owner, { slug: 'dest', fields: [], admin: { useAsTitle: 'label' } }, { slug: 'other', fields: [] }],
 } as FlexiCmsConfig;
-assert.deepEqual(toNestedFieldMeta(simple, titleConfig).relationTitleFields, { dest: 'label' });
+assert.deepEqual((await toNestedFieldMeta(simple, titleConfig)).relationTitleFields, { dest: 'label' });
 const invalidTargetConfig = {
 	...config,
 	collections: [

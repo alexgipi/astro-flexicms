@@ -5,19 +5,23 @@ import flexicmsConfig from "../../../../flexicms.config";
 import { getGlobal } from "../../../lib/flexi/config-helpers";
 import { sanitizeFields } from "../../../lib/flexi/client-field";
 import { toNestedFieldMeta } from "../../../lib/admin/form-meta";
+import { buildAccessRequest } from "../../../lib/access";
 import { getFlexicms } from "../../../lib/local-api";
 import { resolveJoins } from "../../../lib/local-api/operations";
 import { createHookContext } from "../../../lib/hooks/context";
 import { ensureSchema } from "../../../lib/collections";
+import type { FormFieldMeta } from "../../../lib/admin/form-meta";
 
 const { global } = Astro.params as { global?: string };
 const g = global ? getGlobal(flexicmsConfig, global) : undefined;
 const user = Astro.locals.user ?? null;
 const title = g?.label ?? (global ? global : "No encontrado");
-const fields = g ? sanitizeFields(g.fields).map((f) => toNestedFieldMeta(f, flexicmsConfig)) : [];
 
 let doc: Record<string, unknown> | null = null;
 let notFound = false;
+// Se calcula después de cargar el doc: el access anidado (group/tabs con `name`)
+// necesita el `siblingData` real para valorarse.
+let fields: FormFieldMeta[] = [];
 
 if (g) {
 	await ensureSchema();
@@ -39,6 +43,15 @@ if (g) {
 			depth: 1,
 		});
 		doc = enriched ?? null;
+		fields = await Promise.all(
+			sanitizeFields(g.fields).map((f) =>
+				toNestedFieldMeta(f, flexicmsConfig, {
+					req: buildAccessRequest(g, user, flexicmsConfig, context),
+					siblingData: doc ?? undefined,
+					doc: doc ?? undefined,
+				}),
+			),
+		);
 	} catch {
 		notFound = true;
 	}

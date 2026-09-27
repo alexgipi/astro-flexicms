@@ -1,4 +1,4 @@
-import type { Collection, CollectionField } from './flexi/types';
+import type { Collection, CollectionField, SlugFieldType } from './flexi/types';
 import { resolveAuthFields } from './auth/fields';
 import { defaultSlugify } from './slugify';
 import { flattenContainerFields, type FlattenedField } from './layout';
@@ -9,14 +9,14 @@ export { defaultSlugify } from './slugify';
  * Soporte de autogeneración para campos `type: 'slug'` (parity conceptual con
  * `slugField.useAsSlug`/`generateSlug` de Payload).
  *
- * Cada campo slug lleva un flag boolean oculto `{name}_generateSlug`:
+ * Cada campo slug lleva un flag boolean oculto `{name}_generateSlug` (o custom `checkboxName`):
  * - `true` (default): el slug se regenera desde `useAsSlug` al guardar;
  * - `false`: el slug es manual y no se toca.
  */
 
 /** Nombre del flag boolean que controla la autogeneración de un campo slug. */
-export function generateFieldName(fieldName: string): string {
-	return `${fieldName}_generateSlug`;
+export function generateFieldName(fieldName: string, checkboxName?: string): string {
+	return checkboxName ?? `${fieldName}_generateSlug`;
 }
 
 /**
@@ -30,7 +30,7 @@ export function injectSlugFields(collection: Collection): CollectionField[] {
 	const out = [...fields];
 	for (const field of fields) {
 		if (field.type !== 'slug') continue;
-		const flagName = generateFieldName(field.name);
+		const flagName = generateFieldName(field.name, (field as SlugFieldType).checkboxName);
 		if (names.has(flagName)) continue;
 		out.push({ name: flagName, type: 'checkbox', hidden: true });
 	}
@@ -40,6 +40,22 @@ export function injectSlugFields(collection: Collection): CollectionField[] {
 /** Campos de tipo slug declarados en la colección (sin los flags inyectados). */
 export function slugFields(collection: Collection): FlattenedField[] {
 	return flattenContainerFields(collection.fields).filter((f) => f.type === 'slug');
+}
+
+/**
+ * `unique` efectivo del campo: los slugs con `disableUnique: true` no generan
+ * índice único de BD (para slugs compuestos o no únicos) ni hint en el Admin.
+ */
+export function effectiveUnique(field: CollectionField): boolean {
+	if (field.unique !== true) return false;
+	if (field.type !== 'slug') return true;
+	return (field as SlugFieldType).disableUnique !== true;
+}
+
+/** Copia del campo con `unique` ya resuelto según `disableUnique` (spec R2/R4.2). */
+export function withEffectiveUnique<T extends CollectionField>(field: T): T {
+	if (field.unique === effectiveUnique(field)) return field;
+	return { ...field, unique: effectiveUnique(field) } as T;
 }
 
 export interface SlugGenerateOptions {
@@ -63,7 +79,7 @@ export function applySlugAutogenerate(
 	options: SlugGenerateOptions = {},
 ): void {
 	for (const field of slugFields(collection)) {
-		const flagName = generateFieldName(field.name);
+		const flagName = generateFieldName(field.name, (field as SlugFieldType).checkboxName);
 
 		let flag = true;
 		if (options.flagInBody?.has(flagName)) {

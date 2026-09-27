@@ -38,6 +38,8 @@ function groupMetaFromTab(tab: FormTabsMeta): FormFieldMeta {
  * - `row`/`collapsible` → sus `fields` quedan planos en el mismo nivel (transparentes);
  * - `tabs` → tab con `name` se emite como `group` sintético; sin `name`, sus hijos quedan planos.
  *
+ * Los campos `ui` se descartan: son solo-presentación y no producen valor (ui/spec R1.1).
+ *
  * Se usa en datos (draft/serialize/validate/blanks) para que los hijos de un layout
  * se traten como campos del contenedor padre. La UI (FieldRenderer) sigue usando los
  * contenedores como nodos de presentación.
@@ -53,6 +55,8 @@ export function effectiveFields(fields: readonly (CollectionField | FormFieldMet
 				if (tab.name) out.push(groupMetaFromTab(tab));
 				else out.push(...effectiveFields(tab.fields ?? []));
 			}
+		} else if (meta.type === 'ui') {
+			continue;
 		} else {
 			out.push(meta);
 		}

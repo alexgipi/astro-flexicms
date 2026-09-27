@@ -67,13 +67,13 @@ assert.equal(
 );
 
 // 4. toNestedFieldMeta resuelve bloques (locals y por blockReferences) + filterOptions
-const metaLayout = toNestedFieldMeta(sLayout);
+const metaLayout = await toNestedFieldMeta(sLayout);
 assert.equal(metaLayout.type, "blocks");
 assert.equal(metaLayout.blocks?.length, 2);
 assert.equal(metaLayout.blocks?.find((b) => b.slug === "quote")?.label, "Cita");
 
 const sSections = flattenContainerFields(sanitizeFields(pages.fields)).find((f) => f.name === "sections") as any;
-const metaSections = toNestedFieldMeta(sSections);
+const metaSections = await toNestedFieldMeta(sSections);
 assert.deepEqual(metaSections.blockReferences, ["richContent", "imageBlock"]);
 assert.equal(metaSections.blocks?.length, 2, "blockReferences resueltos a bloques");
 assert.ok(metaSections.filterOptions, "filterOptions se serializa al cliente");

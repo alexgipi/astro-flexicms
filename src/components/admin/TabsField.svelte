@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { FormFieldMeta, FormTabsMeta } from '../../lib/admin/form-meta';
 	import { evalFieldCondition } from '../../lib/admin/field-form';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -102,22 +103,24 @@
 			<div class="tf-panel" class:tf-panel-active={active === i} hidden={active !== i} role="tabpanel">
 				{#if tab.description}<p class="tf-desc">{tab.description}</p>{/if}
 				{#each tab.fields ?? [] as nested, j (nested.name || `tf-${i}-${j}`)}
-					<FieldRenderer
-						field={nested}
-						path={tabIsNamed(tab) ? childPath(tab, nested) : (basePath ? `${basePath}.${nested.name || ''}` : (nested.name || ''))}
-						value={tabIsNamed(tab) ? tabSibling(tab)[nested.name] : sibling[nested.name || '']}
-						{data}
-						sibling={tabSibling(tab)}
-						{errors}
-						{mode}
-						{id}
-						disabled={Boolean(disabled || nested.readOnly)}
-						oninput={tabIsNamed(tab) ? (p, v) => namedInput(tab, nested, v) : oninput}
-						autogenActive={autogenActive}
-						{onAutogenToggle}
-						{onSourceSlug}
-						{liveValidate}
-					/>
+					{#if isFieldRenderable(nested, mode)}
+						<FieldRenderer
+							field={nested}
+							path={tabIsNamed(tab) ? childPath(tab, nested) : (basePath ? `${basePath}.${nested.name || ''}` : (nested.name || ''))}
+							value={tabIsNamed(tab) ? tabSibling(tab)[nested.name] : sibling[nested.name || '']}
+							{data}
+							sibling={tabSibling(tab)}
+							{errors}
+							{mode}
+							{id}
+							disabled={isFieldDisabled(nested, mode, disabled)}
+							oninput={tabIsNamed(tab) ? (p, v) => namedInput(tab, nested, v) : oninput}
+							autogenActive={autogenActive}
+							{onAutogenToggle}
+							{onSourceSlug}
+							{liveValidate}
+						/>
+					{/if}
 				{/each}
 			</div>
 		{/each}

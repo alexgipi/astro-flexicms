@@ -2,7 +2,7 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-19
+- **Última actualización:** 2026-09-27
 - **Estado:** implementado y verificado. Las Fases 1–9 están completadas; la reflexión visual de permisos en el Admin y la Local API quedan fuera de este alcance.
 
 ## Estado actual (implementado)
@@ -78,4 +78,4 @@ Las brechas G1–G9 están resueltas. La implementación está verificada con ty
 ## Desbloqueos posteriores
 
 - `specs/local-api`: este access será el default de `flexicms.find/create/update/delete` con opción `overrideAccess: false` (mismo contrato Payload), y `req.flexicms` (la instancia global FlexiCMS) se expondrá en Hooks/access cuando exista la capa. Nomenclatura FlexiCMS: `flexicms`/`getFlexicms`, nunca `payload`.
-- Enforcement recursivo de field `access` con `group`/`array`/`blocks`: el contrato (`siblingData` = contenedor directo) queda fijado en A6; el recorrido por path quedará bloqueado por esos field types (specs per-field pendientes), espejo de `queries/select` R8.
+- Enforcement recursivo de field `access` con `group`/`array`/`blocks`: implementado (E5–E8). El contrato de `siblingData` = contenedor directo quedó fijado en A6; la decisión se toma **por fila** recorriendo campos+datos a la vez, y para la exclusión de `afterRead` se usan paths sin índices. Espejo de `queries/select` R8, que ya era recursivo.

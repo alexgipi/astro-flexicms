@@ -2,12 +2,14 @@
 	import { onMount } from 'svelte';
 	import {
 		collectErrors,
+		effectiveFields,
 		formatDraftValue,
 		serializeDraftValue,
 		type DraftFmt,
 	} from '../../lib/admin/field-form';
 	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/field-functions';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	let {
@@ -52,7 +54,7 @@
 
 	function initDraft() {
 		const d: Record<string, unknown> = {};
-		for (const field of fields) {
+		for (const field of effectiveFields(fields)) {
 			d[field.name] = formatDraftValue(field, doc[field.name], 'edit', fmt, true);
 		}
 		draft = d;
@@ -88,7 +90,7 @@
 			return;
 		}
 		const body: Record<string, unknown> = {};
-		for (const field of fields) {
+		for (const field of effectiveFields(fields)) {
 			body[field.name] = serializeDraftValue(field, draft[field.name]);
 		}
 		try {
@@ -144,20 +146,22 @@
 			save();
 		}}
 	>
-		{#each fields as field (field.name)}
-			<FieldRenderer
-				field={field}
-				path={field.name}
-				value={draft[field.name]}
-				data={draft}
-				sibling={draft}
-				errors={fieldErrors}
-				mode="edit"
-				disabled={Boolean(field.readOnly)}
-				oninput={(path, value) => {
-					draft[path] = value;
-				}}
-			/>
+		{#each fields as field, i (field.name || `layout-frame-${i}`)}
+			{#if isFieldRenderable(field, 'edit')}
+				<FieldRenderer
+					field={field}
+					path={field.name}
+					value={draft[field.name]}
+					data={draft}
+					sibling={draft}
+					errors={fieldErrors}
+					mode="edit"
+					disabled={isFieldDisabled(field, 'edit')}
+					oninput={(path, value) => {
+						draft[path] = value;
+					}}
+				/>
+			{/if}
 		{/each}
 		<button type="submit">Guardar</button>
 	</form>

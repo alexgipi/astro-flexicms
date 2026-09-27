@@ -10,7 +10,7 @@ import type {
 	HookRequest,
 } from '../flexi';
 import { buildHookRequest, createHookContext, runHooks, runTransformHooks } from './context';
-import { deniedFieldNames } from '../access/fields';
+import { deniedFieldPaths } from '../access/fields';
 import { runFieldHooks } from './fields';
 
 /**
@@ -128,7 +128,10 @@ export async function runCollectionFieldReadPhase(
 	findMany: boolean,
 ): Promise<void> {
 	for (const doc of docs) {
-		const excluded = await deniedFieldNames(owner, 'read', req, {
+		const excluded = await deniedFieldPaths({
+			owner,
+			operation: 'read',
+			req,
 			id: doc.id as string | number | undefined,
 			doc,
 		});

@@ -6,6 +6,8 @@ import {
 	stripFieldAccess,
 } from '../src/lib/access/index';
 import type { Collection, CollectionField, Global } from '../src/lib/flexi/types';
+import { runFieldHooks } from '../src/lib/hooks/fields';
+import { buildFormMeta, type FormFieldMeta } from '../src/lib/admin/form-meta';
 
 const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
 const EMAIL = process.env.TEST_EMAIL ?? 'alexgp895@gmail.com';
@@ -81,6 +83,333 @@ async function unitTests(): Promise<void> {
 		body: { title: 't', secret: 's', open: 'o' },
 	});
 	ok('filterFieldsByAccess update descarta access.update=false', !('secret' in filteredUpdate));
+
+	console.log('\n[unit] field access recursivo (group/array/blocks)');
+	const nestedFields: CollectionField[] = [
+		{ name: 'title', type: 'text' },
+		{
+			name: 'secret',
+			type: 'text',
+			access: { read: () => false, create: () => false, update: () => false },
+		},
+		{
+			name: 'address',
+			type: 'group',
+			fields: [
+				{ name: 'city', type: 'text' },
+				{ name: 'secret', type: 'text', access: { read: () => false, create: () => false, update: () => false } },
+			],
+		},
+		{
+			name: 'rows',
+			type: 'array',
+			fields: [
+				{ name: 'label', type: 'text' },
+				{ name: 'secret', type: 'text', access: { read: () => false, create: () => false, update: () => false } },
+			],
+		},
+		{
+			name: 'content',
+			type: 'blocks',
+			blocks: [
+				{
+					slug: 'quote',
+					fields: [
+						{ name: 'text', type: 'text' },
+						{ name: 'secret', type: 'text', access: { read: () => false, create: () => false, update: () => false } },
+					],
+				},
+				{ slug: 'plain', fields: [{ name: 'text', type: 'text' }] },
+			],
+		},
+	];
+	const nestedOwner = { slug: 'nested', label: 'Nested', fields: nestedFields } as unknown as Collection;
+
+	const nestedDoc = {
+		id: '1',
+		title: 't',
+		secret: 'top',
+		address: { city: 'Madrid', secret: 'geo' },
+		rows: [
+			{ label: 'a', secret: 'r0' },
+			{ label: 'b', secret: 'r1' },
+		],
+		content: [
+			{ blockType: 'quote', text: 'q', secret: 'b0' },
+			{ blockType: 'plain', text: 'p' },
+		],
+	};
+	const [nestedStripped] = await stripFieldAccess({ owner: nestedOwner, req: guest, docs: [structuredClone(nestedDoc)] });
+
+	ok('read: omite el secreto top-level', !('secret' in nestedStripped));
+	ok('read: conserva el resto del top-level', nestedStripped.title === 't');
+	ok(
+		'read: omite el secreto dentro de un group',
+		!('secret' in (nestedStripped.address as Record<string, unknown>)) &&
+			(nestedStripped.address as Record<string, unknown>).city === 'Madrid',
+	);
+	ok(
+		'read: omite el secreto en todas las filas de un array',
+		(nestedStripped.rows as Record<string, unknown>[]).every(
+			(row) => !('secret' in row) && typeof row.label === 'string',
+		),
+	);
+	ok(
+		'read: omite el secreto en el bloque que lo declara y respeta el otro',
+		!('secret' in (nestedStripped.content as Record<string, unknown>[])[0]) &&
+			!('secret' in (nestedStripped.content as Record<string, unknown>[])[1]),
+	);
+	ok(
+		'read: no muta el documento original',
+		'secret' in nestedDoc && 'secret' in (nestedDoc.address as Record<string, unknown>),
+	);
+
+	const nestedCreate = await filterFieldsByAccess({
+		owner: nestedOwner,
+		operation: 'create',
+		req: guest,
+		body: structuredClone(nestedDoc),
+	});
+	ok(
+		'create: descarta el secreto anidado en group/array/blocks',
+		!('secret' in (nestedCreate.address as Record<string, unknown>)) &&
+			(nestedCreate.rows as Record<string, unknown>[]).every((row) => !('secret' in row)) &&
+			!('secret' in (nestedCreate.content as Record<string, unknown>[])[0]),
+	);
+	ok('create: conserva los valores permitidos', (nestedCreate.address as Record<string, unknown>).city === 'Madrid');
+
+	const nestedUpdate = await filterFieldsByAccess({
+		owner: nestedOwner,
+		operation: 'update',
+		req: guest,
+		body: structuredClone(nestedDoc),
+	});
+	ok('update: descarta el secreto anidado', !('secret' in (nestedUpdate.address as Record<string, unknown>)));
+
+	console.log('\n[unit] un contenedor denegado corta su subárbol');
+	const blockedOwner = {
+		slug: 'blocked',
+		label: 'Blocked',
+		fields: [
+			{
+				name: 'address',
+				type: 'group',
+				access: { read: () => false },
+				fields: [{ name: 'secret', type: 'text', access: { read: () => true } }],
+			},
+		],
+	} as unknown as Collection;
+	const [blocked] = await stripFieldAccess({
+		owner: blockedOwner,
+		req: guest,
+		docs: [{ id: '1', address: { secret: 'x' } }],
+	});
+	ok('read: si el group está denegado, se omite entero', !('address' in blocked));
+
+	console.log('\n[unit] el access anidado se evalúa por fila, no por path global');
+	const perRowOwner = {
+		slug: 'per-row',
+		label: 'Per row',
+		fields: [
+			{
+				name: 'rows',
+				type: 'array',
+				fields: [
+					{
+						name: 'secret',
+						type: 'text',
+						access: { read: ({ siblingData }: { siblingData?: Record<string, unknown> }) => siblingData?.role === 'admin' },
+					},
+				],
+			},
+		],
+	} as unknown as Collection;
+	const [perRow] = await stripFieldAccess({
+		owner: perRowOwner,
+		req: guest,
+		docs: [
+			{
+				id: '1',
+				rows: [
+					{ role: 'admin', secret: 'visible' },
+					{ role: 'guest', secret: 'oculto' },
+				],
+			},
+		],
+	});
+	ok(
+		'read: solo se omite el secreto de la fila denegada',
+		(perRow.rows as Record<string, unknown>[])[0].secret === 'visible' &&
+			!('secret' in (perRow.rows as Record<string, unknown>[])[1]),
+		JSON.stringify(perRow.rows),
+	);
+	ok('read: el resto de la fila denegada se conserva', (perRow.rows as Record<string, unknown>[])[1].role === 'guest');
+
+	console.log('\n[unit] siblingData es el contenedor directo (A6)');
+	const seen: (unknown | undefined)[] = [];
+	const siblingOwner = {
+		slug: 'sib',
+		label: 'Sib',
+		fields: [
+			{
+				name: 'address',
+				type: 'group',
+				fields: [
+					{
+						name: 'city',
+						type: 'text',
+						access: {
+							read: ({ siblingData }: { siblingData?: Record<string, unknown> }) => {
+								seen.push(siblingData);
+								return siblingData?.city === 'Visible';
+							},
+						},
+					},
+				],
+			},
+			{ name: 'row', type: 'row', fields: [{ name: 'flat', type: 'text', access: { read: () => false } }] },
+			{
+				type: 'tabs',
+				tabs: [
+					{ label: 'A', fields: [{ name: 'inAnonTab', type: 'text', access: { read: () => false } }] },
+					{ label: 'B', name: 'advanced', fields: [{ name: 'deep', type: 'text', access: { read: () => false } }] },
+				],
+			},
+		],
+	} as unknown as Collection;
+	const [sib] = await stripFieldAccess({
+		owner: siblingOwner,
+		req: guest,
+		docs: [{ id: '1', address: { city: 'Visible' }, flat: 'x', inAnonTab: 'y', advanced: { deep: 'z' } }],
+	});
+	ok('group: siblingData es el valor del group', seen.length === 1 && (seen[0] as Record<string, unknown>)?.city === 'Visible');
+	ok('group: access puede depender de siblingData', (sib.address as Record<string, unknown>)?.city === 'Visible');
+	ok('row: sus hijos se evalúan como top-level', !('flat' in sib));
+	ok('tabs sin name: sus hijos se evalúan como top-level', !('inAnonTab' in sib));
+	ok('tabs con name: sus hijos cuelgan del sub-objeto', !('deep' in (sib.advanced as Record<string, unknown>)));
+
+	console.log('\n[unit] afterRead de un campo anidado denegado no corre');
+	const hookCalls: string[] = [];
+	const hookOwner = {
+		slug: 'hooks',
+		label: 'Hooks',
+		fields: [
+			{ name: 'secret', type: 'text', hooks: { afterRead: [() => { hookCalls.push('top'); }] } },
+			{
+				name: 'address',
+				type: 'group',
+				fields: [{ name: 'secret', type: 'text', hooks: { afterRead: [() => { hookCalls.push('nested'); }] } }],
+			},
+		],
+	} as unknown as Collection;
+	await runFieldHooks('afterRead', {
+		fields: hookOwner.fields,
+		data: { secret: 'a', address: { secret: 'b' } },
+		config: fakeConfig,
+		context: {} as never,
+		operation: 'read',
+		excluded: new Set(['address.secret']),
+	});
+	ok('el afterRead del homónimo top-level sí corre', hookCalls.includes('top'));
+	ok('el afterRead del anidado denegado no corre', !hookCalls.includes('nested'), hookCalls.join(','));
+
+	console.log('\n[unit] meta del Admin: access anidado');
+	const deny = { read: () => false };
+	const metaCollection = {
+		slug: 'meta',
+		label: 'Meta',
+		fields: [
+			{ name: 'secret', type: 'text' },
+			{
+				name: 'address',
+				type: 'group',
+				fields: [
+					{ name: 'city', type: 'text' },
+					{ name: 'secret', type: 'text', access: deny },
+				],
+			},
+			{
+				name: 'rows',
+				type: 'array',
+				fields: [
+					{ name: 'label', type: 'text' },
+					{ name: 'secret', type: 'text', access: deny },
+				],
+			},
+			{
+				name: 'content',
+				type: 'blocks',
+				blocks: [
+					{
+						slug: 'quote',
+						fields: [
+							{ name: 'text', type: 'text' },
+							{ name: 'secret', type: 'text', access: deny },
+						],
+					},
+				],
+			},
+			{ name: 'row', type: 'row', fields: [{ name: 'flat', type: 'text', access: deny }] },
+			{
+				type: 'tabs',
+				tabs: [
+					{ label: 'A', fields: [{ name: 'inAnonTab', type: 'text', access: deny }] },
+					{ label: 'B', name: 'advanced', fields: [{ name: 'deep', type: 'text', access: deny }] },
+				],
+			},
+		],
+	} as unknown as Collection;
+
+	const meta = await buildFormMeta({ collection: metaCollection, user: null, config: fakeConfig, mode: 'edit' });
+	const byName = (list: FormFieldMeta[] | undefined, name: string) => (list ?? []).find((f) => f.name === name);
+	const root = (name: string) => byName(meta.fields, name);
+	// `tabs` es un contenedor sin `name`: se localiza por tipo.
+	const rootTabs = meta.fields.find((f) => f.type === 'tabs');
+
+	ok('meta: el top-level permitido sigue permitido', root('secret')?.allowedRead === true);
+	ok('meta: el hijo denegado de un group va en false', byName(root('address')?.fields, 'secret')?.allowedRead === false);
+	ok('meta: el hermano permitido del group va en true', byName(root('address')?.fields, 'city')?.allowedRead === true);
+	ok('meta: el access del array se evalúa en sus filas', byName(root('rows')?.fields, 'secret')?.allowedRead === false);
+	ok('meta: el access de blocks se evalúa en sus campos', byName(root('content')?.blocks?.[0]?.fields, 'secret')?.allowedRead === false);
+	ok('meta: los hijos de un row transparent heredan el access', byName(root('row')?.fields, 'flat')?.allowedRead === false);
+	ok('meta: los hijos de un tab anónimo heredan el access', byName(rootTabs?.tabs?.[0]?.fields, 'inAnonTab')?.allowedRead === false);
+	ok('meta: los hijos de un tab con name heredan el access', byName(rootTabs?.tabs?.[1]?.fields, 'deep')?.allowedRead === false);
+	ok('meta: `ui` y `hidden` no entran en el formulario', meta.fields.every((f) => f.name !== 'ui'));
+
+	console.log('\n[unit] meta del Admin: el access anidado usa el doc en edición');
+	const sibCollection = {
+		slug: 'meta-sib',
+		label: 'Meta sib',
+		fields: [
+			{
+				name: 'address',
+				type: 'group',
+				fields: [
+					{
+						name: 'city',
+						type: 'text',
+						access: { read: ({ siblingData }: { siblingData?: Record<string, unknown> }) => siblingData?.city === 'Visible' },
+					},
+				],
+			},
+		],
+	} as unknown as Collection;
+	const metaWithDoc = await buildFormMeta({
+		collection: sibCollection,
+		user: null,
+		config: fakeConfig,
+		mode: 'edit',
+		doc: { id: '1', address: { city: 'Visible' } },
+	});
+	const metaNoDoc = await buildFormMeta({ collection: sibCollection, user: null, config: fakeConfig, mode: 'create' });
+	ok(
+		'meta: con doc, el hijo del group se resuelve por siblingData',
+		byName(byName(metaWithDoc.fields, 'address')?.fields, 'city')?.allowedRead === true,
+	);
+	ok(
+		'meta: sin doc (create), el acceso dependientes de siblingData queda denegado',
+		byName(byName(metaNoDoc.fields, 'address')?.fields, 'city')?.allowedRead === false,
+	);
 
 	console.log('\n[unit] global default');
 	const global = { slug: 'g', label: 'G', fields: [] } as unknown as Global;
@@ -195,11 +524,15 @@ async function httpTests(): Promise<void> {
 
 async function main(): Promise<void> {
 	await unitTests();
-	try {
-		await httpTests();
-	} catch (error) {
-		failed += 1;
-		console.log(`  FAIL http tests — ${String(error)}`);
+	// `--unit` corta antes de la parte HTTP, que necesita un servidor listening
+	// en `TEST_BASE` (lo usa el agregado `pnpm test`, que debe correr offline).
+	if (!process.argv.includes('--unit')) {
+		try {
+			await httpTests();
+		} catch (error) {
+			failed += 1;
+			console.log(`  FAIL http tests — ${String(error)}`);
+		}
 	}
 	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 	process.exit(failed === 0 ? 0 : 1);
