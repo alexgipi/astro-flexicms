@@ -626,6 +626,9 @@ export default defineConfig({
       access: { read: () => true },
       fields: [
         { name: "body", type: "textarea", label: "Body" },
+        // Fixture: campo con field access de solo lectura denegada (local-api L18
+        // `findDistinct` no puede revelar valores de un campo no legible).
+        { name: "code", type: "text", label: "Code", access: { read: () => false } },
         {
           name: "owner",
           type: "relationship",

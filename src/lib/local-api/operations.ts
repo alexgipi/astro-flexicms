@@ -39,6 +39,7 @@ import { isIncludeSelect, knownColumns, projectNestedDocs, resolveSelectColumns 
 import { buildSearchWhere, SEARCH_TERM_MAX } from '../search';
 import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
 import { injectSlugFields, applySlugAutogenerate } from '../slug';
+import { defaultSlugify } from '../slugify';
 import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from '../auth/fields';
 import { generateUsername } from '../auth/usernames';
 import { sendVerificationEmail } from '../auth/email';
@@ -59,7 +60,10 @@ import type {
 	DeleteOptions,
 	DeleteResult,
 	Document,
+	DuplicateOptions,
 	FindByIDOptions,
+	FindDistinctOptions,
+	FindDistinctResult,
 	FindGlobalOptions,
 	FindOptions,
 	FindResponse,
@@ -124,14 +128,15 @@ async function opAccess(args: OpAccessArgs): Promise<true | Where> {
 }
 
 /** Aplica `stripHiddenFields` al resultado salvo con `showHiddenFields: true` (L8). */
-function finalDocs(
+async function finalDocs(
 	docs: Document[],
 	owner: Collection | Global,
 	showHidden: boolean | undefined,
 	config?: FlexiCmsConfig,
-): Document[] {
+): Promise<Document[]> {
+	const urlCache = new Map<string, string>();
 	const withUploadURLs = config && 'upload' in owner
-			? docs.map((doc) => addUploadURL(owner, doc, config, { includeStorageKeys: showHidden === true }))
+			? await Promise.all(docs.map((doc) => addUploadURL(owner, doc, config, { includeStorageKeys: showHidden === true, urlCache })))
 			: docs;
 	return showHidden === true ? withUploadURLs : stripHiddenFields(withUploadURLs, owner);
 }
@@ -581,7 +586,10 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 			query: options,
 		});
 		await runCollectionFieldReadPhase(collection, req, ctx, docs, true);
-		return docs.map((doc) => addUploadURL(collection, doc, config, { includeStorageKeys: options.showHiddenFields === true }));
+		const urlCache = new Map<string, string>();
+		return Promise.all(
+			docs.map((doc) => addUploadURL(collection, doc, config, { includeStorageKeys: options.showHiddenFields === true, urlCache })),
+		);
 	};
 
 	if (!pagination) {
@@ -591,7 +599,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 			collection.hooks?.afterOperation,
 			collectionHookArgs(ctx, { operation: 'read', result: docs }),
 		);
-		return { docs: finalDocs(docs, collection, options.showHiddenFields, config) };
+		return { docs: await finalDocs(docs, collection, options.showHiddenFields, config) };
 	}
 
 	const totalDocs = await config.db.count(collection.slug, resolved);
@@ -602,7 +610,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		collection.hooks?.afterOperation,
 		collectionHookArgs(ctx, { operation: 'read', result: docs }),
 	);
-	return { ...body, docs: finalDocs(docs, collection, options.showHiddenFields, config) };
+		return { ...body, docs: await finalDocs(docs, collection, options.showHiddenFields, config) };
 }
 
 /**
@@ -669,13 +677,18 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		query: { id, depth },
 	});
 	await runCollectionFieldReadPhase(collection, req, ctx, docs, false);
-	docs = docs.map((item) => addUploadURL(collection, item, config, { includeStorageKeys: options.showHiddenFields === true }));
+	{
+		const urlCache = new Map<string, string>();
+		docs = await Promise.all(
+			docs.map((item) => addUploadURL(collection, item, config, { includeStorageKeys: options.showHiddenFields === true, urlCache })),
+		);
+	}
 	await runCollectionEffect(
 		collection.hooks?.afterOperation,
 		collectionHookArgs(ctx, { operation: 'read', result: docs[0] }),
 	);
 
-	const [out] = finalDocs(docs, collection, options.showHiddenFields, config);
+	const [out] = await finalDocs(docs, collection, options.showHiddenFields, config);
 	return out ?? null;
 }
 
@@ -707,6 +720,77 @@ export async function countOperation(flexicms: FlexiCms, options: CountOptions):
 }
 
 /**
+ * L18 — `findDistinct`: valores distintos de un campo entre los docs que
+ * cumplen `where`. Aplica el mismo access control de lectura que `find`
+ * (colección + campo), por lo que solo devuelve valores que el usuario puede
+ * ver. Devuelve `{ values, field, totalDocs, perPage }` (docs/local-api
+ * `local-api/overview.md`, FindDistinct).
+ */
+export async function findDistinctOperation(
+	flexicms: FlexiCms,
+	options: FindDistinctOptions,
+): Promise<FindDistinctResult> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const field = options.field;
+	if (!field) throw new APIError('Missing parameters: `field` es obligatorio', 400);
+	if (!knownColumns(collection).includes(field)) {
+		throw new APIError(`findDistinct inválido: el campo '${field}' no existe`, 400);
+	}
+
+	const context = createHookContext(options.context);
+	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const readResolution = await opAccess({
+		flexicms,
+		collection,
+		operation: 'read',
+		user: options.user,
+		context,
+		overrideAccess: options.overrideAccess,
+	});
+
+	// Field access: si el campo no es legible, no se puede inferir nada de sus
+	// valores (`deniedFieldPaths` ya resuelve layouts y `group`/`array`/`blocks`).
+	let where = readResolution === true ? options.where : mergeWhere(options.where, readResolution);
+	if (options.overrideAccess === false) {
+		const denied = await deniedFieldPaths({ owner: collection, operation: 'read', req });
+		if (denied.has(field)) throw forbiddenError();
+	}
+
+	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
+	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
+
+	const sort: SortKey[] | undefined =
+		typeof options.sort === 'string'
+			? [{ field: options.sort, direction: 'asc' }]
+			: options.sort;
+	if (sort?.length && !knownColumns(collection).includes(sort[0].field)) {
+		throw new APIError(`sort inválido: campo '${sort[0].field}' no existe`, 400);
+	}
+
+	const limit = options.limit ?? DEFAULT_LIMIT;
+	const page = options.page ?? 1;
+	const offset = options.offset ?? (page - 1) * limit;
+
+	if (typeof config.db.distinct !== 'function') {
+		throw new APIError(
+			`El adaptador '${config.db.constructor.name}' no soporta 'distinct': la operación findDistinct requiere DatabaseAdapter.distinct`,
+			500,
+		);
+	}
+	const { values, total } = await config.db.distinct(collection.slug, field, {
+		where: geoResolved.where,
+		...(sort?.length ? { sort } : {}),
+		limit,
+		offset,
+	});
+
+	return { ...paginationMeta(total, page, limit), values, field, perPage: limit };
+}
+
+/**
  * L14 — `create`: inserts y devuelve el doc resultante. Pipeline idéntico al
  * POST de `src/pages/api/[col].ts` (defaults, slug, validación, casting, auth
  * fields, hooks, access si `overrideAccess: false`).
@@ -717,7 +801,13 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (isUploadCollection(collection) && options.data.filename !== undefined) {
 		throw new APIError('filename is derived from the uploaded file and cannot be set during create.', 400);
 	}
-	const inputData = isUploadCollection(collection) ? stripManagedUploadInput(options.data) : options.data;
+	// L14 `duplicateFromID`: parte del documento origen y aplica `data` encima, en
+	// lugar de crear desde cero. Sin él, el cuerpo es el que pasó el llamante.
+	const baseData =
+		options.duplicateFromID === undefined
+			? options.data
+			: await readDuplicateSource(config.db, collection, options.duplicateFromID, options.data);
+	const inputData = isUploadCollection(collection) ? stripManagedUploadInput(baseData) : baseData;
 	const override = options.overrideAccess ?? true;
 	const hasVerify = Boolean(collection.auth && normalizeAuth(collection.auth).verify);
 
@@ -912,7 +1002,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		}
 	}
 
-	const [visible] = finalDocs([doc], collection, options.showHiddenFields, config);
+	const [visible] = await finalDocs([doc], collection, options.showHiddenFields, config);
 	let responseDoc = visible;
 	if (!override) {
 		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -947,6 +1037,206 @@ export async function removeUploadFileOperation(
 	options: RemoveUploadFileOptions,
 ): Promise<Document> {
 	return updateByIdOperation(flexicms, { ...options, data: {} }, true);
+}
+
+/** Campos que `duplicate` regenera y nunca copia (parity Payload). */
+const DUPLICATE_RESET_FIELDS = ['id', 'createdAt', 'updatedAt'] as const;
+
+/** Intentos de sufijo antes de agotar el duplicado: ` (Duplicated)` … ` (Duplicated 10)`. */
+const DUPLICATE_MAX_ATTEMPTS = 10;
+
+const duplicateSuffix = (attempt: number): string =>
+	attempt === 1 ? ' (Duplicated)' : ` (Duplicated ${attempt})`;
+
+interface DuplicateSuffixField {
+	name: string;
+	isSlug: boolean;
+	/** `true` si el campo trae su propio hook `beforeDuplicate`: entonces no se suffixes. */
+	ownHook: boolean;
+}
+
+/**
+ * Campos que reciben el sufijo de duplicado: los `slug` y los `unique` (en
+ * cualquier nivel de contenedor) más `admin.useAsTitle` si no está ya incluido.
+ */
+function duplicateSuffixFields(collection: Collection): DuplicateSuffixField[] {
+	const flat = flattenContainerFields(collection.fields);
+	const ownHookFor = (name: string): boolean =>
+		flat.some((field) => field.name === name && Boolean(field.hooks?.beforeDuplicate));
+	const seen = new Set<string>();
+	const fields: DuplicateSuffixField[] = [];
+	for (const field of flat) {
+		if (field.type !== 'slug' && !field.unique) continue;
+		fields.push({ name: field.name, isSlug: field.type === 'slug', ownHook: ownHookFor(field.name) });
+		seen.add(field.name);
+	}
+	const useAsTitle = collection.admin?.useAsTitle;
+	if (useAsTitle && !seen.has(useAsTitle)) {
+		fields.push({ name: useAsTitle, isSlug: false, ownHook: ownHookFor(useAsTitle) });
+	}
+	return fields;
+}
+
+/** `true` si alguno de los valores candidatos ya existe en la colección. */
+async function collides(
+	db: DatabaseAdapter,
+	slug: string,
+	fieldNames: string[],
+	candidate: Record<string, unknown>,
+): Promise<boolean> {
+	for (const field of fieldNames) {
+		const value = candidate[field];
+		if (typeof value !== 'string' || value.trim().length === 0) continue;
+		const count = await db.count(slug, { [field]: { equals: value } });
+		if (count > 0) return true;
+	}
+	return false;
+}
+
+/**
+ * Base de `create` cuando llega `duplicateFromID` (L14): el documento origen sin
+ * `id`/`createdAt`/`updatedAt` con `data` aplicado encima.
+ */
+async function readDuplicateSource(
+	db: DatabaseAdapter,
+	collection: Collection,
+	id: string | number,
+	overlay: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+	const source = await db.get(collection.slug, id);
+	if (!source) throw notFoundError();
+	const merged: Record<string, unknown> = { ...source };
+	for (const key of DUPLICATE_RESET_FIELDS) delete merged[key];
+	return { ...merged, ...overlay };
+}
+
+/**
+ * L14 — `duplicate`: copia un documento en uno nuevo. El acceso se resuelve como
+ * `read` sobre el origen y `create` sobre el resultante; los hooks de colección y
+ * de campo corren con `operation: 'duplicate'`. Los campos `slug`/`unique` y
+ * `admin.useAsTitle` reciben el sufijo ` (Duplicated)`, reintentando con ` (Duplicated N)`
+ * hasta 10 veces mientras el valor colisione con otro documento (409 al agotar).
+ *
+ * Sustituye al pipeline inline de `src/pages/api/[col]/[id]/duplicate.ts`, que
+ * ahora delega aquí.
+ */
+export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateOptions): Promise<Document> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	const { id } = options;
+	const override = options.overrideAccess ?? true;
+
+	const context = createHookContext(options.context);
+	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+
+	const readResolution = await opAccess({
+		flexicms,
+		collection,
+		operation: 'read',
+		user: options.user,
+		context,
+		overrideAccess: options.overrideAccess,
+		id,
+	});
+	const row = await config.db.get(collection.slug, id);
+	if (!row) throw notFoundError();
+	if (readResolution !== true) {
+		const constrained = await resolveNestedWhere(
+			collection.slug,
+			mergeWhere({ id: { equals: id } }, readResolution),
+		);
+		if ('error' in constrained) throw new APIError(constrained.error, 400);
+		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+		if (!matches[0]) throw notFoundError();
+	}
+
+	await runCollectionEffect(
+		collection.hooks?.beforeOperation,
+		collectionHookArgs(ctx, { operation: 'duplicate', args: { id } }),
+	);
+
+	const base: Record<string, unknown> = { ...row };
+	for (const key of DUPLICATE_RESET_FIELDS) delete base[key];
+
+	await runFieldHooks('beforeDuplicate', {
+		fields: collection.fields,
+		data: base,
+		config,
+		context: ctx.context,
+		operation: 'duplicate',
+		collection,
+		user: options.user ?? null,
+		overrideAccess: override,
+		flexicms,
+	});
+
+	const fields = duplicateSuffixFields(collection);
+	const fieldNames = fields.map((field) => field.name);
+
+	for (let attempt = 1; attempt <= DUPLICATE_MAX_ATTEMPTS; attempt++) {
+		const candidate: Record<string, unknown> = { ...base };
+		let modified = false;
+		for (const { name, isSlug, ownHook } of fields) {
+			if (ownHook) continue;
+			const value = candidate[name];
+			if (typeof value === 'string' && value.trim().length > 0) {
+				candidate[name] = isSlug
+					? defaultSlugify(`${value}${duplicateSuffix(attempt)}`)
+					: `${value}${duplicateSuffix(attempt)}`;
+				modified = true;
+			}
+		}
+		if (modified && (await collides(config.db, collection.slug, fieldNames, candidate))) continue;
+
+		const writeBody = override
+			? candidate
+			: await filterFieldsByAccess({ owner: collection, operation: 'create', req, body: candidate });
+		if (!override) {
+			const createResolution = await resolveAccess({
+				owner: collection,
+				operation: 'create',
+				req,
+				data: writeBody,
+			});
+			if (createResolution !== true) throw forbiddenError();
+		}
+		const invalid = await findInvalidRelations(collection, writeBody, config.db);
+		if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
+
+		const persisted = await config.db.create(collection.slug, { id: randomUUID(), ...writeBody });
+		const changeOut = collectionHookArgs(ctx, { operation: 'duplicate', data: writeBody, doc: persisted });
+		await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+		await runFieldHooks('afterChange', {
+			fields: collection.fields,
+			data: changeOut.doc as Record<string, unknown>,
+			config,
+			context: ctx.context,
+			operation: 'duplicate',
+			collection,
+			previousDoc: row,
+			previousSiblingDoc: row,
+			user: options.user ?? null,
+			overrideAccess: override,
+			flexicms,
+		});
+
+		const [visible] = await finalDocs([changeOut.doc as Document], collection, options.showHiddenFields, config);
+		let responseDoc = visible;
+		if (!override) {
+			[responseDoc] = await stripFieldAccess({ owner: collection, req, docs: [visible] });
+		}
+		await runCollectionEffect(
+			collection.hooks?.afterOperation,
+			collectionHookArgs(ctx, { operation: 'duplicate', result: responseDoc }),
+		);
+		return responseDoc;
+	}
+
+	throw new APIError(
+		'No se pudo duplicar el documento: los valores generados colisionan con documentos existentes',
+		409,
+	);
 }
 
 async function updateByIdOperation(
@@ -1193,7 +1483,7 @@ async function updateByIdOperation(
 		doc = populated ?? doc;
 	}
 
-	const [visible] = finalDocs([doc], collection, options.showHiddenFields, config);
+	const [visible] = await finalDocs([doc], collection, options.showHiddenFields, config);
 	let responseDoc = visible;
 	if (!override) {
 		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -1384,7 +1674,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		await runUpdate(config.db, rows);
 	}
 
-	let visibleDocs = finalDocs(docs, collection, options.showHiddenFields);
+	let visibleDocs = await finalDocs(docs, collection, options.showHiddenFields);
 	if (!override) {
 		visibleDocs = await stripFieldAccess({ owner: collection, req: accessReq, docs: visibleDocs });
 	}
@@ -1469,7 +1759,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted }),
 	);
 
-	const [visible] = finalDocs([deleted as Document], collection, options.showHiddenFields);
+	const [visible] = await finalDocs([deleted as Document], collection, options.showHiddenFields);
 	let responseDoc = visible;
 	if (!override) {
 		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -1560,7 +1850,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
 		}
 	}
 
-	let visibleDocs = finalDocs(docs, collection, options.showHiddenFields);
+	let visibleDocs = await finalDocs(docs, collection, options.showHiddenFields);
 	if (!override) {
 		visibleDocs = await stripFieldAccess({ owner: collection, req: accessReq, docs: visibleDocs });
 	}
@@ -1653,7 +1943,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		flexicms,
 	});
 
-	const [out] = finalDocs(docs, global, options.showHiddenFields);
+	const [out] = await finalDocs(docs, global, options.showHiddenFields);
 	return out ?? doc;
 }
 
@@ -1800,7 +2090,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		}, config.db, config);
 		out = populated ?? out;
 	}
-	[out] = finalDocs([out], global, options.showHiddenFields);
+	[out] = await finalDocs([out], global, options.showHiddenFields);
 	if (!override) {
 		[out] = await stripFieldAccess({ owner: global, req: accessReq, docs: [out] });
 	}

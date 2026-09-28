@@ -1,15 +1,18 @@
 # Plan Hooks Overview — FlexiCMS
 
-- **Estado:** no implementado; los tipos de field hooks existen, pero no hay ejecución centralizada.
+- **Última actualización:** 2026-09-27
+- **Estado:** implementado y verificado. Fases 1–5 completadas; los hooks de colección, global, campo y el `afterError` raíz se ejecutan desde la capa de operaciones. Ver `spec.md` (DoD) y `tasks.md`.
 - **Referencia:** `../../../docs/hooks/overview.md`
 - **Depende de:** `../context/`
 
 ## Estado actual
 
-- `FieldHooks` está definido en `src/lib/flexi/types.ts`.
-- Los hooks no se ejecutan todavía en el pipeline REST.
-- Las rutas REST combinan directamente parsing, access, validación, casting y persistencia.
-- No existe un ejecutor común de lifecycle hooks.
+- `FieldHooks`, `CollectionHooks` y `GlobalHooks` están definidos en `src/lib/flexi/types.ts`.
+- El ejecutor común (`runHooks` en `src/lib/hooks/`) es sequential y async-aware, y se invoca desde la capa de operaciones de `src/lib/local-api/operations.ts`; REST delega en ella.
+- El contexto por operación está aislado y disponible como `req.context` / `args.context`.
+- `req.flexicms` está inyectado en access y hooks (`buildHookRequest`, `buildAccessRequest`).
+- Los hooks de auth de colección y el `afterError` raíz están conectados.
+- Verificación: `scripts/hooks-overview-test.ts` (26 ✓) y `scripts/context-test.ts` (28 ✓).
 
 ## Enfoque
 
@@ -24,7 +27,7 @@
 - Server-side only.
 - Hooks definidos como arrays y ejecutados en serie.
 - Los errores cancelan la operación.
-- No implementar todavía Local API ni jobs.
+- Local API, GraphQL, plugins y jobs quedan fuera de alcance (ver `spec.md` § Fuera de alcance).
 - Se implementan los hooks de auth de colección y el root `afterError`.
 - `req.flexicms` es el nombre canónico.
 
@@ -37,9 +40,9 @@
 
 ## Orden sugerido
 
-1. `../context/`
-2. ejecutor común y tipos compartidos
-3. `../collections/`
-4. `../globals/`
-5. `../fields/`
-6. verificación REST y regresión de access
+1. `../context/` ✔
+2. ejecutor común y tipos compartidos ✔
+3. `../collections/` ✔
+4. `../globals/` ✔
+5. `../fields/` ✔
+6. verificación REST y regresión de access ✔

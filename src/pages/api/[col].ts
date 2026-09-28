@@ -12,6 +12,7 @@ import { SEARCH_TERM_MAX } from '../../lib/search';
 import { DEFAULT_LIMIT } from '../../lib/pagination';
 import { jsonError } from '../../lib/api/errors';
 import { tryDispatchCustom } from '../../lib/api/custom-endpoints';
+import { isJsonBody, overrideSearchParams, wantsGetOverride } from '../../lib/api/method-override';
 import { createHookContext } from '../../lib/hooks/context';
 import { parseUploadMultipart } from '../../lib/uploads/multipart';
 
@@ -172,14 +173,39 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	}
 };
 
-/** R1 — POST /api/{col}: delega en `flexicms.create` y conserva la envoltura `{ message, doc }` (201). */
-export const POST: APIRoute = async ({ request, params, locals }) => {
+/**
+ * R1 — POST /api/{col}: delega en `flexicms.create` y conserva la envoltura
+ * `{ message, doc }` (201).
+ *
+ * R34: con `X-Flexicms-HTTP-Method-Override: GET` la petición se trata como el
+ * `GET` equivalente (los parámetros del body form-urlencoded se leen como query
+ * string). El JSON solo se admite en findByID (`[col]/[id].ts`).
+ */
+export const POST: APIRoute = async (context) => {
+	const { request, params, url, locals } = context;
 	const col = params.col;
 	const collection = getCollection(col ?? '');
 	if (!collection || !col) {
 		const custom = await tryDispatchCustom(getFlexicms(), flexicmsConfig, request, [col ?? ''], locals.user);
 		if (custom) return custom;
 		return jsonError(`Unknown collection: ${col ?? ''}`, 404);
+	}
+
+	if (wantsGetOverride(request)) {
+		if (isJsonBody(request)) {
+			return jsonError(
+				'El method override con application/json solo se admite en POST /api/{col}/{id} (R34)',
+				400,
+			);
+		}
+		const search = await overrideSearchParams(request, url);
+		const target = new URL(`${url.pathname}${search.toString() ? `?${search}` : ''}`, url.origin);
+		// El `req` que ven hooks/access debe ser el de la lectura efectiva (GET),
+		// sin las cabeceras del body que ya se consumió.
+		const headers = new Headers(request.headers);
+		headers.delete('content-type');
+		headers.delete('content-length');
+		return GET({ ...context, url: target, request: new Request(target, { method: 'GET', headers }) });
 	}
 
 	let body: Record<string, unknown>;

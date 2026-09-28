@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
 - **Última actualización:** 2026-09-19
-- **Estado: 100% implementado** — autenticación REST, middleware, sesiones, emails y operaciones R20–R27 están implementados y verificados.
+- **Estado:** 100% implementado — autenticación REST, middleware, sesiones, emails y operaciones R20–R27 están implementados y verificados.
 
 ## Estado actual (implementado)
 

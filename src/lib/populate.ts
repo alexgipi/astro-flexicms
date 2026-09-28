@@ -65,16 +65,16 @@ const HARD_DEFAULT_MAX_DEPTH = 0;
  * de las colecciones `upload` (select R14 — sin `url` materializada el doc poblado
  * no es utilizable). `storageKey`/`storageAdapter` se van en `stripHiddenFields`.
  */
-function finalizeRelated(
+async function finalizeRelated(
 	rows: Record<string, unknown>[],
 	target: Collection | Global,
 	raw: SelectType | undefined,
 	force: readonly string[],
 	config: FlexiCmsConfig,
-): Record<string, unknown>[] {
+): Promise<Record<string, unknown>[]> {
 	const projected = projectNestedDocs(rows, raw, target.fields, force);
 	const withUrls = isUploadCollection(target as Collection)
-		? projected.map((row) => addUploadURL(target as Collection, row, config))
+		? await Promise.all(projected.map((row) => addUploadURL(target as Collection, row, config)))
 		: projected;
 	return stripHiddenFields(withUrls, target);
 }
@@ -132,7 +132,7 @@ async function resolveLevel(
 				const resolvedRows = childDepth > 0 && rows.length > 0
 					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db, canRead, config)
 					: rows;
-				for (const row of finalizeRelated(resolvedRows, relCollection, raw, force, config)) {
+				for (const row of await finalizeRelated(resolvedRows, relCollection, raw, force, config)) {
 					resolvedByRef[`${relationTo}:${String(row.id)}`] = row;
 				}
 			}));
@@ -189,7 +189,7 @@ async function resolveLevel(
 					? await resolveLevel(target, rows, childDepth, populateOptions, select, db, canRead, config)
 					: rows;
 				byTarget[slug] = Object.fromEntries(
-					finalizeRelated(resolved, target, raw, force, config).map((row) => [String(row.id), row]),
+					(await finalizeRelated(resolved, target, raw, force, config)).map((row) => [String(row.id), row]),
 				);
 			}));
 			uploadById[field.name] = Object.fromEntries(

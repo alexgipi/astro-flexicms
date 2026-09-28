@@ -164,6 +164,142 @@ async function unitTests(): Promise<void> {
 	const multiDel = await flexicms.delete({ collection: 'posts', where: { id: { equals: '00000000-0000-0000-0000-000000000000' } } });
 	ok('delete por where → {docs, errors} sin errores', 'docs' in (multiDel ?? {}) && 'errors' in (multiDel ?? {}) && (multiDel as { errors: unknown[] }).errors.length === 0, JSON.stringify(multiDel));
 
+	console.log('\n[unit] duplicate (L14)');
+	const dupSource = (await flexicms.create({
+		collection: 'posts',
+		data: postData({ title: `Dup ${randomUUID()}` }),
+	})) as { id: string; title: string; slug: string; hooked_after_change?: boolean };
+	const dup1 = (await flexicms.duplicate({ collection: 'posts', id: dupSource.id })) as {
+		id: string;
+		title: string;
+		slug: string;
+		hooked_after_change?: boolean;
+	};
+	ok('duplicate devuelve doc nuevo con id distinto', dup1.id !== dupSource.id && typeof dup1.id === 'string', JSON.stringify(dup1));
+	ok('duplicate suffixes admin.useAsTitle', dup1.title === `${dupSource.title} (Duplicated)`, JSON.stringify(dup1.title));
+	ok('duplicate slugifica el sufijo del campo slug', dup1.slug === slugify(`${dupSource.title} (Duplicated)`), `${dup1.slug} vs ${slugify(`${dupSource.title} (Duplicated)`)}`);
+	ok('duplicate ejecuta afterChange (operation duplicate)', dup1.hooked_after_change === true, JSON.stringify(dup1.hooked_after_change));
+	ok('duplicate no copia id/createdAt/updatedAt del origen', dup1.id !== dupSource.id);
+	const dup2 = (await flexicms.duplicate({ collection: 'posts', id: dupSource.id })) as { id: string; title: string; slug: string };
+	ok('duplicate reintenta con (Duplicated 2) al colisionar', dup2.title === `${dupSource.title} (Duplicated 2)`, JSON.stringify(dup2.title));
+	ok('duplicate persiste los dos copias', Boolean((await flexicms.findByID({ collection: 'posts', id: dup1.id })) && (await flexicms.findByID({ collection: 'posts', id: dup2.id }))));
+	const dupMissing = await (async () => {
+		try {
+			await flexicms.duplicate({ collection: 'posts', id: '00000000-0000-0000-0000-000000000000' });
+			return 0;
+		} catch (error) {
+			return error instanceof APIError ? error.status : -1;
+		}
+	})();
+	ok('duplicate de id inexistente → 404', dupMissing === 404, `status ${dupMissing}`);
+	const dupDenied = await (async () => {
+		try {
+			await flexicms.duplicate({ collection: 'posts', id: dupSource.id, overrideAccess: false, user: null });
+			return 0;
+		} catch (error) {
+			return error instanceof APIError ? error.status : -1;
+		}
+	})();
+	ok('duplicate con overrideAccess:false sin read → 403', dupDenied === 403, `status ${dupDenied}`);
+
+	console.log('\n[unit] create duplicateFromID (L14)');
+	const pageSource = (await flexicms.create({ collection: 'pages', data: { title: `Base ${randomUUID()}`, body: 'cuerpo' } })) as {
+		id: string;
+		title: string;
+		body: string;
+		slug: string;
+	};
+	const pageCopy = (await flexicms.create({
+		collection: 'pages',
+		data: { title: `Copia ${randomUUID()}` },
+		duplicateFromID: pageSource.id,
+	})) as { id: string; title: string; body: string; slug: string };
+	ok('duplicateFromID copia los campos no sobrescritos', pageCopy.body === 'cuerpo', JSON.stringify(pageCopy));
+	ok('duplicateFromID aplica data encima del original', pageCopy.title.startsWith('Copia '), JSON.stringify(pageCopy.title));
+	ok('duplicateFromID no reutiliza el id del origen', pageCopy.id !== pageSource.id, JSON.stringify(pageCopy.id));
+	ok('duplicateFromID regenera el slug desde el title aplicado', pageCopy.slug === slugify(pageCopy.title), `${pageCopy.slug} vs ${slugify(pageCopy.title)}`);
+	const dupFromMissing = await (async () => {
+		try {
+			await flexicms.create({ collection: 'pages', data: { title: 'x' }, duplicateFromID: '00000000-0000-0000-0000-000000000000' });
+			return 0;
+		} catch (error) {
+			return error instanceof APIError ? error.status : -1;
+		}
+	})();
+	ok('duplicateFromID inexistente → 404', dupFromMissing === 404, `status ${dupFromMissing}`);
+
+	for (const id of [dupSource.id, dup1.id, dup2.id, pageSource.id, pageCopy.id]) {
+		try {
+			await flexicms.delete({ collection: id === pageSource.id || id === pageCopy.id ? 'pages' : 'posts', id });
+		} catch {}
+	}
+
+	console.log('\n[unit] findDistinct (L18)');
+	const distinctPages: { id: string; title: string; compact: boolean }[] = [];
+	for (const compact of [true, true, false]) {
+		distinctPages.push(
+			(await flexicms.create({
+				collection: 'pages',
+				data: { title: `Distinct ${randomUUID()}`, compact },
+			})) as { id: string; title: string; compact: boolean },
+		);
+	}
+	const distinctIds = distinctPages.map((p) => p.id);
+	const onlyDistinct = { id: { in: distinctIds } };
+	const compactDistinct = await flexicms.findDistinct({ collection: 'pages', field: 'compact', where: onlyDistinct });
+	ok('findDistinct devuelve values + field', compactDistinct.field === 'compact' && JSON.stringify(compactDistinct.values) === JSON.stringify([false, true]), JSON.stringify(compactDistinct));
+	ok('findDistinct totalDocs cuenta valores distintos', compactDistinct.totalDocs === 2, JSON.stringify(compactDistinct.totalDocs));
+	ok('findDistinct perPage refleja el limit', compactDistinct.perPage === 10 && compactDistinct.limit === 10, JSON.stringify(compactDistinct));
+
+	const whereTitle = distinctPages[2].title;
+	const distinctWhere = await flexicms.findDistinct({ collection: 'pages', field: 'compact', where: { title: { equals: whereTitle } } });
+	ok('findDistinct respeta where', JSON.stringify(distinctWhere.values) === JSON.stringify([false]) && distinctWhere.totalDocs === 1, JSON.stringify(distinctWhere));
+
+	const distinctDesc = await flexicms.findDistinct({ collection: 'pages', field: 'compact', where: onlyDistinct, sort: [{ field: 'compact', direction: 'desc' }] });
+	ok('findDistinct sort desc', JSON.stringify(distinctDesc.values) === JSON.stringify([true, false]), JSON.stringify(distinctDesc.values));
+	const distinctStrSort = await flexicms.findDistinct({ collection: 'pages', field: 'compact', sort: 'compact', where: onlyDistinct });
+	ok('findDistinct acepta sort como string (parity Payload)', JSON.stringify(distinctStrSort.values) === JSON.stringify([false, true]), JSON.stringify(distinctStrSort.values));
+
+	const distinctPage = await flexicms.findDistinct({ collection: 'pages', field: 'compact', where: onlyDistinct, limit: 1, page: 2 });
+	ok('findDistinct pagina sobre los valores distintos', JSON.stringify(distinctPage.values) === JSON.stringify([true]) && distinctPage.totalDocs === 2 && distinctPage.perPage === 1 && distinctPage.hasPrevPage === true && distinctPage.hasNextPage === false, JSON.stringify(distinctPage));
+
+	const distinctBadField = await (async () => {
+		try {
+			await flexicms.findDistinct({ collection: 'pages', field: 'nope' });
+			return 0;
+		} catch (error) {
+			return error instanceof APIError ? error.status : -1;
+		}
+	})();
+	ok('findDistinct con campo inexistente → 400', distinctBadField === 400, `status ${distinctBadField}`);
+
+	const distinctDeniedCollection = await (async () => {
+		try {
+			await flexicms.findDistinct({ collection: 'users', field: 'email', overrideAccess: false, user: null });
+			return 0;
+		} catch (error) {
+			return error instanceof APIError ? error.status : -1;
+		}
+	})();
+	ok('findDistinct con read denegado en la colección → 403', distinctDeniedCollection === 403, `status ${distinctDeniedCollection}`);
+
+	const noteDistinct = await flexicms.create({ collection: 'internal_notes', data: { body: 'con code', code: 'SECRET' } }) as { id: string };
+	const distinctDeniedField = await (async () => {
+		try {
+			await flexicms.findDistinct({ collection: 'internal_notes', field: 'code', overrideAccess: false, user: null });
+			return 0;
+		} catch (error) {
+			return error instanceof APIError ? error.status : -1;
+		}
+	})();
+	ok('findDistinct con field access.read=false → 403', distinctDeniedField === 403, `status ${distinctDeniedField}`);
+
+	for (const id of [...distinctIds, noteDistinct.id]) {
+		try {
+			await flexicms.delete({ collection: id === noteDistinct.id ? 'internal_notes' : 'pages', id });
+		} catch {}
+	}
+
 	console.log('\n[unit] findGlobal/updateGlobal (L29–L30)');
 	const g = await flexicms.findGlobal({ slug: 'site_settings' });
 	ok('findGlobal crea defaults si falta', g && typeof g.company_name === 'string', JSON.stringify(g));
@@ -263,9 +399,9 @@ async function unitTests(): Promise<void> {
 
 	console.log('\n[unit] queries select/depth/populate (specs/queries)');
 	const pagesCreated: string[] = [];
-	const p1 = (await flexicms.create({ collection: 'pages', data: { title: `Select A ${randomUUID()}`, body: 'hola' } })) as { id: string };
+	const p1 = (await flexicms.create({ collection: 'pages', data: { title: `Select A ${randomUUID()}`, body: 'hola' } })) as { id: string; title: string };
 	pagesCreated.push(p1.id);
-	const p2 = (await flexicms.create({ collection: 'pages', data: { title: `Select B ${randomUUID()}`, body: 'chau' } })) as { id: string };
+	const p2 = (await flexicms.create({ collection: 'pages', data: { title: `Select B ${randomUUID()}`, body: 'chau' } })) as { id: string; title: string };
 	pagesCreated.push(p2.id);
 
 	const onlyId = (await flexicms.find({ collection: 'pages', where: { id: { equals: p1.id } }, select: {} })) as { docs: Record<string, unknown>[] };

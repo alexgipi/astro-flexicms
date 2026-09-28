@@ -2,8 +2,10 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-21
-- **Estado: 29/36 implementadas (80%)**
+- **Última actualización:** 2026-09-27
+- **Estado: 35/36 implementadas (97%)**
+
+> Recuento: queda sin implementar R17 (`locale`) y R18 (`fallback-locale`) — requieren i18n.
 
 ## Fase 1 — CRUD de colecciones (R1–R8)
 
@@ -69,18 +71,31 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 
 - `src/pages/api/globals/[global].ts`
 
-## Fase 5 — Custom Endpoints (R30–R33) — BLOQUEADA
+## Fase 5 — Custom Endpoints (R30–R33)
 
-- [ ] `endpoints` a nivel de config — no existe
-- [ ] `endpoints` en colecciones — no existe
-- [ ] `endpoints` en globals — no existe
-- [ ] Helpers (`addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors`) — no existen
+- [x] `endpoints` a nivel de config — `config.endpoints` (`src/lib/flexi/types.ts`), despachado sobre los segmentos tras `/api`
+- [x] `endpoints` en colecciones — `collection.endpoints`, despachado sobre los segmentos tras `/api/{slug}`; el despacho corre **antes** del check de colección en `[col].ts` y `[col]/[id].ts` para permitir paths de config con 2+ segmentos
+- [x] `endpoints` en globals — `global.endpoints`, despachado sobre los segmentos tras `/api/globals/{slug}`
+- [x] Router con rutas dinámicas: `path` con segmentos `:name` → `req.routeParams` (`matchCustomPath`); el primer endpoint que coincide por `method` y shape gana
+- [x] `req.flexicms`, `req.config` y `req.user` en el handler (`runEndpoint`); los endpoints **no** autentican por sí mismos
+- [x] Rutas con 3+ segmentos vía `src/pages/api/[...custom].ts` (p. ej. `/api/globals/{slug}/...`)
+- [x] Helpers exportados en `src/lib/flexi/index.ts`: `addDataAndFileToRequest` (JSON y `multipart/form-data` → `req.file`), `addLocalesToRequestFromData` (`req.locale`/`req.fallbackLocale` desde `req.data`; sin i18n quedan sin valor), `headersWithCors` (según `config.cors`)
+- [x] Validación de `endpoints` en config (`src/lib/flexi/config-helpers.ts`)
 
-> **Bloqueada por:** ampliar `FlexiCmsConfig`, `Collection` y `Global` con `endpoints` (`src/lib/flexi/types.ts`); router con rutas dinámicas (`:id`, `:slug`); `req.flexicms`, `req.user`, `req.locale` en el handler.
+### Archivos relacionados
 
-## Fase 6 — Method Override para GET (R34) — BLOQUEADA
+- `src/lib/api/custom-endpoints.ts`
+- `src/pages/api/[...custom].ts`, `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts`, `src/pages/api/globals/[global].ts`
+- `scripts/endpoints-test.ts` (`pnpm test:endpoints`)
 
-- [ ] Cabecera `X-Payload-HTTP-Method-Override: GET` — no se procesa. Todas las peticiones POST se tratan como create
+## Fase 6 — Method Override para GET (R34) ✔
+
+- [x] `src/lib/api/method-override.ts`: `METHOD_OVERRIDE_HEADER` (`X-Flexicms-HTTP-Method-Override`), `wantsGetOverride`, `overrideSearchParams` (form-urlencoded → query string) y `overrideJsonOptions` (JSON bajo `data`).
+- [x] `POST /api/{col}`: con la cabecera delega en el `GET`Handler (find); JSON → 400.
+- [x] `POST /api/{col}/{id}`: nuevo handler que solo existe para el override (findByID), con soporte JSON bajo `data`; sin cabecera → 405.
+- [x] `POST /api/globals/{global}`: con la cabecera delega en el `GET` (findGlobal); JSON → 400. Sin la cabecera mantiene el upsert.
+- [x] El `req` propagado a hooks/access es un `GET` sintético sin `content-type`/`content-length`, de modo que el pipeline es el mismo que en un `GET` real.
+- [x] Verificación: `scripts/method-override-test.ts` (`pnpm test:method-override`, 15/15), incluido en `pnpm test:http`.
 
 ## Fase 7 — Formato de errores (R35–R36)
 

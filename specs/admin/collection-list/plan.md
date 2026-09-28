@@ -2,7 +2,7 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-19
+- **Última actualización:** 2026-09-27
 - **Estado:** implementado y verificado; la edición completa se documenta en `../collection-form/`.
 
 ## Estado actual (implementado)
@@ -10,12 +10,12 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `CollectionView.svelte` renderiza una tabla con columnas configurables, celdas por tipo, acciones y paginación.
 - La página Astro pasa fields, columnas, títulos relacionados y la página inicial desde la configuración y la URL.
 - El listado soporta selección y borrado individual/en lote, duplicado, deep-link de paginación y persistencia de columnas.
-- La edición de documentos se completa en `../collection-form/`.
+- Endpoints de listado:
   - `GET /api/[col]` con `sort`/`limit`/`page`/`where`/`select`/`depth` y populate de relaciones (default depth). La respuesta incluye meta de paginación: `totalDocs`, `limit`, `totalPages`, `page`, `hasPrevPage`, `hasNextPage`, `prevPage`, `nextPage`.
   - `DELETE /api/[col]/[id]` (individual).
   - `DELETE /api/[col]?where=…` (batch, actualiza/borra por `where`).
-  - No existe `duplicate` ni ruta de edición `/admin/c/[collection]/[id]`.
-- Tipos existentes: `CollectionField` (`name/type/required/unique/relationTo/hasMany/…`); NO existe `admin.useAsTitle` ni `admin.defaultColumns`.
+- La API ya expone `duplicate` (`POST /api/[col]/[id]/duplicate`, G4) y la ruta de edición `/admin/c/[collection]/[id]` ya no es un placeholder: la implementa `../collection-form/`.
+- Tipos existentes: `CollectionField` (`name/type/required/unique/relationTo/hasMany/…`); `admin.useAsTitle` y `admin.defaultColumns` existen en `Collection.admin` (G1), con fallback a `id` + 3 columnas.
 - Adapter `postgres` genera id uuid si no se envía (`create`), salvo `idType: 'serial'`. O sea: duplicar = `create` sin `id` (o con uno nuevo si uuid explícito).
 
 ## Estado frente al contrato

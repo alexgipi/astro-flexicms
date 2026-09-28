@@ -49,6 +49,7 @@
 ## Desviaciones del contrato
 
 - `DatabaseAdapter` ahora soporta `id: string | number`.
-- Métodos opcionales añadidos al interface: `listColumns`, `dropColumn`, `dropTable`, `transaction`.
+- Métodos opcionales añadidos al interface: `listColumns`, `dropColumn`, `dropTable`, `transaction`, `distinct`.
+- `distinct(name, field, options)` (`SELECT DISTINCT` + `COUNT(DISTINCT)` con `IS NOT NULL`, orden por la propia columna y `LIMIT`/`OFFSET`) cierra la capacidad que necesita `../local-api/` L18 `findDistinct`; ambos adaptadores (`postgres`, `mongo`) lo implementan.
 - Nuevo módulo `src/lib/db/migrate.ts` con `runMigrations()` y `listApplied()`, con tracking en tabla `_flexicms_migrations` (Payload usa su propio `migrations`).
 - `push` se implementa con la `ensureSchema()` propia (crea tablas/columnas/índices, dropea columnas obsoletas), no con `drizzle-kit push` como variante de Payload.

@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
-- **Última actualización:** 2026-09-24
-- **Estado:** Local API CRUD y lifecycle de uploads (`file`/`filePath` y `removeUploadFile`) implementados; el contrato específico se define en `../upload/spec.md`.
+- **Última actualización:** 2026-09-27
+- **Estado:** Local API CRUD, `joins`, lifecycle de uploads (`file`/`filePath` y `removeUploadFile`), `duplicate`/`duplicateFromID` y `findDistinct` implementados; el contrato específico de archivo se define en `../upload/spec.md`. Pendientes: i18n (`locale`), locks, `permissions` en `auth` y generación de tipos.
 - **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
@@ -13,7 +13,7 @@
 
 - **L1** `getFlexicms()` — importable en cualquier lugar (`src/lib/flexi/index.ts`, junto a `defineConfig`). Devuelve una instancia singleton de la Local API. Sin argumentos, carga la config del proyecto (`flexicms.config.ts`); acepta `getFlexicms({ config })` opcional (scripts, tests, multi-config). Equivalente a `getPayload({ config })` de Payload.
 - **L2** `req.flexicms` — dentro de hooks, access, validación y (futuros) custom endpoints, `req.flexicms` es la instancia con las operaciones disponibles (`req.flexicms.find`, `req.flexicms.sendEmail`, …), tal como se documenta en `docs/local-api/overview.md`. Sustituye al actual `FlexiCmsRef` minimal `{ config }` de `src/lib/flexi/context.ts`.
-- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`.
+- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `duplicate`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`.
 - **L4** Threading de `req` — las operaciones aceptan `req?: Request` opcional y lo propagan a `req.flexicms`/`req.context` de hooks y access (parity con `docs/local-api/overview.md` § Transactions). Sin `req` la operación funciona igual, con un contexto sintético.
 
 ### 2. Opciones comunes (tabla de `docs/local-api/overview.md`)
@@ -30,13 +30,15 @@
 
 ### 3. Operaciones de colección
 
-- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth). La entrada de archivo `file`/`filePath` se especifica en L14.1 y `../upload/spec.md`; `duplicateFromID` sigue pendiente (requiere op `duplicate`).
+- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth) y `duplicateFromID` (L14.3). La entrada de archivo `file`/`filePath` se especifica en L14.1 y `../upload/spec.md`.
 - **L14.1** En colecciones upload, `create` acepta `file?: UploadFileInput` o `filePath?: string` (mutuamente excluyentes); las reglas de required, límites, metadata, storage y errores se definen en `../upload/spec.md` U3–U5. `filePath` solo aplica en runtimes Node.
 - **L14.2** `removeUploadFile({ collection, id })` quita el binario/metadatos y conserva el documento. Respeta `update` access, hooks y lifecycle de storage según `../upload/spec.md` U3.11/U4.6.
+- **L14.3** `duplicate({ collection, id })` copia el documento en uno nuevo. Acceso `read` sobre el origen y `create` sobre el resultante (no se añade una operación de access nueva). Los hooks de colección y de campo corren con `operation: 'duplicate'`, incluido `beforeDuplicate` por campo; no copia `id`/`createdAt`/`updatedAt`; los campos `slug`/`unique` y `admin.useAsTitle` reciben el sufijo ` (Duplicated)`, reintentando ` (Duplicated N)` hasta 10 veces mientras el valor colisione (409 al agotar). `create` acepta `duplicateFromID` para partir del documento origen y aplicar `data` encima (en colecciones upload los metadatos los deriva el storage, así que requiere `file`/`filePath`).
+- **L14.4** `POST /api/{col}/{id}/duplicate` delega en `duplicate` (L33) y conserva `201 { message, doc }` junto a los códigos de error.
 - **L15** `find` — lista paginada `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Acepta `where`, `sort`, `limit`, `page`, `depth`, `select`, `populate`, `pagination`. (Al recibir `pagination:false`, respuesta sin metadata de páginas.)
 - **L16** `findByID` — doc por `id`, o `null` con `disableErrors`. Acepta `depth`, `select`, `populate`, `showHiddenFields`.
 - **L17** `count` — `{ totalDocs }` sobre `where`.
-- **L18** `findDistinct` — `{ values, field, totalDocs, perPage }` — **Pendiente** (el adapter no expone `distinct` ni agregaciones).
+- **L18** `findDistinct` — `{ values, field, totalDocs, perPage }` + metadata de paginación. Acepta `field` (columna real de la colección, obligatoria), `where`, `sort` (array `SortKey` o string con el nombre del campo, parity Payload), `limit`, `page`/`offset`, `overrideAccess`/`user`/`context`. Aplica el access de lectura de la colección y el field access del campo: con `overrideAccess: false`, una colección sin `read` (403) o un campo con `access.read` denegado (403) no devuelve valores; un `field` inexistente es 400. Los valores `null` se excluyen para que `values` y `totalDocs` sean coherentes. Requiere `DatabaseAdapter.distinct` (postgres: `SELECT DISTINCT` + `COUNT(DISTINCT)`; mongo: `distinct` nativo con orden/paginación resueltos en memoria); si el adaptador no lo expone, la operación falla con 500 indicando el requisito.
 - **L19** `update` por ID — devuelve el doc actualizado (idem pipeline de create).
 - **L19.1** En colecciones upload, `update` acepta opcionalmente `file` o `filePath` para reemplazar el binario. Sin archivo conserva el existente; `file` y `filePath` son mutuamente excluyentes. Los updates por `where` no aceptan reemplazo de archivo en la primera versión (ver `../upload/spec.md` U3/U4).
 - **L20** `update` por `where` — devuelve `{ docs, errors }` (un error por doc incluye su `id`), como `../rest-api/spec.md` R3.
@@ -78,11 +80,14 @@
 - [x] L9–L11: `pagination:false`, `disableErrors`, `disableTransaction`.
 - [x] L14–L22: operaciones CRUD de colección completas para datos sin archivo.
 - [x] L14.1/L19.1/L14.2: entrada, reemplazo y eliminación independiente del binario en colecciones upload, cubiertos por `../upload/tasks.md`.
+- [x] L14.3/L14.4: `duplicate` + `duplicateFromID` en la Local API, con la ruta REST delegando y los hooks con `operation: 'duplicate'`.
 - [x] L23–L28: operaciones de auth.
 - [x] L29–L30: globals.
 - [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).
 - [x] L35: semántica de errores lanzados.
-- [ ] L12/L13/L18(parcial)/L36: marcadas como pendientes (i18n, locks, distinct, generación de tipos), no bloquean.
+- [x] L18: `findDistinct` en la Local API con `DatabaseAdapter.distinct` (postgres + mongo) y el mismo access control de lectura que `find`.
+- [ ] L12/L13/L36: marcadas como pendientes (i18n, locks, generación de tipos), no bloquean.
+- [x] `duplicate`/`duplicateFromID` (L14.3/L14.4) ya no bloquean nada: `../hooks/fields/` cierra su pendiente de `beforeDuplicate`.
 
 ## Desviaciones y decisiones de implementación
 
@@ -92,7 +97,8 @@
 - **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
 - **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
 - **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
-- **Pendiente de esta capa:** `findDistinct` (adapter), `locale`/`fallbackLocale` (i18n), `overrideLock` (locks), entrada de archivos `file`/`filePath` según `../upload/spec.md`, `duplicateFromID`, `permissions` en `auth` y generación de tipos de documentos. El soporte de archivos es una extensión del CRUD existente, no una exclusión de la Local API.
+- **Pendiente de esta capa:** `locale`/`fallbackLocale` (i18n), `overrideLock` (locks), `permissions` en `auth` y generación de tipos de documentos. La entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` **ya están implementadas** (L14.1–L14.4, L18).
+- **`findDistinct` (L18)**: `perPage` se devuelve como alias de `limit` porque es el nombre que usa Payload en esta operación; el resto de la Local API expone `limit`. `sort` acepta tanto `SortKey[]` como un string con el nombre del campo (Payload). Se excluyen los valores `null` (`SELECT DISTINCT` los traería y `COUNT(DISTINCT)` no los cuenta, así que sin el filtro `values` y `totalDocs` serían incoherentes). Solo se admiten columnas reales (`knownColumns`), no rutas dentro de `group`/`array`/`blocks` (una sola columna JSONB): un `field` compuesto o inexistente es 400. En mongo, orden y paginación se resuelven en memoria replicando el `ORDER BY` de postgres, incluidos los nulos.
 - **`docs/local-api/server-functions.md`** describe React Server Functions (Next.js). En Astro no aplica esa forma concreta; se considera cubierto el concepto por `getFlexicms()` importable desde prerender/middleware/server.
 - **`disableErrors` (L10) extendido a `count` y `findGlobal`** (además de `find`/`findByID` del texto): `count`→`{totalDocs: 0}`, `findGlobal`→`null`. No rompe el contrato; amplía el comportamiento seguro de lecturas.
 - **REST `findGlobal`** ya no devuelve 404 si el registro global falta: crea los defaults (L29). Cambio de contrato respecto a la ruta anterior, alineado con la spec.

@@ -3,7 +3,7 @@ import type { Collection, FlexiCmsConfig } from '../flexi/types';
 import { jsonError } from '../api/errors';
 import { handleLocalError } from '../local-api/errors';
 import type { FlexiCms } from '../local-api/types';
-import { getStoredVariant, readUpload, uploadURL } from './runtime';
+import { externalUploadURL, getStoredVariant, readUpload, uploadURL } from './runtime';
 import { publicVariantFilename } from './image-processing';
 
 export interface ServeUploadFileArgs {
@@ -49,6 +49,21 @@ export async function serveUploadFile(args: ServeUploadFileArgs): Promise<Respon
 		const currentFilename = sizeName === undefined
 			? originalFilename
 			: publicVariantFilename(originalFilename, String(target.filename ?? originalFilename), sizeName);
+
+		const external = await externalUploadURL(collection, doc, target.storageKey);
+		if (external) {
+			if (filename !== undefined && filename !== currentFilename) {
+				return new Response(null, {
+					status: 308,
+					headers: { Location: external, 'Cache-Control': 'no-store' },
+				});
+			}
+			return new Response(null, {
+				status: 302,
+				headers: { Location: external, 'Cache-Control': 'no-store' },
+			});
+		}
+
 		const stored = await readUpload({
 			collection,
 			storageKey: target.storageKey,
@@ -64,7 +79,7 @@ export async function serveUploadFile(args: ServeUploadFileArgs): Promise<Respon
 			} catch {
 				// The stream is unused because this request only canonicalizes the URL.
 			}
-			const canonicalURL = uploadURL(collection, doc, config, sizeName);
+			const canonicalURL = await uploadURL(collection, doc, config, sizeName);
 			if (!canonicalURL) return jsonError('The requested file was not found.', 404);
 			return new Response(null, {
 				status: 308,

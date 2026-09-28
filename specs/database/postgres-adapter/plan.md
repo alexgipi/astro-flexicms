@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
 - **Última actualización:** 2026-09-09
-- **Estado: 5/17 opciones implementadas (pool, push, idType, transactionOptions + sistema de migraciones). `migrationDir` parcial. Media y Baja pendientes/deferidas.**
+- **Estado:** 5/17 opciones implementadas (pool, push, idType, transactionOptions + sistema de migraciones). `migrationDir` parcial. Media y Baja pendientes/deferidas.
 
 > **Reconciliación:** el documento original marcaba "6/17" pero en su propia tabla solo hay 5 opciones ✅ (pool, push, migrationDir, idType, transactionOptions) y `migrationDir` es **parcial** (en `MigrationOptions`, no en `PostgresAdapterOptions`). Se reconcilia a 5/17.
 
@@ -14,8 +14,9 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
   flexicms.config.ts
     └─ postgresAdapter({ pool: PoolConfig })
          └─ DatabaseAdapter (interface genérica)
-              ├─ tableExists / createTable / ensureColumns / ensureIndexes
-              └─ CRUD: list / get / count / create / update / delete
+               ├─ tableExists / createTable / ensureColumns / ensureIndexes
+               ├─ CRUD: list / get / count / create / update / delete
+               └─ distinct: SELECT DISTINCT / COUNT(DISTINCT) (local-api L18)
   src/lib/collections.ts
     └─ ensureSchema() — auto-migración primitiva al startup
   ```

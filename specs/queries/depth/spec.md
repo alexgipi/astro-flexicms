@@ -1,8 +1,9 @@
 # Spec Depth — FlexiCMS
 
 - **Referencia:** `docs/queries/depth.mdx` (Payload)
-- **Ámbito:** Control de profundidad de populate (`depth`) en REST API, `defaultDepth` en config, `maxDepth` por campo, y futura Local API.
-- **Última actualización:** 2026-09-09
+- **Ámbito:** Control de profundidad de populate (`depth`) en REST API y Local API, `defaultDepth` en config, `maxDepth` por campo.
+- **Última actualización:** 2026-09-27
+- **Estado:** R1–R12 implementadas y verificadas. Ver `plan.md` y `tasks.md`.
 
 ## Requisitos
 
@@ -100,7 +101,7 @@ export default defineConfig({
 - [x] R1–R4: `depth` en list/find-by-id/globals, `depth=0` → solo IDs, validación 400, tope duro 8.
 - [x] R5–R6: `defaultDepth` en config (default 2) aplicado en las tres rutas.
 - [x] R7–R9: `maxDepth` por campo limita la profundidad y `maxDepth: 0` desactiva populate.
-- [ ] R10–R12: solo cuando exista la capa de Local API.
+- [x] R10–R12: capa de Local API (`find`/`findByID`/`findGlobal` con `depth`).
 
 ## Fuera de alcance
 

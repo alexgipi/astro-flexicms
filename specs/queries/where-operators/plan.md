@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
 - **Última actualización:** 2026-09-09
-- **Estado: ejecutado** — 29/29 implementado y verificado. No quedan brechas frente al contrato.
+- **Estado:** ejecutado — 29/29 implementado y verificado. No quedan brechas frente al contrato.
 
 ## Estado actual (implementado)
 

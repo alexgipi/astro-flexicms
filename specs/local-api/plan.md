@@ -2,16 +2,16 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-24
-- **Estado: implementada (F1–F8 verdes).** Ver `tasks.md` para el checklist; `spec.md` para el contrato.
+- **Última actualización:** 2026-09-27
+- **Estado:** implementada (F1–F12 verdes). Ver `tasks.md` para el checklist; `spec.md` para el contrato.
 
 ## Estado actual (implementado salvo pendientes)
 
 - `src/lib/local-api/` expone `getFlexicms()`/`createFlexicms()` y la instancia `flexicms`; `req.flexicms` está disponible en hooks/access.
-- `create`, `update`, `delete`, lecturas, globals y auth están implementados en la Local API; las rutas REST delegan en sus operaciones y conservan su contrato HTTP.
-- Los uploads son el siguiente pendiente transversal: `CreateOptions`/`UpdateOptions` todavía no aceptan `file`/`filePath`, y no hay storage ni ruta de serving. Ver `../upload/spec.md` y `../upload/tasks.md`.
-- `src/lib/db/types.ts` no expone `distinct` ni agregaciones; locale/i18n y locks tampoco forman parte del baseline.
-- Verificación implementada según `tasks.md`: Local API 88/88, tests de joins 22/22 y typecheck/build registrados.
+- `create`, `update`, `delete`, `duplicate`, lecturas, globals y auth están implementados en la Local API; las rutas REST delegan en sus operaciones y conservan su contrato HTTP.
+- Uploads implementados: `CreateOptions`/`UpdateOptions` aceptan `file`/`filePath`, hay storage local, serving protegido y `removeUploadFile`. Ver `../upload/spec.md`.
+- `src/lib/db/types.ts` expone `distinct?` (L18) como capacidad opcional del adapter; ambos adaptadores lo implementan. Locale/i18n y locks siguen fuera del baseline.
+- Verificación implementada según `tasks.md`: Local API 132/132, tests de joins 22/22, suites de uploads, REST HTTP y typecheck/build registrados.
 
 ## Brechas frente al contrato
 
@@ -21,10 +21,10 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G2 | `req.flexicms` no expuesto (solo `{ config }`) | L2–L4 | ✔ resuelto |
 | G3 | Pipeline CRUD duplicado/inline en rutas REST | L14–L22, L29–L30 | ✔ resuelto (REST delega) |
 | G4 | Auth devuelve `Response`, no datos | L23–L28 | ✔ resuelto (datos + capa HTTP) |
-| G5 | `findDistinct` no soportado por adapter | L18 | Pendiente (requiere agregaciones en adapter) |
+| G5 | `findDistinct` no soportado por adapter | L18 | **Resuelto** (Fase 12): `DatabaseAdapter.distinct` en postgres y mongo |
 | G6 | `locale`/`fallbackLocale` | L12 | Pendiente (requiere i18n) |
 | G7 | `overrideLock` (document locks) | L13 | Pendiente (requiere sistema de locks) |
-| G8 | Uploads (`filePath`/`file`), `duplicateFromID`, `permissions` | L14, L23 | Pendiente (uploads / duplicate / access-control avanzado) |
+| G8 | `duplicateFromID` / `permissions` en `auth` | L14, L23 | `duplicate` ✔ resuelto (F11); `permissions` pendiente (falta fijar el shape). Uploads ya resueltas |
 | G9 | Generación de tipos por documento | L36 | Pendiente (requiere generador de tipos) |
 | G10 | `logout`/`refresh` no expuestos como ops locales | §4 decisión | ✔ cerrado por decisión (son capa HTTP) |
 
@@ -49,16 +49,23 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 6. **F6 — Refactor REST** para delegar (G3, L33) + ajustes de errores.
 7. **F7 — Opciones transversales**: `pagination`, `disableErrors`, `disableTransaction`, `context`, `showHiddenFields` (verificadas por op).
 8. **F8 — Tests**: `scripts/local-api-test.ts` (unit, contra DB de test) + parity con REST (mismo seed, misma query → mismo resultado). `pnpm typecheck` + suite REST verde.
+9. **F9 — `joins`**: `resolveJoins` en `find`/`findByID`/`findGlobal` (desbloquea `../fields/join/`).
+10. **F10 — Uploads**: `file`/`filePath` en create/update + `removeUploadFile` (contrato en `../upload/spec.md`).
+11. **F11 — `duplicate`**: la operación vive en la Local API y `POST /api/{col}/{id}/duplicate` delega; `create` acepta `duplicateFromID`.
+12. **F12 — `findDistinct`**: capacidad `distinct` en `DatabaseAdapter` (postgres + mongo) y la operación con el access control de lectura.
 
-Pendientes (no bloquean): G5–G9.
+Pendientes (no bloquean): G6–G9 (menos la parte de `duplicate` de G8).
 
-## Resultado (2026-09-21)
+## Resultado (2026-09-27)
 
-F1–F8 completados y verificados:
-- `src/lib/local-api/` con `getFlexicms()`/`createFlexicms`, las 15 operaciones y `handleLocalError`.
-- Rutas REST (`[col].ts`, `[col]/[id].ts`, `[col]/count.ts`, `globals/[global].ts`, `src/lib/auth/operations.ts`) delegan en la Local API conservando el contrato HTTP (suites verdes).
-- `pnpm typecheck` + `pnpm build` verdes; `scripts/local-api-test.ts` 57/57; suites de hooks/access/REST verdes (ver `tasks.md`).
-- Decisiones de contrato documentadas en `spec.md` § Desviaciones (strip de hidden en lecturas, `findGlobal` con defaults, transacciones en multi-doc, `auth` desde `headers`).
+F1–F12 completados y verificados:
+- `src/lib/local-api/` con `getFlexicms()`/`createFlexicms`, las 17 operaciones y `handleLocalError`.
+- Rutas REST (`[col].ts`, `[col]/[id].ts`, `[col]/count.ts`, `[col]/[id]/duplicate.ts`, `globals/[global].ts`, `src/lib/auth/operations.ts`) delegan en la Local API conservando el contrato HTTP (suites verdes).
+- `joins` resueltos en la capa local y uploads (`file`/`filePath`, `removeUploadFile`) integrados con parity REST.
+- `duplicate` con acceso `read`+`create`, hooks con `operation: 'duplicate'` (incluido `beforeDuplicate`) y sufijo ` (Duplicated)` con reintentos; cierra el pendiente de `../hooks/fields/`.
+- `findDistinct` con `SELECT DISTINCT`/`COUNT(DISTINCT)` en postgres y `distinct` nativo en mongo, reutilizando el `where` y el access de lectura.
+- `pnpm typecheck` + `pnpm build` verdes; `scripts/local-api-test.ts` 132/132; `scripts/joins-test.ts` 22/22; suites REST HTTP y de uploads verdes (ver `tasks.md`).
+- Decisiones de contrato documentadas en `spec.md` § Desviaciones (strip de hidden en lecturas, `findGlobal` con defaults, transacciones en multi-doc, `auth` desde `headers`, `duplicate` sin operación de access propia, `perPage`/`nulls` de `findDistinct`).
 
 ## Riesgos
 

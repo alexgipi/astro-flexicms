@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-09-27
-- **Estado:** Fases 0-7 completadas para campos planos, anidados (`array`, `group`, `blocks`) y de layout (`row`, `tabs`, `collapsible`, `ui`), más `slug`. Hooks y field access (server-side recursivo + reflejo en el Admin) implementados. Pendiente: opciones visuales de layout (`width`, `position`), `beforeDuplicate` desde la Local API, `localized`, `virtual` y `admin.components.*`.
+- **Estado:** Fases 0-7 completadas para campos planos, anidados (`array`, `group`, `blocks`) y de layout (`row`, `tabs`, `collapsible`, `ui`), más `slug`. Hooks y field access (server-side recursivo + reflejo en el Admin) implementados. Pendiente: opciones visuales de layout (`width`, `position`), `localized`, `virtual` y `admin.components.*`.
 
 ## Fase 0 — Renombrado de tipos (bloqueante)
 
@@ -70,9 +70,9 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `access` field-level: enforcement server-side en `/api/*` (`src/lib/access/`, ver `../access-control/`)
 - [x] `access` field-level **recursivo** en `group`/`array`/`blocks`/layouts, con decisión por fila (`../access-control/spec.md` E5–E7)
 - [x] `access` field-level y su efecto en el Admin: `buildFormMeta` evalúa los flags en todos los niveles (con el doc en edición para el `siblingData`) y los editores anidados ocultan/deshabilitan vía `src/lib/admin/field-access.ts`; el listado aplica `stripFieldAccess` a las filas y excluye columnas denegadas (R7.3, E8)
-- [ ] `beforeDuplicate` per-field: la fase está implementada y el endpoint REST la dispara, pero no es alcanzable desde la Local API porque no existe la operación `duplicate` (ver `../local-api/tasks.md`)
+- [x] `beforeDuplicate` per-field: alcanzable desde la Local API con `flexicms.duplicate` y desde `create` con `duplicateFromID` (`../local-api/tasks.md` Fase 11)
 
-> **Pendiente:** `beforeDuplicate` accesible desde la Local API. El enforcement server-side de `access` (incluido el caso anidado) y su reflejo en el Admin están implementados.
+> **Resuelto:** `beforeDuplicate` accesible desde la Local API. El enforcement server-side de `access` (incluido el caso anidado) y su reflejo en el Admin están implementados.
 
 ## Fase 8 — Implementación per-field (roadmap, specs en R10)
 

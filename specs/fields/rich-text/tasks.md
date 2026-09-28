@@ -2,14 +2,14 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** requiere el common y `blocks` (**dependencia priorizada**) como prerrequisitos.
+- **Última actualización:** 2026-09-27
+- **Estado:** prerrequisitos cumplidos (`common` y `blocks` implementados). Solo G1 (tipo en la unión) está cerrada; quedan G2–G4. Es el **único tipo de campo sin implementar**.
 
 ## Fase 1 — Modelo de documento (R1.1/R1.2)
 
 - [ ] Esquema JSON mínimo: nodos (paragraph, heading, list), marcas (bold/italic/code/link)
 - [ ] Nodo `block` embebido reutilizando el shape de `blocks`
-- [ ] `RichTextField` en la unión; validación del documento en server/cliente
+- [x] `RichTextField` en la unión (`src/lib/flexi/types.ts`); falta la validación del documento en server/cliente
 
 ## Fase 2 — Persistencia
 

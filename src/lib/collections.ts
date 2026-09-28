@@ -60,7 +60,8 @@ export async function findInvalidRelations(
 		for (const occurrence of relationOccurrences(data, path)) {
 			const raw = occurrence.value;
 			if (raw === null || raw === undefined) {
-				if (field.hasMany) problems.push({ field: path, invalidIds: [], message: 'hasMany requiere un array de IDs' });
+				// `null`/ausente es "sin referencias": válido en single (`string | null`,
+				// relationship R1.2) y en hasMany (array vacío, que la BD persiste como null).
 				continue;
 			}
 			const isMany = field.hasMany === true;

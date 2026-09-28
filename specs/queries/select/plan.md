@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-09-27
-- **Estado implementado**: R1–R15 y R17–R22. REST `select`/`populate`/`defaultPopulate` y `forceSelect` (Collection) + Local API (`find`/`findByID`/`findGlobal` + `populate`), `select` anidado en contenedores (R8) y `filename`/`url` en uploads poblados (R14). Pendiente: R16 (`forceSelect` en Global — Payload no documenta `forceSelect` en Global; se mantiene solo en `Collection`, ver spec.md R15).
+- **Estado:** R1–R15 y R17–R22 implementados. REST `select`/`populate`/`defaultPopulate` y `forceSelect` (Collection) + Local API (`find`/`findByID`/`findGlobal` + `populate`), `select` anidado en contenedores (R8) y `filename`/`url` en uploads poblados (R14). Pendiente: R16 (`forceSelect` en Global — Payload no documenta `forceSelect` en Global; se mantiene solo en `Collection`, ver spec.md R15).
 
 ## Estado actual (implementado)
 

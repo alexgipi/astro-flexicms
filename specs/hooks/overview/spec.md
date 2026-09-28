@@ -2,7 +2,8 @@
 
 - **Referencia:** `../../../docs/hooks/overview.md`
 - **Ámbito:** contrato común y reglas de ejecución de hooks server-side.
-- **Última actualización:** 2026-09-20 (integración REST + auth + root afterError)
+- **Última actualización:** 2026-09-27
+- **Estado:** implementado y verificado. Ver `plan.md` y `tasks.md`.
 - **Depende de:** `../context/spec.md`
 
 ## Contexto
@@ -123,7 +124,7 @@ Se ejecuta cuando ocurre un error en la aplicación (recurso no encontrado, forb
 
 Los hooks se ejecutan server-side en la capa de errores de REST y no se serializan al Admin. El `afterError` de colección (configurado en `../collections/spec.md`) recibe los mismos argumentos salvo que `collection` está definido.
 
-**Implementación (`src/lib/api/after-error.ts`).** `handleRestError({ error, config, collection?, global?, user?, context? })` normaliza el error (`APIError` → su status, violación de BD → 400, resto 500), construye `req` y corre en serie el `afterError` de colección (si la operación lo declaró) y después el root de la config. Cada retorno `{ status }` y/o `{ response|result }` se acumula en serie: el body parte de `{ errors: [{ message }] }` y las claves devueltas por los hooks se fusionan sobre él, preservando el formato REST. `req.context` de la operación que falló se reutiliza como `context` del hook. Por convención de este pase, `afterError` corre en los paths de error **lanzado** (hooks, validación server-side, operación, BD); las respuestas de error directas de 400/403/404 (`jsonError`/`forbiddenResponse`/`notFoundResponse`) no pasan por él. Esto se revisará al integrar los hooks de operación (colecciones/globals).
+**Implementación (`src/lib/api/after-error.ts`).** `handleRestError({ error, config, collection?, global?, user?, context? })` normaliza el error (`APIError` → su status, violación de BD → 400, resto 500), construye `req` y corre en serie el `afterError` de colección (si la operación lo declaró) y después el root de la config. Cada retorno `{ status }` y/o `{ response|result }` se acumula en serie: el body parte de `{ errors: [{ message }] }` y las claves devueltas por los hooks se fusionan sobre él, preservando el formato REST. `req.context` de la operación que falló se reutiliza como `context` del hook. Por convención de este pase, `afterError` corre en los paths de error **lanzado** (hooks, validación server-side, operación, BD); las respuestas de error directas de 400/403/404 (`jsonError`/`forbiddenResponse`/`notFoundResponse`) no pasan por él. Pendiente: hacer que esas respuestas directas también pasen por `handleRestError` (`src/middleware.ts:153` y `src/pages/api/[col]/[id]/duplicate.ts` son los callers actuales).
 
 ## Criterios de aceptación
 

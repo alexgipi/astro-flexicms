@@ -110,6 +110,20 @@ export interface ListOptions {
 	select?: string[];
 }
 
+/** Opciones de `distinct` (local-api L18): `where` + orden/paginación sobre la propia columna. */
+export interface DistinctOptions {
+	where?: Where;
+	sort?: SortKey[];
+	limit?: number;
+	offset?: number;
+}
+
+/** Valores distintos de una columna (`values`) y total de valores distintos (`total`). */
+export interface DistinctResult {
+	values: unknown[];
+	total: number;
+}
+
 export interface DatabaseAdapter {
 	tableExists(name: string): Promise<boolean>;
 	createTable(name: string, fields: CollectionField[]): Promise<void>;
@@ -121,6 +135,8 @@ export interface DatabaseAdapter {
 	/** Migración 1.x: renombra los timestamps legacy (`created_at`/`updated_at`) a camelCase (`createdAt`/`updatedAt`) y garantiza que existan. Idempotente. */
 	migrateTimestamps?(name: string): Promise<void>;
 	list(name: string, options?: ListOptions): Promise<Record<string, unknown>[]>;
+	/** Valores distintos de una columna (local-api L18 `findDistinct`). Opcional: la operación falla si el adaptador no lo expone. */
+	distinct?(name: string, field: string, options?: DistinctOptions): Promise<DistinctResult>;
 	get(name: string, id: string | number, options?: { select?: string[] }): Promise<Record<string, unknown> | null>;
 	count(name: string, where?: Where): Promise<number>;
 	create(name: string, data: Record<string, unknown>): Promise<Record<string, unknown>>;

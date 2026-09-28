@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-09-27
-- **Estado:** infraestructura común implementada para campos planos, anidados y de layout, incluidos los hooks de campo y el field access recursivo con reflejo en el Admin. Pendientes: opciones visuales de layout (`width`, `position`), `beforeDuplicate` desde la Local API, `localized`, `virtual` y `admin.components.*`.
+- **Estado:** infraestructura común implementada para campos planos, anidados y de layout, incluidos los hooks de campo y el field access recursivo con reflejo en el Admin. Pendientes: opciones visuales de layout (`width`, `position`), `localized`, `virtual` y `admin.components.*`.
 
 ## Estado actual (implementado)
 
@@ -31,7 +31,7 @@ Las brechas de las Fases 0–7 están resueltas para campos planos, anidados y d
 
 ## Trabajo pendiente
 
-1. Exponer la operación `duplicate` en la Local API para que `beforeDuplicate` sea alcanzable.
+1. ~~Exponer la operación `duplicate` en la Local API para que `beforeDuplicate` sea alcanzable.~~ **Resuelto** (local-api L14.3/Fase 11).
 2. Opciones visuales de layout (`width`, `position`).
 3. Completar `relationship`, `upload`, `richText` y los campos dependientes según sus roadmaps.
 

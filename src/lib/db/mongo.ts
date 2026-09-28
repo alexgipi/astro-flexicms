@@ -1,5 +1,5 @@
 import { MongoClient, type Sort } from 'mongodb';
-import type { DatabaseAdapter, ListOptions, Where } from './types';
+import type { DatabaseAdapter, DistinctOptions, ListOptions, Where } from './types';
 import type { FieldType, CollectionField } from '../flexi/types';
 import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '../layout';
 import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '../geo';
@@ -49,6 +49,24 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	!Array.isArray(value) &&
 	!(value instanceof Date) &&
 	Object.getPrototypeOf(value) === Object.prototype;
+
+/**
+ * Orden de valores sueltos para `distinct` (los nulos al final, como el
+ * `NULLS LAST` por defecto de postgres en `ASC`).
+ */
+const compareDistinct = (a: unknown, b: unknown): number => {
+	const rank = (value: unknown) => (value === null || value === undefined ? 0 : 1);
+	const ra = rank(a);
+	const rb = rank(b);
+	if (ra !== rb) return ra - rb;
+	if (ra === 0) return 0;
+	if (typeof a === 'number' && typeof b === 'number') return a - b;
+	if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+	if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+	const sa = String(a);
+	const sb = String(b);
+	return sa < sb ? -1 : sa > sb ? 1 : 0;
+};
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -326,6 +344,24 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 			}
 			const docs = await cursor.toArray();
 			return docs.map((doc) => normalizePoint(name, toJSON(doc), pointFieldPaths));
+		},
+
+		async distinct(name, field, options: DistinctOptions = {}) {
+			// L18 `findDistinct`: `distinct` nativo (el driver no acepta sort/paging),
+			// así que el orden, el `limit`/`offset` y el total se resuelven en memoria
+			// replicando el `ORDER BY`/`NULLS LAST` de `SELECT DISTINCT` en postgres.
+			const pointFields = pointFieldPaths.get(name) ?? null;
+			const raw = await database
+				.collection(name)
+				.distinct(field, buildFilter(options.where, pointFields));
+			const desc = options.sort?.[0]?.direction === 'desc';
+			const values = raw
+				.filter((value) => value !== null && value !== undefined)
+				.map((value) => (value instanceof Date ? value.toISOString() : value))
+				.sort((a, b) => (desc ? -compareDistinct(a, b) : compareDistinct(a, b)));
+			const offset = options.offset ?? 0;
+			const limit = options.limit !== undefined && options.limit > 0 ? options.limit : values.length;
+			return { values: values.slice(offset, offset + limit), total: values.length };
 		},
 
 		async get(name, id, options) {

@@ -2,7 +2,8 @@
 
 - **Referencia:** `docs/rest-api/overview.mdx` (Payload)
 - **Ámbito:** REST API únicamente (colecciones, auth, globals, custom endpoints, method override).
-- **Última actualización:** 2026-09-24
+- **Última actualización:** 2026-09-27
+- **Estado:** CRUD, parámetros de consulta, auth, globals, custom endpoints y method override implementados (35/36). Pendiente: `locale`/`fallback-locale` (requieren i18n).
 
 ## Requisitos
 
@@ -61,14 +62,18 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 
 ### 5. Custom Endpoints
 
-- **R30** `endpoints` a nivel de config — no existe. **Pendiente.**
-- **R31** `endpoints` en colecciones — no existe. **Pendiente.**
-- **R32** `endpoints` en globals — no existe. **Pendiente.**
-- **R33** Helpers (`addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors`) — no existen. **Pendiente.**
+- **R30** `endpoints` a nivel de config — implementado (`config.endpoints`, despachado por `tryDispatchCustom` con los segmentos tras `/api`).
+- **R31** `endpoints` en colecciones — implementado (`collection.endpoints`, despachado con los segmentos tras `/api/{slug}`).
+- **R32** `endpoints` en globals — implementado (`global.endpoints`, despachado con los segmentos tras `/api/globals/{slug}`).
+- **R33** Helpers (`addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors`) — implementados y exportados en `src/lib/flexi/index.ts`. `req.locale`/`req.fallbackLocale` se rellenan desde `req.data`; quedan sin valor cuando no hay i18n.
 
 ### 6. Method Override para GET
 
-- **R34** Cabecera `X-Payload-HTTP-Method-Override: GET` — no se procesa. Todas las peticiones POST se tratan como create. **Pendiente.**
+- **R34** Cabecera `X-Flexicms-HTTP-Method-Override: GET` — un `POST` con esa cabecera se ejecuta como el `GET` equivalente. Implementado en `src/lib/api/method-override.ts` y aplicado en `src/pages/api/[col].ts` (POST → find), `src/pages/api/[col]/[id].ts` (POST → findByID) y `src/pages/api/globals/[global].ts` (POST → findGlobal).
+  - `application/x-www-form-urlencoded` (o sin body): los parámetros del body se leen como query string y se combinan con los que ya venían en la URL.
+  - `application/json`: solo `POST /api/{col}/{id}`, y las opciones se leen bajo la propiedad `data` (parity con `docs/rest-api/overview.mdx`). En la lista de colecciones y en globals, un body JSON con override responde 400.
+  - Sin la cabecera, `POST /api/{col}` y `POST /api/globals/{global}` conservan su semántica de create/update; `POST /api/{col}/{id}` responde 405 con la envoltura de R35.
+  - El `req` que reciben hooks y access es un `GET` sintético (sin las cabeceras del body ya consumido), así que el pipeline de lectura es idéntico al de un `GET` real.
 
 ### 7. Formato de errores
 
@@ -80,11 +85,12 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 - [x] R1–R8: CRUD JSON de colecciones.
 - [x] R37–R39: multipart, rechazo de archivo en colección normal y serving protegido; cobertura HTTP inicial en `../upload/tasks.md` y `pnpm test:uploads:http`.
 - [x] R9–R16: `depth`, `limit`, `page`, `offset`, `sort`, `where`, `select`, `populate`.
-- [x] R17–R19: `locale`, `fallback-locale` (requieren i18n), `joins` (tipo `join` implementado).
-- [ ] R20–R27: Auth (requiere config `auth`, campo `password`, JWT).
+- [x] R19: `joins` (tipo `join` implementado; REST delega en la Local API).
+- [ ] R17–R18: `locale`, `fallback-locale` — pendientes, requieren i18n.
+- [x] R20–R27: Auth (`config.auth`, campo `password`, JWT `local-jwt`, cookies, API keys, sesiones). Implementado en `../authentication/`.
 - [x] R28–R29: Globals.
-- [ ] R30–R33: Custom endpoints (requiere `endpoints` en config + router con `req.routeParams`).
-- [ ] R34: Method override.
+- [x] R30–R33: Custom endpoints (`endpoints` en config/colecciones/globals, `req.routeParams`, `req.flexicms`, `req.user`, helpers R33). Verificación en `pnpm test:endpoints`.
+- [x] R34: Method override (`X-Flexicms-HTTP-Method-Override: GET`) en `[col]`, `[col]/[id]` y `globals/[global]`, con body form-urlencoded y JSON solo en findByID. Verificación en `pnpm test:method-override`.
 - [x] R35–R36: envoltura de error `{ errors: [{ message }] }` y mensajes canónicos.
 
 ## Desviaciones globales del contrato
@@ -92,3 +98,4 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 - **Formas de respuesta:** colecciones alineadas con Payload (`{ message, doc }` en create/update, doc en delete). Globals responden con el doc directo, como espera Payload.
 - **IDs y fechas:** Payload usa `id` ObjectId y `createdAt`/`updatedAt` camelCase; FlexiCMS usa `id` string (UUID) y `createdAt`/`updatedAt` camelCase.
 - `offset` y el tope `MAX_LIMIT` son extensiones/protecciones propias.
+- **Method override (R34) con cabecera propia:** FlexiCMS acepta `X-Flexicms-HTTP-Method-Override: GET` y no la cabecera `X-Payload-HTTP-Method-Override` de Payload, siguiendo la nomenclatura del proyecto (la instancia es `flexicms`, nunca `payload`).

@@ -139,7 +139,7 @@ const title =
 let safeDoc: Record<string, unknown> = {};
 if (coll && doc) {
     safeDoc =
-        stripHiddenFields([addUploadURL(coll, doc, flexicmsConfig)], coll)[0] ??
+        stripHiddenFields([await addUploadURL(coll, doc, flexicmsConfig)], coll)[0] ??
         {};
     const thumbnailURL = await adminThumbnailURL(coll, doc, flexicmsConfig);
     if (thumbnailURL) safeDoc.thumbnailURL = thumbnailURL;

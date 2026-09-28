@@ -2,8 +2,8 @@
 
 Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, `../fields/upload/tasks.md` y `../local-api/tasks.md`.
 
-- **Última actualización:** 2026-09-26
-- **Estado:** core local, Local API, parser REST limitado, serving proxy, URLs descriptivas/rename, Image Sizes y Admin de colección implementados. G2 está cerrado para el adapter local y las rutas actuales; no implica conformidad de adapters externos. El field referencial recoge campos escalares requeridos y bloquea tipos complejos no soportados; hay cobertura HTTP del endpoint de opciones y del ciclo Local API → referencia → quitar referencia. Pendientes: controles para campos complejos, prueba visual del modal, compatibilidad de prefixes, runtime de `disableAccessControl`/`generateURL` y adapters externos.
+- **Última actualización:** 2026-09-27
+- **Estado:** core local, Local API, parser REST limitado, serving proxy, URLs descriptivas/rename, Image Sizes, Admin de colección y prefixes implementados. G2 está cerrado para el adapter local y las rutas actuales, con una suite de conformidad reutilizable (`scripts/lib/upload-conformance.ts`) que también se ejecuta contra un adapter externo en memoria; no implica conformidad de los packages cloud oficiales. El field referencial recoge campos escalares requeridos y bloquea tipos complejos no soportados; hay cobertura HTTP del endpoint de opciones y del ciclo Local API → referencia → quitar referencia. El runtime de `disableAccessControl`/`generateURL` está implementado con opt-in explícito. Pendientes: controles para campos complejos, prueba visual del modal y packages cloud.
 
 ## Fase 1 — Contrato y configuración (U1/U2)
 
@@ -18,7 +18,8 @@ Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, 
 - [x] Implementar normalización de filename, detección de contenido/MIME, metadata y validación antes de persistir.
 - [x] Implementar create, replace y delete con orden seguro, cleanup idempotente y logging de objetos huérfanos.
 - [x] Añadir tests básicos de filename/traversal, MIME, límite de archivo y lifecycle Local API create/replace/delete.
-- [ ] Añadir tests de composición/backward compatibility de prefixes. Se cubren collisions (keys distintas para el mismo filename), retry tras fallos de limpieza, fallo de create DB con cleanup, fallos de `put`/`db.update` en replace, fallo de delete DB sin tocar storage, fallo de cleanup tras replace y fallo de delete de variante con log/reintento.
+- [x] Tests de composición/backward compatibility de prefixes (`pnpm test:uploads:prefixes`, 39/39): matriz de `resolveUploadPrefix` (documento ya dentro del prefijo de colección, anidado, `useCompositePrefixes`), normalización NFKC/saneado y rechazos (absoluta, backslash, NUL, traversal), `createUploadKey` sin identidad por filename, inyección condicional de la columna `prefix`, variantes bajo prefijo, rechazo de traversal en create y backward compatibility (los paths persistidos se leen/sirven/reemplazan/borran aunque cambie `upload.prefix`; el reemplazo escribe bajo el prefijo vigente y limpia el anterior). Se cubren además collisions (keys distintas para el mismo filename), retry tras fallos de limpieza, fallo de create DB con cleanup, fallos de `put`/`db.update` en replace, fallo de delete DB sin tocar storage, fallo de cleanup tras replace y fallo de delete de variante con log/reintento.
+- [x] Suite de conformidad reutilizable de `UploadStorageAdapter` (`pnpm test:uploads:conformance`, 52/52) ejecutada contra storage local y un adapter externo en memoria: store/read/serving, bytes y `contentType`, `storageKey` no expuesto, respeto del prefijo, replace con limpieza del objeto anterior, `removeUploadFile`, borrado en cascada, idempotencia ante objetos ausentes, guarda de adapter ajeno (migración) y contrato de `generateURL` (estable, no vacío, referenciando el objeto, y consumido en runtime solo con `disableAccessControl: true`).
 
 ## Fase 3 — Local API (U3/U4; `local-api/spec.md`)
 
@@ -48,7 +49,8 @@ Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, 
 - [x] Probar serving público/privado, `404`, `308` y renombrado con el handler compartido.
 - [x] Probar por HTTP Astro las rutas legacy/descriptiva, contenido y MIME servidos, rename con redirect `308` e ID inexistente `404`.
 - [x] Probar por HTTP a través del dispatcher Astro la denegación `read` en las rutas legacy y descriptiva; un filename obsoleto también debe devolver 403 sin `Location`.
-- [ ] Añadir pruebas de errores de adapter remoto; verificar el comportamiento futuro de `disableAccessControl`/`generateURL`.
+- [x] Implementar el runtime de `disableAccessControl`/`generateURL` (U6.3): URL externa solo con opt-in explícito y adapter que declara `generateURL` (sync o async), en el original y en cada variante, con cache por clave dentro de una lectura; el proxy valida el access `read` y responde `302` a la URL externa o `308` si el filename no es el canónico, con `Cache-Control: no-store`; sin opt-in, o sin `generateURL` (storage local), la URL pública sigue siendo la ruta proxy. Verificado en `scripts/uploads-public-url-test.ts` (`pnpm test:uploads:public-url`): URL externa en create/findByID/variantes, `generateURL` async, redirects `302`/`308`, `403` previo al redirect con `read` denegado, fallback proxy y `adminThumbnail` con y sin opt-in.
+- [ ] Añadir pruebas de errores de adapter remoto.
 
 ## Fase 5.1 — URLs descriptivas y renombrado (`filename-urls/spec.md`)
 
@@ -78,4 +80,5 @@ Checklist para implementar `spec.md`. Ver también `storage-adapters/tasks.md`, 
 - [x] Verificar que documentos de una colección upload creados sin archivo mantienen lecturas y updates regulares.
 - [x] `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm typecheck` y `pnpm build` pasan; `scripts/ssr-check-docform.ts` verifica `hideRemoveFile` y `scripts/ssr-check-collection-view.ts` verifica que borrar documentos sea independiente.
 - [x] `scripts/upload-field-config-check.ts` verifica targets/configuración/serialización; `scripts/upload-field-runtime-test.ts` verifica casting, validación básica y populate con read denegado; `scripts/upload-field-local-api-test.ts` y `scripts/upload-field-http-test.ts` cubren el pipeline Local API y el endpoint de opciones/create multipart.
-- [ ] Añadir compatibilidad de prefixes y runtime de `disableAccessControl`/`generateURL`.
+- [x] Prefijos y runtime de `disableAccessControl`/`generateURL` cerrados (`pnpm test:uploads:prefixes`, `pnpm test:uploads:public-url`).
+- [ ] Packages cloud oficiales con sus propias pruebas de conformidad por proveedor; el contrato ya dispone de suite reutilizable.

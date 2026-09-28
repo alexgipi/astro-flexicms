@@ -280,15 +280,47 @@ export async function removeUpload(args: {
 	}
 }
 
-export function uploadURL(
+/**
+ * Adapter capaz de producir una URL pública directa. Solo cuando la colección declara
+ * `disableAccessControl: true` de forma explícita (U6.3): instalar un adapter cloud nunca
+ * debe convertir por sí solo el binario en público.
+ */
+export function externalURLAdapter(collection: Collection): UploadStorageAdapter | undefined {
+	const upload = collection.upload === true ? undefined : collection.upload;
+	if (upload?.disableAccessControl !== true) return undefined;
+	const adapter = upload?.adapter;
+	return adapter && typeof adapter.generateURL === 'function' ? adapter : undefined;
+}
+
+/** URL externa del objeto (original o variante) generada por el adapter, si aplica. */
+export async function externalUploadURL(
+	collection: Collection,
+	doc: Record<string, unknown>,
+	storageKey: string,
+	cache?: Map<string, string>,
+): Promise<string | undefined> {
+	const adapter = externalURLAdapter(collection);
+	if (!adapter?.generateURL || doc.id === undefined) return undefined;
+	const cached = cache?.get(storageKey);
+	if (cached) return cached;
+	const url = await adapter.generateURL({ collection: collection.slug, id: doc.id as string | number, key: storageKey });
+	if (typeof url !== 'string' || !url) return undefined;
+	cache?.set(storageKey, url);
+	return url;
+}
+
+export async function uploadURL(
 	collection: Collection,
 	doc: Record<string, unknown>,
 	config: FlexiCmsConfig,
 	sizeName?: string,
-): string | undefined {
+	cache?: Map<string, string>,
+): Promise<string | undefined> {
 	if (!isUploadCollection(collection) || doc.id === undefined) return undefined;
 	const target = sizeName ? getStoredVariant(doc, sizeName) : doc;
 	if (!target || typeof target.storageKey !== 'string' || !target.storageKey) return undefined;
+	const external = await externalUploadURL(collection, doc, target.storageKey, cache);
+	if (external) return external;
 	const base = config.serverURL?.replace(/\/$/, '') ?? '';
 	const originalFilename = typeof doc.filename === 'string' && doc.filename ? doc.filename : 'download';
 	const filename = sizeName
@@ -305,13 +337,14 @@ export function getStoredVariant(doc: Record<string, unknown>, sizeName: string)
 	return variant && typeof variant === 'object' && !Array.isArray(variant) ? variant as Record<string, unknown> : undefined;
 }
 
-export function addUploadURL<T extends Record<string, unknown>>(
+export async function addUploadURL<T extends Record<string, unknown>>(
 	collection: Collection,
 	doc: T,
 	config: FlexiCmsConfig,
-	options: { includeStorageKeys?: boolean } = {},
-): T {
-	const url = uploadURL(collection, doc, config);
+	options: { includeStorageKeys?: boolean; urlCache?: Map<string, string> } = {},
+): Promise<T> {
+	const urlCache = options.urlCache ?? new Map<string, string>();
+	const url = await uploadURL(collection, doc, config, undefined, urlCache);
 	if (!url) return doc;
 	const output: Record<string, unknown> = { ...doc, url };
 	if (doc.sizes && typeof doc.sizes === 'object' && !Array.isArray(doc.sizes)) {
@@ -319,7 +352,7 @@ export function addUploadURL<T extends Record<string, unknown>>(
 		for (const [name, raw] of Object.entries(doc.sizes as Record<string, unknown>)) {
 			if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
 			const variant = raw as Record<string, unknown>;
-			const variantUrl = uploadURL(collection, doc, config, name);
+			const variantUrl = await uploadURL(collection, doc, config, name, urlCache);
 			if (!variantUrl && typeof variant.url === 'string') {
 				if (options.includeStorageKeys) {
 					publicSizes[name] = variant;
@@ -351,7 +384,7 @@ export async function adminThumbnailURL(
 	config: FlexiCmsConfig,
 ): Promise<string | undefined> {
 	const upload = collection.upload === true ? {} : collection.upload;
-	const publicDoc = addUploadURL(collection, doc, config);
+	const publicDoc = await addUploadURL(collection, doc, config);
 	const sizes = publicDoc.sizes && typeof publicDoc.sizes === 'object'
 		? publicDoc.sizes as Record<string, unknown>
 		: {};

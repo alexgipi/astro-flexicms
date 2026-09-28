@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** ✅ Implementado como banco de pruebas (Oleada A). Pendientes transversales: `hasMany`, opciones de layout y renderizador anidado.
+- **Última actualización:** 2026-09-27
+- **Estado:** ✅ Implementado como banco de pruebas (Oleada A). Pendientes transversales: `hasMany` y opciones de layout (`width`/`position`). El renderizador anidado ya está implementado en `common`.
 - **Prerrequisito:** infraestructura común (`specs/fields/common/*`). ✅
 
 ## Estado actual (implementado)
@@ -19,7 +19,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | --- | --- | --- | --- |
 | G1 | `hasMany` en `text` | common R8 | Decisión de scope pendiente |
 | G2 | `width`/`position`/`style`/`className` (layout) | common R2 | Requiere renderizador de filas/columnas |
-| G3 | `condition`/`validate` en campos anidados (`array`/`blocks`/`group`) | common R4/R5 | Requiere renderizador anidado y store por path |
+| G3 | `condition`/`validate` en campos anidados (`array`/`blocks`/`group`) | common R4/R5 | Parcial: el renderizador anidado existe; falta propagar `condition`/`validate` por path en contenedores |
 
 ## Enfoque de implementación ✅
 

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-24
-- **Estado: CRUD y joins implementados (F1–F9); uploads aún pendiente.** Verificación registrada: `pnpm typecheck` y `pnpm build` verdes; suites de hooks/access/REST verdes contra el dev server (`scripts/*-test.ts`); `scripts/local-api-test.ts` 88/88 (unit + parity + joins) y `scripts/joins-test.ts` 22/22.
+- **Última actualización:** 2026-09-27
+- **Estado:** CRUD, joins, lifecycle de uploads, `duplicate`/`duplicateFromID` y `findDistinct` implementados (F1–F12). Verificación registrada: `pnpm typecheck` y `pnpm build` verdes; suites de hooks/access/REST verdes contra el dev server (`scripts/*-test.ts`); `scripts/local-api-test.ts` 132/132 (unit + parity + joins) y `scripts/joins-test.ts` 22/22; uploads en `pnpm test:uploads` / `pnpm test:uploads:http`. Pendientes declarados en `spec.md`: i18n (`locale`), `overrideLock`, `permissions` en `auth` y generación de tipos.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 
@@ -88,14 +88,39 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Auth hooks siguen ejecutándose correctamente al invocar `login`/`auth`/etc. vía Local API.
 - [x] `pnpm typecheck` + build + suites de REST y hooks verdes.
 
+## Fase 10 — Uploads (L14.1/L19.1) ✔
+
+- [x] `file` / `filePath` en create y update (`src/lib/local-api/types.ts`, `normalizeOperationUpload` en `src/lib/local-api/operations.ts`)
+- [x] Parity REST ↔ Local API en create/replace/update; REST multipart rechaza `filePath`
+- [x] `removeUploadFile` quita binario y metadatos sin eliminar el documento
+- [x] Verificación: `pnpm test:uploads`, `pnpm test:uploads:http`, `pnpm test:upload-field*`
+
+## Fase 11 — `duplicate` local (L14/L14.3/L14.4) ✔
+
+- [x] `DuplicateOptions` en `src/lib/local-api/types.ts`, registrada en `OperationArgs` y `FlexiCms`, con `duplicateFromID` en `CreateOptions`.
+- [x] `duplicateOperation` en `src/lib/local-api/operations.ts`: acceso `read` sobre el origen (con `where` restringido) y `create` sobre el resultante, sin operación de access nueva; no copia `id`/`createdAt`/`updatedAt`.
+- [x] Sufijo ` (Duplicated)` con reintentos ` (Duplicated N)` hasta 10 → 409, sobre `slug`/`unique` y `admin.useAsTitle`, saltándose los campos con su propio hook `beforeDuplicate`; el slug se genera con `defaultSlugify` (`src/lib/slugify.ts`), sin duplicar la lógica local de la ruta REST.
+- [x] Hooks de colección y de campo con `operation: 'duplicate'`, incluido `beforeDuplicate` por campo y `afterChange` con `previousDoc` = origen.
+- [x] `create` con `duplicateFromID` (L14.3): parte del documento origen y aplica `data` encima; 404 si el origen no existe.
+- [x] `POST /api/{col}/{id}/duplicate` reducido a delegar en `flexicms.duplicate` conservando `201 { message, doc }` y los códigos de error; errores vía `handleLocalError`.
+- [x] Respuesta con `showHiddenFields`/`stripFieldAccess` (L8): la copia ya no expone campos ocultos (p. ej. el hash de `password` al duplicar un usuario).
+- [x] Verificación: `pnpm typecheck`; `scripts/local-api-test.ts` 122/122 (14 asserts nuevos de `duplicate`/`duplicateFromID`); `pnpm test:access:http` 60/60 (incluye `POST /api/posts/{id}/duplicate` con token y invitado); `pnpm test:field-hooks` 29/29; `pnpm test` verde.
+
+## Fase 12 — `findDistinct` (L18) ✔
+
+- [x] Capacidad opcional `distinct?(name, field, options)` en `DatabaseAdapter` (`src/lib/db/types.ts`) con `DistinctOptions`/`DistinctResult`.
+- [x] Postgres: `SELECT DISTINCT` + `COUNT(DISTINCT)` reutilizando `buildGroup`, con `IS NOT NULL`, `ORDER BY` por la propia columna (ASC por defecto) y `LIMIT`/`OFFSET`.
+- [x] Mongo: `distinct` nativo + orden/paginación en memoria con `compareDistinct`, replicando el `ORDER BY`/nulos de postgres.
+- [x] `findDistinctOperation` con el mismo access control de lectura que `find`: `where` + access de colección, field access del campo (403 si no es legible), `field` inexistente 400, y error 500 explícito si el adaptador no expone `distinct`.
+- [x] `sort` acepta `SortKey[]` y string (parity Payload); `perPage` como alias de `limit`; `disableErrors` devuelve el resultado vacío.
+- [x] Fixture de field access denegado (`internal_notes.code` en `flexicms.config.ts`) para cubrir el 403.
+- [x] Verificación: `pnpm typecheck`; `scripts/local-api-test.ts` 132/132 (10 asserts nuevos de `findDistinct`); `pnpm test` y `pnpm test:http` verdes.
+
 ## Pendientes (no bloquean)
 
 - [ ] L12 `locale`/`fallbackLocale` — requiere i18n.
 - [ ] L13 `overrideLock` — requiere locks.
-- [ ] L18 `findDistinct` — requiere `distinct`/agregaciones en adapter.
-- [ ] L14.1/L19.1 `file`/`filePath` para uploads — implementar según `../upload/tasks.md`, manteniendo parity REST ↔ Local API.
-- [ ] L14 `duplicateFromID` — requiere op `duplicate`. **Impacto colateral:** mientras no exista, el field hook `beforeDuplicate` (fase implementada en `src/lib/hooks/fields.ts`) solo es alcanzable por el endpoint REST `src/pages/api/[col]/[id]/duplicate.ts`; la Local API no puede dispararlo (ver `../fields/common/tasks.md` Fase 7).
-- [ ] L23 `permissions` en `auth` — acceso/permissions.
+- [ ] L23 `permissions` en `auth` — acceso/permissions (falta fijar el shape del mapa).
 - [ ] L36 generación de tipos por documento — requiere generador de tipos.
 
 ## Fase 9 — Query options `joins` (L34.1, fields/join R5)

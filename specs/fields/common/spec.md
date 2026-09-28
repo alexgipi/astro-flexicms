@@ -3,10 +3,11 @@
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
 - **Última actualización:** 2026-09-27
+- **Estado:** infraestructura común implementada (23 tipos en la unión discriminada, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). Pendientes transversales: layout (`width`/`position`), `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados. El único tipo sin implementar es `richText` (ver R10).
 
 ## Contexto
 
-Los campos definen el esquema de los documentos en la BD y generan la UI del Admin. Hoy `CollectionField` es una única interfaz plana en `src/lib/flexi/types.ts`. Esta spec define el modelo de datos común a todos los tipos de campo y la comunicación con el Admin.
+Los campos definen el esquema de los documentos en la BD y generan la UI del Admin. `CollectionField` es un alias de la unión discriminada `Field` (`src/lib/flexi/types.ts`); cada tipo aporta sus opciones específicas sobre una base común (`FieldBase`). Esta spec define el modelo de datos común a todos los tipos de campo y la comunicación con el Admin.
 
 Casi todos los campos comparten las mismas opciones. Las opciones específicas de cada tipo se documentan en su spec per-field (ej. `../text/spec.md`).
 
@@ -101,7 +102,7 @@ type Field =
 - **R7.2** `access: { create?, read?, update? }`, cada fn es `({ req, id?, data, siblingData, doc? }) => boolean | Where` — contrato canónico en `../access-control/spec.md` (A1/A3/A6), fiel a Payload: `read` recibe `id`, `doc` y `siblingData`; create/update reciben `data`. El enforcement es **recursivo**: los hijos de `group`/`array`/`blocks` y de los contenedores de layout evalúan su propio access con el `siblingData` de su nivel, y la decisión es por fila.
 - **R7.3** En el Admin, `access.read === false` oculta el campo y `!update` lo deja readOnly. **Implementado** en todos los niveles: `buildFormMeta` calcula `allowedRead`/`allowedCreate`/`allowedUpdate` recursivamente (con el doc en edición para el `siblingData`) y los editores anidados aplican los flags vía `src/lib/admin/field-access.ts`; el listado aplica `stripFieldAccess` a las filas y excluye columnas denegadas.
 
-> **Implementado:** `access` de campo con `boolean | Where` en `src/lib/access/` (`filterFieldsByAccess`/`stripFieldAccess`), aplicado en `/api/*` y en las Local API operations, de forma recursiva; `hooks` ejecutados en la capa de operaciones; reflejo en los formularios y el listado del Admin. **Pendiente:** `beforeDuplicate` accesible desde la Local API (no existe la operación `duplicate`).
+> **Implementado:** `access` de campo con `boolean | Where` en `src/lib/access/` (`filterFieldsByAccess`/`stripFieldAccess`), aplicado en `/api/*` y en las Local API operations, de forma recursiva; `hooks` ejecutados en la capa de operaciones; reflejo en los formularios y el listado del Admin. `beforeDuplicate` accesible desde la Local API (operación `duplicate`/`duplicateFromID`, local-api L14.3).
 
 ### R8 — Opciones pendientes por dependencia
 
@@ -132,7 +133,7 @@ type Field =
 | `text` | `../text/` | `text.md`, `textarea.md` | ✅ banco de pruebas (common Fases 1-6) | banco de pruebas de infra común |
 | `textarea` | dentro de `text` | `textarea.md` | ✅ banco de pruebas | variante multilínea |
 | `slug` | `../slug/` | `text.md` (Slug Field) | ✅ nativo (2026-09-27) | flag `{name}_generateSlug`; `useAsSlug`/`slugify`/`checkboxName`/`disableUnique` + UI |
-| `upload` | `../upload/` | `upload.md` | ⚠️ placeholder | referencia/picker pendientes; sistema binario en `specs/upload/` |
+| `upload` | `../upload/` | `upload.md` | ✅ implementado | tipo/persistencia/populate + picker/modal; sistema binario en `../../upload/` |
 | `checkbox` | `../checkbox/` | `checkbox.md` | ✅ (2026-09-19) | renombrado `boolean`; required presencia |
 | `number` | `../number/` | `number.md` | ✅ (2026-09-19) | min/max/step; `hasMany` pendiente |
 | `date` | `../date/` | `date.md` | ✅ (2026-09-19) | validación formato; picker pendiente |
@@ -141,11 +142,11 @@ type Field =
 | `json` | `../json/` | `json.md` | ✅ (2026-09-19) | Oleada A |
 | `radio` | `../radio/` | `radio.md` | ✅ (2026-09-19) | Oleada A; `admin.layout` |
 | `select` | `../select/` | `select.md` | ✅ (2026-09-19) | Oleada A; single + `hasMany`; `isSearchable` pendiente |
-| `point` | `../point/` | `point.md` | ❌ | geo queries pendientes |
-| `richText` | `../rich-text/` | `rich-text.md` | ❌ | editor pendiente |
-| `relationship` | `../relationship/` | `relationship.md` | ⚠️ tipo (ex-`relation`) | |
+| `point` | `../point/` | `point.md` | ✅ implementado (2026-09-27) | consultas geo en `../../queries/geo-operators/` y `../../queries/geo-nested/` |
+| `richText` | `../rich-text/` | `rich-text.md` | ⚠️ tipo declarado, sin implementar | formato de documento, editor e integración con `blocks` pendientes |
+| `relationship` | `../relationship/` | `relationship.md` | ✅ implementado (2026-09-27) | simple/polimórfico, `hasMany`, picker Admin; faltan pruebas HTTP/UI del picker y round-trip en PostgreSQL/MongoDB |
 | `array` | `../array/` | `array.md` | ✅ núcleo implementado | mejoras específicas pendientes |
-| `blocks` | `../blocks/` | `blocks.md` | ⚠️ núcleo implementado | integración con `richText` pendiente |
+| `blocks` | `../blocks/` | `blocks.md` | ⚠️ núcleo implementado | integración con `richText` pendiente (Fase 6) |
 | `group` | `../group/` | `group.md` | ✅ implementado | layout avanzado pendiente |
 | `tabs` | `../tabs/` | `tabs.md` | ✅ núcleo (2026-09-23) | tab nombrada → `group` sintético; tab anónima → plana; UI pestañas pendiente |
 | `row` | `../row/` | `row.md` | ✅ (2026-09-23) | transparente a datos; campos planos con paths normales |
@@ -157,7 +158,7 @@ type Field =
 Todas las specs per-field comparten la infraestructura de `common/` y los mismos **pendientes transversales**:
 
 - `localized` → capa de i18n (no implementado).
-- `hooks` per-field → implementados en la capa de operaciones (R7); pendiente `beforeDuplicate` desde la Local API.
+- `hooks` per-field → implementados en la capa de operaciones (R7), incluido `beforeDuplicate` desde la Local API.
 - `admin.components.*`, `virtual`, `custom`, `typescriptSchema`, `graphQL.*` → fuera de scope / pendientes (R9/R8).
 - `access` per-field → enforcement server-side **recursivo** ✅ y reflejo en el Admin ✅ (`src/lib/access/`, `../access-control/` E5–E8).
 
@@ -169,7 +170,7 @@ Todas las specs per-field comparten la infraestructura de `common/` y los mismos
 - [x] R4: `condition` reactiva en el Admin para campos planos (colección y global). ⚠️ Anidada pendiente del renderizador de `array`/`blocks`/`group`.
 - [x] R5: `validate` cliente + servidor (default por tipo + custom, con `event`). Server = fuente de verdad (`/api/*`).
 - [x] R6: `defaultValue` estático/función en create y en el form.
-- [x] R7: `hooks` de campo ejecutados en la capa de operaciones; `access` de campo implementado de forma **recursiva** en `src/lib/access/` con reflejo en los formularios y el listado del Admin (`../access-control/` E5–E8). Pendiente `beforeDuplicate` desde la Local API.
+- [x] R7: `hooks` de campo ejecutados en la capa de operaciones; `access` de campo implementado de forma **recursiva** en `src/lib/access/` con reflejo en los formularios y el listado del Admin (`../access-control/` E5–E8). `beforeDuplicate` también desde la Local API (local-api L14.3).
 - [x] R8/R9: opciones listadas como pendientes o fuera de scope.
 - [x] Renombrado `image→upload`, `relation→relationship`, `boolean→checkbox`, `datetime→date` aplicado en todo el código.
 - [x] R10: specs per-field creadas para todos los campos documentados (2026-09-18).

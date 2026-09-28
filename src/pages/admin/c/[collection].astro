@@ -46,7 +46,7 @@ const initialDocs =
         ? await Promise.all(
               initial.docs.map(async (doc) => {
                   const [safeDoc] = stripHiddenFields(
-                      [addUploadURL(coll, doc, flexicmsConfig)],
+                      [await addUploadURL(coll, doc, flexicmsConfig)],
                       coll,
                   );
                   const thumbnailURL = await adminThumbnailURL(

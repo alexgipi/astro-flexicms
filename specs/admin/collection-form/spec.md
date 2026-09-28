@@ -2,13 +2,14 @@
 
 - **Referencia:** Create/Edit View de Payload Admin (concepto; formularios guiados por la definición de campos de la colección, con acciones de guardar/eliminar/duplicar).
 - **Ámbito:** reemplazar el formulario de create genérico (solo `title`) de `CollectionView.svelte` por vistas de formulario guiadas por los campos de la colección: **create** (`/admin/c/{slug}/create`), **edit / delete / duplicate** (`/admin/c/{slug}/{id}`). Los endpoints ya existen en la REST API (`POST/PATCH/DELETE /api/{col}[…]`, `POST /api/{col}/{id}/duplicate`); esta spec solo los consume desde el Admin, respetando el field access (V1).
-- **Última actualización:** 2026-09-18
-- **Dependencias:** `src/components/admin/CollectionView.svelte` (listado; hoy embebe el input "Nuevo título"), `src/pages/admin/c/[collection]/[id].astro` (hoy placeholder), field access (spec `../access-control`), envelope de errores `{ errors: [{ message }] }` (spec `../access-control` §H), `hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts`), API existente.
+- **Última actualización:** 2026-09-27
+- **Estado:** completado y verificado contra `posts`, `users` y `media` en runtime. Ver `plan.md` y `tasks.md`.
+- **Dependencias:** `src/components/admin/CollectionView.svelte` (listado; al inicio embebía el input "Nuevo título"), `src/pages/admin/c/[collection]/[id].astro` (placeholder, ya sustituido por el formulario real), field access (spec `../access-control`), envelope de errores `{ errors: [{ message }] }` (spec `../access-control` §H), `hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts`), API existente.
 
-## Contexto
+## Contexto (estado inicial, ya resuelto)
 
-- `CollectionView.svelte:268-280` y `:492-493` hardcodean un input "Nuevo título" que hace `POST { title, slug }` a **cualquier** colección. Es coherente solo para tipos que declaran `title`+`slug` (posts, pages, products, product_categories); para `users` y `media` no crea documentos útiles, y no cubre los campos `required` ni el resto de tipos.
-- `/admin/c/{collection}/[id].astro` es un placeholder ("La edición aún no está implementada"); el enlace del primer campo del listado apunta ahí (R6 de `../collection-list`).
+- `CollectionView.svelte:268-280` y `:492-493` hardcodeaban un input "Nuevo título" que hacía `POST { title, slug }` a **cualquier** colección. Es coherente solo para tipos que declaran `title`+`slug` (posts, pages, products, product_categories); para `users` y `media` no creaba documentos útiles, y no cubría los campos `required` ni el resto de tipos.
+- `/admin/c/{collection}/[id].astro` era un placeholder ("La edición aún no está implementada"); el enlace del primer campo del listado apunta ahí (R6 de `../collection-list`).
 - El stack ya provee todo del lado servidor:
   - `POST /api/{col}` → `201 { message, doc }` (con `verify`, crea `_verified=false` + `_verificationToken` y envía email).
   - `PATCH /api/{col}/{id}` → `{ message, doc }`; `DELETE /api/{col}/{id}` → doc (200); `POST /api/{col}/{id}/duplicate` → `201 { message, doc }`.
@@ -75,28 +76,27 @@
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] F1: rutas `create` y `[id]` funcionales; listado con botón "Crear" y sin el input "Nuevo título".
-- [ ] F2: `buildFormMeta` genera la meta por campo (incl. `password` sintético en auth) y flags de access del admin.
-- [ ] F3: `DocForm.svelte` renderiza cada tipo de campo; campos restringidos omitidos/disabled según V1.
-- [ ] F4: create/edit/delete/duplicate funcionales con `{ errors }` mapeado; botones condicionados a permisos.
-- [ ] F5: server-first respetado (sin regresión en `filterFieldsByAccess`/`stripFieldAccess`).
-- [ ] F6: sin regresión en el listado existente.
-- [ ] F7: estilos coherentes.
-- [ ] F8: creado con `verify` queda pendiente de verificación (flujo comprobado: `POST /api/{col}/verify/{token}` marca `_verified=true`).
-- [ ] `pnpm typecheck` y `pnpm build` en verde; smoke tests de las acciones y del flujo verify; suite `access-control-test.ts` sin regresión.
+- [x] F1: rutas `create` y `[id]` funcionales; listado con botón "Crear" y sin el input "Nuevo título".
+- [x] F2: `buildFormMeta` genera la meta por campo (incl. `password` sintético en auth) y flags de access del admin.
+- [x] F3: `DocForm.svelte` renderiza cada tipo de campo; campos restringidos omitidos/disabled según V1.
+- [x] F4: create/edit/delete/duplicate funcionales con `{ errors }` mapeado; botones condicionados a permisos.
+- [x] F5: server-first respetado (sin regresión en `filterFieldsByAccess`/`stripFieldAccess`).
+- [x] F6: sin regresión en el listado existente.
+- [x] F7: estilos coherentes.
+- [x] F8: flujo `verify` comprobado end-to-end (crear user con `auth.verify` → `_verified=false` → `POST /api/{col}/verify/{token}` → login OK).
+- [x] `pnpm typecheck` y `pnpm build` en verde; smoke tests de las acciones y del flujo verify; suite `access-control-test.ts` sin regresión.
 
 ## Fuera de alcance
 
-- **Pickers de relación** (Select autocompletado): V1 son inputs de id(s), igual que GlobalView; mejora posterior.
 - Formulario de **globals** — ya tiene form propio (`GlobalView.svelte`), sin cambios.
-- Validación de campos rica (regex, format, min/max, condiciones) — solo `required`; el servidor responde errores.
-- Field access con `Where` por campo; fields anidados (`group`/`array`/`blocks`); language/locale; versión.
+- `condition`/`validate` **anidados** dentro de `group`/`array`/`blocks` (los planos ya funcionan — ver `../../../fields/common/spec.md` R4/R5).
+- Field access con `Where` por campo; language/locale; versiones.
 - Permitir sobrescribir campos al **duplicar** desde la UI.
-- Paginación de relaciones y búsqueda en el form.
+- Paginación de relaciones y búsqueda en el form (el picker de `relationship` y de `upload` ya tiene búsqueda propia: `../../../fields/relationship/`, `../../../fields/upload/`).
 
 ## Desviaciones del contrato
 
 - Ruta create bajo `/admin/c/{slug}/create` (Payload usa `/admin/collections/{slug}/create`); el shell del Admin FlexiCMS organiza bajo `/admin/c/…`.
 - V1 trata `resolveAccess` de campo distinto de `true` como restringido en UX (sin soporte de `Where` por campo en el form).
-- Las relaciones se editan con IDs crudos (input de texto), no con un picker.
+- Las relaciones y los uploads se editan con el picker del Admin (búsqueda, orden y reordenamiento), no con IDs crudos.
 - El mail de `verify` no se puede previsualizar desde el Admin; el aviso se limita al mensaje de éxito.

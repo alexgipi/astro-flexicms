@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-09
-- **Estado: ejecutado** — R1–R9 implementados y verificados. Pendiente: R10–R12 (Local API, bloqueado).
+- **Última actualización:** 2026-09-27
+- **Estado:** ejecutado — R1–R12 implementados y verificados (R10–R12 con la Local API).
 
 ## Estado actual (implementado: R1–R9)
 
@@ -14,25 +14,16 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - `defaultDepth` en `FlexiCmsConfig` (`src/lib/flexi/types.ts`) y en `flexicms.config.ts` (`defaultDepth: 2`).
 - `maxDepth` en `CollectionField` (`src/lib/flexi/types.ts`); limita la profundidad por campo con `min(remaining, maxDepth)` en `resolveLevel` (`src/lib/populate.ts`). `maxDepth: 0` → no puebla. Aplica también a globals (sus campos pasan por `populate`).
 - La lógica de populate es compartida por las tres rutas (función `populate` en `src/lib/populate.ts`).
+- Local API (R10–R12): `find`/`findByID`/`findGlobal` aceptan `depth` y reutilizan el mismo núcleo `populate` (`src/lib/local-api/operations.ts`).
 
 ## Brechas frente al contrato
 
-| # | Brecha | Requisito | Impacto |
-|---|--------|-----------|---------|
-| G1 | No existe la capa Local API | R10/R11/R12 | Bloqueado (fuera de este plan) |
-
-## Enfoque de implementación (futuro)
-
-### B1 — Local API (G1, bloqueado)
-
-- `find`/`findByID`/`findGlobal` deberán reutilizar el mismo núcleo `populate` con `defaultDepth` + `maxDepth` por campo (ya compartidos por las rutas REST).
-- Fichero objetivo: `src/lib/local-api.ts` (capa a crear).
+Sin brechas: R1–R12 implementados.
 
 ## Orden sugerido
 
-1. R1–R9 — completado.
-2. R10–R12 — cuando exista la capa Local API.
+R1–R9 (REST) y R10–R12 (Local API) — completado.
 
 ## Riesgos
 
-- Ninguno pendiente hasta la Local API; el núcleo `populate` ya está centralizado y cubierto por las tres rutas.
+- Ninguno pendiente: el núcleo `populate` está centralizado y compartido por REST y Local API.

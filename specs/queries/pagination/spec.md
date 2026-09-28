@@ -1,8 +1,9 @@
 # Spec Pagination — FlexiCMS
 
 - **Referencia:** `docs/queries/pagination.mdx` (Payload)
-- **Ámbito:** Control de paginación (`limit`, `page`, `pagination`), meta de respuesta paginada y futura Local API.
-- **Última actualización:** 2026-09-09
+- **Ámbito:** Control de paginación (`limit`, `page`, `pagination`), meta de respuesta paginada, en REST API y Local API.
+- **Última actualización:** 2026-09-27
+- **Estado:** R1–R17 implementadas y verificadas. Ver `plan.md` y `tasks.md`.
 
 ## Requisitos
 
@@ -131,7 +132,7 @@ Con una colección `posts` de 21 documentos:
 - [x] R1–R5: controles de paginación en REST.
 - [x] R6–R13: meta de respuesta paginada completa en `find`.
 - [x] R14–R15: rendimiento (`pagination: false` omite `count()` y meta).
-- [ ] R16–R17: solo cuando exista la capa de Local API.
+- [x] R16–R17: capa de Local API (`find` con `limit`/`page`/`pagination`).
 
 ## Fuera de alcance
 

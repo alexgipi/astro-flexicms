@@ -2,7 +2,8 @@
 
 - **Referencia:** `docs/email/overview.md` (Payload): adapters `@payloadcms/email-nodemailer` y `@payloadcms/email-resend`, contrato de configuración, envío con adjuntos.
 - **Ámbito:** Subsistema de email completo: contrato de config `email` (adapter), paquetes oficiales `@flexicms/email-nodemailer` y `@flexicms/email-resend` en monorepo pnpm (workspace locales, sin publicar a npm), y la integración con auth (verify / forgot-password, requisitos F1–F4 de `../authentication/spec.md`).
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-09-27
+- **Estado:** 100% implementado (contrato `email`, paquetes `@flexicms/email-nodemailer` y `@flexicms/email-resend`, integración con auth, typecheck en verde). Ver `plan.md` y `tasks.md`.
 
 ## Requisitos
 
@@ -61,17 +62,17 @@
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] A1–A5: Contrato `email` adapter en `FlexiCmsConfig`, `EmailAdapter` y `EmailMessage`; validación; dev default conservado.
-- [ ] B1–B6: `@flexicms/email-nodemailer` completo (transport, transportOptions, ethereal dev, `from`, attachments).
-- [ ] C1–C5: `@flexicms/email-resend` completo (apiKey, base64, URL remote, `from`).
-- [ ] D1–D4: Auth usa el adapter; verify/forgot intactos.
-- [ ] E1–E5: Monorepo pnpm funcional; la app importa los paquetes por nombre vía `workspace:*`.
-- [ ] `pnpm install` y `typecheck` raíz pasan; smoke test con `nodemailerAdapter()` (ethereal logea credenciales) y `resendAdapter` (apiKey).
-- [ ] F1 de `../authentication/spec.md` apuntando a este spec como contrato de email.
+- [x] A1–A5: Contrato `email` adapter en `FlexiCmsConfig`, `EmailAdapter` y `EmailMessage`; validación; dev default conservado.
+- [x] B1–B6: `@flexicms/email-nodemailer` completo (transport, transportOptions, ethereal dev, `from`, attachments).
+- [x] C1–C5: `@flexicms/email-resend` completo (apiKey, base64, URL remote, `from`).
+- [x] D1–D4: Auth usa el adapter; verify/forgot intactos.
+- [x] E1–E5: Monorepo pnpm funcional; la app importa los paquetes por nombre vía `workspace:*`.
+- [x] `pnpm install` y `typecheck` raíz pasan; smoke test con `nodemailerAdapter()` (ethereal logea credenciales) y `resendAdapter` (apiKey).
+- [x] F1 de `../authentication/spec.md` apuntando a este spec como contrato de email.
 
 ## Fuera de alcance
 
-- Equivalente a `flexicms.sendEmail(...)` (acceso programático global vía Local API) — depende de la capa Local API.
+- `flexicms.sendEmail(...)` (acceso programático global vía Local API) ya está implementado en `../local-api/`; su contrato pertenece a esa spec, no a esta.
 - Múltiples transportes simultáneos / envío masivo vía hook — se documenta como posible pero no se implementa (ver `docs/email/overview.md` § Using multiple mail providers).
 - Migración de los db adapters (`src/lib/db/postgres.ts`, `mongo.ts`) a packages — queda para un spec futuro de `@flexicms/db-*`.
 - Publicación real a npm (dist, `publishConfig`, changesets) — solo la estructura workspace local.

@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-09-27
-- **Estado:** ✅ implementado (Opción 2). Queda la verificación end-to-end contra la API.
+- **Estado:** ✅ implementado (Opción 2) y verificado. La autogeneración en create está cubierta end-to-end contra la BD real (`scripts/local-api-test.ts`); queda cobertura E2E de PATCH y de la colisión `unique`.
 
 ## Estado actual (implementado)
 
@@ -24,7 +24,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | --- | --- | --- | --- |
 | — | Ninguna de implementación | — | — |
 | G1 | `req` no lo pasan todos los puntos de llamada a `slugify` | R2 | Args incompletos en algunos flujos |
-| G2 | Verificación end-to-end contra la API (POST/PATCH/`unique`) | DoD | QA |
+| G2 | Cobertura E2E de PATCH y de la colisión `unique` (create ya cubierto en `scripts/local-api-test.ts`) | DoD | QA |
 
 ## Decisiones de diseño
 

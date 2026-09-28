@@ -8,6 +8,7 @@ import { parsePopulate, parseSelect } from '../../../lib/select';
 import { parseJoins } from '../../../lib/parse-joins';
 import { jsonError } from '../../../lib/api/errors';
 import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
+import { isJsonBody, overrideJsonOptions, overrideSearchParams, wantsGetOverride } from '../../../lib/api/method-override';
 import { createHookContext } from '../../../lib/hooks/context';
 import { parseUploadMultipart } from '../../../lib/uploads/multipart';
 
@@ -55,6 +56,73 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			select: parsedSelect.select,
 			populate: parsedPopulate.populate,
 			joins: parsedJoins.joins,
+			overrideAccess: false,
+			user: locals.user,
+			context: hookContext,
+		});
+		return new Response(JSON.stringify(doc ?? null), {
+			status: 200,
+			headers: { 'Content-Type': 'application/json' },
+		});
+	} catch (error) {
+		return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, context: hookContext, flexicms: getFlexicms() });
+	}
+};
+
+/**
+ * R2/R34 — POST /api/{col}/{id}: solo existe para el method override
+ * (`X-Flexicms-HTTP-Method-Override: GET`), que delega en el `GET` equivalente.
+ * Es el único endpoint que además acepta el cuerpo como JSON (parity Payload):
+ * las opciones se leen bajo la propiedad `data`. Sin la cabecera responde 405.
+ */
+export const POST: APIRoute = async (context) => {
+	const { request, params, url, locals } = context;
+	const { col, id } = params;
+	if (!col || !id) return jsonError('Missing parameters', 400);
+
+	const custom = await tryDispatchCustom(getFlexicms(), flexicmsConfig, request, [col, id], locals.user);
+	if (custom) return custom;
+
+	if (!wantsGetOverride(request)) {
+		return jsonError(
+			`Method Not Allowed: POST /api/${col}/${id} requiere la cabecera X-Flexicms-HTTP-Method-Override: GET`,
+			405,
+		);
+	}
+
+	const collection = getCollection(col);
+	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
+
+	if (!isJsonBody(request)) {
+		const search = await overrideSearchParams(request, url);
+		const target = new URL(`${url.pathname}${search.toString() ? `?${search}` : ''}`, url.origin);
+		const headers = new Headers(request.headers);
+		headers.delete('content-type');
+		headers.delete('content-length');
+		return GET({ ...context, url: target, request: new Request(target, { method: 'GET', headers }) });
+	}
+
+	// JSON: las opciones de lectura vienen bajo `data` (docs/rest-api/overview.mdx).
+	const options = await overrideJsonOptions(request);
+	if (options === 'invalid') return jsonError('Invalid JSON body: se espera { data: { ... } }', 400);
+
+	const depthRaw = options.depth;
+	let depth = flexicmsConfig.defaultDepth ?? 2;
+	if (depthRaw !== undefined) {
+		const n = Number(depthRaw);
+		if (!Number.isInteger(n) || n < 0) return jsonError('depth debe ser un entero >= 0', 400);
+		depth = n;
+	}
+
+	const hookContext = createHookContext();
+	try {
+		const flexicms = getFlexicms();
+		const doc = await flexicms.findByID({
+			collection: col,
+			id,
+			depth,
+			...(options.select !== undefined ? { select: options.select as Record<string, boolean> } : {}),
+			...(options.joins !== undefined ? { joins: options.joins as never } : {}),
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

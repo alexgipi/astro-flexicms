@@ -91,6 +91,32 @@ export interface CountResult {
 	totalDocs: number;
 }
 
+/**
+ * L18 — `findDistinct`: valores distintos de `field` entre los docs que cumplen
+ * `where` (con el access control aplicado). `sort` acepta el shape de
+ * `FindOptions` o un string con el nombre del campo (parity Payload).
+ */
+export interface FindDistinctOptions extends CommonOperationOptions {
+	collection: string;
+	field: string;
+	where?: Where;
+	sort?: SortKey[] | string;
+	limit?: number;
+	page?: number;
+	offset?: number;
+}
+
+/**
+ * `findDistinct` devuelve `{ values, field, totalDocs, perPage }` + metadatos de
+ * paginación. `perPage` es el alias de `limit` que usa Payload en esta operación
+ * (el resto de la Local API devuelve `limit`).
+ */
+export interface FindDistinctResult extends PaginationMeta {
+	values: unknown[];
+	field: string;
+	perPage: number;
+}
+
 export interface CreateOptions extends CommonOperationOptions {
 	collection: string;
 	data: Record<string, unknown>;
@@ -99,6 +125,13 @@ export interface CreateOptions extends CommonOperationOptions {
 	depth?: number;
 	/** `true` omite el envío del email de verificación en colecciones `auth.verify` (L14). */
 	disableVerificationEmail?: boolean;
+	/**
+	 * L14 — `duplicateFromID`: parte del documento con ese id y aplica encima
+	 * `data`, en lugar de crear desde cero. No copia `id`, `createdAt` ni
+	 * `updatedAt`; en colecciones upload requiere `file`/`filePath` porque los
+	 * metadatos los deriva el storage.
+	 */
+	duplicateFromID?: string | number;
 }
 
 export interface UpdateOptions extends CommonOperationOptions {
@@ -115,6 +148,18 @@ export interface DeleteOptions extends CommonOperationOptions {
 	collection: string;
 	id?: string | number;
 	where?: Where;
+}
+
+/**
+ * L14 — `duplicate`: copia el documento de `id` en uno nuevo, añadiendo el sufijo
+ * ` (Duplicated)` a los campos `slug`/`unique` y a `admin.useAsTitle` (con
+ * reintentos ` (Duplicated N)` hasta 10 antes de fallar con 409). El acceso es
+ * `read` sobre el documento origen y `create` sobre el resultante; los hooks
+ * corren con `operation: 'duplicate'`, incluido `beforeDuplicate` por campo.
+ */
+export interface DuplicateOptions extends CommonOperationOptions {
+	collection: string;
+	id: string | number;
 }
 
 export interface RemoveUploadFileOptions extends CommonOperationOptions {
@@ -219,9 +264,11 @@ export type OperationArgs = {
 	find: FindOptions;
 	findByID: FindByIDOptions;
 	count: CountOptions;
+	findDistinct: FindDistinctOptions;
 	create: CreateOptions;
 	update: UpdateOptions;
 	delete: DeleteOptions;
+	duplicate: DuplicateOptions;
 	removeUploadFile: RemoveUploadFileOptions;
 	findGlobal: FindGlobalOptions;
 	updateGlobal: UpdateGlobalOptions;
@@ -243,9 +290,11 @@ export interface FlexiCms {
 	find(args: FindOptions): Promise<FindResponse>;
 	findByID(args: FindByIDOptions): Promise<Document | null>;
 	count(args: CountOptions): Promise<CountResult>;
+	findDistinct(args: FindDistinctOptions): Promise<FindDistinctResult>;
 	create(args: CreateOptions): Promise<Document>;
 	update(args: UpdateOptions): Promise<UpdateResult>;
 	delete(args: DeleteOptions): Promise<DeleteResult>;
+	duplicate(args: DuplicateOptions): Promise<Document>;
 	removeUploadFile(args: RemoveUploadFileOptions): Promise<Document>;
 	findGlobal(args: FindGlobalOptions): Promise<Document>;
 	updateGlobal(args: UpdateGlobalOptions): Promise<Document>;

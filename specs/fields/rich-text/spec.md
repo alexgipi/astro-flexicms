@@ -2,7 +2,8 @@
 
 - **Referencia:** `docs/fields/rich-text.md` (Payload — doc parcial, editor pendiente)
 - **Ámbito:** campo `richText`: contenido estructurado producido por un editor WYSIWYG; puede integrar `blocks` como contenido embebido.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-09-27
+- **Estado:** tipo declarado en la unión; el resto del contrato (formato de documento, persistencia, validación, editor e integración con `blocks`) está sin implementar.
 - **Prerrequisitos:** `specs/fields/common/spec.md` y `specs/fields/blocks/spec.md` (integración de bloques dentro del editor).
 
 ## Contexto
@@ -60,10 +61,10 @@ interface RichTextField extends FieldBase {
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `RichTextField` en la unión.
+- [x] `RichTextField` en la unión (`src/lib/flexi/types.ts`).
 - [ ] Formato de documento JSON mínimo definido (nodos y marcas), con validación.
 - [ ] Editor en el Admin degradable (textarea con toolbar mínimo) — sin depender de React.
-- [ ] Integración con `blocks` (embebido y render) cuando `blocks` esté implementado.
+- [ ] Integración con `blocks` (embebido y render) — `blocks` ya está implementado, así que esta es la única dependencia cerrada que queda por aprovechar.
 
 ## Desviaciones del contrato
 

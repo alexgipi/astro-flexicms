@@ -2,7 +2,8 @@
 
 - **Referencia:** `docs/authentication/` (Payload): `overview.md`, `operations.md`, `jwt.md`, `cookies.md`, `api-keys.md`, `email.md`, `token-data.md`, `custom-strategies.md`.
 - **Ámbito:** Subsistema de autenticación completo: config `auth` en colecciones, campos inyectados, estrategias (local, JWT, cookies, API keys, custom), operaciones REST, token data, emails y sesiones (`useSessions`). Cubre los requisitos R20–R27 de `../rest-api/spec.md`.
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-09-27
+- **Estado:** 100% implementado y verificado (config `auth`, campos inyectados, estrategias, R20–R27, `saveToJWT`, emails y sesiones). Ver `plan.md` y `tasks.md`.
 
 ## Requisitos
 
@@ -80,18 +81,18 @@
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] A1–A5: Config `auth`, base config y validación.
-- [ ] B1–B8: Campos inyectados, normalización y write-protection.
-- [ ] C1–C7: Estrategias local, JWT, cookies, API keys y custom; `locals.user`.
-- [ ] D1–D9: Operaciones REST R20–R27.
-- [ ] E1–E2: `saveToJWT` y token data.
-- [ ] F1–F4: Emails de verify y forgot-password.
-- [ ] G1–G3: Sesiones (`useSessions`).
-- [ ] R20–R27 marcadas como implementadas en `../rest-api/tasks.md`.
+- [x] A1–A5: Config `auth`, base config y validación.
+- [x] B1–B8: Campos inyectados, normalización y write-protection.
+- [x] C1–C7: Estrategias local, JWT, cookies, API keys y custom; `locals.user`.
+- [x] D1–D9: Operaciones REST R20–R27.
+- [x] E1–E2: `saveToJWT` y token data.
+- [x] F1–F4: Emails de verify y forgot-password.
+- [x] G1–G3: Sesiones (`useSessions`).
+- [x] R20–R27 marcadas como implementadas en `../rest-api/tasks.md`.
 
 ## Fuera de alcance
 
-- Local API (login/logout/me/…) y GraphQL — se desbloquearán con la capa Local API.
+- GraphQL. Las operaciones de auth **sí** están expuestas en la Local API (`flexicms.login/logout/auth/me/...`, ver `../local-api/`), pero su contrato pertenece a esa spec.
 - Access control granular (funciones `access` por colección/campo): implementado en `../access-control/` (enforcement server-side); este spec solo plumb-ea `locals.user`.
 - El argumento `payload` de las estrategias custom depende de la capa Local API (hasta que exista, se expone un contexto propio — ver desviaciones).
 - UI del Admin Panel (login, página de reset) — regida por las specs de `specs/admin`.
@@ -106,5 +107,5 @@
 - API keys cifradas con secret → hasheadas + `apiKeyIndex`.
 - Nombres FlexiCMS camelCase (`createdAt`, `updatedAt`) como Payload; se conservan `_verified`, `_verificationToken` y `_strategy` por compatibilidad con `docs/rest-api/overview.mdx`.
 - `req.user` mutable → `locals.user` en el middleware de Astro.
-- `authenticate` de estrategias custom recibe `flexicms` como contexto de FlexiCMS; hasta que exista la Local API completa, se pasa un contexto propio y `isGraphQL` no aplica (no hay GraphQL).
+- `authenticate` de estrategias custom recibe `flexicms` como contexto de FlexiCMS (la Local API ya está implementada); `isGraphQL` no aplica porque no hay GraphQL.
 - Respuestas de las operaciones alineadas con `docs/rest-api/overview.mdx` (§ Auth Operations).

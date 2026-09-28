@@ -1,14 +1,17 @@
 # Plan Global Hooks — FlexiCMS
 
-- **Estado:** no implementado.
+- **Última actualización:** 2026-09-27
+- **Estado:** implementado y verificado. Ver `../overview/`, `../context/` y `../../access-control/`.
 - **Referencia:** `../../../docs/hooks/globals.md`
 - **Depende de:** `../overview/`, `../context/`, `../../access-control/`
 
 ## Estado actual
 
-- Los globals tienen GET y POST en `src/pages/api/globals/[global].ts`.
-- Access control para globals ya está implementado.
-- No existe ejecución de hooks ni capa común de operaciones.
+- `Global` expone `GlobalHooks` en `src/lib/flexi/types.ts`.
+- Globals tienen GET y POST (upsert) en `src/pages/api/globals/[global].ts`, que delegan en `findGlobal`/`updateGlobal` de la capa común; ahí se ejecutan los hooks de lectura y actualización.
+- El ejecutor y el contexto son los mismos de collection hooks (`src/lib/hooks/`).
+- Access control de globals y campos protegidos se respetan: `afterRead` no puede reintroducir campos eliminados.
+- Verificación: `scripts/global-hooks-test.ts`.
 
 ## Enfoque
 
@@ -25,7 +28,7 @@
 
 ## Orden sugerido
 
-1. Tipos.
-2. Hooks de GET.
-3. Hooks de POST.
-4. Errores, access y regresión de upsert.
+1. Tipos. ✔
+2. Hooks de GET. ✔
+3. Hooks de POST. ✔
+4. Errores, access y regresión de upsert. ✔

@@ -3,7 +3,7 @@
 - **Referencia:** `docs/upload/storage-adapters.md` (Payload), adaptada al runtime y contrato de FlexiCMS.
 - **Ámbito:** contrato de `UploadStorageAdapter`, configuración por colección y paquetes oficiales workspace `@flexicms/storage-*`.
 - **Última actualización:** 2026-09-25
-- **Estado:** implementación parcial. `UploadStorageAdapter` está definido/exportado en el core y el storage local predeterminado está implementado; `get` devuelve un `ReadableStream`, pero `put` actualmente recibe `UploadFileInput` con `Uint8Array`. No hay paquetes cloud oficiales. `generateURL` está declarado en el tipo, pero no se utiliza en runtime.
+- **Estado:** implementación parcial. `UploadStorageAdapter` está definido/exportado en el core y el storage local predeterminado está implementado; `get` devuelve un `ReadableStream`, pero `put` actualmente recibe `UploadFileInput` con `Uint8Array`. No hay paquetes cloud oficiales. `generateURL` se consume en runtime solo con `disableAccessControl: true` explícito.
 - **Prerrequisitos:** `../spec.md` (Uploads), `../../local-api/spec.md`.
 - **Decisión:** adapters externos son paquetes opt-in. El storage local predeterminado forma parte del core y no requiere paquete.
 
@@ -107,7 +107,7 @@ export default defineConfig({
 - [x] Contrato público `UploadStorageAdapter` con operaciones `put/get/delete` está definido/exportado; `get` devuelve un stream Web.
 - [ ] Soportar fuentes `ReadableStream` en `put` como describe A1.3; actualmente el input es `UploadFileInput` con `Uint8Array`.
 - [x] Adapter local funciona sin paquetes opcionales.
-- [ ] Selección per-collection y resolución completa de URL respetan access control; el proxy protegido del core existe, pero la integración de adapters externos y `generateURL` no está implementada.
+- [x] Selección per-collection y resolución completa de URL respetan access control: sin opt-in la URL es la ruta proxy protegida; con `disableAccessControl: true` y `generateURL` implementado, el proxy valida `read` y redirige `302`/`308` a la URL externa. Verificado en `scripts/uploads-public-url-test.ts`. La integración con adapters externos reales sigue pendiente.
 - [ ] Paquetes oficiales se crean según `A4`; cada uno sigue las convenciones workspace y tiene typecheck/tests.
 - [ ] R2 S3-compatible queda soportado por paquete S3; R2 Worker binding usa adapter dedicado.
 - [ ] Verificar con adapters externos que instalarlos/configurarlos no habilita URL pública ni desactiva access control automáticamente.

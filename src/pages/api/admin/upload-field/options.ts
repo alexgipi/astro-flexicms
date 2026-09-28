@@ -48,7 +48,7 @@ function normalizedPath(value: string): string[] {
 async function withAdminPreview(slug: string, doc: Record<string, unknown>): Promise<Record<string, unknown>> {
 	const collection = getCollection(slug);
 	if (!collection?.upload) return doc;
-	const publicDoc = addUploadURL(collection, doc, flexicmsConfig);
+	const publicDoc = await addUploadURL(collection, doc, flexicmsConfig);
 	const thumbnailURL = await adminThumbnailURL(collection, doc, flexicmsConfig);
 	return thumbnailURL ? { ...publicDoc, thumbnailURL } : publicDoc;
 }

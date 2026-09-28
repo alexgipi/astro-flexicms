@@ -7,6 +7,7 @@ import { parsePopulate, parseSelect } from '../../../lib/select';
 import { parseJoins } from '../../../lib/parse-joins';
 import { jsonError } from '../../../lib/api/errors';
 import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
+import { isJsonBody, overrideSearchParams, wantsGetOverride } from '../../../lib/api/method-override';
 import { createHookContext } from '../../../lib/hooks/context';
 
 export const prerender = false;
@@ -64,8 +65,16 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	}
 };
 
-/** R4 — POST /api/globals/{global}: delega en `flexicms.updateGlobal` y devuelve el doc en crudo. */
-export const POST: APIRoute = async ({ request, params, locals }) => {
+/**
+ * R4 — POST /api/globals/{global}: delega en `flexicms.updateGlobal` y devuelve
+ * el doc en crudo.
+ *
+ * R34: con `X-Flexicms-HTTP-Method-Override: GET` la petición se trata como el
+ * `GET` equivalente (los parámetros del body form-urlencoded se leen como query
+ * string); sin la cabecera mantiene la semántica de update.
+ */
+export const POST: APIRoute = async (context) => {
+	const { request, params, url, locals } = context;
 	const slug = params.global;
 	if (!slug) return jsonError('Missing parameters', 400);
 	const global = getGlobal(slug);
@@ -73,6 +82,21 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
 
 	const custom = await tryDispatchCustom(getFlexicms(), flexicmsConfig, request, ['globals', slug], locals.user);
 	if (custom) return custom;
+
+	if (wantsGetOverride(request)) {
+		if (isJsonBody(request)) {
+			return jsonError(
+				'El method override con application/json solo se admite en POST /api/{col}/{id} (R34)',
+				400,
+			);
+		}
+		const search = await overrideSearchParams(request, url);
+		const target = new URL(`${url.pathname}${search.toString() ? `?${search}` : ''}`, url.origin);
+		const headers = new Headers(request.headers);
+		headers.delete('content-type');
+		headers.delete('content-length');
+		return GET({ ...context, url: target, request: new Request(target, { method: 'GET', headers }) });
+	}
 
 	let body: Record<string, unknown>;
 	try {

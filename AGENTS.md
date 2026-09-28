@@ -9,11 +9,28 @@ La documentación de Payload CMS en `docs/` sirve como **inspiración de funcion
 - FlexiCMS usa `defineConfig` en `flexicms.config.ts`, mientras Payload usa `buildConfig`
 - Las funcionalidades documentadas en `docs/` (campos, hooks, queries, etc.) deben guiarse por los mismos conceptos que Payload, pero la implementación debe adaptarse a FlexiCMS
 - Si encuentras referencias directas a Payload en `docs/`, no tomarlas al pie de la letra — úsalas como guía conceptual
-- La Local API ya está implementada (`getFlexicms()`, `req.flexicms` y operaciones CRUD); no asumir su ausencia. Consultar `specs/local-api/spec.md` para el contrato y sus pendientes. En particular, `file`/`filePath` para uploads sigue pendiente y se especifica en `specs/upload/spec.md`.
+- La Local API ya está implementada (`getFlexicms()`, `req.flexicms` y operaciones CRUD); no asumir su ausencia. Consultar `specs/local-api/spec.md` para el contrato y sus pendientes. `file`/`filePath` y `removeUploadFile` para uploads **ya están implementados** (`src/lib/local-api/types.ts`, `src/lib/local-api/operations.ts`); el contrato de archivo vive en `specs/upload/spec.md`. Pendientes reales de esta capa: i18n (`locale`), `overrideLock`, `findDistinct`, la op `duplicate`, `permissions` en `auth` y la generación de tipos.
 
 **Nomenclatura**: la instancia/contexto global de FlexiCMS se llama **`flexicms`**, nunca `payload` (aunque Payload la use así). En código y docs: `req.flexicms` (desde hooks/access), `getFlexicms()` (importable en cualquier lugar), `flexicms.find/sendEmail/…`. Los nombres de opciones (p.ej. `overrideAccess`) sí pueden seguir el parity con Payload. `docs/` usa terminología Payload como referencia; no propagarla como nomenclatura de FlexiCMS.
 
 **Regla general**: Usa la doc de Payload como inspiración para funcionalidades, pero verifica siempre que el código implementado sea consistente con la arquitectura de FlexiCMS (Astro, TypeScript, etc.).
+
+## Especificaciones (`specs/`)
+
+`specs/README.md` es la **fuente única de estado**. Antes de planificar o afirmar que algo está implementado, consúltalo y luego baja al detalle de la spec concreta:
+
+| Documento | Rol |
+| --- | --- |
+| `spec.md` | Contrato: requisitos y Definition of Done. No se usa para el progreso. |
+| `plan.md` | Brechas frente al contrato + enfoque. |
+| `tasks.md` | Checklist de ejecución por fases. |
+
+**Al cerrar una fase, actualiza en el mismo commit**: `spec.md` (DoD), `plan.md` (`Estado`), `tasks.md` (checklists) y la tabla de `specs/README.md`. Reglas:
+
+- `plan.md` y `tasks.md` no pueden contradecirse: ambos llevan una línea `Estado` (formato canónico `- **Estado:** …`) y, cuando ambos la incluyen, deben decir lo mismo.
+- El DoD de `spec.md` refleja lo marcado en `tasks.md`.
+- Toda afirmación de "implementado" cita evidencia: un script de `scripts/*-test.ts`, una fase de `tasks.md` o una ruta de código.
+- Pon al día `- **Última actualización:**` cuando el estado cambie de verdad, no en retoques de redacción.
 
 ## Development
 

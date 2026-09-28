@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-09-27
-- **Estado: ejecutado** — R1–R11 implementados y verificados en Postgres; la verificación live en Mongo sigue pendiente.
+- **Estado:** ejecutado — R1–R11 implementados y verificados en Postgres; la verificación live en Mongo sigue pendiente.
 
 ## Estado actual (implementado: R1–R11)
 

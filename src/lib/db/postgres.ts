@@ -1,7 +1,7 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql, type SQL } from 'drizzle-orm';
 import { Pool, type PoolConfig } from 'pg';
-import type { DatabaseAdapter, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
+import type { DatabaseAdapter, DistinctOptions, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
 import type { CollectionField } from '../flexi/types';
 import { flattenContainerFields } from '../layout';
 
@@ -266,6 +266,31 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 				sql`SELECT ${columns} FROM ${sql.identifier(name)}${buildWhere(options.where)}${orderBy}${limit}${offset}`,
 			);
 			return res.rows as Record<string, unknown>[];
+		},
+
+		async distinct(name, field, options: DistinctOptions = {}) {
+			// L18 `findDistinct`: `SELECT DISTINCT` sobre la propia columna, con el
+			// mismo `where` que el resto de lecturas. El orden solo puede ser por
+			// esa columna (`ORDER BY` sobre una expresión DISTINCT would be invalid).
+			// Los nulos se excluyen (`IS NOT NULL`) para que `values` y el total
+			// sean coherentes: `COUNT(DISTINCT col)` ya los ignora.
+			const column = sql.identifier(field);
+			const notNull = sql`${column} IS NOT NULL`;
+			const where = buildGroup(options.where ?? {});
+			const filter = where ? sql` WHERE (${where}) AND ${notNull}` : sql` WHERE ${notNull}`;
+			const direction = options.sort?.[0]?.direction === 'desc' ? sql`DESC` : sql`ASC`;
+			const limit = options.limit !== undefined && options.limit > 0 ? sql` LIMIT ${sql.param(options.limit)}` : sql``;
+			const offset = options.offset ? sql` OFFSET ${sql.param(options.offset)}` : sql``;
+			const res = await db.execute(
+				sql`SELECT DISTINCT ${column} AS value FROM ${sql.identifier(name)}${filter} ORDER BY ${column} ${direction}${limit}${offset}`,
+			);
+			const countRes = await db.execute<{ count: string }>(
+				sql`SELECT COUNT(DISTINCT ${column}) AS count FROM ${sql.identifier(name)}${filter}`,
+			);
+			return {
+				values: res.rows.map((row) => (row as { value: unknown }).value),
+				total: Number(countRes.rows[0]?.count ?? 0),
+			};
 		},
 
 		async get(name, id, options) {

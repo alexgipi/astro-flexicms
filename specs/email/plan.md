@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
 - **Última actualización:** 2026-09-17
-- **Estado: 100% implementado** — monorepo `packages/*`, adapters `@flexicms/email-nodemailer` y `@flexicms/email-resend`, contrato `config.email`, integración auth y typecheck en verde. Brechas G1–G6 cerradas (ver `tasks.md`).
+- **Estado:** 100% implementado — monorepo `packages/*`, adapters `@flexicms/email-nodemailer` y `@flexicms/email-resend`, contrato `config.email`, integración auth y typecheck en verde. Brechas G1–G6 cerradas (ver `tasks.md`).
 
 ## Estado actual (implementado)
 
