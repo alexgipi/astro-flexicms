@@ -72,6 +72,7 @@ export function castValue(type: FieldType, value: unknown): unknown {
 		}
 		case 'array':
 		case 'blocks':
+		case 'richText':
 			return value;
 		default:
 			throw new Error(`castValue: tipo de campo no implementado todavía: '${type}'`);
@@ -130,6 +131,8 @@ export function emptyValue(field: CollectionField): unknown {
 			return [];
 		case 'blocks':
 			return [];
+		case 'richText':
+			return null;
 		case 'group':
 			return {};
 		case 'row':
@@ -139,7 +142,8 @@ export function emptyValue(field: CollectionField): unknown {
 		case 'ui':
 			return undefined;
 		default:
-			throw new Error(`emptyValue: tipo de campo no implementado todavía: '${field.type}'`);
+			// Guarda de seguridad para tipos añadidos a `FieldType` sin cubrir aquí.
+			throw new Error(`emptyValue: tipo de campo no implementado todavía: '${(field as { type: string }).type}'`);
 	}
 }
 

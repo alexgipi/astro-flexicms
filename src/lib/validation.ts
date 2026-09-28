@@ -200,6 +200,7 @@ export function defaultValidateType(
 		}
 		case 'join':
 		case 'ui':
+		case 'richText':
 			return true;
 		default:
 			break;

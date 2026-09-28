@@ -716,6 +716,7 @@ export default defineConfig({
           unique: true,
         },
         { name: "body", type: "textarea", label: "Body" },
+        { name: "rich_body", type: "richText", label: "Rich body" },
         { name: "compact", type: "checkbox", label: "Diseño compacto" },
         {
           name: "sections",

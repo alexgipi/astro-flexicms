@@ -49,6 +49,8 @@
     "@astrojs/svelte": "^9.0.1",
     "@flexicms/email-nodemailer": "workspace:*",
     "@flexicms/email-resend": "workspace:*",
+    "@flexicms/richtext": "workspace:*",
+    "@tiptap/starter-kit": "3.31.3",
     "astro": "^7.3.1",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.2",

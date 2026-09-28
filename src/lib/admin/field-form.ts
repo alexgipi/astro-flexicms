@@ -266,6 +266,8 @@ export function formatDraftValue(
 					: raw;
 			return jsonDraftValue(value);
 		}
+		case 'richText':
+			return raw ?? null;
 		default:
 			if (raw === null || raw === undefined || raw === '') {
 				return applyDefaults && field.defaultValue !== undefined
@@ -391,6 +393,8 @@ const out: Record<string, unknown> = {};
 				return text;
 			}
 		}
+		case 'richText':
+			return raw ?? null;
 		default:
 			return String(raw ?? '');
 	}

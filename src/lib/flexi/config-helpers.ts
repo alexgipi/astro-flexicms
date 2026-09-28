@@ -123,6 +123,7 @@ const IMPLEMENTED_FIELD_TYPES = [
 	'select',
 	'array',
 	'blocks',
+	'richText',
 	'group',
 	'row',
 	'collapsible',

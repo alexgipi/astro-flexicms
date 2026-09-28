@@ -26,6 +26,7 @@ export const postgresColumnType = (field: CollectionField): string => {
 		case 'json':
 		case 'array':
 		case 'blocks':
+		case 'richText':
 		case 'group':
 			return 'JSONB';
 		case 'checkbox':
