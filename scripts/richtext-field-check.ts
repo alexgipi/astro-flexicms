@@ -50,31 +50,20 @@ assert.match(editor, /content:\s*toContent\(value\)/);
 assert.match(editor, /editable,/);
 // El contenido hardcodeado de la demo habría pisado el documento guardado.
 assert.doesNotMatch(editor, /svelte-counter-component<\/svelte-counter-component>/);
+console.log('[wiring] RichTextEditor emite getJSON() en onUpdate y monta el editor con toolbar y handle');
 
-// El `element` del BubbleMenu es obligatorio y tiene que existir cuando se crea el
-// editor: si el div queda dentro del `{#if}` del editor, llega `undefined`.
-assert.match(editor, /BubbleMenu\.configure\(\{[^}]*element:\s*bubbleMenu[^}]*\}\)/);
-const bloqueEditor = editor.match(/\{#if editor(?:State\.editor)?\}[\s\S]*?\{\/if\}/)?.[0];
-assert.ok(bloqueEditor, 'El editor debe seguir montándose tras crearse');
-assert.doesNotMatch(
-	bloqueEditor,
-	/bind:this=\{bubbleMenu\}/,
-	'El div del BubbleMenu no puede vivir dentro del {#if} del editor: en onMount todavía no existe',
-);
-assert.match(editor, /\{\/if\}[\s\S]*?<div bind:this=\{bubbleMenu\}/);
-console.log('[wiring] RichTextEditor emite getJSON() en onUpdate y monta el BubbleMenu con elemento real');
-
-// El menú flotante solo se abre sobre una selección de texto: el `DragHandle`
-// despacha un `NodeRangeSelection` al arrastrar, que no está vacía y lo abriría
-// sobre el bloque que se mueve.
-assert.match(editor, /shouldShow,?/);
+// El menú flotante va como componente del paquete y decide con `shouldShow`: solo
+// selección de texto real. El `DragHandle` despacha un `NodeRangeSelection` al
+// arrastrar, que no está vacía y lo abriría sobre el bloque que se mueve.
+assert.match(editor, /<BubbleMenu[\s\S]*?shouldShow=\{shouldShow\}/);
 assert.match(editor, /editor\.view\.dragging/);
 assert.match(editor, /!isTextSelection\(state\.selection\)/);
-// Y el div arranca oculto y posicionado: el plugin nunca lo oculta al montar.
-const bubbleCss = editor.match(/\.bubble-menu\s*\{[^}]*\}/)?.[0];
-assert.ok(bubbleCss, 'El div del BubbleMenu necesita su estado inicial');
-assert.match(bubbleCss, /position:\s*absolute/);
-assert.match(bubbleCss, /visibility:\s*hidden/);
+// El div arranca oculto y posicionado: el plugin solo escribe la posición de
+// forma asíncrona y nunca oculta el elemento al montar, así que sin esto se
+// pinta como un item más del grid, en el centro del editor.
+const bubble = await readFile(resolve('packages/richtext/src/BubbleMenu.svelte'), 'utf8');
+assert.match(bubble, /style="visibility: hidden;"/);
+assert.match(bubble, /element\.style\.visibility = 'hidden';\s*\n\s*element\.style\.position = 'absolute';/);
 console.log('[bubble-menu] solo con selección de texto y con estado inicial oculto/posicionado');
 
 // El campo es el puente: normaliza a null lo vacío y llama a oninput.

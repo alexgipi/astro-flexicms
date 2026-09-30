@@ -27,7 +27,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `RichTextField.svelte`: normaliza a `null` y avisa por `oninput`
 - [x] `RichTextEditor.svelte`: Tiptap sobre Svelte 5, emite `getJSON()` en cada cambio
 - [x] Toolbar configurable (`default` / `minimal` / `none` / lista explícita)
-- [x] Menú flotante (negrita, cursiva) y `DragHandle`
+- [x] Menú flotante y `DragHandle` como componentes de `@flexicms/richtext` (`<BubbleMenu>`, `<DragHandle>`)
 - [x] Menú flotante solo con selección de texto (la selección de nodo del `DragHandle` no lo abre) y con estado inicial oculto/posicionado
 - [x] `placeholder` del campo pasado al editor
 - [x] Montado desde `FieldRenderer` y conectado al draft de `DocForm` (persistencia real)

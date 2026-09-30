@@ -18,6 +18,7 @@ export { default as EditorContent } from './EditorContent.svelte';
 export { default as NodeViewWrapper } from './NodeViewWrapper.svelte';
 export { default as NodeViewContent } from './NodeViewContent.svelte';
 export { default as DragHandle } from './DragHandle.svelte';
+export { default as BubbleMenu } from './BubbleMenu.svelte';
 
 
 export {
