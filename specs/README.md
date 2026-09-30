@@ -33,7 +33,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; pendientes i18n/locks/permissions/tipos |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 35/36 (97%) |
-| [upload](upload/) | 3 | ⚠️ Core local implementado, con runtime de `disableAccessControl`/`generateURL`; sin adapters cloud |
+| [upload](upload/) | 3 | ⚠️ Core local + `@flexicms/storage-s3` implementados; quedan otros adapters cloud y `put` con streams |
 
 ## Detalle
 
@@ -141,9 +141,9 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [upload](upload/) | ✅ Storage local, Local API/REST multipart, serving protegido, Image Sizes, Admin, prefixes, conformance de adapters y runtime de `disableAccessControl`/`generateURL` | Packages cloud y controles para campos complejos | `pnpm test:uploads`, `pnpm test:uploads:prefixes`, `pnpm test:uploads:conformance`, `pnpm test:uploads:public-url`, `pnpm test:uploads:http` |
+| [upload](upload/) | ✅ Storage local, Local API/REST multipart, serving protegido, Image Sizes, Admin, prefixes, conformance de adapters y runtime de `disableAccessControl`/`generateURL` | Otros packages cloud y controles para campos complejos | `pnpm test:uploads`, `pnpm test:uploads:prefixes`, `pnpm test:uploads:conformance`, `pnpm test:uploads:public-url`, `pnpm test:uploads:http`, `pnpm test:storage-s3` |
 | [upload/filename-urls](upload/filename-urls/) | ✅ URLs de serving y rename | — | `pnpm test:uploads` |
-| [upload/storage-adapters](upload/storage-adapters/) | ✅ Contrato + adapter local en el core + suite de conformidad reutilizable (`scripts/lib/upload-conformance.ts`) + `generateURL` en runtime con opt-in | Packages cloud (`storage-s3`, `-gcs`, `-azure`, `-r2`, `-uploadthing`) y `put` con `ReadableStream` | `pnpm test:uploads:conformance`, `pnpm test:uploads:public-url` |
+| [upload/storage-adapters](upload/storage-adapters/) | ⚠️ Contrato + adapter local + `@flexicms/storage-s3` (S3/S3-compatible) + suite de conformidad y runtime de `generateURL` opt-in | Otros packages cloud y `put` con `ReadableStream` | `pnpm test:storage-s3`, `pnpm test:uploads:conformance`, `pnpm test:uploads:public-url` |
 
 ## Brechas transversales (sin spec propia todavía)
 

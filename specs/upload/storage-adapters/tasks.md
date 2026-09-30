@@ -2,23 +2,23 @@
 
 Checklist para `storage-adapters/spec.md`. El core y adapter local se rastrean en `../tasks.md`.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** parcial: contrato público `UploadStorageAdapter` y adapter local del core implementados, con suite de conformidad reutilizable en el core y con `generateURL` ya consumido en runtime bajo opt-in explícito. Paquetes externos pendientes.
+- **Última actualización:** 2026-09-30
+- **Estado:** contrato `UploadStorageAdapter`, storage local y `@flexicms/storage-s3` (AWS S3/S3-compatible) están implementados y verificados. La suite reutilizable (`scripts/lib/upload-conformance.ts`) cubre el ciclo del adapter S3 contra una API S3 mockeada; `generateURL` sigue bajo opt-in explícito (`pnpm test:uploads:public-url`). Los otros adapters cloud y `put` con `ReadableStream` siguen pendientes.
 
 ## Fase 1 — Contrato
 
 - [x] Definir/exportar `UploadStorageAdapter` y sus tipos públicos en core.
-- [ ] Añadir soporte de fuentes `ReadableStream` para `put`; el input actual es `UploadFileInput` con `Uint8Array`. `get` ya devuelve `ReadableStream`; queda validar cobertura de metadata del proveedor, variantes y errores. `generateURL` sí está conectado al runtime (A3.3), con `string | Promise<string>` y cache por clave.
+- [ ] Añadir soporte de fuentes `ReadableStream` para `put`; el input actual es `UploadFileInput` con `Uint8Array`. `get` ya devuelve `ReadableStream`; S3 ya prueba metadata y errores. `generateURL` está conectado al runtime (A3.3), con `string | Promise<string>` y cache por clave.
 - [x] Integrar adapter local como default sin depender de los packages externos.
 - [x] Añadir tests de conformidad del contrato adapter: suite reutilizable `runUploadConformance` en `scripts/lib/upload-conformance.ts`, ejecutada en `pnpm test:uploads:conformance` contra el storage local y un adapter externo en memoria (52/52). Cubre store/read/serving, bytes y `contentType`, `storageKey` no expuesto, prefijos, replace con limpieza, `removeUploadFile`, borrado en cascada, idempotencia ante objetos ausentes, guarda de adapter ajeno y contrato de `generateURL` incluido su consumo en runtime solo con opt-in. Cada package externo debe ejecutarla con su propia suite de mocks (Fase 4).
 - [x] Verificar el consumo de `generateURL` en runtime con opt-in explícito (`pnpm test:uploads:public-url`): `string` y `Promise<string>`, original y variantes, `302`/`308` en el proxy, `403` previo con `read` denegado y fallback a la ruta proxy.
 
 ## Fase 2 — Monorepo y S3
 
-- [ ] Crear `packages/storage-s3` como `@flexicms/storage-s3` con factory y options de AWS SDK v3.
-- [ ] Implementar `put/get/delete`, bucket/region/endpoint/credentials y soporte de S3-compatible.
-- [ ] Comprobar R2 vía S3 API con test de endpoint/config; no exigir credenciales en CI.
-- [ ] Añadir dependencia `workspace:*`, exports TS source, `typecheck` y tests mocked.
+- [x] Crear `packages/storage-s3` como `@flexicms/storage-s3` con factory y options de AWS SDK v3.
+- [x] Implementar `put/get/delete`, bucket/region/endpoint/credentials y soporte de S3-compatible.
+- [x] Comprobar la configuración para R2 vía S3 API con endpoint simulado, `region: 'auto'` y path-style; sin credenciales externas en CI.
+- [x] Añadir dependencia `workspace:*`, exports TS source, `typecheck` y tests.
 
 ## Fase 3 — Providers restantes
 
@@ -32,7 +32,7 @@ Cada package obtiene sus credentials de options/entorno del consumidor; no guard
 
 ## Fase 4 — Integración y verificación
 
-- [ ] Probar `put/get/delete` con adapters externos y route proxy; demostrar que access denegado no llama `get`. La suite `runUploadConformance` ya cubre el ciclo completo vía runtime para cualquier adapter, incluidos los guards de `storageAdapter`.
-- [ ] Probar errores de proveedor; la ausencia de objeto, el delete idempotente y la URL directa solo por opt-in ya están cubiertos en el core (`pnpm test:uploads:conformance` y `pnpm test:uploads:public-url`).
-- [ ] Al crear packages, ejecutar typecheck por package, typecheck raíz, tests afectados y build.
-- [ ] Documentar integración por proveedor en docs FlexiCMS después de que el API core se estabilice.
+- [x] Probar `put/get/delete` del adapter S3 y route proxy; se verifica que access denegado no invoca `get`. La suite `runUploadConformance` cubre el ciclo completo vía runtime y los guards de `storageAdapter`.
+- [x] Probar errores del proveedor S3; ausencia de objeto, delete idempotente y URL directa opt-in en `pnpm test:storage-s3` y `pnpm test:uploads:public-url`.
+- [x] Ejecutar typecheck del package S3, typecheck raíz y sus tests. El build se valida en esta fase.
+- [x] Documentar configuración e integración S3 en `packages/storage-s3/README.md`; documentar los demás providers al implementarlos.

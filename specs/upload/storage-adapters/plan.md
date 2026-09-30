@@ -2,8 +2,8 @@
 
 Plan de implementación de `spec.md`, separado del pipeline core de uploads.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** contrato `UploadStorageAdapter` y storage local están implementados en el core, con una suite de conformidad reutilizable (`scripts/lib/upload-conformance.ts`) que se ejecuta contra storage local y un adapter externo en memoria, y con `generateURL` consumido en runtime bajo opt-in explícito (`pnpm test:uploads:public-url`). No hay adapters cloud en `packages/`; su implementación y verificación siguen pendientes.
+- **Última actualización:** 2026-09-30
+- **Estado:** contrato `UploadStorageAdapter`, storage local y `@flexicms/storage-s3` (AWS S3/S3-compatible) están implementados y verificados. La suite reutilizable (`scripts/lib/upload-conformance.ts`) cubre el ciclo del adapter S3 contra una API S3 mockeada; `generateURL` sigue bajo opt-in explícito (`pnpm test:uploads:public-url`). Los otros adapters cloud y `put` con `ReadableStream` siguen pendientes.
 
 ## Estado actual
 
@@ -11,16 +11,16 @@ Plan de implementación de `spec.md`, separado del pipeline core de uploads.
 - El core declara y exporta `UploadStorageAdapter` en `src/lib/flexi/types.ts`; `put/get/delete` ya forman parte del contrato. `generateURL?` (`string | Promise<string>`) se consume en runtime solo con `disableAccessControl: true`, tanto en el original como en variantes; el proxy redirige con `302`/`308` tras validar el access `read`.
 - El adapter local y el ciclo básico de objetos viven en core como default; no crear un package artificial para el filesystem.
 - La implementación actual usa `Uint8Array` como input de archivo; el soporte end-to-end de streams que describe la spec no está completado.
-- No hay paquetes `@flexicms/storage-*` en `packages/`; el workspace sí contiene paquetes de email que pueden servir de referencia.
+- `packages/storage-s3` implementa `@flexicms/storage-s3`, basado en AWS SDK v3. Acepta opciones del cliente para endpoint S3-compatible y permite `publicURL` solo como capacidad opt-in.
 
 ## Enfoque
 
-1. **Completado parcialmente:** contrato público `UploadStorageAdapter` y operaciones `put/get/delete` existen; queda concretar compatibilidad de streams/metadata. La validación del contrato ya no está pendiente: `runUploadConformance` (`scripts/lib/upload-conformance.ts`, ejecutada en `pnpm test:uploads:conformance`) es el punto de entrada para cualquier package nuevo.
+1. **Completado parcialmente:** contrato público `UploadStorageAdapter` y operaciones `put/get/delete` existen; `put` aún no acepta streams. La validación del contrato ya no está pendiente: `runUploadConformance` (`scripts/lib/upload-conformance.ts`) también se ejecuta contra S3 simulado desde `pnpm test:storage-s3` y es el punto de entrada para cualquier package nuevo.
 2. **Completado:** storage local implementado en core como default, verificado con la misma suite de conformidad.
-3. **Pendiente:** crear paquetes independientes con factories específicas y tipos de options; los retornos deben ser asignables al tipo del core sin imports runtime.
-4. **Pendiente:** registrar cada package con `workspace:*` en la app y ejecutar sus typechecks/tests según el patrón de `specs/email/`.
+3. **Parcial:** `@flexicms/storage-s3` ya tiene factory y options específicas; quedan los demás providers.
+4. **Parcial:** S3 está registrado como dependencia `workspace:*` y tiene typecheck/tests; registrar los otros packages cuando se implementen.
 5. **Parcial:** el uso runtime de `generateURL` está decidido e implementado (opt-in explícito, `302`/`308` en el proxy, sin evadir access porque el proxy valida `read` antes de redirigir). Falta verificarlo con adapters externos reales.
-6. **Pendiente:** implementar providers por prioridad, usando SDK mocks en tests y variables de entorno para integración real.
+6. **Parcial:** S3 está implementado y probado con SDK real contra un endpoint S3 simulado. Siguen pendientes los otros providers; sus SDK tests usarán mocks y las integraciones reales serán opt-in por credenciales de entorno.
 
 ## Prioridad sugerida
 

@@ -35,6 +35,7 @@
     "test:uploads:prefixes": "tsx scripts/uploads-prefixes-test.ts",
     "test:uploads:conformance": "tsx scripts/uploads-conformance-test.ts",
     "test:uploads:public-url": "tsx scripts/uploads-public-url-test.ts",
+    "test:storage-s3": "tsx scripts/storage-s3-test.ts",
     "test:uploads:http": "tsx scripts/uploads-http-test.ts",
     "test:upload-field": "tsx scripts/upload-field-config-check.ts && tsx scripts/upload-field-runtime-test.ts && tsx scripts/upload-field-component-check.ts",
     "test:upload-field:local-api": "tsx scripts/upload-field-local-api-test.ts",
@@ -73,6 +74,7 @@
     "esbuild": true
   },
   "devDependencies": {
+    "@flexicms/storage-s3": "workspace:*",
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",
