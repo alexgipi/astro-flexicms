@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-53 specs en 11 áreas:
+57 specs en 12 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; pendientes i18n/locks/permissions/tipos |
+| [plugins](plugins/) | 4 | 📐 Spec de infraestructura de plugins de configuración y specs de S3, Redirects y Stripe; ninguna implementada como plugin |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 35/36 (97%) |
 | [upload](upload/) | 3 | ⚠️ Core local + `@flexicms/storage-s3` implementados; quedan otros adapters cloud y `put` con streams |
@@ -118,6 +119,15 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [local-api](local-api/) | ✅ CRUD, `joins`, uploads (`file`/`filePath`, `removeUploadFile`), `duplicate`/`duplicateFromID` y `findDistinct` | i18n, `overrideLock`, `permissions` en `auth`, tipos generados | `pnpm test:local-api` (132/132) |
+
+### plugins
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [plugins](plugins/) | 📐 Contrato propuesto para plugins síncronos de transformación en `defineConfig` | Implementar tipo, pipeline, orden, composición y tests | Tests de plugins (pendientes), `pnpm typecheck`, `pnpm build` |
+| [plugins/storage-s3](plugins/storage-s3/) | 📐 Wrapper multi-colección propuesto sobre `@flexicms/storage-s3`; adapter directo ya existe | Sistema de plugins y factory `s3Storage` | `pnpm test:storage-s3` + tests plugin (pendientes) |
+| [plugins/redirects](plugins/redirects/) | 📐 Spec propuesta | Package/colección de reglas; sin runtime redirect | Tests del plugin (pendientes) |
+| [plugins/stripe](plugins/stripe/) | 📐 Spec propuesta para REST allowlisted y webhooks firmados | Package, endpoints y tests seguros offline; sync bidireccional diferido | Tests del plugin (pendientes) |
 
 ### queries
 
