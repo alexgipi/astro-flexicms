@@ -11,6 +11,17 @@ export interface ToolbarItem {
 	label: string;
 	/** Nombre del comando de Tiptap, tal cual está en `editor.commands`. */
 	command: string;
+
+	/**
+	 * Atributos del comando, para los que están parametrizados.
+	 *
+	 * No basta con el nombre del comando: `toggleHeading` lee `attributes.level` y
+	 * sin este objeto revienta. Va aparte de `command` porque el comando se sigue
+	 * nombrando por su clave en `editor.commands` —que es lo que mira `hasCommand`—,
+	 * pero el argumento se le pasa a la llamada.
+	 */
+	options?: Record<string, unknown>;
+
 	kind?: 'toggle' | 'separator';
 	/**
 	 * Estado activo. Por defecto `editor.isActive(id)`, que es lo correcto para
@@ -31,7 +42,8 @@ export interface ToolbarItem {
 
 export const DEFAULT_TOOLBAR: ToolbarItem[] = [
 	{ id: 'paragraph', label: 'Párrafo', command: 'setParagraph' },
-	{ id: 'heading', label: 'Título', command: 'toggleHeading', isActive: (e) => e.isActive('heading') },
+	{ id: 'h1', label: 'Título', command: 'toggleH1', options: { level: 1 }, isActive: (e) => e.isActive('h1', { level: 1 }) },
+	{ id: 'h2', label: 'Subtítulo', command: 'toggleH2', options: { level: 2 }, isActive: (e) => e.isActive('h2', { level: 2 }) },
 	{ id: 'bold', label: 'Negrita', command: 'toggleBold' },
 	{ id: 'italic', label: 'Cursiva', command: 'toggleItalic' },
 	{ id: 'strike', label: 'Tachado', command: 'toggleStrike' },
@@ -78,20 +90,33 @@ export function hasCommand(editor: Editor, command: string): boolean {
  * ¿Se puede ejecutar el comando **ahora**, con la selección actual?
  *
  * En Tiptap 3 `editor.can()` no toma argumentos: devuelve un objeto con una función
- * por comando, y solo con los que están registrados. Es el predicado de
- * `ToolbarItem.isAvailable`, así que quien lo usa **sí sabe** qué atributos espera
- * el comando; aquí no se intenta adivinarlo (ver `isAvailable`).
+ * por comando, y solo con los que están registrados. Cada función sí recibe los
+ * atributos del comando, que es lo que hace falta para los parametrizados
+ * (`toggleHeading({ level })`), así que se le pasan tal cual.
  */
-export function canRunCommand(editor: Editor, command: string): boolean {
-	const comandos = editor.can() as unknown as Record<string, (() => boolean) | undefined>;
-	return comandos[command]?.() ?? false;
+export function canRunCommand(
+	editor: Editor,
+	command: string,
+	options?: Record<string, unknown>
+): boolean {
+	const comandos = editor.can() as unknown as Record<
+		string,
+		((options?: Record<string, unknown>) => boolean) | undefined
+	>;
+	return comandos[command]?.(options) ?? false;
 }
 
-/** Ejecuta un comando por nombre. El `focus()` es lo que deja el cursor donde estaba. */
-export function runCommand(editor: Editor, command: string): void {
+/**
+ * Ejecuta un comando por nombre. El `focus()` es lo que deja el cursor donde estaba.
+ *
+ * Los atributos van como argumento de la llamada, no encadenados: un comando
+ * parametrizado es un único comando con un objeto de atributos, así que `runCommand`
+ * llama al de `command` y le pasa `options`.
+ */
+export function runCommand(editor: Editor, command: string, options?: Record<string, unknown>): void {
 	const cadena = editor.chain().focus() as unknown as Record<
 		string,
-		(() => { run: () => boolean }) | undefined
+		((options?: Record<string, unknown>) => { run: () => boolean }) | undefined
 	>;
-	cadena[command]?.().run();
+	cadena[command]?.(options).run();
 }

@@ -7,7 +7,7 @@
 	import SelectField from './SelectField.svelte';
 	import RadioField from './RadioField.svelte';
 	import JsonField from './JsonField.svelte';
-	import RichTextField from './RichTextField.svelte';
+	import RichTextField from './RichText/field/RichTextField.svelte';
 	import PointField from './PointField.svelte';
 	import ArrayEditor from './ArrayEditor.svelte';
 	import BlockEditor from './BlockEditor.svelte';

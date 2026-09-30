@@ -23,9 +23,6 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@flexicms/tiptap-svelte": "workspace:*"
-  },
   "peerDependencies": {
     "@tiptap/core": "3.31.3",
     "@tiptap/pm": "3.31.3",
@@ -35,6 +32,10 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@testing-library/svelte": "^5.4.2",
     "@tiptap/core": "3.31.3",
+    "@tiptap/extension-bubble-menu": "^3.31.3",
+    "@tiptap/extension-drag-handle": "^3.31.3",
+    "@tiptap/extension-heading": "^3.31.3",
+    "@tiptap/extension-placeholder": "^3.31.3",
     "@tiptap/pm": "3.31.3",
     "@tiptap/starter-kit": "3.31.3",
     "@types/node": "^26.4.1",

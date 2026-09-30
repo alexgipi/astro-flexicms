@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { docToPlainText, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
-    import RichTextEditor from '../../../packages/richtext/src/RichTextEditor.svelte';
+    import RichTextEditor from '../editor/RichTextEditor.svelte';
 
 	interface Props {
 		value?: unknown;
@@ -37,7 +37,7 @@
 	.rtf {
 		position: relative;
 		display: grid;
-		padding: var(--admin-space-2);
+		/*padding: var(--admin-space-2);*/
 		border: 1px solid var(--admin-border);
 		border-radius: var(--admin-radius-sm);
 		background: var(--admin-bg);

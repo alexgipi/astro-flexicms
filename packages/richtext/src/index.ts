@@ -10,8 +10,21 @@
  * El camino de servidor es la entrada `./server`, que sí puede usarse desde una
  * ruta de API porque no arrastra Tiptap ni el binding.
  */
-export { default as RichTextEditor } from './RichTextEditor.svelte';
-export { DEFAULT_TOOLBAR, MINIMAL_TOOLBAR } from './toolbar';
+export { default as EditorToolbar } from './EditorToolbar.svelte';
+export { default as createEditor } from './createEditor';
+export { default as SvelteRenderer } from './SvelteRenderer';
+export { default as SvelteNodeViewRenderer } from './SvelteNodeViewRenderer.svelte';
+export { default as EditorContent } from './EditorContent.svelte';
+export { default as NodeViewWrapper } from './NodeViewWrapper.svelte';
+export { default as NodeViewContent } from './NodeViewContent.svelte';
+export { default as DragHandle } from './DragHandle.svelte';
+
+
+export {
+  DEFAULT_TOOLBAR,
+  MINIMAL_TOOLBAR,
+  canRunCommand, hasCommand, resolveToolbar, runCommand
+} from './toolbar';
 export type { Toolbar, ToolbarItem, ToolbarMode } from './toolbar';
 export { docToPlainText, isEmptyDoc, isRichTextDoc, plainTextToDoc } from './doc';
 export type { RichTextDoc } from './doc';
