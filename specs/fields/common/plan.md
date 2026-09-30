@@ -33,7 +33,7 @@ Las brechas de las Fases 0–7 están resueltas para campos planos, anidados y d
 
 1. ~~Exponer la operación `duplicate` en la Local API para que `beforeDuplicate` sea alcanzable.~~ **Resuelto** (local-api L14.3/Fase 11).
 2. Opciones visuales de layout (`width`, `position`).
-3. Completar `relationship`, `upload`, `richText` y los campos dependientes según sus roadmaps.
+3. Completar `relationship`, `upload` y los pendientes de `richText` (validación, MongoDB, `editor.features`, `blocks`) según sus roadmaps.
 
 ## Orden sugerido
 

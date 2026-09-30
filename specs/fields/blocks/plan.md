@@ -51,8 +51,8 @@ Pendientes actuales:
 ## Siguiente orden de trabajo
 
 1. Validar manualmente el editor de bloques en el Admin.
-2. Implementar el modelo JSON mínimo de `richText` y su validación.
-3. Añadir persistencia JSONB/Mongo para `richText`.
+2. ~~Implementar el modelo JSON mínimo de `richText` y su validación.~~ **Modelo hecho** (2026-09-30, formato ProseMirror en `../rich-text/spec.md` R2); su validación sigue pendiente.
+3. ~~Añadir persistencia JSONB/Mongo para `richText`.~~ **JSONB hecha** (2026-09-30); Mongo sigue pendiente.
 4. Integrar el nodo `block` reutilizando `BlockEditor` y las reglas de `blocks`.
 
 ## Riesgos

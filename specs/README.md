@@ -28,7 +28,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
 | [database](database/) | 1 | ⚠️ 5/17 opciones del adapter Postgres |
 | [email](email/) | 1 | ✅ 100% implementado |
-| [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 22/23 tipos implementados; falta `richText` |
+| [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; pendientes i18n/locks/permissions/tipos |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
@@ -92,9 +92,9 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/upload](fields/upload/) | ✅ Tipo, persistencia, picker/modal | Tipos requeridos complejos (bloqueados por diseño) | `pnpm test:upload-field*` |
 | [fields/relationship](fields/relationship/) | ✅ Simple/polimórfica + picker Admin | Pruebas HTTP/UI del picker, round-trip PG/Mongo, migración simple→polimórfica | `pnpm test:relationship` |
 | [fields/relationship/relationship-migrations](fields/relationship/relationship-migrations/) | 📐 Propuesta, no implementada | Detección de drift y migración scoped en el Admin | `pnpm db:migrate-hasmany-arrays` (global) |
-| [fields/rich-text](fields/rich-text/) | ❌ **Único tipo sin implementar** (solo el tipo en la unión) | Documento JSON, persistencia, validación, editor, integración con `blocks` | — |
+| [fields/rich-text](fields/rich-text/) | ⚠️ Editor Tiptap + persistencia JSONB + formato ProseMirror | Validación/`required`, MongoDB, `editor.features`, render fuera del Admin, integración con `blocks` | `pnpm test:richtext` |
 | [fields/array](fields/array/) | ✅ Fases 1–5 | — | `pnpm test:oleada` |
-| [fields/blocks](fields/blocks/) | ⚠️ Núcleo + `blockReferences`/`filterOptions` | Fase 6 (integración con `richText`), validación manual de la UI | `pnpm test:oleada` |
+| [fields/blocks](fields/blocks/) | ⚠️ Núcleo + `blockReferences`/`filterOptions` | Fase 6 (nodo `block` embebido en `richText`), validación manual de la UI | `pnpm test:oleada` |
 | [fields/group](fields/group/) | ✅ | — | `pnpm test:oleada` |
 | [fields/tabs](fields/tabs/) | ⚠️ Núcleo implementado | UI fina de pestañas | `pnpm test:oleada` |
 | [fields/row](fields/row/) | ✅ Transparente a datos | Suma exacta de `width` = 100% (UI fina) | `pnpm test:oleada` |

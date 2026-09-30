@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
-- **Última actualización:** 2026-09-27
-- **Estado:** infraestructura común implementada (23 tipos en la unión discriminada, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). Pendientes transversales: layout (`width`/`position`), `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados. El único tipo sin implementar es `richText` (ver R10).
+- **Última actualización:** 2026-09-30
+- **Estado:** infraestructura común implementada (23 tipos en la unión discriminada, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). Pendientes transversales: layout (`width`/`position`), `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
 
 ## Contexto
 
@@ -118,7 +118,7 @@ type Field =
 | `filterOptions` (relationship) | UI de filtrado de opciones / endpoint de candidatos. `blocks` ya está implementado. |
 | `blockReferences` (blocks) | Implementado para bloques definidos a nivel global; queda pendiente únicamente su integración con `richText`. |
 | queries geo (`point`) | capa de queries (near/within). |
-| editor rich text (`richText`) | integración de editor (Lexical u otro) + blocks. |
+| editor rich text (`richText`) | Tiptap/Svelte implementado con persistencia JSONB; pendiente `editor.features`, render fuera del Admin y nodos `block` embebidos. |
 
 ### R9 — Fuera de scope
 
@@ -143,7 +143,7 @@ type Field =
 | `radio` | `../radio/` | `radio.md` | ✅ (2026-09-19) | Oleada A; `admin.layout` |
 | `select` | `../select/` | `select.md` | ✅ (2026-09-19) | Oleada A; single + `hasMany`; `isSearchable` pendiente |
 | `point` | `../point/` | `point.md` | ✅ implementado (2026-09-27) | consultas geo en `../../queries/geo-operators/` y `../../queries/geo-nested/` |
-| `richText` | `../rich-text/` | `rich-text.md` | ⚠️ tipo declarado, sin implementar | formato de documento, editor e integración con `blocks` pendientes |
+| `richText` | `../rich-text/` | `rich-text.md` | ⚠️ editor + persistencia (2026-09-30) | formato ProseMirror (R2) y Admin (R5) implementados; validación/`required`, MongoDB, `editor.features`, render público y `blocks` pendientes |
 | `relationship` | `../relationship/` | `relationship.md` | ✅ implementado (2026-09-27) | simple/polimórfico, `hasMany`, picker Admin; faltan pruebas HTTP/UI del picker y round-trip en PostgreSQL/MongoDB |
 | `array` | `../array/` | `array.md` | ✅ núcleo implementado | mejoras específicas pendientes |
 | `blocks` | `../blocks/` | `blocks.md` | ⚠️ núcleo implementado | integración con `richText` pendiente (Fase 6) |

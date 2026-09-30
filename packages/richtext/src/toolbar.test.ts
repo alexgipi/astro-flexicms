@@ -12,12 +12,20 @@ import {
 	runCommand,
 	type ToolbarItem,
 } from './toolbar';
+import { HEADINGS } from './extensions/Headings';
 
 function crearEditor() {
 	const element = document.createElement('div');
 	document.body.appendChild(element);
 
-	return new Editor({ element, extensions: [StarterKit], content: '<p>hola</p>' });
+	// `StarterKit` con `heading: false` + los nodos de título del paquete: es el schema
+	// real del editor. Con el `heading` de `StarterKit` los botones de título ni aparecen,
+	// porque `toggleH1`/`toggleH2` no existen en `editor.commands`.
+	return new Editor({
+		element,
+		extensions: [StarterKit.configure({ heading: false }), ...HEADINGS],
+		content: '<p>hola</p>',
+	});
 }
 
 /**
@@ -67,7 +75,7 @@ describe('hasCommand', () => {
 		const editor = crearEditor();
 
 		expect(hasCommand(editor, 'toggleBold')).toBe(true);
-		expect(hasCommand(editor, 'toggleHeading')).toBe(true);
+		expect(hasCommand(editor, 'toggleH1')).toBe(true);
 		expect(hasCommand(editor, 'setHorizontalRule')).toBe(true);
 	});
 
@@ -96,13 +104,15 @@ describe('runCommand', () => {
 	it('pasa los atributos a los comandos parametrizados', () => {
 		const editor = crearEditor();
 
+		// `toggleCodeBlock` es parametrizado (`language`). Los títulos ya no sirven
+		// para esto: `toggleH1`/`toggleH2` no reciben atributos porque los niveles son nodos.
 		editor.commands.selectAll();
-		runCommand(editor, 'toggleHeading', { level: 2 });
+		runCommand(editor, 'toggleCodeBlock', { language: 'ts' });
 
 		const nodo = editor.getJSON().content?.[0];
 
-		expect(nodo?.type).toBe('heading');
-		expect(nodo?.attrs?.level).toBe(2);
+		expect(nodo?.type).toBe('codeBlock');
+		expect(nodo?.attrs?.language).toBe('ts');
 	});
 
 	it('no revienta si el comando no existe', () => {
@@ -111,24 +121,20 @@ describe('runCommand', () => {
 		expect(() => runCommand(editor, 'insertTable')).not.toThrow();
 	});
 
-	it('aplica el nivel que declara el item de título de DEFAULT_TOOLBAR', () => {
-		for (const [id, level] of [
-			['heading-1', 1],
-			['heading-2', 2],
-		] as const) {
+	it('aplica el nodo de título que declara el item de DEFAULT_TOOLBAR', () => {
+		for (const id of ['h1', 'h2'] as const) {
 			const editor = crearEditor();
 			const titulo = item(id);
 
-			expect(titulo.options).toEqual({ level });
+			// Los niveles son nodos (`h1`, `h2`), no `heading` con `attrs.level`:
+			// el comando no lleva atributos y `options` no aporta nada.
+			expect(titulo.options).toBeUndefined();
 			expect(titulo.isActive?.(editor)).toBe(false);
 
 			editor.commands.selectAll();
-			runCommand(editor, titulo.command, titulo.options);
+			runCommand(editor, titulo.command);
 
-			const nodo = editor.getJSON().content?.[0];
-
-			expect(nodo?.type).toBe('heading');
-			expect(nodo?.attrs?.level).toBe(level);
+			expect(editor.getJSON().content?.[0]?.type).toBe(id);
 
 			alInteriorDelPrimero(editor);
 			expect(titulo.isActive?.(editor)).toBe(true);

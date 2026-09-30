@@ -1,22 +1,26 @@
 /**
  * Formato de documento del campo `richText`.
  *
- * El formato persistido es el JSON de ProseMirror (R2.1) y vive aquí, no en el
- * componente, para que el contrato de persistencia no dependa del editor que lo
- * genera: el editor provisional de la Fase 0 y el `Editor` de Tiptap de F2 escriben
- * el mismo tipo, y el campo no lo sabe.
+ * El formato persistido es el JSON de ProseMirror (R2.1): exactamente el
+ * `editor.getJSON()` del editor, sin traducción intermedia. Eso ata el contrato
+ * de persistencia al schema del editor —los nombres de nodo y mark son contrato
+ * (R2.4)— y por eso el tipo se declara aquí, en el camino de servidor, y no dentro
+ * del componente: el campo, la Local API y la columna JSONB dependen de este módulo
+ * y no de Tiptap.
  *
- * Los conversores de texto plano son la lectura **degradada**: de un documento con
- * `heading`, `bold` o `block` solo se obtiene su texto, porque aquí no hay schema de
- * nodos. Es exactamente lo que necesita un placeholder, un `title` derivado o la
- * degradación a textarea del Admin, y no pretende ser el formato de ida y vuelta.
- * Lo que sí va y vuelve sin pérdida es el documento, por el editor que lo produzca.
+ * Los conversores de texto plano son la lectura **degradada** (R2.5): de un
+ * documento con `h1`, `bold` o un bloque futuro solo se obtiene su texto, porque
+ * aquí no hay schema de nodos. Es exactamente lo que necesita un placeholder, un
+ * `title` derivado o la degradación a textarea del Admin, y no pretende ser el
+ * formato de ida y vuelta. Lo que sí va y vuelve sin pérdida es el documento, por
+ * el editor que lo produzca.
  */
 
 /**
- * Documento almacenado por el campo `richText`. Es el JSON de ProseMirror, que
- * es lo que produce el editor; se declara aquí para que el contrato de
- * persistencia no dependa del editor que lo genera.
+ * Documento almacenado por el campo `richText`: el JSON de ProseMirror que produce
+ * el editor. Se declara con la forma mínima (`content` sin tipar) porque el schema
+ * completo vive en el paquete del navegador; esta es la forma que necesitan el
+ * servidor, la API y la base de datos.
  */
 export interface RichTextDoc {
 	type: 'doc';
@@ -90,10 +94,9 @@ function esVacio(node: unknown): boolean {
  *
  * Un `Editor` recién montado no emite `null`: `getJSON()` devuelve
  * `{ type: 'doc', content: [{ type: 'paragraph' }] }`. Emitir eso como valor de un
- * campo cuyo `emptyValue` es `null` rompería dos cosas del contrato de R3: el
- * documento vacío dejaría de ser indistinguishable del ausente, y `required` no
- * podría rechazarlo. Por eso `onupdate` normaliza a `null` lo que no tiene
- * contenido.
+ * campo cuyo `emptyValue` es `null` rompería dos cosas del contrato: el documento
+ * vacío dejaría de ser distinguible del ausente, y `required` no podría rechazarlo
+ * (R2.2, R4.2). Por eso `onupdate` normaliza a `null` lo que no tiene contenido.
  *
  * La comprobación es conservadora: un documento con una imagen o con el nodo `block`
  * no tiene texto pero **sí** tiene contenido, y se emite entero.

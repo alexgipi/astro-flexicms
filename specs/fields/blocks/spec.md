@@ -139,7 +139,7 @@ const CtaBlock: Block = {
 - [x] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable en el header respetando `disableBlockName`), reordenar (`isSortable`).
 - [x] `blockReferences` evaluados con sus implicaciones (singleton, access única).
 - [ ] Validación manual del flujo completo en el Admin.
-- [ ] Integración con `richText` (bloques embebidos) cuando su spec se implemente.
+- [ ] Integración con `richText` (bloques embebidos): el editor de `richText` ya está implementado (`../rich-text/` R5); falta el nodo `block` y su render.
 
 ## Decisiones de UI
 

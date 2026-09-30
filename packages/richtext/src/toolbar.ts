@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 
 export type ToolbarMode = 'default' | 'minimal' | 'none';
 
-/** `false` equivale a `'none'`. Una lista explícita manda sobre el modo (R4.2). */
+/** `false` equivale a `'none'`. Una lista explícita manda sobre el modo (spec `fields/rich-text` R5.3). */
 export type Toolbar = ToolbarMode | false | ToolbarItem[];
 
 export interface ToolbarItem {
@@ -42,8 +42,9 @@ export interface ToolbarItem {
 
 export const DEFAULT_TOOLBAR: ToolbarItem[] = [
 	{ id: 'paragraph', label: 'Párrafo', command: 'setParagraph' },
-	{ id: 'h1', label: 'Título', command: 'toggleH1', options: { level: 1 }, isActive: (e) => e.isActive('h1', { level: 1 }) },
-	{ id: 'h2', label: 'Subtítulo', command: 'toggleH2', options: { level: 2 }, isActive: (e) => e.isActive('h2', { level: 2 }) },
+	// `toggleH1`/`toggleH2` no llevan atributos: los niveles son nodos (`h1`, `h2`), no `heading`.
+	{ id: 'h1', label: 'Título', command: 'toggleH1', isActive: (e) => e.isActive('h1') },
+	{ id: 'h2', label: 'Subtítulo', command: 'toggleH2', isActive: (e) => e.isActive('h2') },
 	{ id: 'bold', label: 'Negrita', command: 'toggleBold' },
 	{ id: 'italic', label: 'Cursiva', command: 'toggleItalic' },
 	{ id: 'strike', label: 'Tachado', command: 'toggleStrike' },

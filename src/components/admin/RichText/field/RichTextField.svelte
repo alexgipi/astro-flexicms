@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { docToPlainText, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
-    import RichTextEditor from '../editor/RichTextEditor.svelte';
+	import { isEmptyDoc, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
+	import RichTextEditor from '../editor/RichTextEditor.svelte';
 
 	interface Props {
 		value?: unknown;
 		disabled?: boolean;
 		id?: string;
+		placeholder?: string;
 		oninput?: (raw: unknown) => void;
 	}
 
@@ -13,24 +14,35 @@
 		value = null,
 		disabled = false,
 		id = undefined,
+		placeholder = undefined,
 		oninput = undefined,
 	}: Props = $props();
 
 	const doc = $derived(isRichTextDoc(value) ? (value as RichTextDoc) : null);
-	const isEmpty = $derived(doc === null || docToPlainText(doc) === '');
+	const isEmpty = $derived(isEmptyDoc(doc));
 
-	const PLACEHOLDER = 'Escribe aquí…';
+	/**
+	 * Normaliza el doc que sale del editor a lo que se guarda.
+	 *
+	 * Un editor recién montado devuelve `{ type: 'doc', content: [{ type: 'paragraph' }] }`,
+	 * que no es lo mismo que "no hay valor": por eso un doc vacío se emite como `null`
+	 * y así `required` puede distinguirlo de un documento presente pero sin contenido.
+	 * `docToPlainText` no sirve para esto (degrada a texto y no ve nodos sin texto).
+	 */
+	function handleUpdate(raw: RichTextDoc) {
+		const next = isRichTextDoc(raw) ? raw : null;
+		oninput?.(isEmptyDoc(next) ? null : next);
+	}
 </script>
 
-<div class="rtf" aria-disabled={disabled}>
-	<!-- {#if isEmpty}
-		<p class="rtf-placeholder" aria-hidden="true">{PLACEHOLDER}</p>
-	{/if} -->
-
-	<!-- <pre>
-	     {JSON.stringify(doc, null, 2)}
-	</pre> -->
-	<RichTextEditor></RichTextEditor>
+<div class="rtf" aria-disabled={disabled} data-empty={isEmpty}>
+	<RichTextEditor
+		value={doc}
+		editable={!disabled}
+		{id}
+		{placeholder}
+		onupdate={handleUpdate}
+	/>
 </div>
 
 <style>
@@ -51,20 +63,5 @@
 	.rtf[aria-disabled='true'] {
 		opacity: 0.6;
 		cursor: not-allowed;
-	}
-
-	/* El placeholder se retira al enfocar, en lugar de depender de `:empty` sobre un editor que el navegador repinta. */
-	.rtf-placeholder {
-		position: absolute;
-		top: var(--admin-space-2);
-		left: var(--admin-space-2);
-		margin: 0;
-		color: var(--admin-fg-muted);
-		font-size: 0.9rem;
-		pointer-events: none;
-	}
-
-	.rtf:focus-within .rtf-placeholder {
-		display: none;
 	}
 </style>

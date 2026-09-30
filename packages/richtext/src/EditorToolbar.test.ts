@@ -6,12 +6,18 @@ import { tick } from 'svelte';
 
 import EditorToolbar from './EditorToolbar.svelte';
 import { DEFAULT_TOOLBAR, MINIMAL_TOOLBAR, type Toolbar } from './toolbar';
+import { HEADINGS } from './extensions/Headings';
 
 function crearEditor() {
 	const element = document.createElement('div');
 	document.body.appendChild(element);
 
-	return new Editor({ element, extensions: [StarterKit], content: '<p>hola</p>' });
+	// Schema real del editor: `StarterKit` sin `heading` + los nodos `h1`…`h6`.
+	return new Editor({
+		element,
+		extensions: [StarterKit.configure({ heading: false }), ...HEADINGS],
+		content: '<p>hola</p>',
+	});
 }
 
 /** Coloca el cursor dentro del primer nodo, para que `isActive` tenga algo que mirar. */
@@ -95,10 +101,8 @@ describe('EditorToolbar', () => {
 		screen.getByTitle('Subtítulo').click();
 		await tick();
 
-		const nodo = editor.getJSON().content?.[0];
-
-		expect(nodo?.type).toBe('heading');
-		expect(nodo?.attrs?.level).toBe(2);
+		// El subtítulo es el nodo `h2`, no `heading` con `attrs.level`.
+		expect(editor.getJSON().content?.[0]?.type).toBe('h2');
 	});
 
 	it('deja de suscribirse a las transacciones al destruirse', async () => {

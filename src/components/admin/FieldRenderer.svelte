@@ -384,6 +384,7 @@
 					id={controlId}
 					value={value}
 					disabled={disabled}
+					placeholder={field.placeholder}
 					oninput={(v) => emit(v)}
 				/>
 			{:else if field.type === 'join'}
