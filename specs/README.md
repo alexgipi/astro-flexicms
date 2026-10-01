@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-57 specs en 12 áreas:
+58 specs en 12 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; pendientes i18n/locks/permissions/tipos |
-| [plugins](plugins/) | 4 | 📐 Spec de infraestructura de plugins de configuración y specs de S3, Redirects y Stripe; ninguna implementada como plugin |
+| [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 35/36 (97%) |
 | [upload](upload/) | 3 | ⚠️ Core local + `@flexicms/storage-s3` implementados; quedan otros adapters cloud y `put` con streams |
@@ -91,7 +91,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/select](fields/select/) | ✅ single + `hasMany` | `isSearchable` (documentado, sin UI) | `pnpm test:oleada:a` |
 | [fields/point](fields/point/) | ✅ Con capa geo | — | `pnpm test:geo` |
 | [fields/upload](fields/upload/) | ✅ Tipo, persistencia, picker/modal | Tipos requeridos complejos (bloqueados por diseño) | `pnpm test:upload-field*` |
-| [fields/relationship](fields/relationship/) | ✅ Simple/polimórfica + picker Admin | Pruebas HTTP/UI del picker, round-trip PG/Mongo, migración simple→polimórfica | `pnpm test:relationship` |
+| [fields/relationship](fields/relationship/) | ✅ Simple/polimórfica + picker Admin para collections/globals; regresión HTTP de globals | Cobertura HTTP/UI completa, round-trip PG/Mongo, migración simple→polimórfica | `pnpm test:relationship`, `pnpm test:endpoints` |
 | [fields/relationship/relationship-migrations](fields/relationship/relationship-migrations/) | 📐 Propuesta, no implementada | Detección de drift y migración scoped en el Admin | `pnpm db:migrate-hasmany-arrays` (global) |
 | [fields/rich-text](fields/rich-text/) | ⚠️ Editor Tiptap + persistencia JSONB + formato ProseMirror | Validación/`required`, MongoDB, `editor.features`, render fuera del Admin, integración con `blocks` | `pnpm test:richtext` |
 | [fields/array](fields/array/) | ✅ Fases 1–5 | — | `pnpm test:oleada` |
@@ -100,7 +100,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/tabs](fields/tabs/) | ⚠️ Núcleo implementado | UI fina de pestañas | `pnpm test:oleada` |
 | [fields/row](fields/row/) | ✅ Transparente a datos | Suma exacta de `width` = 100% (UI fina) | `pnpm test:oleada` |
 | [fields/collapsible](fields/collapsible/) | ✅ Transparente a datos | — | `pnpm test:oleada` |
-| [fields/ui](fields/ui/) | ✅ Solo presentación, HTML con allowlist | `admin.components.*` fuera de scope | `pnpm test:fields:option2` |
+| [fields/ui](fields/ui/) | ⚙️ HTML allowlist y link HTTPS declarativo implementados | QA manual del link en navegador | `pnpm test:fields:option2` |
 | [fields/join](fields/join/) | ✅ Resuelto en la Local API | — | `pnpm test:joins` |
 | [fields/default-fields](fields/default-fields/) | ⚠️ `id`/`createdAt`/`updatedAt`/auth/upload | `deletedAt` (trash) y `_status` (drafts): sin features que las respalden | `pnpm test:local-api` |
 
@@ -124,10 +124,11 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [plugins](plugins/) | 📐 Contrato propuesto para plugins síncronos de transformación en `defineConfig` | Implementar tipo, pipeline, orden, composición y tests | Tests de plugins (pendientes), `pnpm typecheck`, `pnpm build` |
-| [plugins/storage-s3](plugins/storage-s3/) | 📐 Wrapper multi-colección propuesto sobre `@flexicms/storage-s3`; adapter directo ya existe | Sistema de plugins y factory `s3Storage` | `pnpm test:storage-s3` + tests plugin (pendientes) |
-| [plugins/redirects](plugins/redirects/) | 📐 Spec propuesta | Package/colección de reglas; sin runtime redirect | Tests del plugin (pendientes) |
-| [plugins/stripe](plugins/stripe/) | 📐 Spec propuesta para REST allowlisted y webhooks firmados | Package, endpoints y tests seguros offline; sync bidireccional diferido | Tests del plugin (pendientes) |
+| [plugins](plugins/) | ✅ Pipeline síncrono y composición verificados con Stripe y Messages | Plugins S3 y Redirects (diferidos) | `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm test:plugin-messages`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+| [plugins/storage-s3](plugins/storage-s3/) | 📐 Wrapper multi-colección propuesto sobre `@flexicms/storage-s3`; adapter directo ya existe | Factory `s3Storage`, selección de colecciones y tests | `pnpm test:storage-s3` + tests plugin (pendientes) |
+| [plugins/redirects](plugins/redirects/) | 📐 Spec propuesta sobre el core de plugins disponible | Package/colección de reglas; sin runtime redirect | Tests del plugin (pendientes) |
+| [plugins/messages](plugins/messages/) | ✅ Plugin demostrador añade `messages` y sus campos; relación a `users` validada | — | `pnpm test:plugin-messages`, typecheck, `pnpm test`, `pnpm build` |
+| [plugins/stripe](plugins/stripe/) | ✅ Nested REST/`stripeProxy`, sync customers/products, webhooks y link Admin Svelte | Checkout/carrito lo valida la aplicación; sync limitado a customers/products | `pnpm test:plugin-stripe`, `pnpm test`, `pnpm typecheck`, `pnpm build` |
 
 ### queries
 

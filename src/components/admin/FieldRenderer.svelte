@@ -80,6 +80,8 @@
 
 	const getOwnerCollection = getContext<(() => string) | undefined>('flexicms:ownerCollection');
 	const ownerCollection = getOwnerCollection?.() ?? '';
+	const getOwnerGlobal = getContext<(() => string) | undefined>('flexicms:ownerGlobal');
+	const ownerGlobal = getOwnerGlobal?.() ?? '';
 	const operation = $derived(mode === 'create' ? 'create' : 'update');
 
 	const visible = $derived(evalFieldCondition(field, data, sibling, operation, path));
@@ -180,7 +182,7 @@
 			<TabsField {field} basePath={containerBase} {sibling} {data} {mode} {id} {disabled} {errors} {oninput} {autogenActive} {onAutogenToggle} {onSourceSlug} {liveValidate} />
 		{/if}
 	{:else if field.type === 'ui'}
-		<UIField {field} />
+		<UIField {field} {data} />
 	{:else}
 	<div class="fr">
 		<FieldWrapper
@@ -327,6 +329,7 @@
 						{id}
 						{disabled}
 						{ownerCollection}
+						{ownerGlobal}
 						oninput={(p, next) => emit(next)}
 					/>
 				{:else}

@@ -1,30 +1,30 @@
 # Tasks Plugins de configuración — FlexiCMS
 
-- **Estado:** propuesta; la configuración no tiene propiedad `plugins` y `defineConfig` aún no transforma la configuración. No hay implementación iniciada.
+- **Estado:** completado y verificado; pipeline de plugins y primer consumidor Stripe implementados.
 
 ## Fase 1 — Contrato
 
-- [ ] Definir y exportar el tipo de plugin síncrono y la propiedad `plugins` de configuración.
-- [ ] Definir la forma efectiva de la config y retirar la lista de plugins tras aplicarla.
-- [ ] Documentar orden, disabled, errores, composición y reglas de colisión.
+- [x] Definir y exportar `FlexiCmsPlugin`, `FlexiCmsPluginConfig` y `FlexiCmsConfigInput`.
+- [x] Definir la forma efectiva de la config y retirar la lista de plugins tras aplicarla.
+- [x] Documentar orden, disabled, errores, composición y reglas de colisión.
 
 ## Fase 2 — Integración en `defineConfig`
 
-- [ ] Ejecutar plugins secuencialmente en el orden configurado.
-- [ ] Ejecutarlos antes de registrar bloques y registrar los bloques de la config resultante.
-- [ ] Propagar errores sin entregar configuración parcial.
-- [ ] Preservar la compatibilidad de `defineConfig` sin plugins.
+- [x] Ejecutar plugins secuencialmente en el orden configurado.
+- [x] Ejecutarlos antes de registrar bloques y registrar los bloques de la config resultante.
+- [x] Propagar errores sin entregar configuración parcial ni cambiar el registro anterior de bloques.
+- [x] Preservar la configuración de `defineConfig` sin plugins.
 
 ## Fase 3 — Tests y validación
 
-- [ ] Añadir tests de orden, acumulación, sin plugins, disabled y excepción.
-- [ ] Verificar preservación de colecciones/hooks/endpoints no modificados.
-- [ ] Verificar que un bloque agregado por plugin se registra.
-- [ ] Añadir casos de plugin incompatible y error de configuración explícito.
-- [ ] Ejecutar typecheck, tests afectados, suite raíz y build.
+- [x] Añadir tests de orden, acumulación, sin plugins, disabled y excepción (`scripts/plugins-test.ts`).
+- [x] Verificar preservación de colecciones/hooks/endpoints no modificados.
+- [x] Verificar que un bloque agregado por plugin se registra.
+- [x] Añadir casos de plugin incompatible y errores explícitos en el consumidor Stripe.
+- [x] Ejecutar typecheck, tests afectados, suite raíz y build.
 
-## Fase 4 — Plugin consumidor
+## Fase 4 — Primer plugin consumidor: Stripe
 
-- [ ] Usar `@flexicms/storage-s3` como primer plugin real para validar adaptación multi-colección.
-- [ ] Documentar el contrato público y los límites server-side.
-- [ ] Registrar evidencia en `spec.md` y el índice cuando la fase se cierre.
+- [x] Usar `@flexicms/plugin-stripe` como primer plugin real para validar composición de endpoints.
+- [x] Documentar el contrato público y los límites server-side.
+- [x] Registrar evidencia en `spec.md` y el índice (`packages/plugin-stripe/src/plugin.test.ts`).

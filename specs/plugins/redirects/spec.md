@@ -3,7 +3,7 @@
 - **Referencia:** [`../../../docs/plugins/redirects.mdx`](../../../docs/plugins/redirects.mdx) (Payload CMS, adaptado a FlexiCMS).
 - **Ámbito:** plugin configurable que añade una colección de reglas de redirección.
 - **Última actualización:** 2026-09-30
-- **Estado:** pendiente; requiere el sistema de plugins de `../spec.md`.
+- **Estado:** pendiente; el sistema de plugins está implementado, pero el paquete y la colección de Redirects no existen.
 - **Depende de:** campos y colecciones core; sistema de plugins.
 
 ## Contexto

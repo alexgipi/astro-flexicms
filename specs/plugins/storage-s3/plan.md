@@ -1,7 +1,7 @@
 # Plan Plugin Storage S3 — FlexiCMS
 
 - **Última actualización:** 2026-09-30
-- **Estado:** pendiente; el package `@flexicms/storage-s3` solo exporta el adapter directo, no un plugin.
+- **Estado:** pendiente; el core de plugins está implementado, pero `@flexicms/storage-s3` aún solo exporta el adapter directo.
 - **Referencia:** `spec.md`; contrato adapter en `../../upload/storage-adapters/`.
 - **Depende de:** `../spec.md` (sistema de plugins).
 
@@ -10,7 +10,7 @@
 - `packages/storage-s3/src/index.ts` exporta `s3StorageAdapter(options)` y crea un `S3Client` por instancia.
 - El adapter implementa `put/get/delete` y `generateURL` opt-in; su contrato se prueba en `scripts/storage-s3-test.ts`.
 - FlexiCMS selecciona el adapter directamente en `collection.upload.adapter`.
-- `FlexiCmsConfig` todavía no acepta plugins.
+- `defineConfig` acepta plugins mediante `FlexiCmsConfigInput`; aún no existe el wrapper `s3Storage`.
 
 ## Brechas
 

@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+
+import { messagesPlugin } from '@flexicms/plugin-messages';
+
+import { defineConfig, type FlexiCmsConfig } from '../../../src/lib/flexi';
+import { validateConfig } from '../../../src/lib/flexi/config-helpers';
+
+function makeConfig(includeUsers = true): FlexiCmsConfig {
+	return {
+		name: 'messages-plugin-test',
+		db: {} as FlexiCmsConfig['db'],
+		collections: [
+			...(includeUsers ? [{ slug: 'users', label: 'Users', fields: [] }] : []),
+			{ slug: 'pages', label: 'Pages', fields: [] },
+		],
+	};
+}
+
+function test(name: string, run: () => void): void {
+	run();
+	console.log(`  PASS ${name}`);
+}
+
+console.log('\n[@flexicms/plugin-messages] configuración');
+
+test('defineConfig añade Messages y los campos declarados', () => {
+	const input = makeConfig();
+	const effective = defineConfig({ ...input, plugins: [messagesPlugin()] });
+	const messages = effective.collections.find((collection) => collection.slug === 'messages');
+
+	assert.ok(messages);
+	assert.equal(messages.label, 'Messages');
+	assert.deepEqual(messages.fields, [
+		{ name: 'sender', type: 'relationship', relationTo: 'users' },
+		{ name: 'receiver', type: 'relationship', relationTo: 'users' },
+		{ name: 'content', type: 'textarea' },
+	]);
+	assert.deepEqual(effective.collections.map(({ slug }) => slug), ['users', 'pages', 'messages']);
+	assert.deepEqual(validateConfig(effective), []);
+});
+
+test('conserva la configuración original y no muta su array de colecciones', () => {
+	const input = makeConfig();
+	const originalCollections = input.collections;
+	const originalPages = input.collections[1];
+	const effective = defineConfig({ ...input, plugins: [messagesPlugin()] });
+
+	assert.equal(input.collections, originalCollections);
+	assert.deepEqual(input.collections.map(({ slug }) => slug), ['users', 'pages']);
+	assert.notEqual(effective.collections, originalCollections);
+	assert.equal(effective.collections[1], originalPages);
+	assert.equal(effective.name, input.name);
+});
+
+test('la validación normal informa si la colección users no está configurada', () => {
+	const effective = defineConfig({ ...makeConfig(false), plugins: [messagesPlugin()] });
+	const errors = validateConfig(effective);
+
+	assert.ok(errors.some((error) => error.includes("'relationTo' apunta a la colección inexistente 'users'")));
+});
+
+test('falla explícitamente si ya existe el slug messages', () => {
+	const input: FlexiCmsConfig = {
+		...makeConfig(),
+		collections: [...makeConfig().collections, { slug: 'messages', label: 'Custom messages', fields: [] }],
+	};
+
+	assert.throws(
+		() => defineConfig({ ...input, plugins: [messagesPlugin()] }),
+		/\[flexicms:plugin-messages\] La colección 'messages' ya existe/,
+	);
+	assert.equal(input.collections.filter((collection) => collection.slug === 'messages').length, 1);
+});
+
+console.log('[@flexicms/plugin-messages] Todas las pruebas pasaron.');

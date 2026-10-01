@@ -1,4 +1,4 @@
-import type { CollectionField, FieldType } from './types';
+import type { CollectionField, FieldType, UIFieldLink } from './types';
 import type { Where } from '../db';
 import { isPlainWhere, validateFieldConfig } from './config-helpers';
 import { effectiveUnique } from '../slug';
@@ -53,6 +53,7 @@ export interface ClientAdminField {
 	allowCreate?: boolean;
 	/** Ocultar la columna Type de la tabla de `join` (join admin R5, default `false`). */
 	disableRowTypes?: boolean;
+	link?: UIFieldLink;
 	/** Serializada con `serializeFieldFunction` (R3.3). */
 	condition?: SerializedFieldFunction | null;
 }
@@ -150,6 +151,7 @@ const ADMIN_WHITELIST = [
 	'defaultColumns',
 	'allowCreate',
 	'disableRowTypes',
+	'link',
 ] as const;
 
 /**

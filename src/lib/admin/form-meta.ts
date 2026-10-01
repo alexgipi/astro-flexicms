@@ -1,5 +1,5 @@
 import type { AccessRequest } from '../flexi/types';
-import type { Collection, CollectionField, FieldType, FlexiCmsConfig, SlugFieldType } from '../flexi/types';
+import type { Collection, CollectionField, FieldType, FlexiCmsConfig, SlugFieldType, UIFieldLink } from '../flexi/types';
 import { toClientField, serializeFieldFunction, type SerializedFieldFunction } from '../flexi/client-field';
 import { AUTH_HIDDEN_FIELDS, AUTH_WRITE_PROTECTED_FIELDS, normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { buildAccessRequest, resolveAccess } from '../access';
@@ -47,6 +47,8 @@ export interface FormFieldMeta {
 	readOnly?: boolean;
 	/** `admin.description` (R2). */
 	description?: string;
+	/** Link HTTPS dinámico definido por el UI field. */
+	link?: UIFieldLink;
 	/** R5 (text/textarea). */
 	minLength?: number;
 	maxLength?: number;
@@ -262,6 +264,7 @@ export async function toNestedFieldMeta(
 		readOnly: client.admin?.readOnly,
 		width: client.admin?.width,
 		description: client.admin?.description,
+		link: client.admin?.link,
 		style: client.admin?.style,
 		className: client.admin?.className,
 		minLength: client.minLength,

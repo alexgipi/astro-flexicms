@@ -2,8 +2,8 @@
 
 Auditoría de la implementación y brechas restantes frente a `spec.md`.
 
-- **Última actualización:** 2026-09-26
-- **Estado:** completado el alcance funcional core y Admin para relación simple/polimórfica, cardinalidad multi, filtros/orden, validación, populate y access. La migración existente ahora también admite convertir columnas legacy `TEXT` de relationship simple `hasMany` a `TEXT[]`; debe ejecutarse explícitamente en bases existentes. Pendientes: pruebas HTTP/UI del picker, round-trip en PostgreSQL/MongoDB y estrategia de migración PostgreSQL para cambiar una relación simple a polimórfica.
+- **Última actualización:** 2026-10-01
+- **Estado:** completado el alcance funcional core y Admin para relación simple/polimórfica en collections y globals, cardinalidad multi, filtros/orden, validación, populate y access. La migración existente también admite convertir columnas legacy `TEXT` de relationship simple `hasMany` a `TEXT[]`; debe ejecutarse explícitamente en bases existentes. Pendientes: cobertura HTTP/UI completa del picker, round-trip en PostgreSQL/MongoDB y estrategia de migración PostgreSQL para cambiar una relación simple a polimórfica.
 - **Prerrequisitos:** campos comunes (`../common/`) y motor de depth (`../../queries/depth/`).
 
 ## Estado verificado
@@ -13,7 +13,8 @@ Auditoría de la implementación y brechas restantes frente a `spec.md`.
 - Local API valida forma/cardinalidad, destino e ID existente, recorre paths anidados y ejecuta `filterOptions` al escribir, también en `updateMany`.
 - Populate resuelve referencias simples/polimórficas con `depth`, `maxDepth` y select. Con `overrideAccess: false`, aplica el `access.read` del destino y omite documentos no legibles.
 - `RelationshipField.svelte` integra búsqueda, selección single/multi, target picker polimórfico, títulos, quitar y reordenamiento opcional.
-- `POST /api/admin/relationship-field/options` aplica filtros/orden server-side y utiliza Local API con `overrideAccess: false` para candidatos y selecciones existentes.
+- `GlobalView` proporciona el slug del global como propietario del field; `POST /api/admin/relationship-field/options` resuelve owners de collections o globals, aplica filtros/orden server-side y utiliza Local API con `overrideAccess: false` para candidatos y selecciones existentes.
+- `scripts/endpoints-test.ts` verifica por HTTP que el picker resuelva un field relationship de `site_settings` y devuelva sus destinos y selección hidratada.
 - `scripts/relationship-runtime-test.ts` cubre config, casting, forma de valores, filtros, referencias inválidas (incluidas anidadas), mapeo PostgreSQL, parseo de valores legacy y populate/access con adapter simulado. No ejercita los adapters reales ni el endpoint/componente Admin.
 
 ## Brechas restantes

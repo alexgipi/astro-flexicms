@@ -1,6 +1,6 @@
 # Tasks Plugin Storage S3 — FlexiCMS
 
-- **Estado:** pendiente; el package `@flexicms/storage-s3` solo exporta el adapter directo, no un plugin.
+- **Estado:** pendiente; el core de plugins está implementado, pero `@flexicms/storage-s3` aún solo exporta el adapter directo.
 
 ## Fase 1 — API
 

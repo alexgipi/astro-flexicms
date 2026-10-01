@@ -81,6 +81,16 @@ export type FieldType =
 	| 'ui'
 	| 'join';
 
+/** Link externo de un `ui` basado en un valor del documento (R2 UI link). */
+export interface UIFieldLink {
+	/** Dot path resuelto sobre el documento draft; solo se recorren own-properties. */
+	valuePath: string;
+	/** Prefijo absoluto HTTPS terminado en `/`; el valor se añade como segmento codificado. */
+	hrefPrefix: string;
+	/** Texto plano del enlace; por defecto se muestra el valor referenciado. */
+	label?: string;
+}
+
 /** Opciones específicas del Admin (R2 common). */
 export interface AdminField {
 	/** Descripción que se muestra bajo el label (R2). */
@@ -629,7 +639,7 @@ export interface UIFieldType extends Omit<FieldBase, 'name'> {
 	type: 'ui';
 	name?: string;
 	label?: string;
-	admin?: AdminField;
+	admin?: AdminField & { link?: UIFieldLink };
 }
 
 /** `type: 'join'` — virtual; se resuelve en read vía la Local API (R10, `../join/`, R8). */
@@ -908,5 +918,14 @@ export interface FlexiCmsConfig {
 	/** Custom endpoints REST bajo `/api` (R30). */
 	endpoints?: Endpoint[];
 }
+
+/** Configuración efectiva que reciben y devuelven los plugins síncronos. */
+export type FlexiCmsPluginConfig = FlexiCmsConfig;
+
+/** Transformación completa de configuración; no es un patch ni admite plugins anidados. */
+export type FlexiCmsPlugin = (config: FlexiCmsPluginConfig) => FlexiCmsPluginConfig;
+
+/** Entrada de `defineConfig`: `plugins` se consume y no forma parte de la config efectiva. */
+export type FlexiCmsConfigInput = FlexiCmsConfig & { plugins?: FlexiCmsPlugin[] };
 
 export type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, Where };

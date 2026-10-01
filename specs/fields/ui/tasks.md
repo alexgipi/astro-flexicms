@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** implementado (Opción 2). `admin.components.*` sigue fuera de scope (common R9).
+- **Última actualización:** 2026-10-01
+- **Estado:** ampliación en curso; link dinámico implementado y verificado por tests, queda QA manual en navegador.
 
 ## Fase 1 — Tipos y serialización (con common Fase 1)
 
@@ -26,6 +26,14 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] El widget se renderiza en la vista de edición (fixture `ui` en `pages`)
 - [x] Checks automáticos: `pnpm test:fields:option2` (allowlist, XSS, exclusiones de datos)
 - [ ] Verificación manual en el navegador del render en la vista de edición
+
+## Fase 4 — Link declarativo Admin
+
+- [x] Añadir y validar `admin.link` en UI fields solo para URL-prefix HTTPS confiable; renderizar y copiar el URL.
+- [x] Serializar metadata y pasar data draft a `UIField.svelte` sin incorporar functions.
+- [x] Resolver `valuePath` sin prototipos y codificar el valor dinámico.
+- [x] Tests de seguridad de URL/path (`pnpm test:fields:option2`) y typecheck/build SSR.
+- [ ] Verificar manualmente el link en el navegador.
 
 ## Desviaciones
 

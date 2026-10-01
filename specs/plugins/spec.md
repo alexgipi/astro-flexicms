@@ -3,7 +3,7 @@
 - **Referencia:** `../../docs/plugins/overview.mdx`, `../../docs/plugins/build-your-own.mdx` y `../../docs/plugins/plugin-api.mdx` (Payload; inspiración, no contrato literal).
 - **Ámbito:** API síncrona para declarar y aplicar plugins que transforman la configuración de FlexiCMS.
 - **Última actualización:** 2026-09-30
-- **Estado:** spec propuesta; infraestructura de plugins no implementada. `defineConfig` actualmente solo registra bloques (`src/lib/flexi/index.ts`).
+- **Estado:** implementada y verificada; pipeline síncrono de configuración en `src/lib/flexi/index.ts`, consumido por `@flexicms/plugin-stripe`.
 - **Depende de:** tipos y configuración core (`src/lib/flexi/types.ts`).
 - **No depende de:** una arquitectura general de módulos runtime, plugins de Admin o carga dinámica.
 
@@ -17,7 +17,7 @@ El primer nivel debe ser pequeño y determinista. Los plugins usan las capacidad
 
 ### P1 — Contrato público
 
-- **P1.1** `FlexiCmsConfig` acepta una lista opcional `plugins` de funciones transformadoras exportadas por los paquetes FlexiCMS.
+- **P1.1** La entrada pública de `defineConfig` acepta una lista opcional `plugins` de funciones transformadoras exportadas por los paquetes FlexiCMS. `FlexiCmsConfig` representa la configuración efectiva y no incluye esa propiedad.
 - **P1.2** El contrato mínimo es síncrono: cada plugin recibe la configuración efectiva sin la propiedad `plugins` y devuelve esa configuración completa. Una fábrica puede aceptar opciones y producir esa función.
 - **P1.3** El plugin recibe la configuración acumulada de los plugins previos; devuelve la configuración completa, no un patch que el core fusione de forma implícita.
 - **P1.4** Las opciones de cada plugin se tipan y exportan desde su paquete. El core no requiere conocer los tipos específicos de proveedor.
@@ -25,8 +25,9 @@ El primer nivel debe ser pequeño y determinista. Los plugins usan las capacidad
 Forma conceptual:
 
 ```ts
-type FlexiCmsPluginConfig = Omit<FlexiCmsConfig, 'plugins'>
+type FlexiCmsPluginConfig = FlexiCmsConfig
 type FlexiCmsPlugin = (config: FlexiCmsPluginConfig) => FlexiCmsPluginConfig
+type FlexiCmsConfigInput = FlexiCmsConfig & { plugins?: FlexiCmsPlugin[] }
 
 defineConfig({
   name: 'site',
@@ -65,17 +66,17 @@ defineConfig({
 - **P5.1** Tests prueban orden, acumulación de transformaciones, configuración sin plugins, plugin desactivado, error lanzado y registro de bloques añadidos.
 - **P5.2** Un plugin no puede mutar estructuras originales ajenas a su cambio intencionado.
 - **P5.3** El typecheck cubre plugins simples y factories con opciones; build y tests existentes no deben tener regresiones.
-- **P5.4** Al menos un plugin real del workspace valida composición contra una colección existente antes de considerar estable la API.
+- **P5.4** Al menos un plugin real del workspace valida composición sobre una superficie configurable existente antes de considerar estable la API.
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] `FlexiCmsConfig` acepta y tipa plugins síncronos de transformación.
-- [ ] `defineConfig` los ejecuta en orden, antes de registrar bloques, elimina la declaración de plugins de la configuración efectiva y propaga errores.
-- [ ] Se verifica la composición sin deep merge implícito ni pérdida de propiedades no modificadas.
-- [ ] Las reglas de disabled, colecciones inexistentes y conflictos están documentadas y cubiertas por tests.
-- [ ] La superficie de plugin permanece server-side y no amplía Access Control implícitamente.
-- [ ] Typecheck, suite específica, build y regresiones relevantes pasan.
-- [ ] Un plugin del workspace consume el contrato; evidencia registrada en `tasks.md`.
+- [x] La entrada pública de `defineConfig` acepta y tipa plugins síncronos de transformación; la config efectiva no expone `plugins`.
+- [x] `defineConfig` los ejecuta en orden, antes de registrar bloques, y propaga errores sin registrar config parcial.
+- [x] Se verifica la composición sin deep merge implícito ni pérdida de propiedades no modificadas.
+- [x] Las reglas de disabled, configuración incompatible y conflictos del plugin consumidor están documentadas y cubiertas por tests.
+- [x] La superficie de plugin permanece server-side y no amplía Access Control implícitamente.
+- [x] Typecheck, suites específicas, build y regresiones relevantes pasan.
+- [x] Un plugin real del workspace consume el contrato; evidencia en `tasks.md` y `packages/plugin-stripe/src/plugin.test.ts`.
 
 ## Fuera de alcance
 

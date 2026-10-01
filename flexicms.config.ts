@@ -7,6 +7,8 @@ import {
 } from "./src/lib/flexi";
 import { postgresAdapter } from "./src/lib/db";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
+import { stripePlugin } from "@flexicms/plugin-stripe";
+import { messagesPlugin } from "@flexicms/plugin-messages";
 
 try {
   process.loadEnvFile();
@@ -178,6 +180,10 @@ export default defineConfig({
     idType: "uuid",
   }),
   defaultDepth: 2,
+  plugins: [
+    messagesPlugin(),
+    stripePlugin({})
+  ],
   blocks: [
     {
       slug: "richContent",
@@ -817,7 +823,9 @@ export default defineConfig({
     {
       slug: "product_categories",
       label: "Product Categories",
-      access: { read: () => true },
+      access: { 
+        read: () => true 
+      },
       fields: [
         { name: "title", type: "text", label: "Title", required: true },
         { name: "slug", type: "slug", label: "Slug", required: true },
@@ -853,10 +861,10 @@ export default defineConfig({
           defaultValue: "Hecho con FlexiCMS",
         },
         {
-          name: "featured_post",
+          name: "featured_user",
           type: "relationship",
-          label: "Featured Post",
-          relationTo: "posts",
+          label: "Featured User",
+          relationTo: "users",
         },
       ],
     },

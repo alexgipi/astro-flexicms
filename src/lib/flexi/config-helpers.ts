@@ -2,6 +2,7 @@ import type { BlockConfig, Collection, CollectionField, Endpoint, FlexiCmsConfig
 import { normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { resolveBlocks, globalBlocks } from './blocks';
 import { flattenContainerFields } from '../layout';
+import { isSafeFieldPath, isSafeLinkPrefix } from '../admin/ui-link';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	return config.collections.find((c) => c.slug === slug);
@@ -389,6 +390,22 @@ export function validateFieldConfig(
 		if (uiField.defaultValue !== undefined || uiField.validate !== undefined) {
 			errors.push(`${owner}.${fieldName}: type 'ui' no soporta 'defaultValue' ni 'validate'`);
 		}
+		const link = (field as { admin?: { link?: unknown } }).admin?.link;
+		if (link !== undefined) {
+			if (!link || typeof link !== 'object' || Array.isArray(link)) {
+				errors.push(`${owner}.${fieldName}: admin.link debe ser un objeto con valuePath y hrefPrefix`);
+			} else {
+				const candidate = link as { valuePath?: unknown; hrefPrefix?: unknown; label?: unknown };
+				if (!isSafeFieldPath(candidate.valuePath) || !isSafeLinkPrefix(candidate.hrefPrefix)) {
+					errors.push(`${owner}.${fieldName}: admin.link requiere un valuePath seguro y un hrefPrefix HTTPS válido terminado en '/'`);
+				}
+				if (candidate.label !== undefined && typeof candidate.label !== 'string') {
+					errors.push(`${owner}.${fieldName}: admin.link.label debe ser un string`);
+				}
+			}
+		}
+	} else if ((field as { admin?: { link?: unknown } }).admin?.link !== undefined) {
+		errors.push(`${owner}.${fieldName}: admin.link solo está soportado en type 'ui'`);
 	}
 	if (field.type === 'relationship') {
 		const relationship = field as CollectionField & {

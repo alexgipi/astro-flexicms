@@ -2,7 +2,7 @@ import flexicmsConfig from '../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
 import type { CollectionField, FlexiCmsRequest } from '../../../../lib/flexi/types';
 import type { SortKey, Where } from '../../../../lib/db';
-import { getCollection as getRawCollection, findFieldByPath } from '../../../../lib/flexi/config-helpers';
+import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '../../../../lib/flexi/config-helpers';
 import { createHookContext } from '../../../../lib/hooks/context';
 import { getFlexicms } from '../../../../lib/local-api';
 import { jsonError } from '../../../../lib/api/errors';
@@ -79,12 +79,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	}
 	if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonError('El body debe ser un objeto JSON', 400);
 
-	const ownerSlug = typeof body.ownerCollection === 'string' ? body.ownerCollection : '';
+	const ownerCollectionSlug = typeof body.ownerCollection === 'string' ? body.ownerCollection : '';
+	const ownerGlobalSlug = typeof body.ownerGlobal === 'string' ? body.ownerGlobal : '';
 	const fieldPath = typeof body.fieldPath === 'string' ? body.fieldPath : '';
-	if (!ownerSlug || !fieldPath) return jsonError('Faltan ownerCollection o fieldPath', 400);
+	if (!fieldPath || Boolean(ownerCollectionSlug) === Boolean(ownerGlobalSlug)) {
+		return jsonError('Indica exactamente uno de ownerCollection u ownerGlobal, además de fieldPath', 400);
+	}
 
-	const owner = getRawCollection(flexicmsConfig, ownerSlug);
-	if (!owner) return jsonError(`Unknown collection: ${ownerSlug}`, 404);
+	const owner = ownerCollectionSlug
+		? getRawCollection(flexicmsConfig, ownerCollectionSlug)
+		: getGlobal(flexicmsConfig, ownerGlobalSlug);
+	if (!owner) {
+		return ownerCollectionSlug
+			? jsonError(`Unknown collection: ${ownerCollectionSlug}`, 404)
+			: jsonError(`Unknown global: ${ownerGlobalSlug}`, 404);
+	}
 	const field = findFieldByPath(owner.fields, normalizedPath(fieldPath));
 	if (!field || field.type !== 'relationship' || !field.relationTo) {
 		return jsonError('El path no corresponde a un field relationship', 400);

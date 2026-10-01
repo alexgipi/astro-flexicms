@@ -69,6 +69,12 @@ importers:
         specifier: ^5.57.0
         version: 5.57.0
     devDependencies:
+      '@flexicms/plugin-messages':
+        specifier: workspace:*
+        version: link:packages/plugin-messages
+      '@flexicms/plugin-stripe':
+        specifier: workspace:*
+        version: link:packages/plugin-stripe
       '@flexicms/storage-s3':
         specifier: workspace:*
         version: link:packages/storage-s3
@@ -104,6 +110,18 @@ importers:
       resend:
         specifier: ^6.28.1
         version: 6.28.1
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+
+  packages/plugin-messages: {}
+
+  packages/plugin-stripe:
+    dependencies:
+      stripe:
+        specifier: ^22.1.0
+        version: 22.6.2(@types/node@26.4.1)
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -2357,6 +2375,15 @@ packages:
 
   stringify-entities@4.0.4:
     resolution: {integrity: sha512-IwfBptatlO+QCJUo19AqvrPNqlVMpW9YEL2LIVY+Rpv2qsjCGxaDLNRgeGsQWJhfItebuJhsGSLjaBbNSQ+ieg==}
+
+  stripe@22.6.2:
+    resolution: {integrity: sha512-PwRE2scocvXqDKPiskMa5vRJEAEkq46W69XyUYmAwrNSLr675lQnfqLwnsndAWizwgihOWw/irLmoFRo3ez7ew==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@types/node': '>=18'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   svelte-check@4.7.6:
     resolution: {integrity: sha512-t2scM//ZuVbSY/T2w6FSBw1v9s2NEmh/g+sy1lqtosW5ylBV5AF4wFb1Ts9Kf3MbfPDUDJDZ9L436YT0SPTdvw==}
@@ -4854,6 +4881,10 @@ snapshots:
     dependencies:
       character-entities-html4: 2.1.0
       character-entities-legacy: 3.0.0
+
+  stripe@22.6.2(@types/node@26.4.1):
+    optionalDependencies:
+      '@types/node': 26.4.1
 
   svelte-check@4.7.6(picomatch@4.0.7)(svelte@5.57.0)(typescript@6.0.3):
     dependencies:

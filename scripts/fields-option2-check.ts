@@ -14,6 +14,7 @@ import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFi
 import { defaultSlugify } from '../src/lib/slugify';
 import { effectiveFields } from '../src/lib/admin/field-form';
 import { sanitizeUiHtml } from '../src/lib/admin/ui-html';
+import { resolveUiFieldLink } from '../src/lib/admin/ui-link';
 import { isSerializedFieldFunction, rehydrateFieldFunction } from '../src/lib/flexi/field-functions';
 import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
 import type { FormFieldMeta } from '../src/lib/admin/form-meta';
@@ -339,6 +340,49 @@ check('toClientField de ui no expone valor ni nombre obligatorio', () => {
 	assert.equal(client.admin?.description, '<p>hola</p>');
 	assert.equal(client.admin?.className, 'x');
 	assert.equal((client as { defaultValue?: unknown }).defaultValue, undefined);
+});
+
+check('admin.link de ui se serializa como metadata JSON sin código ejecutable', () => {
+	const link = {
+		valuePath: 'stripeID',
+		hrefPrefix: 'https://dashboard.stripe.com/test/products/',
+		label: 'Ver en Stripe',
+	};
+	const ui = { type: 'ui', admin: { link } } as CollectionField;
+	assert.deepEqual(validateConfig(withFields([
+		{ name: 'stripeID', type: 'text' },
+		ui,
+	] as CollectionField[])), []);
+	assert.deepEqual(toClientField(ui).admin?.link, link);
+});
+
+check('admin.link valida protocolo HTTPS y fieldPath seguro', () => {
+	for (const link of [
+		{ valuePath: 'stripeID', hrefPrefix: 'javascript:alert(1)/' },
+		{ valuePath: '__proto__.polluted', hrefPrefix: 'https://dashboard.stripe.com/products/' },
+		{ valuePath: 'stripeID', hrefPrefix: 'https://user:pass@dashboard.stripe.com/products/' },
+	]) {
+		const errors = validateConfig(withFields([{ type: 'ui', admin: { link } }] as CollectionField[]));
+		assert.ok(errors.some((error) => /admin.link requiere/.test(error)), JSON.stringify(errors));
+	}
+	const wrongType = validateConfig(withFields([
+		{ name: 'url', type: 'text', admin: { link: { valuePath: 'stripeID', hrefPrefix: 'https://dashboard.stripe.com/' } } },
+	] as unknown as CollectionField[]));
+	assert.ok(wrongType.some((error) => /admin.link solo está soportado/.test(error)));
+});
+
+check('resolveUiFieldLink codifica ids y oculta valor ausente o paths no propios', () => {
+	const options = {
+		valuePath: 'stripeID',
+		hrefPrefix: 'https://dashboard.stripe.com/test/products/',
+		label: 'Ver en Stripe',
+	};
+	assert.deepEqual(resolveUiFieldLink(options, { stripeID: 'prod/abc' }), {
+		href: 'https://dashboard.stripe.com/test/products/prod%2Fabc',
+		label: 'Ver en Stripe',
+	});
+	assert.equal(resolveUiFieldLink(options, {}), null);
+	assert.equal(resolveUiFieldLink({ ...options, valuePath: '__proto__.polluted' }, {}), null);
 });
 
 check('el fixture ui de pages existe y no es un campo de datos', () => {

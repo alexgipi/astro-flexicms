@@ -78,6 +78,74 @@ async function run(): Promise<void> {
 	const post = (await flexicms.create({ collection: 'posts', data: { title: `Endpoints ${randomUUID()}`, zone: 'Zona test', zone_2: 'Zona 2 test' } })) as { id: string };
 	ok('post creado', typeof post.id === 'string');
 
+	const relationshipGlobal = config.globals?.find((global) => global.slug === 'site_settings');
+	const relationshipField = relationshipGlobal?.fields.find((field) => field.type === 'relationship');
+	const relationTo = relationshipField
+		? Array.isArray(relationshipField.relationTo) ? relationshipField.relationTo[0] : relationshipField.relationTo
+		: undefined;
+	const relatedId = relationTo === 'users' ? userId : relationTo === 'posts' ? post.id : undefined;
+	const globalRelationshipOptions = await http('/api/admin/relationship-field/options', withAuth({
+		method: 'POST',
+		body: JSON.stringify({
+			ownerGlobal: relationshipGlobal?.slug,
+			fieldPath: relationshipField?.name,
+			data: {},
+			siblingData: {},
+			operation: 'update',
+			relationTo,
+			selected: relatedId && relationTo ? [{ relationTo, id: relatedId }] : [],
+		}),
+	}));
+	ok(
+		'picker relationship de global → devuelve destinos y opciones',
+		globalRelationshipOptions.status === 200 &&
+			relationTo !== undefined &&
+			globalRelationshipOptions.body?.targets?.some((target: { slug: string }) => target.slug === relationTo) &&
+			Array.isArray(globalRelationshipOptions.body?.docs),
+		JSON.stringify(globalRelationshipOptions.body),
+	);
+	if (relatedId) {
+		ok(
+			'picker relationship de global → hidrata selección existente',
+			globalRelationshipOptions.body?.selectedDocs?.some(
+				(item: { relationTo: string; doc: { id: string } }) => item.relationTo === relationTo && item.doc.id === relatedId,
+			),
+			JSON.stringify(globalRelationshipOptions.body?.selectedDocs),
+		);
+	}
+	const collectionRelationshipOptions = await http('/api/admin/relationship-field/options', withAuth({
+		method: 'POST',
+		body: JSON.stringify({
+			ownerCollection: 'posts',
+			fieldPath: 'author',
+			data: {},
+			siblingData: {},
+			operation: 'update',
+			relationTo: 'users',
+			selected: [{ relationTo: 'users', id: userId }],
+		}),
+	}));
+	ok(
+		'picker relationship de collection → conserva opciones y selección',
+		collectionRelationshipOptions.status === 200 &&
+			collectionRelationshipOptions.body?.targets?.some((target: { slug: string }) => target.slug === 'users') &&
+			collectionRelationshipOptions.body?.selectedDocs?.some(
+				(item: { relationTo: string; doc: { id: string } }) => item.relationTo === 'users' && item.doc.id === userId,
+			),
+		JSON.stringify(collectionRelationshipOptions.body),
+	);
+	const existingGlobal = await flexicms.findGlobal({ slug: 'site_settings' });
+	const existingTagline = existingGlobal?.tagline;
+	const globalUpdate = await http('/api/globals/site_settings', withAuth({
+		method: 'POST',
+		body: JSON.stringify({ tagline: existingTagline }),
+	}));
+	ok(
+		'global POST → actualiza y devuelve el global (método del formulario Admin)',
+		globalUpdate.status === 200 && globalUpdate.body?.tagline === existingTagline,
+		JSON.stringify(globalUpdate.body),
+	);
+
 	console.log('\n[unit] custom endpoints REST (rest-api R30–R32)');
 	const hello = await http('/api/hello/world');
 	ok('config GET /api/hello/:name → routeParams + flexicms', hello.status === 200 && hello.body?.message === 'hi world' && hello.body?.flexicms === 'function', JSON.stringify(hello.body));

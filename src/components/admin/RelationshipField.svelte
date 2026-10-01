@@ -28,6 +28,7 @@
 		id?: unknown;
 		disabled: boolean;
 		ownerCollection: string;
+		ownerGlobal?: string;
 		oninput: (path: string, value: unknown) => void;
 	}
 
@@ -42,6 +43,7 @@
 		id = undefined,
 		disabled,
 		ownerCollection,
+		ownerGlobal = '',
 		oninput,
 	}: Props = $props();
 
@@ -192,7 +194,8 @@
 			headers: { 'Content-Type': 'application/json' },
 			signal: controller.signal,
 			body: JSON.stringify({
-				ownerCollection,
+				...(ownerCollection ? { ownerCollection } : {}),
+				...(ownerGlobal ? { ownerGlobal } : {}),
 				fieldPath: path,
 				data,
 				siblingData: sibling,
@@ -204,8 +207,13 @@
 			}),
 		})
 			.then(async (response) => {
-				const payload = await response.json() as OptionsResponse & { message?: string; error?: string };
-				if (!response.ok) throw new Error(payload.message ?? payload.error ?? 'No se pudieron cargar las opciones.');
+				const payload = await response.json() as OptionsResponse & {
+					message?: string;
+					error?: string;
+					errors?: Array<{ message?: string }>;
+				};
+				const firstError = payload.errors?.find((item) => typeof item.message === 'string')?.message;
+				if (!response.ok) throw new Error(payload.message ?? payload.error ?? firstError ?? 'No se pudieron cargar las opciones.');
 				if (controller.signal.aborted) return;
 				targets = payload.targets ?? [];
 				docs = payload.docs ?? [];

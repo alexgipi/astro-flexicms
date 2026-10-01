@@ -1,14 +1,29 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import { sanitizeUiHtml } from '../../lib/admin/ui-html';
+	import { resolveUiFieldLink } from '../../lib/admin/ui-link';
 
 	interface Props {
 		field: FormFieldMeta;
+		data: Record<string, unknown>;
 	}
 
-	let { field }: Props = $props();
+	let { field, data }: Props = $props();
 
 	const safeHtml = $derived(field.description ? sanitizeUiHtml(field.description) : '');
+	const link = $derived(field.link ? resolveUiFieldLink(field.link, data) : null);
+	let copied = $state(false);
+
+	async function copyLink() {
+		const href = link?.href;
+		if (!href || typeof navigator === 'undefined' || !navigator.clipboard) return;
+		try {
+			await navigator.clipboard.writeText(href);
+			copied = true;
+		} catch {
+			copied = false;
+		}
+	}
 
 	const styleString = $derived(
 		field.style
@@ -26,6 +41,15 @@
 	{#if safeHtml}
 		<div class="ui-field-content">
 			{@html safeHtml}
+		</div>
+	{/if}
+	{#if link}
+		<div class="ui-field-link">
+			<div class="ui-field-link-actions">
+				<span>{link.label}</span>
+				<button type="button" onclick={copyLink}>{copied ? 'Copiado' : 'Copiar enlace'}</button>
+			</div>
+			<a href={link.href} target="_blank" rel="noopener noreferrer">{link.href}</a>
 		</div>
 	{/if}
 </div>
@@ -70,5 +94,31 @@
 		padding: 2px 4px;
 		border-radius: 4px;
 		font-size: 0.8em;
+	}
+
+	.ui-field-link {
+		margin-top: 8px;
+		color: #2563eb;
+	}
+
+	.ui-field-link-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 4px;
+	}
+
+	.ui-field-link-actions button {
+		border: 0;
+		background: transparent;
+		color: #2563eb;
+		cursor: pointer;
+		text-decoration: underline;
+	}
+
+	.ui-field-link > a {
+		color: #2563eb;
+		text-decoration: underline;
+		overflow-wrap: anywhere;
 	}
 </style>

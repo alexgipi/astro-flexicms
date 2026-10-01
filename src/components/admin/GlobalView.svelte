@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, setContext } from 'svelte';
 	import {
 		collectErrors,
 		effectiveFields,
@@ -24,11 +24,7 @@
 		initial?: Record<string, unknown> | null;
 	} = $props();
 
-	let doc = $state<Record<string, unknown>>({});
-	let draft = $state<Record<string, unknown>>({});
-	let error = $state('');
-	let message = $state('');
-	let fieldErrors = $state<Record<string, string>>({});
+	setContext('flexicms:ownerGlobal', () => slug);
 
 	const fmt: DraftFmt = {
 		stringify: stringifyDefault,
@@ -52,12 +48,22 @@
 		return stringifyDefault(value);
 	}
 
-	function initDraft() {
+	function formatDraft(source: Record<string, unknown>): Record<string, unknown> {
 		const d: Record<string, unknown> = {};
 		for (const field of effectiveFields(fields)) {
-			d[field.name] = formatDraftValue(field, doc[field.name], 'edit', fmt, true);
+			d[field.name] = formatDraftValue(field, source[field.name], 'edit', fmt, true);
 		}
-		draft = d;
+		return d;
+	}
+
+	let doc = $state<Record<string, unknown>>(initial ?? {});
+	let draft = $state<Record<string, unknown>>(formatDraft(doc));
+	let error = $state('');
+	let message = $state('');
+	let fieldErrors = $state<Record<string, string>>({});
+
+	function initDraft() {
+		draft = formatDraft(doc);
 	}
 
 	function resetMessage() {
@@ -95,7 +101,7 @@
 		}
 		try {
 			const res = await fetch(`/api/globals/${slug}`, {
-				method: 'PUT',
+				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body),
 			});
@@ -126,12 +132,7 @@
 	}
 
 	onMount(() => {
-		if (initial) {
-			doc = initial;
-			initDraft();
-		} else {
-			load();
-		}
+		if (!initial) load();
 	});
 </script>
 
@@ -152,6 +153,7 @@
 					field={field}
 					path={field.name}
 					value={draft[field.name]}
+					initialValue={doc[field.name]}
 					data={draft}
 					sibling={draft}
 					errors={fieldErrors}

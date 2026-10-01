@@ -1,6 +1,6 @@
 # Tasks Plugin Redirects — FlexiCMS
 
-- **Estado:** pendiente; no existe el paquete ni la colección administrada por plugin.
+- **Estado:** pendiente; el core de plugins está implementado, pero no existe el paquete ni la colección administrada de Redirects.
 
 ## Fase 1 — Diseño de colección
 

@@ -2,8 +2,8 @@
 
 Checklist contrastado con la implementación actual. El contrato está en `spec.md`.
 
-- **Última actualización:** 2026-09-26
-- **Estado:** funcionalidad core y picker Admin implementados para relaciones simples/polimórficas. Ya existe una prueba runtime/config; faltan integración con adapters PostgreSQL/MongoDB y pruebas HTTP/UI del picker. También falta definir la conversión de esquema PostgreSQL al cambiar un field existente de simple a polimórfico.
+- **Última actualización:** 2026-10-01
+- **Estado:** funcionalidad core y picker Admin implementados para relaciones simples/polimórficas en collections y globals. Hay una prueba runtime/config y una regresión HTTP para fields en globals; faltan cobertura HTTP/UI completa e integración con adapters PostgreSQL/MongoDB. También falta definir la conversión de esquema PostgreSQL al cambiar un field existente de simple a polimórfico.
 
 ## Fase 1 — Tipo y configuración
 
@@ -42,6 +42,7 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 - [x] Implementar selección single/multi y destino para fields polimórficos.
 - [x] Implementar quitar y reordenar elementos; respetar `admin.isSortable: false`.
 - [x] Serializar valores seleccionados en forma simple o `{ relationTo, value }`.
+- [x] Resolver el owner del picker como collection o global y añadir regresión HTTP con relación en `site_settings`.
 - [ ] Añadir pruebas HTTP del endpoint: búsqueda, sorting, filtros estáticos/callback y denegación de acceso.
 - [ ] Añadir pruebas de interacción del componente para single/multi, cambio de destino polimórfico y reordenamiento.
 
@@ -50,4 +51,5 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 - [x] Crear `scripts/relationship-runtime-test.ts` con comprobaciones de configuración, formas de payload, filtro, referencias inválidas/anidadas, tipo PostgreSQL y populate/access.
 - [x] Verificar typecheck y build del proyecto.
 - [x] Incorporar el runtime test como `pnpm test:relationship`.
+- [x] Cubrir por HTTP la carga de opciones y la hidratación de una selección para un relationship perteneciente a un global (`scripts/endpoints-test.ts`).
 - [ ] Añadir cobertura de integración del endpoint/picker y de ambos adapters de base de datos.

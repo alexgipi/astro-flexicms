@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** implementado (Opción 2). Solo queda la verificación manual en navegador.
+- **Última actualización:** 2026-10-01
+- **Estado:** ampliación en curso; link dinámico implementado y verificado por tests, queda QA manual en navegador.
 - **Prerrequisito:** infraestructura común + renderizador de campos (common Fase 3). ✅
 
 ## Estado actual (implementado)
@@ -13,14 +13,16 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `toClientField` lo emite como nodo de presentación sin valor.
 - `effectiveFields()` (datos) lo descarta; `FieldRenderer`/`UIField.svelte` lo renderizan.
 - `src/lib/admin/ui-html.ts`: saneado por allowlist, idempotente.
+- Link dinámico en `admin.link`: metadata plain JSON, path seguro sobre draft y href HTTPS codificado en el renderer Svelte.
 
 ## Brechas frente al contrato
 
 | # | Brecha | Requisito | Impacto |
 | --- | --- | --- | --- |
 | — | Ninguna de implementación | — | — |
-| G1 | `admin.components.*` fuera de scope | R9 | Limita a contenido estático |
+| G1 | `admin.components.*` fuera de scope | R9 | No permite registrar widgets arbitrarios; se admite HTML sanitizado y link declarativo |
 | G2 | Verificación manual del render en el navegador | DoD | QA |
+| G3 | QA manual del link dinámico en navegador | UI spec R2/R4 | Stripe Dashboard link |
 
 ## Decisiones de diseño
 
@@ -36,6 +38,13 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 2. `UIField.svelte` + `ui-html.ts` (allowlist). ✅
 3. Exclusiones de serialización/persistencia. ✅
 4. Checks automáticos + fixture en `flexicms.config.ts`. ✅
+
+## Ampliación Stripe
+
+1. Añadir el tipo serializable `admin.link` para `ui` y validarlo en config.
+2. Propagar link metadata a `FormFieldMeta` y `UIField.svelte` junto con el documento draft.
+3. Resolver solo own-properties y codificar el valor; permitir prefijos HTTPS sin credentials/query/hash.
+4. Añadir checks unitarios de paths, URLs, encoding y ausencia de link para valores vacíos.
 
 ## Riesgos
 

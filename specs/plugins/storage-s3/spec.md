@@ -3,7 +3,7 @@
 - **Referencia:** `../../../docs/plugins/storage-adapters.md` y Payload `../../../docs/plugins/overview.mdx`; adapter existente `packages/storage-s3/`.
 - **Ámbito:** wrapper de configuración multi-colección en el paquete S3 existente. No vuelve a especificar el adapter `put/get/delete`.
 - **Última actualización:** 2026-09-30
-- **Estado:** pendiente; existe `s3StorageAdapter(options)`, pero no hay plugin `plugins: [...]`.
+- **Estado:** pendiente; existe `s3StorageAdapter(options)` y el sistema de plugins está disponible, pero falta el wrapper `s3Storage`.
 - **Depende de:** [`../spec.md`](../spec.md), [`../../upload/storage-adapters/spec.md`](../../upload/storage-adapters/spec.md).
 
 ## Contexto

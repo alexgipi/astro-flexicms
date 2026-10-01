@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/relationship.md` (Payload), adaptada a FlexiCMS.
 - **Ámbito:** referencias a documentos de otras colecciones, persistencia, validación, populate por profundidad y edición desde Admin.
-- **Última actualización:** 2026-09-26
-- **Estado:** implementado el field relationship simple y polimórfico, `hasMany`, validación de referencias y filtros, persistencia por adapter, populate con control de lectura y picker Admin con búsqueda/orden/reordenamiento. La verificación automatizada cubre configuración y runtime con adapter simulado; faltan pruebas HTTP/UI del picker y round-trip de persistencia contra PostgreSQL y MongoDB.
+- **Última actualización:** 2026-10-01
+- **Estado:** implementado el field relationship simple y polimórfico, `hasMany`, validación de referencias y filtros, persistencia por adapter, populate con control de lectura y picker Admin con búsqueda/orden/reordenamiento para collections y globals. Hay una regresión HTTP del endpoint para campos en globals; faltan pruebas HTTP/UI del resto del picker y round-trip de persistencia contra PostgreSQL y MongoDB.
 - **Prerrequisitos:** `../common/spec.md` y `../../queries/depth/spec.md`.
 - **Relacionado:** la relación inversa `join` se documenta en `../join/`.
 
@@ -70,6 +70,7 @@ El cliente no recibe funciones ejecutables de configuración. El endpoint Admin 
 ### R5 — Admin
 
 - `FieldRenderer` usa `RelationshipField.svelte`, que presenta las referencias seleccionadas por título (`useAsTitle` cuando está disponible) y recurre al ID.
+- El picker funciona tanto en campos de collections como de globals; el endpoint recibe el propietario explícito y resuelve el field en la configuración correspondiente.
 - El picker incluye búsqueda, selección single/multi, selector de colección para destinos polimórficos y controles para quitar/reordenar. `admin.isSortable: false` desactiva el reordenamiento.
 - `POST /api/admin/relationship-field/options` devuelve destinos/opciones y títulos, aplica `filterOptions`/`sortOptions`, y usa Local API con `overrideAccess: false` para proteger candidatos y referencias seleccionadas.
 - El picker envía referencias como IDs simples o `{ relationTo, value }`; el server vuelve a validar existencia y filtros al guardar.
@@ -109,8 +110,9 @@ Un valor polimórfico single es `{ relationTo: 'images', value: 'document-id' }`
 - [x] `filterOptions` aplicado a la lista de candidatos y validado al escribir.
 - [x] Populate simple/polimórfico con depth, maxDepth, selección y `access.read`.
 - [x] Picker Admin con búsqueda, selección single/multi, destino polimórfico y reordenamiento opcional.
+- [x] Resolver el propietario del field en collections o globals y cubrir con prueba HTTP una relación configurada en un global.
 - [x] Prueba runtime/config (`scripts/relationship-runtime-test.ts`) para config, casting, tipos PostgreSQL, referencias simples/polimórficas, filtros, referencias inválidas/nested y populate con acceso permitido/denegado.
-- [ ] Pruebas del endpoint/picker Admin para búsqueda, permisos, filtros, sorting, multi-select y callbacks.
+- [ ] Cobertura HTTP/UI completa del endpoint/picker para búsqueda, permisos, filtros, sorting, multi-select y callbacks (hay una regresión HTTP del propietario global en `scripts/endpoints-test.ts`).
 - [ ] Round-trip automatizado contra PostgreSQL y MongoDB (la prueba runtime actual no sustituye integración con los adapters reales).
 - [x] Permitir que la migración `db:migrate-hasmany-arrays` convierta columnas legacy `TEXT` de relationship simple con `hasMany` a `TEXT[]`, tanto desde literal de array como desde un ID escalar.
 - [ ] Definir y probar migración PostgreSQL al cambiar de simple a polimórfico.

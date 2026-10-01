@@ -2,12 +2,12 @@
 
 - **Referencia:** `docs/fields/ui.md` (Payload)
 - **Ámbito:** campo `ui`: renderiza contenido arbitrario (componente o HTML) en el Admin **sin guardar ningún dato**. Las opciones comunes viven en `../common/spec.md`; aquí solo las específicas del tipo.
-- **Última actualización:** 2026-09-27
+- **Última actualización:** 2026-10-01
 - **Prerrequisitos:** `specs/fields/common/spec.md` y la Fase UI de campos.
 
 ## Contexto
 
-`ui` es un nodo de presentación: no tiene `name` persistente ni valor en la API ni en la BD. En Payload se usa con `admin.components` (React) para renderizar widgets. En FlexiCMS, al estar los **custom components fuera de scope** (common R9), `ui` se limita a contenido de configuración estática (texto, HTML sanitizado) y sirve como ancla para futuros widgets propios del Admin.
+`ui` es un nodo de presentación: no tiene `name` persistente ni valor en la API ni en la BD. En Payload se usa con `admin.components` (React) para renderizar widgets. FlexiCMS no porta componentes React; además del contenido estático sanitizado, permite un link externo declarativo y serializable basado en un campo del documento, renderizado por el componente Svelte existente.
 
 ## Requisitos
 
@@ -18,12 +18,12 @@ interface UIFieldType extends Omit<FieldBase, 'name'> {
 	type: 'ui';
 	name?: string;
 	label?: string;
-	admin?: AdminField;
+	admin?: AdminField & { link?: UIFieldLink };
 }
 ```
 
 - **R1.1** `name` es **opcional** y solo identifica el nodo en el árbol del Admin (permite claves estables en el `{#each}`); no se persiste ni aparece en la API.
-- **R1.2** `admin` acepta solo opciones comunes de presentación (`description`, `style`, `className`).
+- **R1.2** `admin` acepta opciones comunes de presentación (`description`, `style`, `className`) y `link` solo en `ui`.
 - **R1.3** Permitido en cualquier posición de `fields`: raíz, dentro de `row`/`collapsible`/`tabs`, y también dentro de contenedores de datos (`group`, `array`, `blocks`).
 
 ### R2 — Opciones específicas
@@ -34,8 +34,11 @@ interface UIFieldType extends Omit<FieldBase, 'name'> {
 | `admin.className` | ui | — | Clases CSS del contenedor del widget. |
 | `admin.style` | ui | — | Estilos en línea del contenedor (objeto → `k:v;`). |
 | `label` | ui | — | Encabezado opcional. |
+| `admin.link.valuePath` | ui | — | Path dot-notation del valor en el documento que se añade al href; solo lee own-properties. |
+| `admin.link.hrefPrefix` | ui | — | Prefijo absoluto HTTPS sin credentials/query/hash y terminado en `/`; el valor se codifica como segmento. |
+| `admin.link.label` | ui | valor del campo | Texto del enlace; el link no se muestra si el valor está vacío. |
 
-- `admin.components.*` (widgets React de Payload) queda **fuera de scope** (common R9).
+- `admin.components.*` (widgets React de Payload) queda **fuera de scope** (common R9); `admin.link` no ejecuta código ni HTML dinámico.
 
 ### R3 — Validación default
 
@@ -48,6 +51,7 @@ interface UIFieldType extends Omit<FieldBase, 'name'> {
 - `condition` → muestra/oculta el widget.
 - Se excluye de toda la capa de datos: `effectiveFields()` lo descarta, por lo que nunca entra en el draft, en la serialización del body, en la validación ni en la API. Aplica también a `GlobalView`.
 - `toClientField` lo emite como nodo de presentación sin `value` (con `name: ''` para no romper el `{#each}` del renderizador).
+- `admin.link` viaja en metadata serializable; `UIField.svelte` genera un enlace HTTPS con `target="_blank"`, `rel="noopener noreferrer"` y botón de copiar, separado del HTML sanitizado de `description`.
 - No genera columna ni índice en la BD.
 - No se incluye en las columnas del listado del Admin (`form-meta.ts` filtra `join`/`ui`).
 
@@ -84,11 +88,28 @@ interface UIFieldType extends Omit<FieldBase, 'name'> {
 }
 ```
 
+```ts
+{
+	type: 'ui',
+	name: 'stripeDashboardLink',
+	label: 'Stripe',
+	admin: {
+		link: {
+			valuePath: 'stripeID',
+			hrefPrefix: 'https://dashboard.stripe.com/test/products/',
+			label: 'Ver en Stripe',
+		},
+	},
+}
+```
+
 ## Criterios de aceptación (Definition of Done)
 
 - [x] `UIFieldType` en la unión; sin valor/persistencia.
 - [x] `UserConfig`/`validateConfig` lo permiten en cualquier posición de `fields` y rechazan las opciones de dato (R3.2).
 - [x] Render del widget (HTML sanitizado por allowlist, R5) en el Admin.
+- [x] Link declarativo a dato del formulario, validación HTTPS, encoding y render Svelte.
+- [ ] Verificación manual del link en el navegador.
 
 ## Desviaciones del contrato
 

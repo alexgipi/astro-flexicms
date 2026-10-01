@@ -1,14 +1,14 @@
 # Plan Plugin Redirects — FlexiCMS
 
 - **Última actualización:** 2026-09-30
-- **Estado:** pendiente; no existe el paquete ni la colección administrada por plugin.
+- **Estado:** pendiente; el core de plugins está implementado, pero no existe el paquete ni la colección administrada de Redirects.
 - **Referencia:** `spec.md`; Payload source of inspiration `../../../docs/plugins/redirects.mdx`.
 - **Depende de:** `../spec.md` y contrato de fields/collections existente.
 
 ## Estado actual
 
 - FlexiCMS permite configurar colecciones, campos relationship/group/select y access en `FlexiCmsConfig`.
-- `defineConfig` todavía no aplica plugins.
+- `defineConfig` ya aplica plugins síncronos (`../../../src/lib/flexi/index.ts`); Redirects aún no tiene consumidor.
 - No hay colección built-in de redirecciones ni un runtime resolver.
 
 ## Brechas
