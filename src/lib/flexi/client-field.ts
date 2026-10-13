@@ -25,7 +25,8 @@ export interface ClientAdminField {
 	hidden?: boolean;
 	disabled?: boolean;
 	width?: number;
-	position?: 'left' | 'center' | 'right' | 'fill';
+	/** Área del formulario del Admin donde se presenta el campo. Omisión = `main`. */
+	position?: 'main' | 'sidebar';
 	style?: Record<string, string>;
 	className?: string;
 	/** Lenguaje del campo `code` (code/spec R2, `admin.language`). */

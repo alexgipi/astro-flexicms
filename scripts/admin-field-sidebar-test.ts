@@ -1,0 +1,82 @@
+/**
+ * Verifica el contrato, metadata y layout de `admin.position` (spec
+ * `specs/admin/field-sidebar`). Ejecutar con `pnpm test:admin-field-sidebar`.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { compile } from 'svelte/compiler';
+
+import config from '../flexicms.config';
+import { toNestedFieldMeta } from '../src/lib/admin/form-meta';
+import { partitionFormFieldsByPosition } from '../src/lib/admin/field-form';
+import { validateConfig } from '../src/lib/flexi/config-helpers';
+import { toClientField } from '../src/lib/flexi/client-field';
+import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
+
+const slug = 'admin-sidebar-test';
+const withFields = (fields: CollectionField[]): FlexiCmsConfig => ({
+	...config,
+	collections: [
+		...(config.collections.filter((collection) => collection.slug !== slug) as Collection[]),
+		{ slug, label: 'Admin sidebar test', fields } as Collection,
+	],
+});
+
+const fields = [
+	{ name: 'implicitMain', type: 'text' },
+	{ name: 'explicitMain', type: 'text', admin: { position: 'main' } },
+	{ name: 'inSidebar', type: 'text', admin: { position: 'sidebar' } },
+] as CollectionField[];
+
+assert.deepEqual(validateConfig(withFields(fields)), [], 'main omitido/expreso y sidebar son valores válidos');
+assert.equal(toClientField(fields[0]).admin?.position, undefined, 'la ausencia sigue omitida en la metadata cliente');
+assert.equal(toClientField(fields[1]).admin?.position, 'main');
+assert.equal(toClientField(fields[2]).admin?.position, 'sidebar');
+
+const implicitMeta = await toNestedFieldMeta(fields[0]);
+const sidebarMeta = await toNestedFieldMeta(fields[2]);
+assert.equal(implicitMeta.position, undefined, 'la metadata no necesita materializar main');
+assert.equal(sidebarMeta.position, 'sidebar', 'toNestedFieldMeta transmite la posición');
+
+const nestedSidebar = await toNestedFieldMeta({
+	name: 'seo',
+	type: 'group',
+	label: 'SEO',
+	fields: [{ ...fields[2], name: 'nestedSidebar' }],
+} as CollectionField);
+const columns = partitionFormFieldsByPosition([
+	implicitMeta,
+	await toNestedFieldMeta(fields[1]),
+	nestedSidebar,
+	sidebarMeta,
+]);
+assert.deepEqual(columns.mainFields.map((field) => field.name), ['implicitMain', 'explicitMain', 'seo']);
+assert.deepEqual(columns.sidebarFields.map((field) => field.name), ['inSidebar']);
+assert.equal(columns.mainFields[2], nestedSidebar, 'el contenedor raíz se conserva íntegro en main');
+assert.equal(columns.mainFields[2]?.fields?.[0]?.position, 'sidebar', 'no se extraen descendientes al sidebar');
+
+for (const invalidPosition of ['left', 'center', 'right', 'fill', null, 1]) {
+	const invalid = {
+		name: 'invalidPosition',
+		type: 'text',
+		admin: { position: invalidPosition },
+	} as unknown as CollectionField;
+	const errors = validateConfig(withFields([invalid]));
+	assert.ok(
+		errors.some((error) => error.includes('admin.position debe ser')),
+		`validateConfig debe rechazar admin.position=${String(invalidPosition)}`,
+	);
+}
+
+const docForm = readFileSync('./src/components/admin/DocForm.svelte', 'utf8');
+compile(docForm, { filename: 'DocForm.svelte', generate: 'server' });
+assert.match(docForm, /partitionFormFieldsByPosition\(fields\)/);
+assert.match(docForm, /fieldColumns\.mainFields/);
+assert.match(docForm, /fieldColumns\.sidebarFields/);
+assert.match(docForm, /if hasRenderableSidebarFields/);
+assert.match(docForm, /<aside class="admin-docform-sidebar" aria-label=/);
+assert.match(docForm, /grid-template-columns: minmax\(0, 2fr\) minmax\(16rem, 1fr\)/);
+assert.match(docForm, /@media \(max-width: 56rem\)/);
+assert.match(docForm, /for \(const f of effectiveRoot\)/, 'el body sigue recorriendo todos los campos efectivos');
+
+console.log('Admin field sidebar: config, metadata, partition and responsive CSS checks passed');

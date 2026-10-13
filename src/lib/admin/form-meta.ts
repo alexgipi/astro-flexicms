@@ -81,6 +81,8 @@ export interface FormFieldMeta {
 	initCollapsed?: boolean;
 	/** `admin.width` (row/spec R1.3): ancho porcentual dentro de la fila. */
 	width?: number;
+	/** `admin.position`: columna del formulario de colección; omitido equivale a `main`. */
+	position?: 'main' | 'sidebar';
 	style?: Record<string, string>;
 	className?: string;
 	/** `admin.isSortable` (array/spec R2, default `true`). */
@@ -263,6 +265,7 @@ export async function toNestedFieldMeta(
 		rows: client.admin?.rows,
 		readOnly: client.admin?.readOnly,
 		width: client.admin?.width,
+		position: client.admin?.position,
 		description: client.admin?.description,
 		link: client.admin?.link,
 		style: client.admin?.style,

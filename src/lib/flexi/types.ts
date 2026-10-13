@@ -109,8 +109,8 @@ export interface AdminField {
 	disabled?: boolean;
 	/** Ancho del campo en la fila (R2). */
 	width?: number;
-	/** Posición del campo en la fila (R2). */
-	position?: 'left' | 'center' | 'right' | 'fill';
+	/** Área del formulario del Admin donde se presenta el campo. Omisión = `main`. */
+	position?: 'main' | 'sidebar';
 	/** Estilos extra aplicados al campo (R2). */
 	style?: Record<string, string>;
 	/** Clases CSS extra (R2). */

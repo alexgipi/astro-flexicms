@@ -2,6 +2,7 @@
 	import { getContext } from 'svelte';
 	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '../../lib/admin/field-form';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import type { VariantOptionGroupsBootstrap } from '../../lib/commerce/variant-option-groups';
 	import FieldWrapper from './FieldWrapper.svelte';
 	import TextField from './TextField.svelte';
 	import SelectField from './SelectField.svelte';
@@ -18,6 +19,7 @@
 	import JoinField from './JoinField.svelte';
 	import UploadReferenceField from './UploadReferenceField.svelte';
 	import RelationshipField from './RelationshipField.svelte';
+	import VariantOptionsField from './VariantOptionsField.svelte';
 	import UIField from './UIField.svelte';
 	import SlugField from './SlugField.svelte';
 
@@ -57,6 +59,7 @@
 			field: FormFieldMeta,
 			newValue: unknown,
 		) => string | undefined;
+		variantOptionsInitial?: VariantOptionGroupsBootstrap | null;
 	}
 
 	let {
@@ -76,6 +79,7 @@
 		onSourceSlug = undefined,
 		onRegenerate = undefined,
 		liveValidate = undefined,
+		variantOptionsInitial = null,
 	}: Props = $props();
 
 	const getOwnerCollection = getContext<(() => string) | undefined>('flexicms:ownerCollection');
@@ -318,20 +322,37 @@
 						oninput={(v) => emit(v)}
 					/>
 				{:else if field.type === 'relationship'}
-					<RelationshipField
-						{field}
-						{path}
-						{value}
-						{initialValue}
-						{data}
-						{sibling}
-						{mode}
-						{id}
-						{disabled}
-						{ownerCollection}
-						{ownerGlobal}
-						oninput={(p, next) => emit(next)}
-					/>
+					{#if ownerCollection === 'variants' && field.name === 'options'}
+						<VariantOptionsField
+							{field}
+							{path}
+							{value}
+							{sibling}
+							{disabled}
+							{required}
+							initialVariantOptions={variantOptionsInitial}
+							oninput={(p, next) => emit(next)}
+							onTitleChange={(title) => {
+								oninput('title', title);
+								errors.title = '';
+							}}
+						/>
+					{:else}
+						<RelationshipField
+							{field}
+							{path}
+							{value}
+							{initialValue}
+							{data}
+							{sibling}
+							{mode}
+							{id}
+							{disabled}
+							{ownerCollection}
+							{ownerGlobal}
+							oninput={(p, next) => emit(next)}
+						/>
+					{/if}
 				{:else}
 					<TextField
 						kind="textarea"
@@ -391,7 +412,7 @@
 					oninput={(v) => emit(v)}
 				/>
 			{:else if field.type === 'join'}
-				<JoinField {field} {value} {mode} {disabled} />
+				<JoinField {field} {value} {mode} {disabled} {path} parentCollection={ownerCollection} parentId={id} />
 			{:else if field.type === 'checkbox'}
 				<input
 					id={controlId}

@@ -382,6 +382,10 @@ export function validateFieldConfig(
 			`${owner}.${fieldName}: type '${field.type}' no está implementado todavía (ver specs/fields/common, Fase 8)`,
 		);
 	}
+	const adminPosition = (field as { admin?: { position?: unknown } }).admin?.position;
+	if (adminPosition !== undefined && adminPosition !== 'main' && adminPosition !== 'sidebar') {
+		errors.push(`${owner}.${fieldName}: admin.position debe ser 'main' o 'sidebar'`);
+	}
 	if (field.type === 'ui') {
 		const uiField = field as CollectionField & { required?: unknown; unique?: unknown; index?: unknown; defaultValue?: unknown; validate?: unknown };
 		if (uiField.required === true || uiField.unique === true || uiField.index === true) {

@@ -5,6 +5,20 @@ import { defaultValidateType } from '../validation';
 import type { FormFieldMeta, FormTabsMeta } from './form-meta';
 import { rowKey } from './path';
 
+/** Divide el árbol raíz en columnas visuales sin aplanar ni reordenar contenedores. */
+export function partitionFormFieldsByPosition(fields: readonly FormFieldMeta[]): {
+	mainFields: FormFieldMeta[];
+	sidebarFields: FormFieldMeta[];
+} {
+	const mainFields: FormFieldMeta[] = [];
+	const sidebarFields: FormFieldMeta[] = [];
+	for (const field of fields) {
+		if (field.position === 'sidebar') sidebarFields.push(field);
+		else mainFields.push(field);
+	}
+	return { mainFields, sidebarFields };
+}
+
 /** Formateo de defaults compartido por los formularios del Admin. */
 export interface DraftFmt {
 	stringify(def: unknown): string;
