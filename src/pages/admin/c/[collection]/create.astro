@@ -6,6 +6,10 @@ import { getCollection } from "../../../../lib/collections";
 import { buildFormMeta } from "../../../../lib/admin/form-meta";
 import { buildAccessRequest, resolveAccess } from "../../../../lib/access";
 import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
+import { getFlexicms } from "../../../../lib/local-api";
+import { buildJoinCreatePrefill } from "../../../../lib/admin/join-create-prefill";
+import { relationshipID } from "../../../../lib/commerce/product-variations";
+import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "../../../../lib/commerce/variant-option-groups";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -13,6 +17,8 @@ const user = Astro.locals.user ?? null;
 
 let canCreate = false;
 let meta: Awaited<ReturnType<typeof buildFormMeta>> | null = null;
+let initial: Record<string, unknown> | null = null;
+let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
 
 if (coll) {
     const req = buildAccessRequest(coll, user, flexicmsConfig);
@@ -26,13 +32,58 @@ if (coll) {
         // El meta conserva los contenedores de layout (row/collapsible/tabs) como
         // nodos de presentación; `getCollection` los aplana (no vale para el form).
         const rawColl = getRawCollection(flexicmsConfig, collection ?? "");
-        if (rawColl)
+        if (rawColl) {
+            const flexicms = getFlexicms();
             meta = await buildFormMeta({
                 collection: rawColl,
                 user,
                 config: flexicmsConfig,
                 mode: "create",
             });
+
+            const parentSlug = Astro.url.searchParams.get("joinParentCollection");
+            const parentID = Astro.url.searchParams.get("joinParentId");
+            const joinPath = Astro.url.searchParams.get("joinField");
+            if (parentSlug && parentID && joinPath) {
+                const parentCollection = getRawCollection(flexicmsConfig, parentSlug);
+                if (parentCollection) {
+                    const parentDoc = await flexicms.findByID({
+                        collection: parentSlug,
+                        id: parentID,
+                        depth: 0,
+                        joins: false,
+                        overrideAccess: false,
+                        user,
+                        disableErrors: true,
+                    });
+                    if (parentDoc) {
+                        initial = buildJoinCreatePrefill({
+                            parentCollection,
+                            targetCollection: rawColl,
+                            joinPath,
+                            parentDoc,
+                        });
+                    }
+                }
+            }
+
+            const productID = rawColl.slug === "variants" ? relationshipID(initial?.product) : null;
+            if (productID) {
+                const loaded = await loadVariantOptionGroups({
+                    flexicms,
+                    productID,
+                    user,
+                    req: Astro.request,
+                });
+                if (loaded.productTitle) {
+                    variantOptionsInitial = { productID, ...loaded };
+                    initial = {
+                        ...(initial ?? {}),
+                        title: composeVariantTitle(loaded.productTitle, loaded.groups, []),
+                    };
+                }
+            }
+        }
     }
 }
 
@@ -50,6 +101,9 @@ const title =
             slug={coll.slug}
             label={coll.label}
             mode="create"
+            useAsTitle={coll.admin?.useAsTitle}
+            initial={initial}
+            variantOptionsInitial={variantOptionsInitial}
             fields={meta.fields}
             upload={meta.upload}
             isAuth={meta.isAuth}

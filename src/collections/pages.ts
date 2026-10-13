@@ -1,0 +1,45 @@
+import type { Collection } from "../lib/flexi/types";
+
+const pages: Collection = {
+  slug: "pages",
+  label: "Pages",
+  access: { read: () => true },
+  fields: [
+    { name: "title", type: "text", label: "Title", required: true },
+    {
+      type: "ui",
+      label: "Ayuda",
+      admin: {
+        description:
+          "El <strong>slug</strong> se autogenera del título. Puedes editarlo a mano desactivando la autogeneración. <a href=\"https://docs.astro.build\" target=\"_blank\">Docs</a>",
+        className: "pages-slug-hint",
+        style: { "border-left": "3px solid #2563eb" },
+      },
+    },
+    {
+      name: "slug",
+      type: "slug",
+      label: "Slug",
+      useAsSlug: "title",
+      checkboxName: "slug_generateSlug",
+      disableUnique: true,
+      maxLength: 120,
+      required: true,
+      unique: true,
+    },
+    { name: "body", type: "textarea", label: "Body" },
+    { name: "rich_body", type: "richText", label: "Rich body" },
+    { name: "compact", type: "checkbox", label: "Diseño compacto" },
+    {
+      name: "sections",
+      type: "blocks",
+      label: "Secciones",
+      labels: { singular: "Sección", plural: "Secciones" },
+      blockReferences: ["richContent", "imageBlock"],
+      filterOptions: ({ siblingData }) =>
+        siblingData.compact === true ? ["imageBlock"] : true,
+    },
+  ],
+};
+
+export default pages;

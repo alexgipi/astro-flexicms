@@ -1,0 +1,16 @@
+import type { Collection } from "../lib/flexi/types";
+
+const productCategories: Collection = {
+  slug: "product_categories",
+  label: "Product Categories",
+  access: {
+    read: () => true
+  },
+  fields: [
+    { name: "title", type: "text", label: "Title", required: true },
+    { name: "slug", type: "slug", label: "Slug", required: true },
+    { name: "body", type: "textarea", label: "Body" },
+  ],
+};
+
+export default productCategories;

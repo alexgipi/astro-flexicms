@@ -20,6 +20,8 @@ export function matchesWhere(row: Record<string, unknown>, where?: Where): boole
 			if (filter.equals !== undefined && value !== filter.equals) return false;
 			if (filter.not_equals !== undefined && value === filter.not_equals) return false;
 			if (filter.exists !== undefined && (value !== undefined) !== filter.exists) return false;
+		} else if (Array.isArray(expected)) {
+			if (!(expected as unknown[]).includes(value)) return false;
 		} else if (value !== expected) {
 			return false;
 		}
@@ -73,6 +75,19 @@ export class MemoryDatabase implements DatabaseAdapter {
 
 	async count(name: string, where?: Where): Promise<number> {
 		return [...(this.tables.get(name)?.values() ?? [])].filter((row) => matchesWhere(row, where)).length;
+	}
+
+	async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
+		const snapshot = new Map<string, Map<string, Record<string, unknown>>>();
+		for (const [name, table] of this.tables) {
+			snapshot.set(name, new Map([...table].map(([id, row]) => [id, structuredClone(row)])));
+		}
+		try {
+			return await fn(this);
+		} catch (error) {
+			this.tables = snapshot;
+			throw error;
+		}
 	}
 
 	async create(name: string, data: Record<string, unknown>): Promise<Record<string, unknown>> {

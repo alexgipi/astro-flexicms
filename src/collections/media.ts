@@ -1,0 +1,21 @@
+import type { Collection } from "../lib/flexi/types";
+
+const media: Collection = {
+  slug: "media",
+  label: "Media",
+  access: { read: () => true },
+  upload: {
+    // hideRemoveFile: true,
+    imageSizes: {
+      thumbnail: { width: 400, height: 400, fit: "cover" },
+      card: { width: 800, height: 600, fit: "cover" },
+    },
+    adminThumbnail: "thumbnail",
+  },
+  fields: [
+    { name: "alt", type: "text", label: "Alt", required: true },
+    { name: "caption", type: "text", label: "Caption" },
+  ],
+};
+
+export default media;

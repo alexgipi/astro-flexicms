@@ -15,7 +15,7 @@ import {
 } from "../../../../lib/access";
 import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
 import { stripHiddenFields } from "../../../../lib/auth/fields";
-import { generateFieldName } from "../../../../lib/slug";
+import { slugAutogenDefaults } from "../../../../lib/slug";
 import type { FormMeta } from "../../../../lib/admin/form-meta";
 import { getFlexicms } from "../../../../lib/local-api";
 import { resolveJoins } from "../../../../lib/local-api/operations";
@@ -25,6 +25,8 @@ import {
     addUploadURL,
     adminThumbnailURL,
 } from "../../../../lib/uploads/runtime";
+import { relationshipID, relationshipIDs } from "../../../../lib/commerce/product-variations";
+import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "../../../../lib/commerce/variant-option-groups";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -36,6 +38,10 @@ let canUpdate = false;
 let canDelete = false;
 let canDuplicate = false;
 let notFound = false;
+let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
+let variantProductInitial: Record<string, unknown> | null = null;
+let variantTitleInitial: string | null = null;
+let generateDefaults: Record<string, boolean> = {};
 
 if (coll && id) {
     await ensureSchema();
@@ -47,6 +53,7 @@ if (coll && id) {
         id,
     });
     doc = await getDb().get(coll.slug, String(id));
+    if (doc) generateDefaults = slugAutogenDefaults(coll, doc);
     if (!doc || readRes === false) {
         notFound = true;
     } else if (typeof readRes === "object") {
@@ -98,6 +105,23 @@ if (coll && id) {
             depth: 1,
         });
         doc = resolvedDoc;
+		if (coll.slug === "variants") {
+			const productID = relationshipID(doc.product);
+			if (productID) {
+				const loaded = await loadVariantOptionGroups({
+					flexicms,
+					productID,
+					user,
+					context,
+					req: Astro.request,
+				});
+				if (loaded.productTitle) {
+					variantOptionsInitial = { productID, ...loaded };
+					variantProductInitial = { id: productID, title: loaded.productTitle };
+					variantTitleInitial = composeVariantTitle(loaded.productTitle, loaded.groups, relationshipIDs(doc.options));
+				}
+			}
+		}
         // El meta conserva los contenedores de layout (row/collapsible/tabs) como
         // nodos de presentación; `getCollection` los aplana (no vale para el form).
         const rawColl = getRawCollection(flexicmsConfig, coll.slug);
@@ -143,17 +167,10 @@ if (coll && doc) {
         {};
     const thumbnailURL = await adminThumbnailURL(coll, doc, flexicmsConfig);
     if (thumbnailURL) safeDoc.thumbnailURL = thumbnailURL;
+    if (variantProductInitial) safeDoc.product = variantProductInitial;
+    if (variantTitleInitial) safeDoc.title = variantTitleInitial;
 }
 
-const generateDefaults: Record<string, boolean> = {};
-if (coll && doc) {
-    for (const f of coll.fields) {
-        if (f.type === "slug") {
-            const flag = generateFieldName(f.name, (f as { checkboxName?: string }).checkboxName);
-            generateDefaults[f.name] = doc[flag] === true;
-        }
-    }
-}
 ---
 
 <AdminLayout title={title}>
@@ -162,9 +179,11 @@ if (coll && doc) {
             slug={coll.slug}
             label={coll.label}
             mode="edit"
+            useAsTitle={coll.admin?.useAsTitle}
             fields={meta.fields}
             upload={meta.upload}
             initial={safeDoc}
+            variantOptionsInitial={variantOptionsInitial}
             isAuth={meta.isAuth}
             verifyEnabled={meta.verifyEnabled}
             canSave={canUpdate}
