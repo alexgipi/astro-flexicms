@@ -1,14 +1,28 @@
 ---
-import Welcome from "../../components/Welcome.astro";
 import Layout from "../../layouts/Layout.astro";
 import flexicmsConfig from "../../../flexicms.config";
+import Header from "../../components/website/Header.svelte";
+import Hero from "../../components/website/Hero.svelte";
+import AnnouncementBar from "../../components/website/AnnouncementBar.svelte";
+import ProductGrid from "../../components/website/ProductGrid.astro";
+import SlideShow from "../../components/website/Slideshow/Slideshow.svelte";
+import Footer from "../../components/website/Footer.svelte";
 ---
 
 <Layout title={flexicmsConfig.name}>
-    <h1>{flexicmsConfig.name}</h1>
-    <p>
-        Colecciones definidas en flexicms.config.ts:{" "}
-        {flexicmsConfig.collections.map((c) => c.slug).join(", ")}
-    </p>
-    <Welcome />
+    <AnnouncementBar />
+    <Header />
+    <Hero />
+
+    <ProductGrid tag="new-in" limit={4} />
+
+    <SlideShow />
+
+    <ProductGrid category="anillos" limit={4} />
+
+    <SlideShow />
+
+    <ProductGrid category="collares" limit={4} />
+
+    <Footer />
 </Layout>

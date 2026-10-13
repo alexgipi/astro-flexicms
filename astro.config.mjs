@@ -3,13 +3,20 @@ import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import svelte from '@astrojs/svelte';
 
+import tailwindcss from '@tailwindcss/vite';
+
 // https://astro.build/config
 export default defineConfig({
-	output: 'server',
-	adapter: node({ mode: 'standalone' }),
-	integrations: [svelte()],
-	// El CSRF propio de FlexiCMS (csrf[] + Origin check en `src/middleware.ts`)
-	// sustituye al `checkOrigin` de Astro, que bloquea peticiones indeseadas
-	// de clientes API (ej. DELETE sin cabecera Origin).
-	security: { checkOrigin: false },
+  output: 'server',
+  adapter: node({ mode: 'standalone' }),
+  integrations: [svelte()],
+
+  // El CSRF propio de FlexiCMS (csrf[] + Origin check en `src/middleware.ts`)
+  // sustituye al `checkOrigin` de Astro, que bloquea peticiones indeseadas
+  // de clientes API (ej. DELETE sin cabecera Origin).
+  security: { checkOrigin: false },
+
+  vite: {
+    plugins: [tailwindcss()],
+  },
 });

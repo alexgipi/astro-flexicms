@@ -1,0 +1,212 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Header from "../../components/website/Header.svelte";
+import AnnouncementBar from "../../components/website/AnnouncementBar.svelte";
+import ProductCard from "../../components/website/ProductCard.svelte";
+import Footer from "../../components/website/Footer.svelte";
+import flexicmsConfig from "../../../flexicms.config";
+import {
+    categories,
+    products,
+    productTagPages,
+    type StoreProduct,
+} from "../../lib/website/catalog";
+
+const slug = Astro.params.slug;
+const category = categories.find((item) => item.slug === slug);
+const tagPage = productTagPages.find((item) => item.slug === slug);
+const pageTitle = category?.name ?? tagPage?.name;
+const pageDescription = category?.description ?? tagPage?.description;
+const categoryProducts = category
+    ? products.filter((product) => product.categories.includes(category.id))
+    : tagPage
+      ? products.filter((product) => product.tags.includes(tagPage.tag))
+      : [];
+
+const getProductHref = (product: StoreProduct) => {
+    const productCategory = category ?? categories.find((item) => product.categories.includes(item.id));
+    return productCategory ? `/${productCategory.slug}/${product.slug}` : undefined;
+};
+
+if (!category && !tagPage) {
+    Astro.response.status = 404;
+    Astro.response.statusText = "Collection not found";
+}
+---
+
+<Layout title={pageTitle ? `${pageTitle} | ${flexicmsConfig.name}` : `Categoría no encontrada | ${flexicmsConfig.name}`}>
+    <AnnouncementBar />
+    <Header />
+
+    <main class="category-page">
+        <div class="container category-page__container">
+            {pageTitle ? (
+                <>
+                    <header class="category-intro">
+                        <h1>{pageTitle}</h1>
+                        <p>{pageDescription}</p>
+                    </header>
+
+                    <div class="category-toolbar" aria-label="Opciones de productos">
+                        <button class="filters-button" type="button" disabled>
+                            <span>Filtros</span>
+                            <svg
+                                aria-hidden="true"
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+                                <circle cx="15" cy="7" r="2" />
+                                <circle cx="9" cy="17" r="2" />
+                            </svg>
+                        </button>
+                        <p class="results-count">
+                            {categoryProducts.length}
+                            {categoryProducts.length === 1 ? " resultado" : " resultados"}
+                        </p>
+                    </div>
+
+                    {categoryProducts.length > 0 ? (
+                        <div class="product-grid">
+                            {categoryProducts.map((product) => (
+                                <ProductCard product={product} href={getProductHref(product)} />
+                            ))}
+                        </div>
+                    ) : (
+                        <p class="empty-state">Todavía no hay productos en esta categoría.</p>
+                    )}
+                </>
+            ) : (
+                <section class="not-found" aria-labelledby="not-found-title">
+                    <h1 id="not-found-title">Categoría no encontrada</h1>
+                    <p>No encontramos una categoría con ese nombre.</p>
+                    <a href="/">Volver a la tienda</a>
+                </section>
+            )}
+        </div>
+    </main>
+
+    <Footer />
+</Layout>
+
+<style>
+    .category-page {
+        padding: 7rem 0 5rem;
+    }
+
+    .category-intro {
+        max-width: 760px;
+        margin-bottom: 2.5rem;
+    }
+
+    .category-intro h1,
+    .not-found h1 {
+        margin: 0 0 0.75rem;
+        font-size: clamp(2rem, 4vw, 3.25rem);
+        font-weight: 500;
+        letter-spacing: -0.035em;
+    }
+
+    .category-intro p,
+    .not-found p {
+        max-width: 66ch;
+        margin: 0;
+        color: #5c5b58;
+        font-size: 1rem;
+        line-height: 1.65;
+    }
+
+    .category-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 1.5rem;
+    }
+
+    .filters-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        min-height: 52px;
+        padding: 0 1.25rem;
+        border: 0;
+        border-radius: 10px;
+        background: #f1f1f0;
+        color: #111;
+        font: inherit;
+        font-size: 0.875rem;
+        opacity: 1;
+        cursor: default;
+    }
+
+    .filters-button:disabled {
+        opacity: 1;
+    }
+
+    .results-count {
+        margin: 0;
+        font-size: 0.875rem;
+    }
+
+    .product-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        column-gap: 2.25rem;
+        row-gap: 2rem;
+    }
+
+    .empty-state {
+        padding: 3rem 0;
+        color: #5c5b58;
+    }
+
+    .not-found {
+        min-height: 40vh;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 1rem;
+    }
+
+    .not-found a {
+        color: inherit;
+        text-underline-offset: 0.2em;
+    }
+
+    @media (max-width: 1100px) {
+        .product-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1.75rem 1.25rem;
+        }
+    }
+
+    @media (max-width: 760px) {
+        .category-page {
+            padding-top: 6rem;
+        }
+
+        .category-intro {
+            margin-bottom: 2rem;
+        }
+
+        .product-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.5rem 0.75rem;
+        }
+    }
+
+    @media (max-width: 360px) {
+        .product-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>

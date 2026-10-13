@@ -1,0 +1,66 @@
+---
+import Section from "./sections/Section.svelte";
+import ProductCard from "./ProductCard.svelte";
+import { categories, products, productTagPages, type StoreProduct } from "../../lib/website/catalog";
+
+interface Props {
+    category?: string;
+    tag?: string;
+    limit?: number;
+}
+
+const { category: categorySlug, tag: tagSlug, limit = 4 } = Astro.props;
+const hasSingleSelector = Boolean(categorySlug) !== Boolean(tagSlug);
+const category = categorySlug
+    ? categories.find((item) => item.slug === categorySlug)
+    : undefined;
+const tagPage = tagSlug
+    ? productTagPages.find((item) => item.slug === tagSlug && item.tag === tagSlug)
+    : undefined;
+const matchingProducts = category
+    ? products.filter((product) => product.categories.includes(category.id))
+    : tagPage
+      ? products.filter((product) => product.tags.includes(tagPage.tag))
+      : [];
+const visibleProducts = matchingProducts.slice(0, Math.max(0, Math.floor(limit)));
+const title = category?.name ?? tagPage?.name;
+const sectionHref = category ? `/${category.slug}` : tagPage ? `/${tagPage.slug}` : undefined;
+
+const productHref = (product: StoreProduct) => {
+    const routeCategory = category ?? categories.find((item) => product.categories.includes(item.id));
+    return routeCategory ? `/${routeCategory.slug}/${product.slug}` : undefined;
+};
+---
+
+{hasSingleSelector && title && (
+    <Section
+        subheading={category ? "Explora la colección" : "Recién llegados"}
+        title={title}
+        href={sectionHref}
+    >
+        <div class="grid grid--products">
+            {visibleProducts.map((product) => (
+                <div class="grid-item">
+                    <ProductCard product={product} href={productHref(product)} />
+                </div>
+            ))}
+        </div>
+    </Section>
+)}
+
+<style>
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(296px, 1fr));
+        gap: 1rem;
+
+        @media (max-width: 768px) {
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        }
+    }
+
+    .grid-item {
+        display: flex;
+        justify-content: center;
+    }
+</style>
