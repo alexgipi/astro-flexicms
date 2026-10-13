@@ -6,11 +6,12 @@
  * Ejecutar con `pnpm test:fields:option2`.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import config from '../flexicms.config';
 import { validateConfig } from '../src/lib/flexi/config-helpers';
 import { toClientField } from '../src/lib/flexi/client-field';
-import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFields, withEffectiveUnique } from '../src/lib/slug';
+import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFields, slugAutogenDefaults, withEffectiveUnique } from '../src/lib/slug';
 import { defaultSlugify } from '../src/lib/slugify';
 import { effectiveFields } from '../src/lib/admin/field-form';
 import { sanitizeUiHtml } from '../src/lib/admin/ui-html';
@@ -172,6 +173,45 @@ check('injectSlugFields inyecta el flag con checkboxName custom', () => {
 	const names = injectSlugFields(collection).map((f) => (f as { name: string }).name);
 	assert.ok(names.includes('gen'), `esperaba el flag 'gen' en ${JSON.stringify(names)}`);
 	assert.ok(!names.includes('slug_generateSlug'));
+	const flag = injectSlugFields(collection).find((field) => 'name' in field && field.name === 'gen');
+	assert.equal(flag?.defaultValue, true, 'el flag oculto declara true como default');
+});
+
+check('el editor de slug respeta el flag persistido y solo defaulta true si falta', () => {
+	const collection = {
+		slug: 'slug-editor-state',
+		label: 'Slug editor state',
+		fields: [
+			{ name: 'title', type: 'text' },
+			{ name: 'slug', type: 'slug', useAsSlug: 'title' },
+		],
+	} as unknown as Collection;
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_generateSlug: true }), { slug: true });
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_generateSlug: false }), { slug: false });
+	assert.deepEqual(slugAutogenDefaults(collection, {}), { slug: true }, 'legacy sin flag usa el default activo');
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_generateSlug: null }), { slug: true });
+});
+
+check('PATCH legacy con flag null conserva default auto hasta que el usuario lo apague', () => {
+	const collection = {
+		slug: 'slug-legacy-patch',
+		label: 'Slug legacy patch',
+		fields: [
+			{ name: 'title', type: 'text' },
+			{ name: 'slug', type: 'slug', useAsSlug: 'title' },
+		],
+	} as unknown as Collection;
+	const patch: Record<string, unknown> = { title: 'Nuevo título' };
+	applySlugAutogenerate(collection, patch, { flagInBody: new Set(['title']), existing: { slug_generateSlug: null } });
+	assert.equal(patch.slug_generateSlug, true);
+	assert.equal(patch.slug, 'nuevo-titulo');
+});
+
+check('edit captura el flag raw antes del populate que elimina hidden fields', () => {
+	const source = readFileSync('./src/pages/admin/c/[collection]/[id].astro', 'utf8');
+	const stateIndex = source.indexOf('slugAutogenDefaults(coll, doc)');
+	const populateIndex = source.indexOf('const [populatedDoc] = await populate(');
+	assert.ok(stateIndex >= 0 && populateIndex >= 0 && stateIndex < populateIndex);
 });
 
 check('disableUnique anula el indice unique (BD y Admin)', () => {

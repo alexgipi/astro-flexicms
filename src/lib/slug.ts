@@ -21,7 +21,7 @@ export function generateFieldName(fieldName: string, checkboxName?: string): str
 
 /**
  * Devuelve la lista de campos con la resolución de auth aplicada y, para cada
- * campo `slug`, el flag `{name}_generateSlug` (boolean, hidden) si no está
+ * campo `slug`, el flag `{name}_generateSlug` (boolean, hidden, default true) si no está
  * declarado por el desarrollador. Sólo muta la colección si la flag viene declarada.
  */
 export function injectSlugFields(collection: Collection): CollectionField[] {
@@ -32,7 +32,7 @@ export function injectSlugFields(collection: Collection): CollectionField[] {
 		if (field.type !== 'slug') continue;
 		const flagName = generateFieldName(field.name, (field as SlugFieldType).checkboxName);
 		if (names.has(flagName)) continue;
-		out.push({ name: flagName, type: 'checkbox', hidden: true });
+		out.push({ name: flagName, type: 'checkbox', hidden: true, defaultValue: true });
 	}
 	return out;
 }
@@ -40,6 +40,17 @@ export function injectSlugFields(collection: Collection): CollectionField[] {
 /** Campos de tipo slug declarados en la colección (sin los flags inyectados). */
 export function slugFields(collection: Collection): FlattenedField[] {
 	return flattenContainerFields(collection.fields).filter((f) => f.type === 'slug');
+}
+
+/**
+ * Editor state for slug autogeneration. Only an explicitly persisted `false`
+ * means manual mode; a missing/null flag on legacy documents uses the default.
+ */
+export function slugAutogenDefaults(collection: Collection, doc: Record<string, unknown>): Record<string, boolean> {
+	return Object.fromEntries(slugFields(collection).map((field) => {
+		const flagName = generateFieldName(field.name, (field as SlugFieldType).checkboxName);
+		return [field.name, doc[flagName] !== false];
+	}));
 }
 
 /**
@@ -67,7 +78,7 @@ export interface SlugGenerateOptions {
 
 /**
  * Aplica la autogeneración de slugs sobre `data`, en el lugar (POST/PATCH).
- * - flag ausente en body → `true` (autogenera);
+ * - flag ausente en body → hereda sólo un `false` persistido; `true`/null/ausente usa el default `true`;
  * - flag `true` → `data[slug] = slugify(data[useAsSlug] ?? existing[useAsSlug])`;
  * - flag `false` → respeta el valor aportado o el almacenado (no toca).
  * Sin dedupe: si choca con un `unique`, la violación de constraint se traduce
@@ -84,8 +95,8 @@ export function applySlugAutogenerate(
 		let flag = true;
 		if (options.flagInBody?.has(flagName)) {
 			flag = data[flagName] === true;
-		} else if (options.existing?.[flagName] !== undefined) {
-			flag = options.existing[flagName] === true;
+		} else if (options.existing?.[flagName] === false) {
+			flag = false;
 		}
 		data[flagName] = flag;
 

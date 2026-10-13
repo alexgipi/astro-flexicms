@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-21
-- **Estado:** **implementado ✔** (desbloqueado por la Local API, spec L34; parity R5/R6).
+- **Última actualización:** 2026-10-10
+- **Estado:** ✅ Implementado y verificado; Drawer inline diferido
 
 ## Fase 0 — Bloqueante (roadmap Local API)
 
@@ -33,11 +33,20 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `populate.ts`: los docs referenciados se strippean de campos ocultos de su colección (`password`, `_verificationToken`, …) — antes viajaban enteros a depth ≥1 (seguridad, parity Payload)
 - [ ] **Fuera de alcance:** drawer inline de creación (requiere `GET /api/admin/form-meta`, `DocForm` `prefill`/`embedded`, refresh del join)
 
+## Fase 3.1 — Crear un documento relacionado desde Join (Payload parity)
+
+- [x] Pasar contexto del padre persistido al flujo de creación iniciado por `admin.allowCreate`.
+- [x] Resolver en servidor el Join, la colección destino y el campo `on`; preseleccionar en el formulario hijo el ID del padre en esa relación.
+- [x] Validar permisos y que la relación `on` apunte a la colección padre; ignorar contexto inválido o alterado.
+- [x] Verificar que, al guardar, el documento hijo queda relacionado mediante su campo `on` y aparece al volver a leer el Join.
+- [x] Añadir pruebas de prefill, creación Local API y rechazos de contexto inválido en `scripts/join-create-prefill-test.ts`.
+
 ## Fase 4 — Verificación
 
 - [x] Un `join` devuelve `{docs, hasNextPage}` (+`totalDocs` con count) en Local API y REST
 - [x] `defaultSort`/`joins.sort`/`joins.limit`/`joins.where`/`joins.count` aplican correctamente; `joins: false` desactiva
 - [x] Sin permiso `read` sobre `collection` no se expone (`overrideAccess:false` → `{docs:[],hasNextPage:false}`; con override, paridad Payload)
 - [x] Admin SSR muestra la tabla con Type y columnas efectivas; columnas relación renderizan `useAsTitle`; sin volcar secrets (`password`/`_verificationToken`)
+- [x] El formulario hijo iniciado desde Join muestra la relación padre preseleccionada; `pnpm run test:join-create-prefill`, typecheck, SSR y build pasan.
 
 > Verificado en `scripts/local-api-test.ts` (90/90) + `scripts/joins-test.ts` (24/24): shape + parity de options en Local API y REST, errores 400 (limit/opción/where inválidos), owner poblado con `email` (useAsTitle) y sin campos ocultos, admin SSR (Type + columnas + useAsTitle + sin secrets) y aislamiento entre docs. Tipo `join` no persistido y `select:{}` (no se proyecta) siguen cubiertos.

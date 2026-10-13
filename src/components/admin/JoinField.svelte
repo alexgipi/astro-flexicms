@@ -17,11 +17,17 @@
 		field,
 		value,
 		mode,
+		path,
+		parentCollection,
+		parentId,
 		disabled = false,
 	}: {
 		field: FormFieldMeta;
 		value: unknown;
 		mode: 'create' | 'edit';
+		path: string;
+		parentCollection: string;
+		parentId?: unknown;
 		disabled?: boolean;
 	} = $props();
 
@@ -34,7 +40,20 @@
 	);
 	const showTypes = $derived(!(field.disableRowTypes === true) && field.joinTypeLabel !== undefined);
 	const target = $derived(field.relationTo ?? '');
-	const allowCreate = $derived(mode === 'edit' && field.allowCreate !== false && target !== '');
+	const parentID = $derived(
+		typeof parentId === 'string' || typeof parentId === 'number' ? String(parentId) : '',
+	);
+	const allowCreate = $derived(
+		mode === 'edit' && field.allowCreate !== false && target !== '' && parentCollection !== '' && parentID !== '',
+	);
+	const createHref = $derived.by(() => {
+		const query = new URLSearchParams({
+			joinField: path,
+			joinParentCollection: parentCollection,
+			joinParentId: parentID,
+		});
+		return `/admin/c/${target}/create?${query.toString()}`;
+	});
 
 	function formatDate(value: unknown): string {
 		const d = value instanceof Date ? value : new Date(String(value));
@@ -104,30 +123,30 @@
 				{/each}
 			</tbody>
 		</table>
-		<div class="jf-footer">
-			<span>
-				{docs.length}
-				{#if join.totalDocs !== undefined}
-					de {join.totalDocs}
-				{:else if join.hasNextPage}
-					o más
-				{/if}
-			</span>
-			{#if join.hasNextPage && target !== ''}
-				<a class="jf-link" href={`/admin/c/${target}`} target="_blank" rel="noopener noreferrer">Ver todos</a>
-			{/if}
-			{#if allowCreate}
-				<a
-					class="jf-create"
-					href={`/admin/c/${target}/create`}
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					Nuevo {field.joinTypeLabel ?? 'relacionado'}
-				</a>
-			{/if}
-		</div>
 	{/if}
+	<div class="jf-footer">
+		<span>
+			{docs.length}
+			{#if join.totalDocs !== undefined}
+				de {join.totalDocs}
+			{:else if join.hasNextPage}
+				o más
+			{/if}
+		</span>
+		{#if join.hasNextPage && target !== ''}
+			<a class="jf-link" href={`/admin/c/${target}`} target="_blank" rel="noopener noreferrer">Ver todos</a>
+		{/if}
+		{#if allowCreate}
+			<a
+				class="jf-create"
+				href={createHref}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				Nuevo {field.joinTypeLabel ?? 'relacionado'}
+			</a>
+		{/if}
+	</div>
 </div>
 
 <style>

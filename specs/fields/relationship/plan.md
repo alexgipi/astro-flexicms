@@ -2,8 +2,8 @@
 
 Auditoría de la implementación y brechas restantes frente a `spec.md`.
 
-- **Última actualización:** 2026-10-01
-- **Estado:** completado el alcance funcional core y Admin para relación simple/polimórfica en collections y globals, cardinalidad multi, filtros/orden, validación, populate y access. La migración existente también admite convertir columnas legacy `TEXT` de relationship simple `hasMany` a `TEXT[]`; debe ejecutarse explícitamente en bases existentes. Pendientes: cobertura HTTP/UI completa del picker, round-trip en PostgreSQL/MongoDB y estrategia de migración PostgreSQL para cambiar una relación simple a polimórfica.
+- **Última actualización:** 2026-10-12
+- **Estado:** ✅ Relationship simple/polimórfico, picker Admin e hidratación ID-only implementados; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
 - **Prerrequisitos:** campos comunes (`../common/`) y motor de depth (`../../queries/depth/`).
 
 ## Estado verificado
@@ -16,6 +16,7 @@ Auditoría de la implementación y brechas restantes frente a `spec.md`.
 - `GlobalView` proporciona el slug del global como propietario del field; `POST /api/admin/relationship-field/options` resuelve owners de collections o globals, aplica filtros/orden server-side y utiliza Local API con `overrideAccess: false` para candidatos y selecciones existentes.
 - `scripts/endpoints-test.ts` verifica por HTTP que el picker resuelva un field relationship de `site_settings` y devuelva sus destinos y selección hidratada.
 - `scripts/relationship-runtime-test.ts` cubre config, casting, forma de valores, filtros, referencias inválidas (incluidas anidadas), mapeo PostgreSQL, parseo de valores legacy y populate/access con adapter simulado. No ejercita los adapters reales ni el endpoint/componente Admin.
+- `scripts/relationship-field-hydration-check.ts` compila SSR `RelationshipField.svelte` y verifica la hidratación de refs seleccionados vía endpoint sin escribir sobre el draft.
 
 ## Brechas restantes
 

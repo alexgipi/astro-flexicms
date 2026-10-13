@@ -2,8 +2,8 @@
 
 Checklist contrastado con la implementación actual. El contrato está en `spec.md`.
 
-- **Última actualización:** 2026-10-01
-- **Estado:** funcionalidad core y picker Admin implementados para relaciones simples/polimórficas en collections y globals. Hay una prueba runtime/config y una regresión HTTP para fields en globals; faltan cobertura HTTP/UI completa e integración con adapters PostgreSQL/MongoDB. También falta definir la conversión de esquema PostgreSQL al cambiar un field existente de simple a polimórfico.
+- **Última actualización:** 2026-10-12
+- **Estado:** ✅ Relationship simple/polimórfico, picker Admin e hidratación ID-only implementados; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
 
 ## Fase 1 — Tipo y configuración
 
@@ -39,6 +39,7 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 - [x] Aplicar access `read` usando Local API con `overrideAccess: false` a opciones y referencias seleccionadas.
 - [x] Aplicar `filterOptions` y `sortOptions` server-side a candidatos.
 - [x] Mostrar títulos (`useAsTitle` si está configurado) incluso para objetos que ya llegan populados, sin esperar a abrir el picker; fallback al ID.
+- [x] En edición, hidratar los títulos de relaciones ID-only al montar vía `selectedDocs`, sin mutar los IDs del draft y respetando access/filtros.
 - [x] Implementar selección single/multi y destino para fields polimórficos.
 - [x] Implementar quitar y reordenar elementos; respetar `admin.isSortable: false`.
 - [x] Serializar valores seleccionados en forma simple o `{ relationTo, value }`.
@@ -52,4 +53,5 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 - [x] Verificar typecheck y build del proyecto.
 - [x] Incorporar el runtime test como `pnpm test:relationship`.
 - [x] Cubrir por HTTP la carga de opciones y la hidratación de una selección para un relationship perteneciente a un global (`scripts/endpoints-test.ts`).
+- [x] Añadir check SSR estático del flujo de hidratación ID-only (`scripts/relationship-field-hydration-check.ts`).
 - [ ] Añadir cobertura de integración del endpoint/picker y de ambos adapters de base de datos.

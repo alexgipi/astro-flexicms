@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** ✅ implementado (Opción 2) y verificado. La autogeneración en create está cubierta end-to-end contra la BD real (`scripts/local-api-test.ts`); queda cobertura E2E de PATCH y de la colisión `unique`.
+- **Última actualización:** 2026-10-12
+- **Estado:** ✅ Implementado (Opción 2); edit refleja el flag persistido y el default true solo aplica si falta. Pendientes: cobertura E2E de PATCH y colisión `unique`.
 
 ## Estado actual (implementado)
 
@@ -17,6 +17,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `validateConfig`: `useAsSlug` existe y es string, `checkboxName` válido y sin colisión, `useAsSlug`/`slugify` solo en `type: 'slug'`.
 - Choque `unique` → error legible vía `src/lib/db/errors.ts`.
 - `SlugField.svelte`: input (readonly con autogeneración activa) + checkbox + botón Regenerar.
+- `slugAutogenDefaults` inicializa el checkbox desde el flag de la fila raw antes del populate/strip de hidden fields; `false` se conserva y null/ausente se interpreta como default true.
+- `applySlugAutogenerate` en PATCH conserva sólo un `false` explícitamente persistido; un flag null/ausente de filas legacy aplica el default automático.
 
 ## Brechas frente al contrato
 

@@ -2,12 +2,12 @@
 
 - **Referencia:** `docs/fields/join.md` (Payload)
 - **Ámbito:** campo `join`: relación **inversa** (virtual). En lugar de guardar IDs, consulta la colección que apunta hacia este documento y devuelve los matches. No se persiste.
-- **Última actualización:** 2026-09-21
+- **Última actualización:** 2026-10-10
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/relationship/spec.md` (lado directo), capa de queries + auth, Local API y queries/pagination (parity R5).
 
 ## Contexto
 
-`join` es el "populate inverso": si `Post.author` es un `relationship` a `users`, un `JoinField` en `users` (`collection: 'posts', on: 'author'`) devuelve los posts de ese usuario. Al ser virtual, no se guarda en BD: su valor se resuelve en la capa de read/query del documento. Payload lo implementa sobre su Local API (que FlexiCMS aún no tiene), por lo que esta spec queda **bloqueada** hasta que exista esa arquitectura.
+`join` es el "populate inverso": si `Post.author` es un `relationship` a `users`, un `JoinField` en `users` (`collection: 'posts', on: 'author'`) devuelve los posts de ese usuario. Al ser virtual, no se guarda en BD: su valor se resuelve en la capa de read/query del documento. FlexiCMS lo resuelve en la Local API; el comportamiento Admin de creación relacionada se especifica en R6.
 
 ## Requisitos
 
@@ -68,12 +68,15 @@ interface JoinField extends FieldBase {
 - `joins: false` (Local API) / `?joins=false` (REST) desactiva la resolución de todos los joins.
 - `sort` es string (`campo`/`-campo`, lista por comas) → `SortKey[]` (helper `parseSortParam` en `src/lib/parse-sort.ts`, mismo parser que `?sort=` de listados).
 
-### R6 — Admin (tabla read-only)
+### R6 — Admin (tabla read-only y creación relacionada)
 
 - Se resuelven los joins server-side en la página de edición (`[collection]/[id].astro`, `resolveJoins` con el user del admin), revalidando `read` del target; 403 → tabla vacía.
 - Tabla con primera columna **Type** (label de la colección objetivo, `joinTypeLabel`), salvo `admin.disableRowTypes`, y columnas efectivas: `join.admin.defaultColumns` → `target.admin.defaultColumns` → fallback del listado (auth: id/email/username+2; resto: id+3), excluyendo join/ui/hidden.
 - Link por fila al doc objetivo; `hasNextPage`/`totalDocs` se muestran con "Ver todos" (listado del target).
-- `admin.allowCreate` → link "Nuevo {target}" a `/admin/c/{target}/create`. **Drawer inline de creación diferido: fuera de alcance** (requiere `GET /api/admin/form-meta`, `DocForm` con `prefill`+`embedded` y refresh del join).
+- `admin.allowCreate` habilita la acción "Nuevo {target}" desde el Join. Al iniciar la creación desde un documento padre ya guardado, el Admin debe preseleccionar en el formulario hijo el ID de ese padre en el campo de relación indicado por `on`.
+- El Join no persiste una segunda relación: al guardar, la referencia se almacena únicamente en el documento hijo, en el campo `on`. En el ejemplo `product_options.values` (`collection: 'product_option_values', on: 'option'`), el formulario de `product_option_values` recibe `option = product_options.id`.
+- El contexto de creación debe resolverse y validarse en el servidor contra la configuración del Join y la relación de destino; no se debe confiar en un nombre de campo o ID arbitrarios proporcionados por el cliente. Sin ID del padre, no se ofrece la acción de crear desde el Join.
+- **Drawer inline de creación diferido:** el prefill desde la ruta normal de creación no requiere un Drawer. El Drawer y el refresh inline del Join siguen fuera de alcance (requieren `GET /api/admin/form-meta`, `DocForm` con modo `embedded` y actualización del Join tras crear).
 - `toNestedFieldMeta` no tiene config → en globals el join degrada (columna id por defecto, sin Type) sin romper.
 
 ## Ejemplos
@@ -98,6 +101,7 @@ interface JoinField extends FieldBase {
 - [x] Excluido de la API si `hidden` o sin permiso `read` sobre `collection`.
 - [x] Shape `{docs,hasNextPage,totalDocs?}` (R5) + options `joins` en Local API y REST (`?joins[field][prop]`), `joins: false`.
 - [x] Tabla Admin read-only con Type/`defaultColumns`/`allowCreate`/`disableRowTypes` (R6), joins resueltos en SSR.
+- [x] Al crear desde `admin.allowCreate`, preseleccionar server-side la relación `on` del documento hijo con el ID del padre persistido; validar el contexto y mantener una única fuente de verdad.
 
 ## Desviaciones del contrato
 

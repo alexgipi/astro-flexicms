@@ -52,7 +52,7 @@ async function main(): Promise<void> {
 
 	const flexicms = createFlexicms(config);
 
-	const user = await flexicms.create({ collection: 'users', data: { name: 'Join Target', username: big(1), email, password }, showHiddenFields: true });
+	const user = await flexicms.create({ collection: 'users', data: { name: 'Join Target', username: big(1), email, password, role: 'admin' }, showHiddenFields: true });
 	const other = await flexicms.create({ collection: 'users', data: { name: 'Join Other', username: big(2), email: otherEmail, password }, showHiddenFields: true });
 	await flexicms.verifyEmail({ collection: 'users', token: user._verificationToken as string });
 	await flexicms.verifyEmail({ collection: 'users', token: other._verificationToken as string });
@@ -73,6 +73,18 @@ async function main(): Promise<void> {
 	ok('setup: login OK y cookie emitida', login.status === 200 && cookie.startsWith('flexicms-token='), `status ${login.status} cookie ${cookie.slice(0, 20)}`);
 
 	const getById = async (qs: string) => http(`/api/users/${String(user.id)}${qs}`, { headers: { Cookie: cookie } });
+
+	// El PATCH de una colección con un join virtual no devuelve el campo virtual;
+	// el form Admin debe volver a leer el documento tras guardar para rehidratarlo.
+	const update = await http(`/api/users/${String(user.id)}`, {
+		method: 'PATCH',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({ name: 'Join Target Updated' }),
+	});
+	ok('PATCH del padre guarda sin incluir el join virtual', update.status === 200 && update.body?.doc?.user_comments === undefined, `status ${update.status} join ${JSON.stringify(update.body?.doc?.user_comments)}`);
+	const afterUpdate = await getById('');
+	const afterUpdateDocs = (afterUpdate.body?.user_comments?.docs ?? []) as { id: string }[];
+	ok('GET tras PATCH vuelve a resolver las filas del join', afterUpdate.status === 200 && afterUpdateDocs.length === 2 && afterUpdateDocs.some((doc) => doc.id === c1.id) && afterUpdateDocs.some((doc) => doc.id === c2.id), JSON.stringify(afterUpdate.body?.user_comments));
 
 	// Shape + defaultSort de config (-createdAt → el más reciente primero).
 	const base = await getById('');

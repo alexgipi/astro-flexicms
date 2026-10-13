@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 
 	interface Target {
@@ -50,6 +51,8 @@
 	let targets = $state<Target[]>([]);
 	let docs = $state<Record<string, unknown>[]>([]);
 	let hydratedDocs = $state<Record<string, Record<string, unknown>>>({});
+	let hydrationAttempted = $state<Record<string, boolean>>({});
+	let hydratingRefs = $state<Record<string, boolean>>({});
 	let activeTarget = $state('');
 	let search = $state('');
 	let modalOpen = $state(false);
@@ -174,6 +177,13 @@
 		return hydratedDocs[refKey(ref)] ?? populatedDoc(ref) ?? docs.find((doc) => idFrom(doc.id) === ref.id && target === ref.relationTo);
 	}
 
+	function selectedTitle(ref: RelationshipRef): string {
+		const key = refKey(ref);
+		const title = docTitle(selectedDoc(ref), '', ref.relationTo);
+		if (title.trim()) return title;
+		return hydratingRefs[key] ? 'Cargando…' : ref.id;
+	}
+
 	function openPicker() {
 		if (disabled) return;
 		activeTarget = activeTarget || declaredTargets[0] || '';
@@ -181,6 +191,70 @@
 		error = '';
 		modalOpen = true;
 	}
+
+	// Edit forms can intentionally request `depth: 0` (or set `maxDepth: 0`).
+	// Hydrate only the selected labels for display; keep the draft as IDs.
+	$effect(() => {
+		const attemptedSnapshot = untrack(() => hydrationAttempted);
+		const loadingSnapshot = untrack(() => hydratingRefs);
+		const unresolved = selected.filter((ref) =>
+			!docTitle(selectedDoc(ref), '', ref.relationTo).trim() && !attemptedSnapshot[refKey(ref)],
+		);
+		if (unresolved.length === 0) return;
+
+		const controller = new AbortController();
+		const keys = unresolved.map(refKey);
+		const attempted = { ...attemptedSnapshot };
+		const loadingRefs = { ...loadingSnapshot };
+		for (const key of keys) {
+			attempted[key] = true;
+			loadingRefs[key] = true;
+		}
+		hydrationAttempted = attempted;
+		hydratingRefs = loadingRefs;
+
+		const clearLoading = () => {
+			const next = { ...hydratingRefs };
+			for (const key of keys) delete next[key];
+			hydratingRefs = next;
+		};
+		const body = untrack(() => JSON.stringify({
+			...(ownerCollection ? { ownerCollection } : {}),
+			...(ownerGlobal ? { ownerGlobal } : {}),
+			fieldPath: path,
+			data,
+			siblingData: sibling,
+			operation: mode === 'create' ? 'create' : 'update',
+			...(id === undefined ? {} : { id }),
+			selected: unresolved,
+		}));
+
+		fetch('/api/admin/relationship-field/options', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			signal: controller.signal,
+			body,
+		})
+			.then(async (response) => {
+				const payload = await response.json() as OptionsResponse;
+				if (!response.ok || controller.signal.aborted) return;
+				const next = { ...hydratedDocs };
+				for (const item of payload.selectedDocs ?? []) {
+					const docId = idFrom(item.doc?.id);
+					if (docId) next[`${item.relationTo}:${docId}`] = item.doc;
+				}
+				hydratedDocs = next;
+			})
+			.catch(() => {
+				// A missing/denied selection remains represented by its ID below.
+			})
+			.finally(clearLoading);
+
+		return () => {
+			controller.abort();
+			clearLoading();
+		};
+	});
 
 	$effect(() => {
 		if (!modalOpen) return;
@@ -252,13 +326,13 @@
 			{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
 				{@const doc = selectedDoc(ref)}
 				<li>
-					<span class="rf-title">{docTitle(doc, ref.id, ref.relationTo)}</span>
+					<span class="rf-title">{selectedTitle(ref)}</span>
 					{#if polymorphic}<span class="rf-type">{targets.find((item) => item.slug === ref.relationTo)?.label ?? ref.relationTo}</span>{/if}
 					{#if hasMany && sortable}
 						<button type="button" aria-label="Mover hacia arriba" disabled={disabled || index === 0} onclick={() => move(index, -1)}>↑</button>
 						<button type="button" aria-label="Mover hacia abajo" disabled={disabled || index === selected.length - 1} onclick={() => move(index, 1)}>↓</button>
 					{/if}
-					<button type="button" class="rf-remove" disabled={disabled} aria-label={`Quitar ${docTitle(doc, ref.id, ref.relationTo)}`} onclick={() => remove(index)}>×</button>
+					<button type="button" class="rf-remove" disabled={disabled} aria-label={`Quitar ${selectedTitle(ref)}`} onclick={() => remove(index)}>×</button>
 				</li>
 			{/each}
 		</ul>

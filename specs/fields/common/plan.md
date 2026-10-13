@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** infraestructura común implementada para campos planos, anidados y de layout, incluidos los hooks de campo y el field access recursivo con reflejo en el Admin. Pendientes: opciones visuales de layout (`width`, `position`), `localized`, `virtual` y `admin.components.*`.
+- **Última actualización:** 2026-10-13
+- **Estado:** Fases 0–7 de infraestructura común implementadas; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `scripts/admin-field-sidebar-test.ts`). Pendientes: layout `width`, `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Estado actual (implementado)
 
@@ -16,7 +16,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `slug` nativo completo: autogeneración server-side, flag oculto, `useAsSlug`/`checkboxName`/`disableUnique` y UI con botón Regenerar.
 - Hooks de campo (`beforeValidate`/`beforeChange`/`afterChange`/`afterRead`) ejecutados desde la capa de operaciones, con recorrido recursivo de contenedores y exclusión por field access en `afterRead`.
 - Field access **recursivo** en `group`/`array`/`blocks`/layouts, con decisión por fila, y reflejo en los formularios del Admin (flags por nivel) y en el listado (filas + columnas).
-- Las opciones visuales de layout (`width`, `position`) y algunas integraciones de campos siguen pendientes.
+- `admin.position` main/sidebar está implementado para campos raíz de `DocForm`; siguen pendientes `width` y estilos de fila.
 
 ## Estado frente al contrato
 
@@ -32,7 +32,7 @@ Las brechas de las Fases 0–7 están resueltas para campos planos, anidados y d
 ## Trabajo pendiente
 
 1. ~~Exponer la operación `duplicate` en la Local API para que `beforeDuplicate` sea alcanzable.~~ **Resuelto** (local-api L14.3/Fase 11).
-2. Opciones visuales de layout (`width`, `position`).
+2. Opciones visuales de layout pendientes: `width` y estilos de fila. `admin.position` main/sidebar está implementado en `../../admin/field-sidebar/`.
 3. Completar `relationship`, `upload` y los pendientes de `richText` (validación, MongoDB, `editor.features`, `blocks`) según sus roadmaps.
 
 ## Orden sugerido

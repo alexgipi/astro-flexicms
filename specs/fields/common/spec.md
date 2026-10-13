@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
-- **Última actualización:** 2026-09-30
-- **Estado:** infraestructura común implementada (23 tipos en la unión discriminada, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). Pendientes transversales: layout (`width`/`position`), `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
+- **Última actualización:** 2026-10-13
+- **Estado:** infraestructura común implementada (23 tipos en la unión discriminada, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin/field-sidebar/`. Pendientes transversales: layout (`width`), `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
 
 ## Contexto
 
@@ -66,6 +66,8 @@ type Field =
 | API-level | `hidden` | Oculta el campo de las respuestas de la API y del Admin. |
 | Server-only (implementado) | `hooks` | `beforeValidate`/`beforeChange`/`afterChange`/`beforeRead`/`afterRead`. Ejecución en la capa de operaciones con recorrido recursivo de contenedores. |
 | Server-only (implementado) | `access` | `create`/`read`/`update`. Enforcement recursivo en `/api/*` y Local API según `../access-control/spec.md`, con reflejo en el Admin (formularios y listado). |
+
+La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección está implementada según `../../admin/field-sidebar/`; su ausencia equivale a `'main'`. No debe confundirse con la anchura de campos dentro de `row`.
 
 ### R3 — Contrato de serialización config→Admin
 

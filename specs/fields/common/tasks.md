@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** Fases 0-7 completadas para campos planos, anidados (`array`, `group`, `blocks`) y de layout (`row`, `tabs`, `collapsible`, `ui`), más `slug`. Hooks y field access (server-side recursivo + reflejo en el Admin) implementados. Pendiente: opciones visuales de layout (`width`, `position`), `localized`, `virtual` y `admin.components.*`.
+- **Última actualización:** 2026-10-13
+- **Estado:** Fases 0–7 de infraestructura común implementadas; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `scripts/admin-field-sidebar-test.ts`). Pendientes: layout `width`, `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Fase 0 — Renombrado de tipos (bloqueante)
 
@@ -42,7 +42,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Integrado en `DocForm.svelte` (colección create/edit) y `GlobalView.svelte` (globals): el form usa `draft` como `data`/`siblingData` (equivalente a store plano)
 - [x] Opciones admin aplicadas: `placeholder`, `rows`, `readOnly`, `disabled` (via writeProtected/access/readOnly), `description`, `hidden`, `condition`, `maxLength`
 - [x] **Renderizador recursivo:** `FieldRenderer.svelte` (evalúa `condition` y valida por path; despacha por tipo, incl. `array`) + `ArrayEditor.svelte` (motor de filas: añadir/quitar/duplicar/reordenar/colapsar, `_key` efímera). `DocForm` y `GlobalView` ya usan `FieldRenderer`, no if/else planos.
-- [ ] ⚠️ Opciones de layout `width`, `position`, `style`, `className` — requieren renderizador de filas/columnas (pendiente con `row`/`tabs`/`group`)
+- [x] `admin.position?: 'main' | 'sidebar'` tipado, validado, serializado y aplicado a los campos raíz de `DocForm` (`../../admin/field-sidebar/`, `scripts/admin-field-sidebar-test.ts`).
+- [ ] ⚠️ Opciones de layout `width`, `style`, `className` — requieren renderizado de filas/columnas.
 
 ## Fase 4 — Condition (R4) — ✅ plano + anidado
 

@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-21
-- **Estado:** **implementado** (local-api spec L34) + **parity R5/R6** ✔
+- **Última actualización:** 2026-10-10
+- **Estado:** ✅ Implementado y verificado; Drawer inline diferido
 - **Prerrequisitos:** infraestructura común, `relationship` (lado directo), capa de queries + auth y Local API (G2).
 
 ## Estado actual (implementado)
@@ -11,7 +11,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `join` existe en `src/lib/flexi/types.ts` (tipo virtual) y está resuelto en la capa de read de la Local API.
 - La capa de read reutilizable (Local API) resuelve "docs que apuntan a este id" vía `findOperation` (`src/lib/local-api/operations.ts`).
 
-## Brechas frente al contrato (cerradas)
+## Brechas frente al contrato
 
 | # | Brecha | Requisito | Impacto |
 | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G5 | Shape `{docs,hasNextPage,totalDocs?}` + options `joins` | R5 | Parity ✔ |
 | G6 | Admin: tabla read-only (Type, `defaultColumns`, `allowCreate`, `disableRowTypes`) | R6 | Admin ✔ |
 | G7 | Columnas relación renderizan `useAsTitle`; globals admin SSR; populate sin secrets | R6 | Admin+seguridad ✔ |
+| G8 | Crear un documento desde `allowCreate` debe preseleccionar la relación `on` con el ID del padre persistido, validando el contexto server-side | R6 | Implementado ✔ |
 
 ## Enfoque implementado
 
@@ -30,17 +31,19 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - **G4/G5**: `resolveJoins` en `operations.ts` — para cada doc, `findOperation({ collection: join.collection, where: { and: [on:equals/contains(id), field.where?, joins[field].where?] }, limit: joins[field].limit ?? defaultLimit ?? 10 (+1 probe para hasNextPage), sort: joins[field].sort ?? defaultSort (vía `parseSortParam`), depth: maxDepth ?? 0, pagination: false, skipJoins: true })`. `count: true` → `countOperation` para `totalDocs`. `joins: false`/`skipJoins` corta toda la resolución. El `where` y el acceso se combinan con el del read padre (mismo parser de queries / `opAccess`). Un 403 del acceso del objetivo se traduce a `{docs:[],hasNextPage:false}`, no rompe el doc. REST: `parseJoins` (`?joins[field][prop]`) + `joins=false`.
 - **G6**: `form-meta.ts` calcula `joinTypeLabel` (label del target), `joinColumns` (join.admin.defaultColumns → target.admin.defaultColumns → fallback del listado, excl. join/ui/hidden) y `disableRowTypes`/`allowCreate`; `JoinField.svelte` pinta la tabla read-only con enlaces y "Nuevo {target}". SSR en `[collection]/[id].astro` con `resolveJoins` + user del admin (los globals fetchean por API client-side). `field-form.ts` nunca serializa el join al body.
 - **G7**: cada columna de join lleva `useAsTitle` (definido por el campo relación del target → `admin.useAsTitle` de la colección destino); `JoinField` renderiza con preferencia `useAsTitle` → `id` (espejo de `CollectionView.renderRelation`). `resolveJoins` acepta `depth` override para el admin (`depth: 1` en `[collection]/[id].astro` y `g/[global].astro`; este último pasa `initial` a `GlobalView`, que deja de fetchear on-mount). `populate.ts` strippea los campos ocultos de la colección referenciada (`password`, `_verificationToken`…), que antes viajaban enteros a depth ≥1.
+- **G7**: cada columna de join lleva `useAsTitle` (definido por el campo relación del target → `admin.useAsTitle` de la colección destino); `JoinField` renderiza con preferencia `useAsTitle` → `id` (espejo de `CollectionView.renderRelation`). `resolveJoins` acepta `depth` override para el admin (`depth: 1` en `[collection]/[id].astro` y `g/[global].astro`; este último pasa `initial` a `GlobalView`, que deja de fetchear on-mount). `populate.ts` strippea los campos ocultos de la colección referenciada (`password`, `_verificationToken`…), que antes viajaban enteros a depth ≥1.
+- **G8**: `JoinField` envía `joinField`, `joinParentCollection` y `joinParentId` a la ruta de create. `create.astro` vuelve a resolver el Join desde config, lee el padre con `overrideAccess: false` y pasa a `DocForm.initial` la relación `on` del hijo. `buildJoinCreatePrefill` valida target, path, `relationTo`, `allowCreate` y produce la forma de referencia apropiada (single/hasMany/polimórfica); el API normal valida y persiste la referencia en el hijo.
 
 ## Orden ejecutado (según el orden sugerido)
 
 1. ✔ Arquitectura de Local API / capa de read reutilizable (spec previa).
 2. ✔ Tipos + validación de config.
 3. ✔ Resolución en read con paginación y acceso.
-4. ✔ Parity shape/options (R5) + Admin tabla (R6).
+4. ✔ Parity shape/options (R5) + Admin tabla y creación contextual (R6).
 
 ## Fuera de alcance (diferido)
 
-- **Drawer inline de creación** (R6): requiere `GET /api/admin/form-meta`, `DocForm` con `prefill`+`embedded` y refresh del join en el form. Hoy: link "Nuevo {target}" e inline drawer queda como mejora futura.
+- **Drawer inline de creación**: requiere `GET /api/admin/form-meta`, `DocForm` en modo `embedded` y refresh del Join. El flujo actual conserva la ruta de create en una pestaña nueva y prellena la relación.
 
 ## Riesgos (mitigación aplicada)
 
