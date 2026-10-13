@@ -70,6 +70,22 @@ function isWebsitePath(pathname: string): boolean {
 	);
 }
 
+function publicWebsitePath(pathname: string): string {
+	if (pathname === '/website') return '/';
+	return pathname.startsWith('/website/') ? pathname.slice('/website'.length) : pathname;
+}
+
+function safeWebsiteRedirect(target: string | null, fallback = '/account/profile'): string {
+	if (!target || !target.startsWith('/')) return fallback;
+	try {
+		const destination = new URL(target, 'https://flexicms.local');
+		if (destination.origin !== 'https://flexicms.local') return fallback;
+		return `${destination.pathname}${destination.search}${destination.hash}`;
+	} catch {
+		return fallback;
+	}
+}
+
 /** Solo permite destinos locales; evita open redirects (R3.4). */
 function safeAdminRedirect(target: string | null): string {
 	if (
@@ -90,11 +106,59 @@ function safeAdminRedirect(target: string | null): string {
  */
 export const onRequest = defineMiddleware(async (context, next) => {
 	const { pathname } = context.url;
+	const websitePath = publicWebsitePath(pathname).replace(/\/+$/, '') || '/';
+	const isAccountRoute =
+		websitePath === '/account' ||
+		websitePath === '/account/profile' ||
+		websitePath === '/account/orders';
+	const isStoreAuthPage =
+		websitePath === '/auth/login' || websitePath === '/auth/register';
+
+	// Las páginas de cuenta/autenticación del storefront usan la colección de
+	// usuarios; la página protegida usa la misma identidad que el Admin. Esto
+	// también se ejecuta tras el rewrite interno a `/website/*` para SSR.
+	if (isAccountRoute || isStoreAuthPage) {
+		const userCollection = getCollection('users');
+		if (!userCollection?.auth) {
+			return new Response('La autenticación de usuarios no está configurada.', {
+				status: 503,
+			});
+		}
+
+		const resolution = await resolveRequestUser(
+			context.request,
+			userCollection,
+			flexicmsConfig,
+			getDb(),
+		);
+		context.locals.user = resolution.user;
+		context.locals.strategy = resolution.strategy;
+		context.locals.sid = resolution.sid ?? null;
+
+		if (resolution.blocked) {
+			return jsonError(resolution.blocked.message, resolution.blocked.status);
+		}
+
+		if (isAccountRoute && !resolution.user) {
+			const loginUrl = new URL('/auth/login', context.url);
+			const returnTo = websitePath === '/account'
+				? '/account/profile'
+				: `${websitePath}${context.url.search}`;
+			loginUrl.searchParams.set('redirect', returnTo);
+			return context.redirect(loginUrl.pathname + loginUrl.search);
+		}
+
+		if (isStoreAuthPage && resolution.user) {
+			return context.redirect(
+				safeWebsiteRedirect(context.url.searchParams.get('redirect')),
+			);
+		}
+	}
 
 	// Las rutas públicas del sitio se resuelven internamente
 	// contra src/pages/website/* sin exponer /website en la URL.
 	if (isWebsitePath(pathname)) {
-		return context.rewrite(`/website${pathname}`);
+		return context.rewrite(`/website${pathname}${context.url.search}`);
 	}
 
 	// El namespace /website es interno y solo se alcanza mediante rewrite().
@@ -119,9 +183,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 		if (isPublicAdminPath(pathname)) {
 			if (pathname === '/admin/login' && resolution.user) {
-				return context.redirect(
-					safeAdminRedirect(context.url.searchParams.get('redirect')),
-				);
+				const adminAccess = await resolveAccess({
+					owner: adminCol,
+					operation: 'admin',
+					req: buildAccessRequest(
+						adminCol,
+						resolution.user,
+						flexicmsConfig,
+					),
+				});
+				if (adminAccess === true) {
+					return context.redirect(
+						safeAdminRedirect(context.url.searchParams.get('redirect')),
+					);
+				}
 			}
 
 			return next();

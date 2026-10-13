@@ -1,0 +1,26 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import Header from "../../../components/website/Header.svelte";
+import Footer from "../../../components/website/Footer.svelte";
+import CustomerAuthForm from "../../../components/website/CustomerAuthForm.svelte";
+
+export const prerender = false;
+---
+
+<Layout title="Crear cuenta">
+    <Header />
+    <main class="auth-page">
+        <CustomerAuthForm mode="register" client:load />
+    </main>
+    <Footer />
+</Layout>
+
+<style>
+    .auth-page {
+        min-height: 55vh;
+        display: grid;
+        place-items: center;
+        padding: 3rem 1.25rem 5rem;
+        background: #f7f7f7;
+    }
+</style>

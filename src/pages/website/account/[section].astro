@@ -1,0 +1,69 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import Header from "../../../components/website/Header.svelte";
+import Footer from "../../../components/website/Footer.svelte";
+import CustomerAccount from "../../../components/website/CustomerAccount.svelte";
+
+export const prerender = false;
+
+const section = Astro.params.section;
+if (section !== "profile" && section !== "orders") {
+    return Astro.redirect("/account/profile");
+}
+
+const rawUser = Astro.locals.user;
+if (!rawUser?.id) {
+    return Astro.redirect(
+        `/auth/login?redirect=${encodeURIComponent(`/account/${section}`)}`,
+    );
+}
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const addressFields = [
+    "label",
+    "addressLine1",
+    "addressLine2",
+    "city",
+    "postalCode",
+    "country",
+] as const;
+const addresses = Array.isArray(rawUser.addresses)
+    ? rawUser.addresses
+          .filter(
+              (address): address is Record<string, unknown> =>
+                  Boolean(address) && typeof address === "object" && !Array.isArray(address),
+          )
+          .map((address) =>
+              Object.fromEntries(
+                  addressFields.map((field) => [
+                      field,
+                      typeof address[field] === "string" ? address[field] : "",
+                  ]),
+              ),
+          )
+    : [];
+
+// `locals.user` es la fila auth completa. Solo serializamos los datos que
+// necesita la vista de perfil, nunca el hash de contraseña ni campos internos.
+const customer = {
+    id: String(rawUser.id),
+    ...(section === "profile"
+        ? {
+              name: typeof rawUser.name === "string" ? rawUser.name : "",
+              email: typeof rawUser.email === "string" ? rawUser.email : "",
+              phone: typeof rawUser.phone === "string" ? rawUser.phone : "",
+              addresses,
+              marketingOptIn: rawUser.marketingOptIn === true,
+              pendingEmail:
+                  typeof rawUser.pendingEmail === "string" ? rawUser.pendingEmail : "",
+          }
+        : {}),
+};
+---
+
+<Layout title={section === "orders" ? "Pedidos" : "Mi cuenta"}>
+    <Header />
+    <CustomerAccount customer={customer} section={section} client:load />
+    <Footer />
+</Layout>

@@ -1,0 +1,27 @@
+---
+import Layout from "../../../../layouts/Layout.astro";
+import Header from "../../../../components/website/Header.svelte";
+import Footer from "../../../../components/website/Footer.svelte";
+import CustomerVerify from "../../../../components/website/CustomerVerify.svelte";
+
+export const prerender = false;
+const token = Astro.params.token ?? "";
+---
+
+<Layout title="Verifica tu correo">
+    <Header />
+    <main class="auth-page">
+        <CustomerVerify token={token} client:load />
+    </main>
+    <Footer />
+</Layout>
+
+<style>
+    .auth-page {
+        min-height: 55vh;
+        display: grid;
+        place-items: center;
+        padding: 3rem 1.25rem 5rem;
+        background: #f7f7f7;
+    }
+</style>
