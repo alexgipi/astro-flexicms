@@ -283,20 +283,9 @@ async function unitTests(): Promise<void> {
 	})();
 	ok('findDistinct con read denegado en la colección → 403', distinctDeniedCollection === 403, `status ${distinctDeniedCollection}`);
 
-	const noteDistinct = await flexicms.create({ collection: 'internal_notes', data: { body: 'con code', code: 'SECRET' } }) as { id: string };
-	const distinctDeniedField = await (async () => {
+	for (const id of distinctIds) {
 		try {
-			await flexicms.findDistinct({ collection: 'internal_notes', field: 'code', overrideAccess: false, user: null });
-			return 0;
-		} catch (error) {
-			return error instanceof APIError ? error.status : -1;
-		}
-	})();
-	ok('findDistinct con field access.read=false → 403', distinctDeniedField === 403, `status ${distinctDeniedField}`);
-
-	for (const id of [...distinctIds, noteDistinct.id]) {
-		try {
-			await flexicms.delete({ collection: id === noteDistinct.id ? 'internal_notes' : 'pages', id });
+			await flexicms.delete({ collection: 'pages', id });
 		} catch {}
 	}
 
@@ -559,23 +548,14 @@ async function unitTests(): Promise<void> {
 	commentIds.push(c1.id as string);
 	const c2 = await flexicms.create({ collection: 'comments', data: { title: 'C2', body: 'dos', author: createdUserId } });
 	commentIds.push(c2.id as string);
-	const note = await flexicms.create({ collection: 'internal_notes', data: { body: 'nota', owner: createdUserId } });
-	const noteId = note.id as string;
-
 	const joinUser = await flexicms.findByID({ collection: 'users', id: createdUserId as string });
 	const user_comments = ((joinUser?.user_comments ?? {}) as { docs: { id: string }[]; hasNextPage: boolean }).docs ?? [];
 	ok('join resuelve docs que apuntan al doc (overrideAccess default)', Array.isArray(user_comments) && user_comments.length === 2 && user_comments.every((c) => commentIds.includes(c.id)), JSON.stringify(joinUser?.user_comments));
 	ok('join incluye hasNextPage (false con full limit)', (joinUser?.user_comments as { hasNextPage: boolean })?.hasNextPage === false, JSON.stringify(joinUser?.user_comments));
 	ok('join respeta defaultSort de config (-createdAt) → el último creado primero', (user_comments[0]?.id ?? '') === commentIds[1], JSON.stringify(user_comments.map((c) => c.id)));
 	ok('join sin count → sin totalDocs', (joinUser?.user_comments as { totalDocs?: unknown })?.totalDocs === undefined, JSON.stringify(joinUser?.user_comments));
-	const user_notes = ((joinUser?.user_notes ?? {}) as { docs: { id: string }[] }).docs ?? [];
-	ok('join resuelve user_notes (read público) → 1 doc', user_notes.length === 1 && user_notes[0].id === noteId, JSON.stringify(joinUser?.user_notes));
-	const noteObj = user_notes[0] as { owner?: Record<string, unknown> };
-	ok('join maxDepth:1 puebla owner con email (useAsTitle del target) y sin secrets', noteObj?.owner !== undefined && typeof noteObj.owner === 'object' && noteObj.owner.email === email && !('password' in noteObj.owner) && !('_verificationToken' in noteObj.owner) && !('loginAttempts' in noteObj.owner), JSON.stringify(noteObj?.owner));
 
 	const jointNoOverride = await flexicms.findByID({ collection: 'users', id: createdUserId as string, overrideAccess: false, user: login.user });
-	const restrictedNotes = ((jointNoOverride?.user_notes ?? {}) as { docs: unknown[] }).docs ?? [];
-	ok('overrideAccess:false → join de colección con read público sí resuelve', restrictedNotes.length === 1 && (jointNoOverride?.user_notes as { hasNextPage: boolean })?.hasNextPage === false, JSON.stringify(jointNoOverride?.user_notes));
 	const allowedComments = ((jointNoOverride?.user_comments ?? {}) as { docs: unknown[] }).docs ?? [];
 	ok('overrideAccess:false → join de colección con read sí resuelve', allowedComments.length === 2, JSON.stringify(allowedComments));
 
@@ -606,12 +586,10 @@ async function unitTests(): Promise<void> {
 	const jZero = (await flexicms.findByID({ collection: 'users', id: createdUserId as string, joins: { user_comments: { limit: 0 } } })) as Record<string, unknown>;
 	ok('joins.limit=0 → todos los docs', ((jZero.user_comments as { docs: unknown[] }).docs ?? []).length === 2, JSON.stringify(jZero.user_comments));
 	const jOff = (await flexicms.findByID({ collection: 'users', id: createdUserId as string, joins: false })) as Record<string, unknown>;
-	ok('joins:false → no resuelve ningún join', jOff.user_comments === undefined && jOff.user_notes === undefined, JSON.stringify({ uc: jOff.user_comments, un: jOff.user_notes }));
+	ok('joins:false → no resuelve user_comments', jOff.user_comments === undefined, JSON.stringify(jOff.user_comments));
 
 	const restJoin = await http(`/api/users/${createdUserId}`, withAuth());
 	ok('REST authed resuelve join con acceso read (user_comments)', restJoin.status === 200 && Array.isArray((restJoin.body?.user_comments as { docs?: unknown[] })?.docs) && (restJoin.body.user_comments as { docs: unknown[] }).docs.length === 2, `status ${restJoin.status} ${JSON.stringify(restJoin.body).slice(0, 160)}`);
-	const restNotes = ((restJoin.body?.user_notes as { docs?: { owner?: Record<string, unknown> }[] } | undefined)?.docs ?? []) as { owner?: Record<string, unknown> }[];
-	ok('REST authed resuelve user_notes (read público) con owner poblado y sin secrets', Array.isArray(restNotes) && restNotes.length === 1 && restNotes[0]?.owner?.email === email && !('password' in (restNotes[0]?.owner ?? {})) && !('_verificationToken' in (restNotes[0]?.owner ?? {})), JSON.stringify(restJoin.body?.user_notes));
 	const restJoinOpt = await http(`/api/users/${createdUserId}?joins[user_comments][limit]=1&joins[user_comments][count]=true`, withAuth());
 	ok('REST ?joins[...][limit]/[count] → docs[1]+hasNextPage+totalDocs', restJoinOpt.status === 200 && ((restJoinOpt.body?.user_comments as { docs: unknown[] })?.docs ?? []).length === 1 && (restJoinOpt.body.user_comments as { hasNextPage: boolean }).hasNextPage === true && (restJoinOpt.body.user_comments as { totalDocs: number }).totalDocs === 2, `status ${restJoinOpt.status} ${JSON.stringify(restJoinOpt.body).slice(0, 160)}`);
 	const restJoinOff = await http(`/api/users/${createdUserId}?joins=false`, withAuth());
@@ -621,7 +599,6 @@ async function unitTests(): Promise<void> {
 	ok('REST guest: sin permiso read del doc users → 403/404 (acceso heredado)', restGuest.status === 403 || restGuest.status === 404, `status ${restGuest.status}`);
 
 	for (const id of commentIds) await flexicms.delete({ collection: 'comments', id });
-	await flexicms.delete({ collection: 'internal_notes', id: noteId });
 
 	console.log('\n[unit] sendEmail expuesto (L3)');
 	ok('sendEmail es función', typeof flexicms.sendEmail === 'function');

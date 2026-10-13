@@ -153,8 +153,8 @@ async function main(): Promise<void> {
 		const mediaDir = join(root, 'media');
 		const documentsDir = join(root, 'documents');
 
-		// Los slugs de destino existen también en `flexicms.config.ts`: el populate
-		// resuelve las colecciones destino con la config de la app.
+		// Estos destinos pertenecen al config aislado de esta prueba; populate los
+		// resuelve contra la instancia local, sin depender de la config de la app.
 		const mediaCollection = {
 			slug: 'media',
 			label: 'Media',

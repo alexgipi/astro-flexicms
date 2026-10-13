@@ -24,7 +24,7 @@
     "test:collection-hooks": "tsx scripts/collection-hooks-test.ts",
     "test:auth-hooks": "tsx scripts/auth-hooks-test.ts",
     "test:joins": "tsx scripts/joins-test.ts",
-    "test:geo": "tsx scripts/geo-nested-test.ts && tsx scripts/geo-operators-test.ts",
+    "test:geo": "tsx scripts/geo-operators-test.ts",
     "test:oleada": "tsx scripts/oleada-array-check.ts && tsx scripts/oleada-blocks-check.ts && tsx scripts/oleada-group-check.ts && tsx scripts/oleada-point-check.ts",
     "test:local-api": "tsx scripts/local-api-test.ts",
     "test:endpoints": "tsx scripts/endpoints-test.ts",

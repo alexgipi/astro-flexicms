@@ -1,8 +1,9 @@
 # Tasks Geo Nested — FlexiCMS
 
-Checklist de ejecución. **Estado: implementado y verificado (tsc + oleadas + build + `scripts/geo-nested-test.ts`).**
+Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-24
+- **Última actualización:** 2026-10-14
+- **Estado:** Implementado; integración anidada verificada históricamente, pero sin test E2E activo desde que se retiró el fixture `places`.
 - **Base:** geo top-level implementado (`../geo-operators/`) y contenedores `group`/`array`/`blocks` implementados.
 
 ## Fase 1 — Traversal de paths (`src/lib/layout.ts`) + helpers (`src/lib/geo.ts`)
@@ -62,7 +63,7 @@ Checklist de ejecución. **Estado: implementado y verificado (tsc + oleadas + bu
 
 ## Fase 5 — Verificación
 
-- [x] Nuevo `scripts/geo-nested-test.ts` (12/12 PASS, Postgres via REST + Local API):
+- [x] Verificación histórica (12/12 PASS, Postgres vía REST + Local API; el script se retiró al desaparecer el fixture `places` de la configuración activa):
   - [x] `group.subfield` (`address.location`) con `near`/`within`.
   - [x] `array.subfield` (`services.location`) con `near` (múltiples ítems: cualquiera coincide; orden por el punto más cercano).
   - [x] `blocks.subfield` (`layout.location`) con `within` e `intersects` (LineString).

@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-24
-- **Estado:** **implementado y verificado.** Base: geo top-level implementado (`../geo-operators/spec.md`) y contenedores `group`/`array`/`blocks` implementados.
+- **Última actualización:** 2026-10-14
+- **Estado:** Implementado; la prueba de integración anidada se retiró al eliminar el fixture `places` de la configuración activa. No hay cobertura E2E anidada vigente; geo top-level conserva su prueba.
 - **Prerrequisitos:** `../fields/point/spec.md`, `../fields/group/spec.md`, `../fields/array/spec.md`, `../fields/blocks/spec.md`, `../geo-operators/spec.md`, `../where-operators/spec.md`.
 
 ## Estado actual

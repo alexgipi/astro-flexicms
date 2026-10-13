@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** CRUD, joins, lifecycle de uploads, `duplicate`/`duplicateFromID` y `findDistinct` implementados (F1–F12). Verificación registrada: `pnpm typecheck` y `pnpm build` verdes; suites de hooks/access/REST verdes contra el dev server (`scripts/*-test.ts`); `scripts/local-api-test.ts` 132/132 (unit + parity + joins) y `scripts/joins-test.ts` 22/22; uploads en `pnpm test:uploads` / `pnpm test:uploads:http`. Pendientes declarados en `spec.md`: i18n (`locale`), `overrideLock`, `permissions` en `auth` y generación de tipos.
+- **Última actualización:** 2026-10-14
+- **Estado:** CRUD, joins, lifecycle de uploads, `duplicate`/`duplicateFromID` y `findDistinct` implementados (F1–F12). Se retiraron de los tests los casos que dependían de `internal_notes`/`user_notes`, eliminados de la configuración activa; la denegación por field access en `findDistinct` queda sin cobertura específica. Pendientes declarados en `spec.md`: i18n (`locale`), `overrideLock`, `permissions` en `auth` y generación de tipos.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 
@@ -113,8 +113,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Mongo: `distinct` nativo + orden/paginación en memoria con `compareDistinct`, replicando el `ORDER BY`/nulos de postgres.
 - [x] `findDistinctOperation` con el mismo access control de lectura que `find`: `where` + access de colección, field access del campo (403 si no es legible), `field` inexistente 400, y error 500 explícito si el adaptador no expone `distinct`.
 - [x] `sort` acepta `SortKey[]` y string (parity Payload); `perPage` como alias de `limit`; `disableErrors` devuelve el resultado vacío.
-- [x] Fixture de field access denegado (`internal_notes.code` en `flexicms.config.ts`) para cubrir el 403.
-- [x] Verificación: `pnpm typecheck`; `scripts/local-api-test.ts` 132/132 (10 asserts nuevos de `findDistinct`); `pnpm test` y `pnpm test:http` verdes.
+- [ ] Cobertura específica del 403 por field access en `findDistinct`: el antiguo caso usaba `internal_notes.code`, fixture retirado de la configuración activa.
+- [x] Verificación de implementación: `pnpm typecheck`; el test de field access indicado arriba ya no forma parte de `scripts/local-api-test.ts`.
 
 ## Pendientes (no bloquean)
 
@@ -135,4 +135,4 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - La Local API no debe romper el contrato HTTP de `../rest-api/spec.md` (la suite de REST existente es la red de seguridad del refactor).
 - **Resultados del cierre (2026-09-21):** `typecheck` y `build` verdes; `local-api-test` 57/57; suites verdes: `access-control` 30, `field-hooks` 29, `collection-hooks` 37, `global-hooks` 33, `hooks-overview` 26, `context` 28, `auth-hooks` 10, `oleada-*` OK.
 - **`email-flow-test` no aplica en esta config**: asume modo dev sin `config.email` (raspa `[flexicms:email]` del log del server); con nodemailer SMTP real el email se envía y no se loguea. No es regresión del refactor. `ssr-check-docform` falla por resolución de `svelte/internal/server` desde un `data:` URL (tooling, ajeno a esta spec).
-- **Hooks temporales en `flexicms.config.ts` (posts/users):** se conservan como fixtures de las suites de hooks (varios `*-test.ts` asertan su salida).
+- **Hooks de prueba en `src/collections/posts.ts` y `src/collections/users.ts`:** se conservan como fixtures de las suites de hooks (varios `*-test.ts` asertan su salida).

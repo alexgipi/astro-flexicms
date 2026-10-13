@@ -93,12 +93,6 @@ async function main(): Promise<void> {
 	ok('defaultSort -createdAt → [J2, J1]', baseDocs.length === 2 && baseDocs[0].id === c2.id && baseDocs[1].id === c1.id, JSON.stringify(baseDocs.map((d) => d.id)));
 	ok('hasNextPage false con limit completo', base.body?.user_comments?.hasNextPage === false, JSON.stringify(base.body?.user_comments?.hasNextPage));
 
-	const note = await flexicms.create({ collection: 'internal_notes', data: { body: 'nota', owner: user.id } });
-	const notesBase = await getById('');
-	const notes = (notesBase.body?.user_notes ?? {}) as { docs?: { id: string; body?: string; owner?: Record<string, unknown> }[]; hasNextPage: boolean };
-	ok('user_notes (read público) → 1 doc + hasNextPage:false', Array.isArray(notes.docs) && notes.docs.length === 1 && notes.hasNextPage === false, JSON.stringify(notes));
-	ok('user_notes maxDepth:1 → owner poblado con email (useAsTitle) y sin secrets', notes.docs?.[0]?.owner?.email === email && !('password' in (notes.docs?.[0]?.owner ?? {})) && !('_verificationToken' in (notes.docs?.[0]?.owner ?? {})), JSON.stringify(notes.docs?.[0]?.owner));
-
 	// joins[field] options en REST.
 	const limited = await getById('?joins[user_comments][limit]=1');
 	ok('joins[user_comments][limit]=1 → 1 doc + hasNextPage:true', limited.status === 200 && (limited.body?.user_comments?.docs ?? []).length === 1 && limited.body?.user_comments?.hasNextPage === true, JSON.stringify(limited.body?.user_comments));
@@ -118,7 +112,7 @@ async function main(): Promise<void> {
 	ok('joins[user_comments][limit]=0 → todos', zero.status === 200 && (zero.body?.user_comments?.docs ?? []).length === 2, JSON.stringify(zero.body?.user_comments));
 
 	const joinsFalse = await getById('?joins=false');
-	ok('joins=false → user_comments/user_notes undefined', joinsFalse.status === 200 && joinsFalse.body?.user_comments === undefined && joinsFalse.body?.user_notes === undefined, JSON.stringify({ uc: joinsFalse.body?.user_comments, un: joinsFalse.body?.user_notes }));
+	ok('joins=false → user_comments undefined', joinsFalse.status === 200 && joinsFalse.body?.user_comments === undefined, JSON.stringify(joinsFalse.body?.user_comments));
 
 	const badLimit = await getById('?joins[user_comments][limit]=abc');
 	ok('joins[user_comments][limit]=abc → 400', badLimit.status === 400, `status ${badLimit.status} ${JSON.stringify(badLimit.body)}`);
@@ -137,7 +131,6 @@ async function main(): Promise<void> {
 	ok('admin SSR → 200 con cookies', adminHtml.status === 200, `status ${adminHtml.status}`);
 	ok('admin SSR muestra tabla de join (User Comments + columnas defaultColumns)', html.includes('User Comments') && html.includes('J1') && html.includes('J2') && html.includes('Title'), `len ${html.length}`);
 	ok('admin SSR muestra columna Type (joinTypeLabel)', html.includes('Type'), `len ${html.length}`);
-	ok('admin SSR: Owner renderiza useAsTitle (email) sin volcar secrets', html.includes('nota') && html.includes('Owner') && !html.includes('$2b$') && !html.includes('_verificationToken'), `len ${html.length}`);
 
 	// Aislamiento: el otro user solo ve su propio comentario (Stray).
 	const otherDoc = await http(`/api/users/${String(other.id)}?joins[user_comments][count]=true`, { headers: { Cookie: cookie } });
@@ -147,7 +140,6 @@ async function main(): Promise<void> {
 	// Cleanup.
 	for (const id of commentIds) await flexicms.delete({ collection: 'comments', id }).catch(() => {});
 	try { await flexicms.delete({ collection: 'comments', id: String(stray.id) }); } catch {}
-	try { await flexicms.delete({ collection: 'internal_notes', id: String(note.id) }); } catch {}
 	try { await flexicms.delete({ collection: 'users', id: String(user.id) }); } catch {}
 	try { await flexicms.delete({ collection: 'users', id: String(other.id) }); } catch {}
 	await http('/api/users/logout', { method: 'POST', headers: { Cookie: cookie } });

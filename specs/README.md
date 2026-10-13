@@ -31,7 +31,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [ecommerce](ecommerce/) | 1 | ✅ Modelo Payload, selector Admin y título dinámico implementados |
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
-| [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; pendientes i18n/locks/permissions/tipos |
+| [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; ⚠️ sin regresión específica de field access para `findDistinct`; pendientes i18n/locks/permissions/tipos |
 | [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 35/36 (97%) |
@@ -128,7 +128,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [local-api](local-api/) | ✅ CRUD, `joins`, uploads (`file`/`filePath`, `removeUploadFile`), `duplicate`/`duplicateFromID` y `findDistinct` | i18n, `overrideLock`, `permissions` en `auth`, tipos generados | `pnpm test:local-api` (132/132) |
+| [local-api](local-api/) | ✅ CRUD, `joins`, uploads (`file`/`filePath`, `removeUploadFile`), `duplicate`/`duplicateFromID` y `findDistinct` | i18n, `overrideLock`, `permissions` en `auth`, tipos generados; regresión de field access para `findDistinct` sin fixture activo | `pnpm test:local-api` |
 
 ### plugins
 
@@ -150,7 +150,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [queries/pagination](queries/pagination/) | ✅ R1–R17 | — | `pnpm test:local-api` |
 | [queries/sort](queries/sort/) | ✅ R1–R11 | Verificación live en Mongo | `pnpm test` |
 | [queries/geo-operators](queries/geo-operators/) | ✅ `near`/`within`/`intersects` | — | `pnpm test:geo` |
-| [queries/geo-nested](queries/geo-nested/) | ✅ Geo anidado en contenedores | Mongo sin asserts E2E; sin PostGIS para anidados | `pnpm test:geo` |
+| [queries/geo-nested](queries/geo-nested/) | ⚠️ Implementado; sin integración E2E anidada activa desde que se retiró el fixture `places` | Mongo sin asserts E2E; sin PostGIS para anidados | `pnpm test:geo` cubre geo top-level, no anidado |
 
 ### rest-api
 

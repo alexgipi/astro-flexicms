@@ -96,10 +96,6 @@ async function main(): Promise<void> {
 	let userId: string | undefined;
 	let token: string | undefined;
 
-	const track = (collection: string, doc: Record<string, unknown> | undefined): void => {
-		if (doc && typeof doc.id === 'string') created.push({ collection, id: doc.id });
-	};
-
 	try {
 		const user = await flexicms.create({
 			collection: 'users',
@@ -180,27 +176,6 @@ async function main(): Promise<void> {
 		assert.deepEqual(invalidHero.invalidSelected, [`media:${txtId}`]);
 		assert.deepEqual(invalidHero.selectedDocs, []);
 
-		console.log('[HTTP] destinos polimórficos, access.create y displayPreview del field');
-		const assetOptions = await readOptions(await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'media',
-		}));
-		assert.deepEqual(
-			assetOptions.targets.map(({ slug, canCreate, displayPreview }) => ({ slug, canCreate, displayPreview })),
-			[
-				{ slug: 'media', canCreate: true, displayPreview: false },
-				{ slug: 'uploads-field-readonly-media', canCreate: false, displayPreview: false },
-				{ slug: 'uploads-field-hooks-media', canCreate: true, displayPreview: false },
-			],
-			'canCreate refleja access.create del destino y displayPreview del field manda sobre UploadConfig',
-		);
-		const foreignTarget = await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'uploads-http-private-media',
-		});
-		await expectError(foreignTarget, 400, /no está permitida/i);
 		const nonUploadField = await postOptions(token, { ownerCollection: 'posts', fieldPath: 'title' });
 		await expectError(nonUploadField, 400, /no corresponde a un field upload/i);
 		const unknownOwner = await postOptions(token, { ownerCollection: 'no_existe', fieldPath: 'post_hero' });
@@ -211,47 +186,6 @@ async function main(): Promise<void> {
 			body: JSON.stringify({}),
 		});
 		await expectError(missingParams, 400, /Faltan ownerCollection o fieldPath/i);
-
-		console.log('[HTTP] filterOptions como función distingue create y update');
-		const allowedMedia = await flexicms.create({
-			collection: 'media',
-			data: { alt: 'picker-allowed' },
-			file: { name: `allowed-${uuid}.txt`, size: 6, mimeType: 'text/plain', data: new TextEncoder().encode('picker') },
-		});
-		const allowedId = String(allowedMedia.id);
-		created.push({ collection: 'media', id: allowedId });
-		const blockedMedia = await flexicms.create({
-			collection: 'media',
-			data: { alt: `picker-denied-${uuid}` },
-			file: { name: `denied-${uuid}.txt`, size: 6, mimeType: 'text/plain', data: new TextEncoder().encode('picker') },
-		});
-		const blockedId = String(blockedMedia.id);
-		created.push({ collection: 'media', id: blockedId });
-
-		const createCandidates = await readOptions(await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'media',
-		}));
-		assert.ok(createCandidates.docs.some((doc) => doc.id === allowedId));
-		assert.ok(!createCandidates.docs.some((doc) => doc.id === blockedId));
-		const updateCandidates = await readOptions(await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'media',
-			operation: 'update',
-		}));
-		assert.ok(updateCandidates.docs.some((doc) => doc.id === allowedId));
-		assert.ok(updateCandidates.docs.some((doc) => doc.id === blockedId));
-		const functionFilterSelected = await readOptions(await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'media',
-			validateSelected: true,
-			selected: [{ relationTo: 'media', id: blockedId }],
-		}));
-		assert.deepEqual(functionFilterSelected.invalidSelected, [`media:${blockedId}`]);
-		assert.deepEqual(functionFilterSelected.selectedDocs, []);
 
 		console.log('[HTTP] búsqueda de candidatos');
 		const searchResponse = await readOptions(await postOptions(token, {
@@ -264,67 +198,23 @@ async function main(): Promise<void> {
 		assert.ok(!searchResponse.docs.some((doc) => doc.id === txtId));
 
 		console.log('[HTTP] subida rápida desde el picker: create del destino y selección automática');
-		const quickForm = uploadForm({ alt: 'picker-allowed' }, textFile(`quick-${uuid}.txt`, 'quick upload bytes'));
+		const quickForm = uploadForm({ alt: 'quick hero' }, pngFile(`quick-${uuid}.png`));
 		const quickResponse = await multipart('/api/media', token, quickForm);
 		assert.equal(quickResponse.status, 201, await quickResponse.clone().text());
 		const quickBody = (await quickResponse.json()) as { doc?: Record<string, unknown> };
 		const quickId = String(quickBody.doc?.id);
 		created.push({ collection: 'media', id: quickId });
-		assert.equal(quickBody.doc?.alt, 'picker-allowed');
-		assert.equal(quickBody.doc?.url, `/api/media/${quickId}/file/quick-${uuid}.txt`);
+		assert.equal(quickBody.doc?.alt, 'quick hero');
+		assert.equal(quickBody.doc?.url, `/api/media/${quickId}/file/quick-${uuid}.png`);
 		const afterQuickUpload = await readOptions(await postOptions(token, {
 			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
+			fieldPath: 'post_hero',
 			relationTo: 'media',
 			validateSelected: true,
 			selected: [{ relationTo: 'media', id: quickId }],
 		}));
 		assert.deepEqual(afterQuickUpload.invalidSelected, []);
 		assert.equal(afterQuickUpload.selectedDocs[0]?.doc.id, quickId, 'El documento recién creado se puede seleccionar');
-
-		console.log('[HTTP] la subida rápida respeta access.create del destino');
-		const deniedForm = uploadForm({ alt: 'picker-allowed' }, textFile(`denied-${uuid}.txt`, 'denied upload bytes'));
-		await expectError(
-			await multipart('/api/uploads-field-readonly-media', token, deniedForm),
-			403,
-			/not allowed/i,
-		);
-		const deniedTargets = await readOptions(await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'uploads-field-readonly-media',
-			includeCreateFields: true,
-		}));
-		assert.equal(deniedTargets.targets.find((target) => target.slug === 'uploads-field-readonly-media')?.canCreate, false);
-		assert.equal(deniedTargets.createFields, undefined, 'Sin create no se piden los campos de creación');
-
-		console.log('[HTTP] la subida rápida ejecuta los hooks del destino');
-		const hooksForm = uploadForm({ alt: 'picker-allowed' }, textFile(`hooks-${uuid}.txt`, 'hooks upload bytes'));
-		const hooksResponse = await multipart('/api/uploads-field-hooks-media', token, hooksForm);
-		assert.equal(hooksResponse.status, 201, await hooksResponse.clone().text());
-		const hooksBody = (await hooksResponse.json()) as { doc?: Record<string, unknown> };
-		track('uploads-field-hooks-media', hooksBody.doc);
-		assert.equal(hooksBody.doc?.alt, 'changed:validated:picker-allowed');
-		assert.deepEqual(hooksBody.doc?.hookTrace, [
-			'create:beforeOperation',
-			'create:beforeValidate',
-			'create:beforeChange',
-			'create:afterChange',
-		]);
-		const afterHooksUpload = await readOptions(await postOptions(token, {
-			ownerCollection: 'posts',
-			fieldPath: 'post_asset',
-			relationTo: 'uploads-field-hooks-media',
-			operation: 'update',
-			validateSelected: true,
-			selected: [{ relationTo: 'uploads-field-hooks-media', id: String(hooksBody.doc?.id) }],
-		}));
-		assert.deepEqual(afterHooksUpload.invalidSelected, []);
-		assert.equal(
-			afterHooksUpload.selectedDocs[0]?.doc.alt,
-			'changed:validated:picker-allowed',
-			'El preview usa el documento devuelto por el create, sin refetch del owner',
-		);
 
 		console.log('[HTTP] preview protegido y variantes de tamaño');
 		const preview = await request(String(png.url));

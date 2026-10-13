@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/point.md` (Payload) y `docs/queries/overview.mdx` (Payload); parity con el soporte de Payload de `where[address.location][near]` sobre un `point` dentro de `group`/`array`/`blocks` (dot notation).
 - **Ámbito:** aplicar los operadores espaciales `near`, `within` e `intersects` (`../geo-operators/spec.md`) a campos `point` **anidados** dentro de `group`, `array` y `blocks`, con la misma semántica y coherencia `find`/`count`.
-- **Última actualización:** 2026-09-24
-- **Estado:** **implementado y verificado (tsc + oleadas point/group/array/blocks + `astro build` + `scripts/geo-nested-test.ts`: 12/12 PASS, Postgres vía REST y Local API).** Mongo implementado por código pero sin asserts E2E (ver Pendientes).
+- **Última actualización:** 2026-10-14
+- **Estado:** Implementado y verificado históricamente en Postgres; el test de integración se retiró al eliminar el fixture `places` de la configuración activa. No hay cobertura E2E anidada vigente. Mongo implementado por código, sin asserts E2E.
 - **Depende de:** `../geo-operators/spec.md`, `../where-operators/spec.md`, `../fields/group/spec.md`, `../fields/array/spec.md`, `../fields/blocks/spec.md`, `../fields/point/spec.md`.
 
 ## Contexto
@@ -115,7 +115,7 @@ GET /api/posts?where={"layout.point":{"within":{"type":"Polygon","coordinates":[
 - [x] Path a campo **no point** dentro de contenedor → 400 claro.
 - [x] `count` == `find` (sin paginación) para cada caso.
 - [~] Mongo: storage anidado GeoJSON round-trip (`[lng, lat]` en lectura/API), `2dsphere` dotted creado — implementado en `src/lib/db/mongo.ts`, **sin asserts por adapter** (desviación).
-- [x] `tsc --noEmit`, oleadas (point/group/array/blocks), `astro build` y `scripts/geo-nested-test.ts` (12/12).
+- [x] Verificación histórica: `tsc --noEmit`, oleadas (point/group/array/blocks), `astro build` y test de integración Postgres (12/12; script retirado posteriormente junto con el fixture `places`).
 - [x] Documentación: nota en `docs/querying-documents.md` y referencias cruzadas en specs.
 
 ## Pendientes / desviaciones
