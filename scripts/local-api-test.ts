@@ -520,26 +520,33 @@ async function unitTests(): Promise<void> {
 	ok('select anidado: find (list) proyecta igual que findByID', Object.keys((nestedList.docs[0]?.address ?? {}) as Record<string, unknown>).join(',') === 'city', JSON.stringify(nestedList.docs[0]));
 
 	console.log('\n[unit] select anidado en populate (specs/queries/select R8)');
-	// `site_settings.featured_post` → posts: única relación del fixture que llega
-	// a una colección con `group`, así que sirve para probar el `populate` anidado.
-	// Se lee el valor crudo (findGlobal lo devolvería poblado, y `updateGlobal`
-	// solo acepta ids en una relación).
-	const featuredBefore = ((await flexicms.config.db.get('site_settings', 'site_settings'))?.featured_post ?? null) as string | null;
-	await flexicms.updateGlobal({ slug: 'site_settings', data: { featured_post: nestedId } });
+	// `site_settings.featured_user` es la relación real del fixture. El usuario
+	// incluye `addresses` (array), así se verifica select anidado en documentos
+	// poblados sin depender de campos que el global ya no declara.
+	const settingsBefore = await flexicms.config.db.get('site_settings', 'site_settings');
+	const featuredBefore = (settingsBefore?.featured_user ?? null) as string | null;
+	const userBefore = await flexicms.config.db.get('users', createdUserId as string);
+	await flexicms.update({
+		collection: 'users',
+		id: createdUserId as string,
+		data: { addresses: [{ addressLine1: '1 Main St', city: 'Madrid', postalCode: '28000', country: 'ES' }] },
+	});
+	await flexicms.updateGlobal({ slug: 'site_settings', data: { featured_user: createdUserId } });
 	const populatedNested = (await flexicms.findGlobal({
 		slug: 'site_settings',
 		depth: 1,
-		populate: { posts: { address: { city: true } } },
+		populate: { users: { addresses: { city: true } } },
 	})) as Record<string, unknown>;
-	const populatedPost = populatedNested.featured_post as Record<string, unknown>;
-	ok('populate anidado: el group del doc poblado viene recortado', populatedPost !== undefined && Object.keys((populatedPost.address ?? {}) as Record<string, unknown>).join(',') === 'city', JSON.stringify(populatedPost));
-	ok('populate anidado: solo se traen id + la columna del group', populatedPost !== undefined && Object.keys(populatedPost).sort().join(',') === 'address,id', JSON.stringify(Object.keys(populatedPost)));
+	const populatedUser = populatedNested.featured_user as Record<string, unknown>;
+	const addresses = populatedUser?.addresses as Record<string, unknown>[];
+	ok('populate anidado: el array del doc poblado viene recortado', Array.isArray(addresses) && Object.keys(addresses[0] ?? {}).join(',') === 'city', JSON.stringify(populatedUser));
+	ok('populate anidado: solo se traen id + el campo anidado', populatedUser !== undefined && Object.keys(populatedUser).sort().join(',') === 'addresses,id', JSON.stringify(Object.keys(populatedUser ?? {})));
 	if (featuredBefore === null) {
-		// `updateGlobal` rechaza `null` en una relación: se restaura por DB.
-		await flexicms.config.db.update('site_settings', 'site_settings', { featured_post: null });
+		await flexicms.config.db.update('site_settings', 'site_settings', { featured_user: null });
 	} else {
-		await flexicms.updateGlobal({ slug: 'site_settings', data: { featured_post: featuredBefore } });
+		await flexicms.updateGlobal({ slug: 'site_settings', data: { featured_user: featuredBefore } });
 	}
+	await flexicms.config.db.update('users', createdUserId as string, { addresses: userBefore?.addresses ?? null });
 	await flexicms.delete({ collection: 'posts', id: nestedId });
 
 	console.log('\n[unit] join field (specs/fields/join)');
