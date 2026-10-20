@@ -5,7 +5,7 @@
 - **Ámbito:** Capa de Access Control completa: contrato `access` en `Collection`/`Global`/`CollectionField`, default access fiel a Payload (`Boolean(user)`), enforcement en el CRUD REST (`/api/*`), globals, field access **recursivo** (`group`/`array`/`blocks`/layouts) y los privilegios auth-only (`admin`, `unlock`). **Enforcement server-side y reflejo en los formularios del Admin**; la reflexión de permisos para el listado y el Access Operation endpoint quedan fuera (seguimiento).
 - **Depende de:** `specs/authentication` (auth ya plumb-ea `locals.user`/`locals.strategy`) y `specs/queries/*` (`Where`, `resolveNestedWhere`, `buildSearchWhere`).
 - **Desbloquea:** `specs/local-api` (próximo: `req.flexicms`-like, `getFlexicms`-like y `flexicms.sendEmail` reutilizarán este access).
-- **Última actualización:** 2026-09-27
+- **Última actualización:** 2026-10-14
 
 ## Requisitos
 
@@ -17,6 +17,7 @@
   - `CollectionAccess = { create?, read?, update?, delete?, admin?, unlock? }` — `AccessFunction = (args) => AccessReturn`.
   - `GlobalAccess = { read?, update? }`.
   - `FieldAccess = { create?, read?, update? }`.
+- `readVersions` para Collection/Global es extensión del subsistema Versions en `../versions/spec.md` V3.3; está tipado/validado y aplicado en `src/lib/versions/operations.ts`, pero no pertenece al DoD CRUD de esta spec.
 - **A2** Propiedades añadidas: `Collection.access?: CollectionAccess`, `Global.access?: GlobalAccess`, `CollectionField.access?: FieldAccess`.
 - **A3** Argumentos por operación (fiel a Payload, restringido a lo que FlexiCMS usa):
   - `create` (colección/global): `{ req, data }`.
@@ -115,7 +116,7 @@
 - Aplicar el `access.read`/`update`/`delete` de la **colección** a las filas del listado del Admin (hoy lee BD directo; solo se aplica el field access, E8).
 - Local API (`flexicms`/`getFlexicms`, `flexicms.sendEmail`) — próximo spec; este access será su puerta por defecto (`overrideAccess`).
 - Flags de field access **por fila** en la meta del Admin: en `array`/`blocks` la meta es un esquema único, así que se evalúa sin `siblingData` (caso estático). El access real por fila lo aplica el servidor en cada petición (E5).
-- Versions/`readVersions`, trash/soft-delete, locale (`req.locale`), GraphQL.
+- `readVersions` y su enforcement en almacenes/vistas de versiones — delegado a `../versions/spec.md`; trash/soft-delete, locale (`req.locale`), GraphQL.
 - Hooks (`beforeChange`/`afterChange`) que en Payload conviven con access.
 
 ## Desviaciones del contrato (Payload)

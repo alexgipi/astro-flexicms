@@ -9,6 +9,7 @@ import { jsonError } from '../../../lib/api/errors';
 import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
 import { isJsonBody, overrideSearchParams, wantsGetOverride } from '../../../lib/api/method-override';
 import { createHookContext } from '../../../lib/hooks/context';
+import { parseAutosaveRevision, parseBooleanQueryParam } from '../../../lib/versions/rest';
 
 export const prerender = false;
 
@@ -32,6 +33,8 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	if ('error' in parsedPopulate) return jsonError(parsedPopulate.error, 400);
 	const parsedJoins = parseJoins(url.searchParams);
 	if ('error' in parsedJoins) return jsonError(parsedJoins.error, 400);
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
 
 	const depthRaw = url.searchParams.get('depth');
 	let depth = flexicmsConfig.defaultDepth ?? 2;
@@ -48,6 +51,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 		const flexicms = getFlexicms();
 		const doc = await flexicms.findGlobal({
 			slug,
+			draft: draft.value,
 			depth,
 			select: parsedSelect.select,
 			populate: parsedPopulate.populate,
@@ -97,6 +101,12 @@ export const POST: APIRoute = async (context) => {
 		headers.delete('content-length');
 		return GET({ ...context, url: target, request: new Request(target, { method: 'GET', headers }) });
 	}
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
+	const autosave = parseBooleanQueryParam(url.searchParams, 'autosave');
+	if ('error' in autosave) return jsonError(autosave.error, 400);
+	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
+	if ('error' in autosaveRevision) return jsonError(autosaveRevision.error, 400);
 
 	let body: Record<string, unknown>;
 	try {
@@ -111,6 +121,9 @@ export const POST: APIRoute = async (context) => {
 		const doc = await flexicms.updateGlobal({
 			slug,
 			data: body,
+			draft: draft.value,
+			autosave: autosave.value,
+			autosaveRevision: autosaveRevision.value,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,

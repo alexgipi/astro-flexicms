@@ -2,9 +2,9 @@
 
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
-- **Última actualización:** 2026-09-27
-- **Estado:** Local API CRUD, `joins`, lifecycle de uploads (`file`/`filePath` y `removeUploadFile`), `duplicate`/`duplicateFromID` y `findDistinct` implementados; el contrato específico de archivo se define en `../upload/spec.md`. Pendientes: i18n (`locale`), locks, `permissions` en `auth` y generación de tipos.
-- **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
+- **Última actualización:** 2026-10-14
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados; suites `scripts/versions-api-test.ts` y `scripts/versions-drafts-test.ts`. Pendientes: i18n (`locale`), locks, `permissions` en `auth` y generación de tipos.
+- **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../versions/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
 ## Requisitos
@@ -13,7 +13,7 @@
 
 - **L1** `getFlexicms()` — importable en cualquier lugar (`src/lib/flexi/index.ts`, junto a `defineConfig`). Devuelve una instancia singleton de la Local API. Sin argumentos, carga la config del proyecto (`flexicms.config.ts`); acepta `getFlexicms({ config })` opcional (scripts, tests, multi-config). Equivalente a `getPayload({ config })` de Payload.
 - **L2** `req.flexicms` — dentro de hooks, access, validación y (futuros) custom endpoints, `req.flexicms` es la instancia con las operaciones disponibles (`req.flexicms.find`, `req.flexicms.sendEmail`, …), tal como se documenta en `docs/local-api/overview.md`. Sustituye al actual `FlexiCmsRef` minimal `{ config }` de `src/lib/flexi/context.ts`.
-- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `duplicate`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`.
+- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `duplicate`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`. Con Versions también expone las operaciones L37.
 - **L4** Threading de `req` — las operaciones aceptan `req?: Request` opcional y lo propagan a `req.flexicms`/`req.context` de hooks y access (parity con `docs/local-api/overview.md` § Transactions). Sin `req` la operación funciona igual, con un contexto sintético.
 
 ### 2. Opciones comunes (tabla de `docs/local-api/overview.md`)
@@ -30,16 +30,16 @@
 
 ### 3. Operaciones de colección
 
-- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth) y `duplicateFromID` (L14.3). La entrada de archivo `file`/`filePath` se especifica en L14.1 y `../upload/spec.md`.
+- **L14** `create` — inserta y devuelve el doc resultante (tras defaults, slug, validación, casting, hooks, access si `overrideAccess:false`, populate/select). Acepta `data`, `depth`, `locale`, `user`, `overrideAccess`, `showHiddenFields`, `disableVerificationEmail` (auth), `duplicateFromID` (L14.3) y `draft?: boolean` cuando Drafts está habilitado (L37). La entrada de archivo `file`/`filePath` se especifica en L14.1 y `../upload/spec.md`.
 - **L14.1** En colecciones upload, `create` acepta `file?: UploadFileInput` o `filePath?: string` (mutuamente excluyentes); las reglas de required, límites, metadata, storage y errores se definen en `../upload/spec.md` U3–U5. `filePath` solo aplica en runtimes Node.
 - **L14.2** `removeUploadFile({ collection, id })` quita el binario/metadatos y conserva el documento. Respeta `update` access, hooks y lifecycle de storage según `../upload/spec.md` U3.11/U4.6.
 - **L14.3** `duplicate({ collection, id })` copia el documento en uno nuevo. Acceso `read` sobre el origen y `create` sobre el resultante (no se añade una operación de access nueva). Los hooks de colección y de campo corren con `operation: 'duplicate'`, incluido `beforeDuplicate` por campo; no copia `id`/`createdAt`/`updatedAt`; los campos `slug`/`unique` y `admin.useAsTitle` reciben el sufijo ` (Duplicated)`, reintentando ` (Duplicated N)` hasta 10 veces mientras el valor colisione (409 al agotar). `create` acepta `duplicateFromID` para partir del documento origen y aplicar `data` encima (en colecciones upload los metadatos los deriva el storage, así que requiere `file`/`filePath`).
 - **L14.4** `POST /api/{col}/{id}/duplicate` delega en `duplicate` (L33) y conserva `201 { message, doc }` junto a los códigos de error.
-- **L15** `find` — lista paginada `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Acepta `where`, `sort`, `limit`, `page`, `depth`, `select`, `populate`, `pagination`. (Al recibir `pagination:false`, respuesta sin metadata de páginas.)
-- **L16** `findByID` — doc por `id`, o `null` con `disableErrors`. Acepta `depth`, `select`, `populate`, `showHiddenFields`.
+- **L15** `find` — lista paginada `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }`. Acepta `where`, `sort`, `limit`, `page`, `depth`, `select`, `populate`, `pagination` y `draft?: boolean` (L37). (Al recibir `pagination:false`, respuesta sin metadata de páginas.)
+- **L16** `findByID` — doc por `id`, o `null` con `disableErrors`. Acepta `depth`, `select`, `populate`, `showHiddenFields` y `draft?: boolean` (L37).
 - **L17** `count` — `{ totalDocs }` sobre `where`.
 - **L18** `findDistinct` — `{ values, field, totalDocs, perPage }` + metadata de paginación. Acepta `field` (columna real de la colección, obligatoria), `where`, `sort` (array `SortKey` o string con el nombre del campo, parity Payload), `limit`, `page`/`offset`, `overrideAccess`/`user`/`context`. Aplica el access de lectura de la colección y el field access del campo: con `overrideAccess: false`, una colección sin `read` (403) o un campo con `access.read` denegado (403) no devuelve valores; un `field` inexistente es 400. Los valores `null` se excluyen para que `values` y `totalDocs` sean coherentes. Requiere `DatabaseAdapter.distinct` (postgres: `SELECT DISTINCT` + `COUNT(DISTINCT)`; mongo: `distinct` nativo con orden/paginación resueltos en memoria); si el adaptador no lo expone, la operación falla con 500 indicando el requisito.
-- **L19** `update` por ID — devuelve el doc actualizado (idem pipeline de create).
+- **L19** `update` por ID — devuelve el doc actualizado (idem pipeline de create). Acepta `draft?: boolean` y `autosave?: boolean` según L37–L38.
 - **L19.1** En colecciones upload, `update` acepta opcionalmente `file` o `filePath` para reemplazar el binario. Sin archivo conserva el existente; `file` y `filePath` son mutuamente excluyentes. Los updates por `where` no aceptan reemplazo de archivo en la primera versión (ver `../upload/spec.md` U3/U4).
 - **L20** `update` por `where` — devuelve `{ docs, errors }` (un error por doc incluye su `id`), como `../rest-api/spec.md` R3.
 - **L21** `delete` por ID — devuelve el doc eliminado.
@@ -56,8 +56,16 @@
 
 ### 5. Globals
 
-- **L29** `findGlobal` — devuelve el doc del global por `slug` (con create implícito de defaults si no existe). Acepta `depth`, `select`, `populate`, `joins`, `showHiddenFields`, `overrideAccess`, `user`.
-- **L30** `updateGlobal` — actualiza por `slug`; devuelve el doc resultante.
+- **L29** `findGlobal` — devuelve el doc del global por `slug` (con create implícito de defaults si no existe). Acepta `depth`, `select`, `populate`, `joins`, `showHiddenFields`, `overrideAccess`, `user` y `draft?: boolean` (L37).
+- **L30** `updateGlobal` — actualiza por `slug`; devuelve el doc resultante. Acepta `draft?: boolean` y `autosave?: boolean` según L37–L38.
+
+### 5.1 Versions, drafts y autosave
+
+- **L37** Con `versions.drafts` habilitado, `create`, `update`, `find`, `findByID`, `findGlobal` y `updateGlobal` aceptan `draft?: boolean`. Su semántica completa (primer create, versiones draft, publicación por `_status`, validación, lectura de la versión más reciente, Access Control) es la de `../versions/spec.md` V4–V5; Local API no reimplementa una semántica distinta.
+- **L38** Los updates de colección (por ID y `where`) y `updateGlobal` aceptan `autosave?: boolean`. Solo marca/reutiliza una versión de autosave cuando Versions, Drafts y Autosave están activados; no crea una versión nueva por cada guardado sucesivo. `autosaveRevision?: number` es un guard interno opcional para ordenar requests Admin/REST fuera de orden; no modifica la semántica pública de snapshots. Ver `../versions/spec.md` V5–V6.
+- **L39** Métodos de colección: `findVersions({ collection, depth, page, limit, where, sort, locale, fallbackLocale, user, overrideAccess, showHiddenFields })`, `findVersionByID({ collection, id, depth, locale, fallbackLocale, user, overrideAccess, showHiddenFields })` y `restoreVersion({ collection, id, depth, user, overrideAccess, showHiddenFields })`. Métodos de global: `findGlobalVersions({ slug, depth, page, limit, where, sort, locale, fallbackLocale, user, overrideAccess, showHiddenFields })`, `findGlobalVersionByID({ slug, id, depth, locale, fallbackLocale, user, overrideAccess, showHiddenFields })` y `restoreGlobalVersion({ slug, id, depth, user, overrideAccess, showHiddenFields })`. Los argumentos `locale`/`fallbackLocale` permanecen pendientes de i18n (L12).
+- **L40** `findVersions`/`findGlobalVersions` devuelven resultado paginado estándar; cada versión contiene `id`, `version` (snapshot del documento), `autosave`, timestamps y `parent` solo para colección. `findVersionByID`/`findGlobalVersionByID` devuelven una versión; restore devuelve el documento resultante. Errores y opciones comunes conservan el contrato Local API (L5–L11/L35).
+- **L41** Con `overrideAccess:false`, las operaciones de lectura de versiones evalúan `readVersions`; restore requiere además permiso `update` del documento/global. `readVersions` se define en `../versions/spec.md` y se evalúa también para las vistas Admin.
 
 ### 6. Pipeline y parity con REST
 
@@ -86,6 +94,7 @@
 - [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).
 - [x] L35: semántica de errores lanzados.
 - [x] L18: `findDistinct` en la Local API con `DatabaseAdapter.distinct` (postgres + mongo) y el mismo access control de lectura que `find`.
+- [x] L37–L41: argumentos `draft`/`autosave`, seis operaciones Local API de versiones y enforcement de `readVersions`/restore; contrato completo en `../versions/spec.md`.
 - [ ] L12/L13/L36: marcadas como pendientes (i18n, locks, generación de tipos), no bloquean.
 - [x] `duplicate`/`duplicateFromID` (L14.3/L14.4) ya no bloquean nada: `../hooks/fields/` cierra su pendiente de `beforeDuplicate`.
 

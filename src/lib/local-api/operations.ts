@@ -44,7 +44,7 @@ import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from 
 import { generateUsername } from '../auth/usernames';
 import { sendVerificationEmail } from '../auth/email';
 import { findInvalidRelations } from '../collections';
-import { buildRecord, buildPatch, emptyValue } from '../casting';
+import { buildRecord, buildPatch, emptyValue, normalizeArrayFieldValues } from '../casting';
 import { flattenContainerFields, flattenFieldPaths } from '../layout';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
 import { friendlyDbError } from '../db/errors';
@@ -52,6 +52,9 @@ import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperatio
 import { normalizeUploadFilename, normalizeUploadPrefix, UploadValidationError, type NormalizedUploadFile } from '../uploads/storage';
 import type { DatabaseAdapter, ListOptions, SortKey, Where } from '../db';
 import { parseSortParam } from '../parse-sort';
+import { latestVersionSnapshot, saveVersionSnapshot, snapshotFromVersionRecord } from '../versions/store';
+import { draftsEnabled, injectDraftStatusField, resolveDraftWriteMode } from '../versions/status';
+import { matchesAccessWhere } from '../versions/access';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
 import type {
 	CountOptions,
@@ -79,14 +82,17 @@ import type {
 function resolveCollection(config: FlexiCmsConfig, slug: string): Collection {
 	const collection = getCollectionFromConfig(config, slug);
 	if (!collection) throw new APIError(`Unknown collection: ${slug}`, 404);
-	return injectUploadFields({ ...collection, fields: injectSlugFields(collection) });
+	return injectDraftStatusField(
+		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
+		'collection',
+	);
 }
 
 function resolveGlobal(config: FlexiCmsConfig, slug: string): Global {
 	if (!slug) throw new APIError('Missing parameters', 400);
 	const global = getGlobalFromConfig(config, slug);
 	if (!global) throw new APIError(`Unknown global: ${slug}`, 404);
-	return global;
+	return injectDraftStatusField(global, 'global');
 }
 
 interface OpAccessArgs {
@@ -134,6 +140,7 @@ async function finalDocs(
 	showHidden: boolean | undefined,
 	config?: FlexiCmsConfig,
 ): Promise<Document[]> {
+	for (const doc of docs) normalizeArrayFieldValues(owner.fields, doc, config);
 	const urlCache = new Map<string, string>();
 	const withUploadURLs = config && 'upload' in owner
 			? await Promise.all(docs.map((doc) => addUploadURL(owner, doc, config, { includeStorageKeys: showHidden === true, urlCache })))
@@ -506,6 +513,9 @@ export async function resolveJoins(
 export async function findOperation(flexicms: FlexiCms, options: FindOptions): Promise<FindResponse> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	if (options.draft === true && !draftsEnabled(collection, 'collection')) {
+		throw new APIError(`Drafts is not enabled for '${collection.slug}'`, 400);
+	}
 
 	const context = createHookContext(options.context);
 	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
@@ -517,9 +527,10 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		context,
 		overrideAccess: options.overrideAccess,
 	});
+	const applyDraftReadAccess = options.draft === true && readResolution !== true;
 
 	let where = options.where;
-	if (readResolution !== true) where = mergeWhere(where, readResolution);
+	if (readResolution !== true && !applyDraftReadAccess) where = mergeWhere(where, readResolution);
 
 	const searchRaw = options.search;
 	if (searchRaw !== undefined && searchRaw.trim() !== '') {
@@ -562,6 +573,16 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		collectionHookArgs(ctx, { operation: 'read', args: { options, depth } }),
 	);
 
+	const prepareReadRows = async (rows: Record<string, unknown>[]) => {
+		if (options.draft === true) {
+			rows = await Promise.all(rows.map(async (row) =>
+				await latestVersionSnapshot(config.db, collection, 'collection', row.id as string | number) ?? row,
+			));
+		}
+		if (applyDraftReadAccess) rows = rows.filter((row) => matchesAccessWhere(row, readResolution as Where));
+		return rows;
+	};
+
 	const readDocs = async (rows: Record<string, unknown>[]): Promise<Document[]> => {
 		// select R8: las columnas planas ya vienen recortadas por la BD; las
 		// sub-claves de group/array/blocks (columna JSONB) se proyectan aquí,
@@ -594,7 +615,8 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	if (!pagination) {
 		const rows = await config.db.list(collection.slug, listOptions);
-		const docs = await readDocs(rows);
+		const visibleRows = await prepareReadRows(rows);
+		const docs = await readDocs(visibleRows);
 		await runCollectionEffect(
 			collection.hooks?.afterOperation,
 			collectionHookArgs(ctx, { operation: 'read', result: docs }),
@@ -602,8 +624,19 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		return { docs: await finalDocs(docs, collection, options.showHiddenFields, config) };
 	}
 
-	const totalDocs = await config.db.count(collection.slug, resolved);
-	const rows = await config.db.list(collection.slug, listOptions);
+	let totalDocs: number;
+	let rows: Record<string, unknown>[];
+	if (applyDraftReadAccess) {
+		const allRowsOptions: ListOptions = { ...listOptions, limit: 0, offset: 0 };
+		delete allRowsOptions.select;
+		const allRows = await config.db.list(collection.slug, allRowsOptions);
+		const visibleRows = await prepareReadRows(allRows);
+		totalDocs = visibleRows.length;
+		rows = visibleRows.slice(offset, offset + limit);
+	} else {
+		totalDocs = await config.db.count(collection.slug, resolved);
+		rows = await config.db.list(collection.slug, listOptions);
+	}
 	const docs = await readDocs(rows);
 	const body = { ...paginationMeta(totalDocs, page, limit), docs };
 	await runCollectionEffect(
@@ -621,6 +654,9 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOptions): Promise<Document | null> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	if (options.draft === true && !draftsEnabled(collection, 'collection')) {
+		throw new APIError(`Drafts is not enabled for '${collection.slug}'`, 400);
+	}
 	const id = options.id;
 
 	const context = createHookContext(options.context);
@@ -634,13 +670,14 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		overrideAccess: options.overrideAccess,
 		id,
 	});
+	const applyDraftReadAccess = options.draft === true && readResolution !== true;
 
 	const depth = options.depth ?? config.defaultDepth ?? 2;
 	const select = resolveSelectColumns(knownColumns(collection), options.select, collection.forceSelect ?? []);
-	const doc = await config.db.get(collection.slug, id, select ? { select } : undefined);
+	let doc = await config.db.get(collection.slug, id, select && !applyDraftReadAccess ? { select } : undefined);
 	if (!doc) throw notFoundError();
 
-	if (readResolution !== true) {
+	if (readResolution !== true && !applyDraftReadAccess) {
 		const constrained = await resolveNestedWhere(
 			collection.slug,
 			mergeWhere({ id: { equals: id } }, readResolution),
@@ -649,6 +686,10 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
 		if (!matches[0]) throw notFoundError();
 	}
+	if (options.draft === true) {
+		doc = await latestVersionSnapshot(config.db, collection, 'collection', id) ?? doc;
+	}
+	if (applyDraftReadAccess && !matchesAccessWhere(doc, readResolution as Where)) throw notFoundError();
 
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
 	await runCollectionEffect(
@@ -798,6 +839,7 @@ export async function findDistinctOperation(
 export async function createOperation(flexicms: FlexiCms, options: CreateOptions): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	const draftMode = resolveDraftWriteMode(collection, 'collection', { draft: options.draft });
 	if (isUploadCollection(collection) && options.data.filename !== undefined) {
 		throw new APIError('filename is derived from the uploaded file and cannot be set during create.', 400);
 	}
@@ -861,11 +903,15 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		collectionHookArgs(ctx, { operation: 'create', args: { body: options.data } }),
 	);
 
-	const validateArgs = collectionHookArgs(ctx, { operation: 'create', data: writeBody });
+	const dataForValidation = draftMode.isDraft && writeBody._status !== 'published'
+		? { ...writeBody, _status: 'draft' }
+		: writeBody;
+	const validateArgs = collectionHookArgs(ctx, { operation: 'create', data: dataForValidation });
 	await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
 	let record: Record<string, unknown> = { id, ...buildRecord(collection, validateArgs.data) };
 	if (uploadFile) Object.assign(record, uploadMetadata(uploadFile));
 	applyFieldDefaults(collection.fields, record, { user: options.user ?? null, req: options.req });
+	normalizeArrayFieldValues(collection.fields, record, config, true);
 	applySlugAutogenerate(collection, record, { flagInBody: new Set(Object.keys(writeBody)) });
 
 	await runFieldHooks('beforeValidate', {
@@ -896,6 +942,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		overrideAccess: override,
 		flexicms,
 	});
+	normalizeArrayFieldValues(collection.fields, record, config, true);
 
 	if (isUploadCollection(collection)) {
 		if (typeof record.prefix === 'string') {
@@ -912,6 +959,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		data: record,
 		operation: 'create',
 		req: options.req,
+		skipRequired: draftMode.isDraft && record._status !== 'published' && !draftMode.validate,
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
@@ -955,7 +1003,32 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	}
 	let persisted: Record<string, unknown>;
 	try {
-		persisted = await config.db.create(collection.slug, data);
+		if (config.db.transaction && options.disableTransaction !== true) {
+			persisted = await config.db.transaction(async (tx) => {
+				const created = await tx.create(collection.slug, data);
+				await saveVersionSnapshot({
+					db: tx,
+					config,
+					owner: collection,
+					scope: 'collection',
+					parent: created.id as string | number,
+					snapshot: created,
+					user: options.user,
+				});
+				return created;
+			});
+		} else {
+			persisted = await config.db.create(collection.slug, data);
+			await saveVersionSnapshot({
+				db: config.db,
+				config,
+				owner: collection,
+				scope: 'collection',
+				parent: persisted.id as string | number,
+				snapshot: persisted,
+				user: options.user,
+			});
+		}
 	} catch (error) {
 		if (storedUpload) {
 			try {
@@ -1020,6 +1093,10 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
  * Pipeline idéntico a PATCH de `[col]/[id].ts` y `[col].ts`.
  */
 export async function updateOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<UpdateResult> {
+	if (options.autosaveRevision !== undefined &&
+		(!Number.isSafeInteger(options.autosaveRevision) || options.autosaveRevision < 0 || options.autosave !== true)) {
+		throw new APIError('autosaveRevision requiere autosave=true y debe ser un entero >= 0', 400);
+	}
 	if (options.where !== undefined && (options.file !== undefined || options.filePath !== undefined)) {
 		throw new APIError('File replacement is not supported for update operations by where.', 400);
 	}
@@ -1204,7 +1281,22 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		const invalid = await findInvalidRelations(collection, writeBody, config.db);
 		if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
-		const persisted = await config.db.create(collection.slug, { id: randomUUID(), ...writeBody });
+		const persistDuplicate = async (db: DatabaseAdapter) => {
+			const created = await db.create(collection.slug, { id: randomUUID(), ...writeBody });
+			const savedVersion = await saveVersionSnapshot({
+				db,
+				config,
+				owner: collection,
+				scope: 'collection',
+				parent: created.id as string | number,
+				snapshot: created,
+				user: options.user,
+			});
+			return created;
+		};
+		const persisted = config.db.transaction && options.disableTransaction !== true
+			? await config.db.transaction(persistDuplicate)
+			: await persistDuplicate(config.db);
 		const changeOut = collectionHookArgs(ctx, { operation: 'duplicate', data: writeBody, doc: persisted });
 		await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
 		await runFieldHooks('afterChange', {
@@ -1246,6 +1338,10 @@ async function updateByIdOperation(
 ): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	const draftMode = resolveDraftWriteMode(collection, 'collection', options);
+	if (draftMode.isDraft && (options.file !== undefined || options.filePath !== undefined || removeFile)) {
+		throw new APIError('Draft uploads are not supported until file snapshot semantics are available.', 400);
+	}
 	if (removeFile && !isUploadCollection(collection)) {
 		throw new APIError(`Collection "${collection.slug}" does not have uploads enabled.`, 400);
 	}
@@ -1255,20 +1351,30 @@ async function updateByIdOperation(
 	if (isUploadCollection(collection) && hasFilenameInput && hasUploadSource) {
 		throw new APIError('filename cannot be set explicitly when replacing an uploaded file.', 400);
 	}
-	const inputData = isUploadCollection(collection)
+	let inputData = isUploadCollection(collection)
 		? stripManagedUploadInput(options.data, { allowFilename: true })
 		: options.data;
+	if (draftMode.isDraft && inputData._status !== 'published') {
+		inputData = { ...inputData, _status: 'draft' };
+	}
 	const id = options.id!;
 	const override = options.overrideAccess ?? true;
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
-	const existing = await config.db.get(collection.slug, id);
-	if (!existing) throw notFoundError();
+	const mainExisting = await config.db.get(collection.slug, id);
+	if (!mainExisting) throw notFoundError();
+	const existing = draftMode.isDraft
+		? await latestVersionSnapshot(config.db, collection, 'collection', id) ?? mainExisting
+		: mainExisting;
+	normalizeArrayFieldValues(collection.fields, existing, config);
 
-	const writeBody = override
+	let writeBody = override
 		? inputData
 		: await filterFieldsByAccess({ owner: collection, operation: 'update', req: accessReq, body: inputData, id });
+	if (draftMode.isDraft && writeBody._status !== 'published') {
+		writeBody = { ...writeBody, _status: 'draft' };
+	}
 	let patchData = buildPatch(collection, writeBody);
 
 	if (!override) {
@@ -1360,6 +1466,7 @@ async function updateByIdOperation(
 		overrideAccess: override,
 		flexicms,
 	});
+	normalizeArrayFieldValues(collection.fields, patchData, config);
 
 	if (isUploadCollection(collection)) {
 		if (typeof patchData.prefix === 'string') {
@@ -1391,6 +1498,7 @@ async function updateByIdOperation(
 		operation: 'update',
 		req: options.req,
 		id,
+		skipRequired: draftMode.isDraft && patchData._status !== 'published' && !draftMode.validate,
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
@@ -1426,8 +1534,31 @@ async function updateByIdOperation(
 	}
 	let result: Record<string, unknown> | null;
 	try {
-		result = await config.db.update(collection.slug, id, data);
-		if (!result) throw notFoundError();
+		const persist = async (db: DatabaseAdapter) => {
+			const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
+			const updated = saveDraftOnly
+				? { ...existing, ...data, id, updatedAt: new Date() }
+				: await db.update(collection.slug, id, data);
+			if (!updated) throw notFoundError();
+			normalizeArrayFieldValues(collection.fields, updated, config);
+			const savedVersion = await saveVersionSnapshot({
+				db,
+				config,
+				owner: collection,
+				scope: 'collection',
+				parent: id,
+				snapshot: updated,
+				user: options.user,
+				autosave: saveDraftOnly && draftMode.autosave,
+				autosaveRevision: saveDraftOnly && draftMode.autosave ? options.autosaveRevision : undefined,
+			});
+			return saveDraftOnly && draftMode.autosave
+				? snapshotFromVersionRecord(savedVersion, updated)
+				: updated;
+		};
+		result = config.db.transaction && options.disableTransaction !== true
+			? await config.db.transaction(persist)
+			: await persist(config.db);
 	} catch (error) {
 		if (storedUpload) {
 			try {
@@ -1498,11 +1629,12 @@ async function updateByIdOperation(
 async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<ManyResult> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	const draftMode = resolveDraftWriteMode(collection, 'collection', options);
 	const override = options.overrideAccess ?? true;
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
-	const writeBody = override
+	let writeBody = override
 		? options.data
 		: await filterFieldsByAccess({
 				owner: collection,
@@ -1510,6 +1642,9 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				req: accessReq,
 				body: options.data,
 			});
+	if (draftMode.isDraft && writeBody._status !== 'published') {
+		writeBody = { ...writeBody, _status: 'draft' };
+	}
 	const patchData = buildPatch(collection, writeBody);
 
 	if (!override) {
@@ -1547,7 +1682,11 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	const flagInBody = new Set(Object.keys(writeBody));
 
 	const runUpdate = async (db: DatabaseAdapter, rows: Record<string, unknown>[]) => {
-		for (const row of rows) {
+		for (const mainRow of rows) {
+			const row = draftMode.isDraft
+				? await latestVersionSnapshot(db, collection, 'collection', mainRow.id as string | number) ?? mainRow
+				: mainRow;
+			normalizeArrayFieldValues(collection.fields, row, config);
 			try {
 				const prefix = `Document ${String(row.id)}: `;
 				let perRow: Record<string, unknown> = { ...patchData };
@@ -1592,10 +1731,12 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					overrideAccess: override,
 					flexicms,
 				});
+				normalizeArrayFieldValues(collection.fields, perRow, config);
 				const vErrors = validateFieldsData(collection.fields, perRow, {
 					data: perRow,
 					operation: 'update',
 					req: options.req,
+					skipRequired: draftMode.isDraft && perRow._status !== 'published' && !draftMode.validate,
 				});
 				if (vErrors.length > 0) {
 					errors.push(`${prefix}${vErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
@@ -1634,12 +1775,30 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					continue;
 				}
 				const data = await prepareAuthWriteData(collection, perRow);
-				const updated = await db.update(collection.slug, String(row.id), data);
+				const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
+				const updated = saveDraftOnly
+					? { ...row, ...data, id: row.id, updatedAt: new Date() }
+					: await db.update(collection.slug, String(row.id), data);
 				if (updated) {
+					normalizeArrayFieldValues(collection.fields, updated, config);
+					const savedVersion = await saveVersionSnapshot({
+						db,
+						config,
+						owner: collection,
+						scope: 'collection',
+						parent: row.id as string | number,
+						snapshot: updated,
+						user: options.user,
+						autosave: saveDraftOnly && draftMode.autosave,
+						autosaveRevision: saveDraftOnly && draftMode.autosave ? options.autosaveRevision : undefined,
+					});
+					const visibleUpdated = saveDraftOnly && draftMode.autosave
+						? snapshotFromVersionRecord(savedVersion, updated)
+						: updated;
 					const changeOut = collectionHookArgs(ctx, {
 						operation: 'update',
 						data: perRow,
-						doc: updated,
+						doc: visibleUpdated,
 						previousDoc: row,
 					});
 					await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
@@ -1869,6 +2028,9 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
 export async function findGlobalOperation(flexicms: FlexiCms, options: FindGlobalOptions): Promise<Document> {
 	const { config } = flexicms;
 	const global = resolveGlobal(config, options.slug);
+	if (options.draft === true && !draftsEnabled(global, 'global')) {
+		throw new APIError(`Drafts is not enabled for '${global.slug}'`, 400);
+	}
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(global, options.user ?? null, config, context, flexicms);
@@ -1880,23 +2042,28 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		context,
 		overrideAccess: options.overrideAccess,
 	});
+	const applyDraftReadAccess = options.draft === true && readResolution !== true;
 
 	const depth = options.depth ?? config.defaultDepth ?? 2;
 	const select = resolveSelectColumns(knownColumns(global), options.select);
 	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'read', args: { depth } }));
 
-	let doc = await config.db.get(global.slug, global.slug, select ? { select } : undefined);
+	let doc = await config.db.get(global.slug, global.slug, select && !applyDraftReadAccess ? { select } : undefined);
 	if (!doc) {
 		const defaults = Object.fromEntries(
 			flattenContainerFields(global.fields)
 				.filter((f) => !['join', 'ui'].includes(f.type))
 				.map((f) => [f.name, emptyValue(f)]),
 		);
+		if (draftsEnabled(global, 'global')) defaults._status = 'draft';
 		doc = await config.db.create(global.slug, { id: global.slug, ...defaults });
 	}
+	if (options.draft === true) {
+		doc = await latestVersionSnapshot(config.db, global, 'global') ?? doc;
+	}
 
-	if (readResolution !== true) {
+	if (readResolution !== true && !applyDraftReadAccess) {
 		const constrained = await resolveNestedWhere(
 			global.slug,
 			mergeWhere({ id: { equals: global.slug } }, readResolution),
@@ -1905,6 +2072,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		const matches = await config.db.list(global.slug, { where: constrained.where, limit: 1 });
 		if (!matches[0]) throw notFoundError();
 	}
+	if (applyDraftReadAccess && !matchesAccessWhere(doc, readResolution as Where)) throw notFoundError();
 
 	let docs = projectNestedDocs([doc], options.select, global.fields);
 	docs = await runGlobalReadTransform(ctx, global.hooks?.beforeRead, docs, {
@@ -1955,7 +2123,11 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateGlobalOptions): Promise<Document> {
 	const { config } = flexicms;
 	const global = resolveGlobal(config, options.slug);
+	const draftMode = resolveDraftWriteMode(global, 'global', options);
 	const override = options.overrideAccess ?? true;
+	let inputData = draftMode.isDraft && options.data._status !== 'published'
+		? { ...options.data, _status: 'draft' }
+		: options.data;
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(global, options.user ?? null, config, context, flexicms);
@@ -1964,8 +2136,9 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 			owner: global,
 			operation: 'update',
 			req: accessReq,
-			body: options.data,
+			body: inputData,
 		});
+		inputData = writeOps;
 		const updateResolution = await resolveAccess({
 			owner: global,
 			operation: 'update',
@@ -1974,12 +2147,19 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		});
 		if (updateResolution !== true) throw forbiddenError();
 	}
+	if (draftMode.isDraft && inputData._status !== 'published') {
+		inputData = { ...inputData, _status: 'draft' };
+	}
 
 	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'update', args: { body: options.data } }));
 
-	const existing = await config.db.get(global.slug, global.slug);
-	let data = buildPatch(global, options.data);
+	const mainExisting = await config.db.get(global.slug, global.slug);
+	const existing = draftMode.isDraft
+		? await latestVersionSnapshot(config.db, global, 'global') ?? mainExisting
+		: mainExisting;
+	if (existing) normalizeArrayFieldValues(global.fields, existing, config);
+	let data = buildPatch(global, inputData);
 
 	const validateArgs = globalHookArgs(ctx, {
 		operation: 'update',
@@ -2022,6 +2202,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		data,
 		operation: 'update',
 		req: options.req,
+		skipRequired: draftMode.isDraft && data._status !== 'published' && !draftMode.validate,
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 	const relationshipErrors = await validateRelationshipFilters({
@@ -2056,11 +2237,32 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	});
 	await runGlobalTransform(global.hooks?.beforeChange, changeArgs, 'data');
 	data = changeArgs.data;
+	normalizeArrayFieldValues(global.fields, data, config);
 
-	let doc = await config.db.update(global.slug, global.slug, data);
-	if (!doc) {
-		doc = await config.db.create(global.slug, { id: global.slug, ...data });
-	}
+	const persistGlobal = async (db: DatabaseAdapter) => {
+		const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
+		let persisted = saveDraftOnly
+			? { ...(existing ?? { id: global.slug }), ...data, id: global.slug, updatedAt: new Date() }
+			: await db.update(global.slug, global.slug, data);
+		if (!persisted) persisted = await db.create(global.slug, { id: global.slug, ...data });
+		normalizeArrayFieldValues(global.fields, persisted, config);
+		const savedVersion = await saveVersionSnapshot({
+			db,
+			config,
+			owner: global,
+			scope: 'global',
+			snapshot: persisted,
+			user: options.user,
+			autosave: saveDraftOnly && draftMode.autosave,
+			autosaveRevision: saveDraftOnly && draftMode.autosave ? options.autosaveRevision : undefined,
+		});
+		return saveDraftOnly && draftMode.autosave
+			? snapshotFromVersionRecord(savedVersion, persisted)
+			: persisted;
+	};
+	const doc = config.db.transaction && options.disableTransaction !== true
+		? await config.db.transaction(persistGlobal)
+		: await persistGlobal(config.db);
 	const changeOut = globalHookArgs(ctx, {
 		operation: 'update',
 		data,

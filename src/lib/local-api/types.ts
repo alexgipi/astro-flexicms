@@ -48,6 +48,7 @@ export type JoinsOptions = false | Record<string, JoinQueryOptions>;
 
 export interface FindOptions extends CommonOperationOptions, ReadOperationOptions {
 	collection: string;
+	draft?: boolean;
 	where?: Where;
 	sort?: SortKey[];
 	limit?: number;
@@ -75,9 +76,64 @@ export interface FindResult extends PaginationMeta {
 /** `find` con `pagination: false` devuelve solo `{ docs }` (spec queries/pagination). */
 export type FindResponse = FindResult | { docs: Document[] };
 
+export interface VersionDocument extends Document {
+	id: string;
+	version: Document;
+	autosave: boolean;
+	/** Non-autosave version that started this autosave cycle; absent on older history records. */
+	autosaveBaseVersionId?: string | null;
+	parent?: string;
+	createdAt: Date | string;
+	updatedAt: Date | string;
+	createdBy?: { type: 'user'; id: string; collection?: string } | { type: 'system' };
+}
+
+export interface FindVersionsOptions extends CommonOperationOptions, ReadOperationOptions {
+	collection: string;
+	where?: Where;
+	sort?: SortKey[];
+	limit?: number;
+	page?: number;
+	offset?: number;
+}
+
+export interface FindVersionsResult extends PaginationMeta {
+	docs: VersionDocument[];
+}
+
+export interface FindVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions {
+	collection: string;
+	id: string;
+}
+
+export interface RestoreVersionOptions extends CommonOperationOptions, ReadOperationOptions {
+	collection: string;
+	id: string;
+}
+
+export interface FindGlobalVersionsOptions extends CommonOperationOptions, ReadOperationOptions {
+	slug: string;
+	where?: Where;
+	sort?: SortKey[];
+	limit?: number;
+	page?: number;
+	offset?: number;
+}
+
+export interface FindGlobalVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions {
+	slug: string;
+	id: string;
+}
+
+export interface RestoreGlobalVersionOptions extends CommonOperationOptions, ReadOperationOptions {
+	slug: string;
+	id: string;
+}
+
 export interface FindByIDOptions extends CommonOperationOptions, ReadOperationOptions {
 	collection: string;
 	id: string | number;
+	draft?: boolean;
 	/** Query options por campo `join` (fields/join R5, parity Payload). */
 	joins?: JoinsOptions;
 }
@@ -120,6 +176,7 @@ export interface FindDistinctResult extends PaginationMeta {
 export interface CreateOptions extends CommonOperationOptions {
 	collection: string;
 	data: Record<string, unknown>;
+	draft?: boolean;
 	file?: UploadFileInput;
 	filePath?: string;
 	depth?: number;
@@ -136,6 +193,10 @@ export interface CreateOptions extends CommonOperationOptions {
 
 export interface UpdateOptions extends CommonOperationOptions {
 	collection: string;
+	draft?: boolean;
+	autosave?: boolean;
+	/** Internal monotonic revision for REST/Admin autosaves; older requests cannot overwrite newer snapshots. */
+	autosaveRevision?: number;
 	id?: string | number;
 	where?: Where;
 	data: Record<string, unknown>;
@@ -178,6 +239,7 @@ export type DeleteResult = Document | ManyResult;
 
 export interface FindGlobalOptions extends CommonOperationOptions, ReadOperationOptions {
 	slug: string;
+	draft?: boolean;
 	/** Query options por campo `join` (fields/join R5, parity Payload). */
 	joins?: JoinsOptions;
 }
@@ -185,6 +247,10 @@ export interface FindGlobalOptions extends CommonOperationOptions, ReadOperation
 export interface UpdateGlobalOptions extends CommonOperationOptions {
 	slug: string;
 	data: Record<string, unknown>;
+	draft?: boolean;
+	autosave?: boolean;
+	/** Internal monotonic revision for REST/Admin global autosaves. */
+	autosaveRevision?: number;
 	depth?: number;
 }
 
@@ -272,6 +338,12 @@ export type OperationArgs = {
 	removeUploadFile: RemoveUploadFileOptions;
 	findGlobal: FindGlobalOptions;
 	updateGlobal: UpdateGlobalOptions;
+	findVersions: FindVersionsOptions;
+	findVersionByID: FindVersionByIDOptions;
+	restoreVersion: RestoreVersionOptions;
+	findGlobalVersions: FindGlobalVersionsOptions;
+	findGlobalVersionByID: FindGlobalVersionByIDOptions;
+	restoreGlobalVersion: RestoreGlobalVersionOptions;
 	auth: AuthOptions;
 	login: LoginOptions;
 	forgotPassword: ForgotPasswordOptions;
@@ -298,6 +370,12 @@ export interface FlexiCms {
 	removeUploadFile(args: RemoveUploadFileOptions): Promise<Document>;
 	findGlobal(args: FindGlobalOptions): Promise<Document>;
 	updateGlobal(args: UpdateGlobalOptions): Promise<Document>;
+	findVersions(args: FindVersionsOptions): Promise<FindVersionsResult>;
+	findVersionByID(args: FindVersionByIDOptions): Promise<VersionDocument | null>;
+	restoreVersion(args: RestoreVersionOptions): Promise<Document>;
+	findGlobalVersions(args: FindGlobalVersionsOptions): Promise<FindVersionsResult>;
+	findGlobalVersionByID(args: FindGlobalVersionByIDOptions): Promise<VersionDocument | null>;
+	restoreGlobalVersion(args: RestoreGlobalVersionOptions): Promise<Document>;
 	auth(args: AuthOptions): Promise<AuthResult>;
 	login(args: LoginOptions): Promise<LoginResult>;
 	forgotPassword(args: ForgotPasswordOptions): Promise<ForgotPasswordResult>;

@@ -11,6 +11,7 @@ import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
 import { isJsonBody, overrideJsonOptions, overrideSearchParams, wantsGetOverride } from '../../../lib/api/method-override';
 import { createHookContext } from '../../../lib/hooks/context';
 import { parseUploadMultipart } from '../../../lib/uploads/multipart';
+import { parseAutosaveRevision, parseBooleanQueryParam } from '../../../lib/versions/rest';
 
 export const prerender = false;
 
@@ -35,6 +36,8 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	if ('error' in parsedPopulate) return jsonError(parsedPopulate.error, 400);
 	const parsedJoins = parseJoins(url.searchParams);
 	if ('error' in parsedJoins) return jsonError(parsedJoins.error, 400);
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
 
 	const depthRaw = url.searchParams.get('depth');
 	let depth = flexicmsConfig.defaultDepth ?? 2;
@@ -53,6 +56,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			collection: col,
 			id,
 			depth,
+			draft: draft.value,
 			select: parsedSelect.select,
 			populate: parsedPopulate.populate,
 			joins: parsedJoins.joins,
@@ -137,7 +141,7 @@ export const POST: APIRoute = async (context) => {
 };
 
 /** R2 — PATCH /api/{col}/{id}: delega en `flexicms.update` por `id` y conserva la envoltura `{ message, doc }`. */
-export const PATCH: APIRoute = async ({ request, params, locals }) => {
+export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	const { col, id } = params;
 	if (!col || !id) return jsonError('Missing parameters', 400);
 
@@ -146,6 +150,12 @@ export const PATCH: APIRoute = async ({ request, params, locals }) => {
 
 	const collection = getCollection(col);
 	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
+	const autosave = parseBooleanQueryParam(url.searchParams, 'autosave');
+	if ('error' in autosave) return jsonError(autosave.error, 400);
+	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
+	if ('error' in autosaveRevision) return jsonError(autosaveRevision.error, 400);
 
 	let body: Record<string, unknown>;
 	let file: import('../../../lib/flexi/types').UploadFileInput | undefined;
@@ -173,6 +183,9 @@ export const PATCH: APIRoute = async ({ request, params, locals }) => {
 			collection: col,
 			id,
 			data: body,
+			draft: draft.value,
+			autosave: autosave.value,
+			autosaveRevision: autosaveRevision.value,
 			file,
 			overrideAccess: false,
 			user: locals.user,

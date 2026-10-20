@@ -2,10 +2,10 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-27
-- **Estado:** 35/36 implementadas (97%). Pendiente: G1 (`locale`/`fallback-locale`, requiere i18n).
+- **Última actualización:** 2026-10-14
+- **Estado:** 35/36 del contrato REST previo; R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Pendiente G1 (`locale`/`fallback-locale`, requiere i18n) y HTTP E2E específico de Versions.
 
-> **Actualización:** G5 (method override, R34) dejó de ser brecha — `src/lib/api/method-override.ts` (`wantsGetOverride`, `overrideSearchParams`, `overrideJsonOptions`) y la delegación en los handlers `GET` de `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts` y `src/pages/api/globals/[global].ts`, con la cabecera propia `X-Flexicms-HTTP-Method-Override: GET` (no se acepta la de Payload; ver desviaciones en `spec.md`). Verificación en `scripts/method-override-test.ts` (`pnpm test:method-override`, 15/15). Pendiente: G1 (i18n).
+> **Actualización:** G5 (method override, R34) dejó de ser brecha — `src/lib/api/method-override.ts` (`wantsGetOverride`, `overrideSearchParams`, `overrideJsonOptions`) y la delegación en los handlers `GET` de `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts` y `src/pages/api/globals/[global].ts`, con la cabecera propia `X-Flexicms-HTTP-Method-Override: GET` (no se acepta la de Payload; ver desviaciones en `spec.md`). Verificación en `scripts/method-override-test.ts` (`pnpm test:method-override`, 15/15). Pendientes actuales: G1 (i18n) y G6 (Versions/Drafts/Autosave).
 
 > **Actualización:** G4 (custom endpoints, R30–R33) dejó de ser brecha — `endpoints` en `FlexiCmsConfig`/`Collection`/`Global` (`src/lib/flexi/types.ts`), matcher de rutas dinámicas con `req.routeParams` y helpers R33 en `src/lib/api/custom-endpoints.ts`, despachados desde las rutas REST y `src/pages/api/[...custom].ts`. Verificación en `scripts/endpoints-test.ts` (`pnpm test:endpoints`). Pendientes: G1 (i18n) y G5 (method override, ya resuelto arriba).
 
@@ -48,6 +48,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | G3 | ~~Auth completo~~ (resuelto) | R20–R27 | Sistema de auth completo — ver `../authentication/spec.md` (config `auth`, `password` hash, JWT `local-jwt`, cookies/API keys, sesiones) + rutas `[col]/...` |
 | G4 | ~~Custom endpoints~~ (resuelto) | R30–R33 | `endpoints` en `FlexiCmsConfig`/`Collection`/`Global`, `req.routeParams`, `req.flexicms`/`req.user` + helpers R33 |
 | G5 | ~~Method override~~ (resuelto) | R34 | `src/lib/api/method-override.ts` + `X-Flexicms-HTTP-Method-Override` en `[col]`, `[col]/[id]` y `globals/[global]`; verificación en `pnpm test:method-override` |
+| G6 | No hay query params `draft`/`autosave`, rutas de versiones ni `readVersions` | R40–R46 | Pendiente; contrato común en `../versions/spec.md`, implementación delegada en Local API |
 
 R35–R36 están implementados mediante los helpers centralizados de `src/lib/api/errors.ts`, definidos y verificados junto con Access Control.
 
@@ -63,6 +64,7 @@ R35–R36 están implementados mediante los helpers centralizados de `src/lib/ap
 
 1. CRUD/Globals/params + G3 (auth) + G4 (custom endpoints) + G5 (method override) — completado.
 2. G1 (`locale`/`fallback-locale`) — según hoja de ruta de i18n.
+3. G6 (Versions/Drafts/Autosave) — tras implementar las operaciones correspondientes de Local API (`../local-api/` y `../versions/`).
 
 R35–R36 no son brechas pendientes: su implementación se mantiene en `src/lib/api/errors.ts`.
 

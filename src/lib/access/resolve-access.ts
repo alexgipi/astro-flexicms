@@ -14,7 +14,7 @@ import type { Where } from '../db';
 /** Resultado normalizado del access: permitir, denegar o restringir por `Where`. */
 export type AccessResolution = true | false | Where;
 
-export type AccessOperation = 'create' | 'read' | 'update' | 'delete' | 'admin' | 'unlock';
+export type AccessOperation = 'create' | 'read' | 'readVersions' | 'update' | 'delete' | 'admin' | 'unlock';
 
 export interface ResolveAccessArgs {
 	owner: Collection | Global | CollectionField;

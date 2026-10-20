@@ -2,10 +2,10 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-27
-- **Estado: 35/36 implementadas (97%)**
+- **Última actualización:** 2026-10-14
+- **Estado:** 35/36 del contrato REST previo; R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Pendiente G1 (`locale`/`fallback-locale`, requiere i18n) y HTTP E2E específico de Versions.
 
-> Recuento: queda sin implementar R17 (`locale`) y R18 (`fallback-locale`) — requieren i18n.
+> Recuento del contrato previo: R17 (`locale`) y R18 (`fallback-locale`) requieren i18n. R40–R46 ya están implementados; falta cerrar su cobertura HTTP E2E.
 
 ## Fase 1 — CRUD de colecciones (R1–R8)
 
@@ -101,6 +101,16 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 
 - [x] Todo error REST usa `{ errors: [{ message }] }`; no se usa `{ error: string }`
 - [x] `403` y `404` usan los mensajes canónicos definidos en `spec.md`
+
+## Fase 8 — Versions, Drafts y Autosave (R40–R46)
+
+- [x] `draft` booleano en create/update/read de colecciones y globals, traducido a Local API y conforme a `../versions/spec.md`.
+- [x] `autosave` booleano en los endpoints REST de update, delegado a Local API.
+- [x] GET list/by-ID y POST restore de versiones para colecciones y globals.
+- [x] Query options/paginación y envelopes de respuesta definidos en `spec.md`.
+- [x] `readVersions` para lectura; restore comprueba también update access.
+- [ ] Errores/config no habilitada y query parsing requieren pruebas HTTP E2E específicas (errores usan handlers canónicos R35–R36).
+- [ ] Suite de parity REST↔Local API para draft/version/autosave requiere test HTTP específico.
 
 ## Notas de verificación
 

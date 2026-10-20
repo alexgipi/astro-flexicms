@@ -15,6 +15,8 @@ export interface ValidateArgs {
 	id?: string | number;
 	req?: Request;
 	event?: 'onChange' | 'submit';
+	/** Internal draft mode: skip only required checks, retaining custom/type validation. */
+	skipRequired?: boolean;
 }
 
 export interface DefaultValueArgs {
@@ -52,10 +54,12 @@ const emptyString = (value: unknown): boolean =>
 export function defaultValidateType(
 	field: CollectionField,
 	value: unknown,
+	options: { skipRequired?: boolean } = {},
 ): true | string {
+	const isRequired = field.required === true && options.skipRequired !== true;
 	switch (field.type) {
 		case 'checkbox': {
-			if (field.required === true && (value === null || value === undefined)) {
+			if (isRequired && (value === null || value === undefined)) {
 				return requiredMsg(field);
 			}
 			return true;
@@ -63,7 +67,7 @@ export function defaultValidateType(
 		case 'number': {
 			const range = field as { min?: number; max?: number };
 			if (
-				field.required === true &&
+				isRequired &&
 				(value === null ||
 					value === undefined ||
 					value === '' ||
@@ -83,7 +87,7 @@ export function defaultValidateType(
 			return true;
 		}
 		case 'date': {
-			if (field.required === true && emptyString(value)) return requiredMsg(field);
+			if (isRequired && emptyString(value)) return requiredMsg(field);
 			if (emptyString(value)) return true;
 			const date = new Date(String(value));
 			if (Number.isNaN(date.getTime())) {
@@ -92,7 +96,7 @@ export function defaultValidateType(
 			return true;
 		}
 		case 'point': {
-			if (field.required === true && (value === null || value === undefined)) {
+			if (isRequired && (value === null || value === undefined)) {
 				return requiredMsg(field);
 			}
 			if (value === null || value === undefined || value === '') return true;
@@ -118,7 +122,7 @@ export function defaultValidateType(
 			return true;
 		}
 		case 'json': {
-			if (field.required === true && (value === null || value === undefined)) {
+			if (isRequired && (value === null || value === undefined)) {
 				return requiredMsg(field);
 			}
 			if (value === null || value === undefined) return true;
@@ -141,16 +145,16 @@ export function defaultValidateType(
 		}
 		case 'radio':
 		case 'select':
-			return validateOptionsField(field, value);
+			return validateOptionsField(field, value, { skipRequired: options.skipRequired });
 		case 'upload':
-			return validateUploadField(field, value);
+			return validateUploadField(field, value, { skipRequired: options.skipRequired });
 		case 'array': {
 			const arrayField = field as CollectionField & { minRows?: number; maxRows?: number };
 			const rows = Array.isArray(value) ? value : value === null || value === undefined ? [] : null;
 			if (rows === null) {
 				return `El campo ${label(field)} debe ser un array de filas`;
 			}
-			if (field.required === true && rows.length === 0) {
+			if (isRequired && rows.length === 0) {
 				return requiredMsg(field);
 			}
 			if (arrayField.minRows !== undefined && rows.length < arrayField.minRows) {
@@ -167,7 +171,7 @@ export function defaultValidateType(
 			if (rows === null) {
 				return `El campo ${label(field)} debe ser un array de bloques`;
 			}
-			if (field.required === true && rows.length === 0) {
+			if (isRequired && rows.length === 0) {
 				return requiredMsg(field);
 			}
 			if (blocksField.minRows !== undefined && rows.length < blocksField.minRows) {
@@ -190,7 +194,7 @@ export function defaultValidateType(
 		}
 		case 'group': {
 			const groupValue = value === null || value === undefined ? null : value;
-			if (field.required === true && groupValue === null) {
+			if (isRequired && groupValue === null) {
 				return requiredMsg(field);
 			}
 			if (groupValue !== null && (typeof groupValue !== 'object' || Array.isArray(groupValue))) {
@@ -208,7 +212,7 @@ export function defaultValidateType(
 
 	const stringValue = value === null || value === undefined ? '' : String(value);
 
-	if (field.required === true && stringValue.trim() === '') {
+	if (isRequired && stringValue.trim() === '') {
 		return requiredMsg(field);
 	}
 
@@ -231,17 +235,18 @@ export function defaultValidateType(
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function validateUploadField(field: CollectionField, value: unknown): true | string {
+function validateUploadField(field: CollectionField, value: unknown, options: { skipRequired?: boolean } = {}): true | string {
 	const upload = field as CollectionField & { minRows?: number; maxRows?: number };
 	const polymorphic = Array.isArray(field.relationTo);
 	const targets = polymorphic ? field.relationTo as unknown[] : [field.relationTo];
 	const empty = value === null || value === undefined || value === '';
+	const isRequired = field.required === true && options.skipRequired !== true;
 	if (field.hasMany) {
 		if (empty) {
-			return field.required === true ? requiredMsg(field) : true;
+			return isRequired ? requiredMsg(field) : true;
 		}
 		if (!Array.isArray(value)) return `El campo ${label(field)} debe ser un array de referencias`;
-		if (field.required === true && value.length === 0) return requiredMsg(field);
+		if (isRequired && value.length === 0) return requiredMsg(field);
 		if (upload.minRows !== undefined && value.length < upload.minRows) {
 			return `El campo ${label(field)} debe tener al menos ${upload.minRows} uploads`;
 		}
@@ -254,7 +259,7 @@ function validateUploadField(field: CollectionField, value: unknown): true | str
 		}
 		return true;
 	}
-	if (empty) return field.required === true ? requiredMsg(field) : true;
+	if (empty) return isRequired ? requiredMsg(field) : true;
 	return validateUploadReference(targets, polymorphic, value);
 }
 
@@ -277,10 +282,12 @@ function validateUploadReference(targets: unknown[], polymorphic: boolean, value
 const validateOptionsField = (
 	field: CollectionField,
 	value: unknown,
+	validationOptions: { skipRequired?: boolean } = {},
 ): true | string => {
 	const options = (field as { options?: { label: string; value: string }[] }).options ?? [];
+	const isRequired = field.required === true && validationOptions.skipRequired !== true;
 	if (field.hasMany) {
-		if (field.required === true && (!Array.isArray(value) || value.length === 0)) {
+		if (isRequired && (!Array.isArray(value) || value.length === 0)) {
 			return requiredMsg(field);
 		}
 		if (!Array.isArray(value)) {
@@ -294,7 +301,7 @@ const validateOptionsField = (
 		}
 		return true;
 	}
-	if (field.required === true && emptyString(value)) return requiredMsg(field);
+	if (isRequired && emptyString(value)) return requiredMsg(field);
 	if (emptyString(value)) return true;
 	const stringValue = String(value);
 	if (options.length > 0 && !options.some((o) => o.value === stringValue)) {
@@ -308,9 +315,10 @@ export function validateFieldValue(
 	field: CollectionField,
 	value: unknown,
 	ctx: ValidateContext,
+	options: { skipRequired?: boolean } = {},
 ): true | string {
 	if (field.type === 'upload') {
-		const result = defaultValidateType(field, value);
+		const result = defaultValidateType(field, value, options);
 		if (result !== true) return result;
 	}
 	if (field.validate !== undefined) {
@@ -318,7 +326,7 @@ export function validateFieldValue(
 		if (result === true || typeof result === 'string') return result;
 		return `El campo ${field.label ?? (field as { name?: string }).name ?? 'campo'} no es válido`;
 	}
-	return defaultValidateType(field, value);
+	return defaultValidateType(field, value, options);
 }
 
 /**
@@ -355,7 +363,7 @@ export function validateFieldsData(
 		}
 		const present = field.name in data;
 		if (!present) {
-			if (args.operation === 'create' && field.required === true) {
+			if (args.operation === 'create' && field.required === true && args.skipRequired !== true) {
 				errors.push({
 					field: field.name,
 					message: `El campo ${field.label ?? field.name} es obligatorio`,
@@ -364,7 +372,7 @@ export function validateFieldsData(
 			continue;
 		}
 		const value = data[field.name];
-		const result = validateFieldValue(field, value, ctx);
+		const result = validateFieldValue(field, value, ctx, { skipRequired: args.skipRequired });
 		if (result !== true) {
 			errors.push({ field: field.name, message: result });
 			continue;

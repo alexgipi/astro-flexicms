@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-10-14
-- **Estado:** CRUD, joins, lifecycle de uploads, `duplicate`/`duplicateFromID` y `findDistinct` implementados (F1–F12). Se retiraron de los tests los casos que dependían de `internal_notes`/`user_notes`, eliminados de la configuración activa; la denegación por field access en `findDistinct` queda sin cobertura específica. Pendientes declarados en `spec.md`: i18n (`locale`), `overrideLock`, `permissions` en `auth` y generación de tipos.
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks, `permissions` en `auth` y generación de tipos. Versions se prueba en `scripts/versions-api-test.ts` y `scripts/versions-drafts-test.ts`.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 
@@ -122,6 +122,16 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [ ] L13 `overrideLock` — requiere locks.
 - [ ] L23 `permissions` en `auth` — acceso/permissions (falta fijar el shape del mapa).
 - [ ] L36 generación de tipos por documento — requiere generador de tipos.
+
+## Fase 13 — Versions, Drafts y Autosave (L37–L41)
+
+- [x] Propagar `draft` a create/update/find/findByID y globals según `../versions/spec.md` (primer create, `_status`, read/write draft y publicación explícita).
+- [x] Propagar `autosave` a update por ID/where y `updateGlobal`; reusar una única versión marcada `autosave`.
+- [x] Añadir métodos collection/global `find*Versions`, `find*VersionByID` y `restore*Version`.
+- [x] Tipar versiones completas con snapshot, ID string, metadata y `parent` solo para colección; resultado paginado y opciones comunes.
+- [x] Aplicar `readVersions` con `overrideAccess:false`; restore también requiere update access.
+- [ ] Verificar REST HTTP de Versions y los escenarios de transacción/concurrency; paginación, depth, hidden fields y errores tienen unit coverage.
+- [ ] Cobertura Local API live con PostgreSQL y Mongo; suites unitarias `versions-api-test.ts`/`versions-drafts-test.ts` pasan con adapter de memoria.
 
 ## Fase 9 — Query options `joins` (L34.1, fields/join R5)
 

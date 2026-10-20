@@ -15,6 +15,7 @@ import { tryDispatchCustom } from '../../lib/api/custom-endpoints';
 import { isJsonBody, overrideSearchParams, wantsGetOverride } from '../../lib/api/method-override';
 import { createHookContext } from '../../lib/hooks/context';
 import { parseUploadMultipart } from '../../lib/uploads/multipart';
+import { parseAutosaveRevision, parseBooleanQueryParam } from '../../lib/versions/rest';
 
 export const prerender = false;
 
@@ -131,6 +132,8 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 
 	const parsed = parseQuery(url.searchParams);
 	if ('error' in parsed) return parsed.error;
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
 
 	const invalidSort = parsed.options.sort?.find((key) => !knownColumns(collection).includes(key.field));
 	if (invalidSort) return jsonError(`sort inválido: campo '${invalidSort.field}' no existe`, 400);
@@ -162,6 +165,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			joins: parsedJoins.joins,
 			depth: parsed.depth,
 			search,
+			draft: draft.value,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,
@@ -207,6 +211,8 @@ export const POST: APIRoute = async (context) => {
 		headers.delete('content-length');
 		return GET({ ...context, url: target, request: new Request(target, { method: 'GET', headers }) });
 	}
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
 
 	let body: Record<string, unknown>;
 	let file: import('../../lib/flexi/types').UploadFileInput | undefined;
@@ -228,6 +234,7 @@ export const POST: APIRoute = async (context) => {
 		const doc = await flexicms.create({
 			collection: col,
 			data: body,
+			draft: draft.value,
 			file,
 			overrideAccess: false,
 			user: locals.user,
@@ -265,6 +272,12 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	}
 	const parsedWhere = parseWhere(url.searchParams);
 	if ('error' in parsedWhere) return jsonError(parsedWhere.error, 400);
+	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
+	if ('error' in draft) return jsonError(draft.error, 400);
+	const autosave = parseBooleanQueryParam(url.searchParams, 'autosave');
+	if ('error' in autosave) return jsonError(autosave.error, 400);
+	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
+	if ('error' in autosaveRevision) return jsonError(autosaveRevision.error, 400);
 
 	const hookContext = createHookContext();
 	try {
@@ -273,6 +286,9 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			collection: col,
 			where: parsedWhere.where,
 			data: body,
+			draft: draft.value,
+			autosave: autosave.value,
+			autosaveRevision: autosaveRevision.value,
 			file,
 			overrideAccess: false,
 			user: locals.user,

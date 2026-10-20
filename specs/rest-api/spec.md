@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/rest-api/overview.mdx` (Payload)
 - **Ámbito:** REST API únicamente (colecciones, auth, globals, custom endpoints, method override).
-- **Última actualización:** 2026-09-27
-- **Estado:** CRUD, parámetros de consulta, auth, globals, custom endpoints y method override implementados (35/36). Pendiente: `locale`/`fallback-locale` (requieren i18n).
+- **Última actualización:** 2026-10-14
+- **Estado:** CRUD, parámetros de consulta, auth, globals, custom endpoints y method override implementados (35/36 del contrato previo); R40–R46 implementados delegando en Local API. Pendientes `locale`/`fallback-locale` (i18n) y HTTP E2E específico de Versions.
 
 ## Requisitos
 
@@ -41,6 +41,8 @@ El contrato completo de archivos, Local API y storage está en `../upload/spec.m
 - **R17** `locale` — no hay soporte de localización. **Pendiente.**
 - **R18** `fallback-locale` — no hay soporte de localización. **Pendiente.**
 - **R19** `joins` — se resuelven cuando el formato de la colección define campos tipo `join` (spec `../fields/join/spec.md`). REST delega en la Local API (misma resolución, acceso y selección que `find`) y devuelve `{docs, hasNextPage}` (+`totalDocs` con `count`). Query options por join: `?joins[field][limit|sort|where|count]=...` y `?joins=false` para desactivar — ver `../fields/join/spec.md` R5.
+- **R40** `draft` — cuando Drafts está habilitado, el query parameter booleano se mapea a la opción Local API `draft` en POST/PATCH/GET de colección (`/api/{col}`, `/api/{col}/{id}`) y GET/POST de global (`/api/globals/{slug}`). Ejemplos: `POST /api/{col}?draft=true`, `PATCH /api/{col}/{id}?draft=true`, `GET /api/{col}/{id}?draft=true`. La semántica de creación inicial, updates, `_status`, lectura y publicación es exactamente la de `../versions/spec.md` V4–V5. El query parameter no es un mecanismo de autorización.
+- **R41** `autosave` — query parameter booleano en los endpoints REST de update (`PATCH /api/{col}`, `PATCH /api/{col}/{id}`, `POST /api/globals/{slug}`); se traduce a `autosave` de la Local API y tiene efecto solo si Versions, Drafts y Autosave están configurados. Para autosaves Admin, el header interno `X-FlexiCMS-Autosave-Revision` evita que una request antigua sobrescriba una nueva; REST no implementa almacenamiento paralelo.
 
 ### 3. Auth Operations
 
@@ -59,6 +61,14 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 
 - **R28** GET `/api/globals/{slug}` — Get Global.
 - **R29** POST `/api/globals/{slug}` — Update Global (Payload usa `POST`).
+
+### 4.1 Versions, drafts y autosave
+
+- **R42** Colecciones: `GET /api/{col}/versions` lista versiones paginadas; `GET /api/{col}/versions/{id}` obtiene una versión; `POST /api/{col}/versions/{id}` restaura la versión.
+- **R43** Globals: `GET /api/globals/{slug}/versions` lista versiones paginadas; `GET /api/globals/{slug}/versions/{id}` obtiene una versión; `POST /api/globals/{slug}/versions/{id}` restaura la versión.
+- **R44** La lista usa los query options de paginación/consulta soportados por la Local API (`limit`, `page`, `sort`, `where`, `depth`, etc.) y devuelve el envelope paginado estándar; get-by-ID devuelve el snapshot y metadata; restore devuelve el documento restaurado con la envoltura `{ message, doc }`. Los IDs son strings FlexiCMS.
+- **R45** Las rutas de consulta/listado/get-by-ID aplican `readVersions`; restore requiere además update access del documento/global destino. Si access deniega, se conserva el envelope y los códigos canónicos de errores R35–R36. Las rutas no revelan contador ni existencia de versiones no autorizadas.
+- **R46** Todos los endpoints REST de Versions delegan en las operaciones de `../local-api/spec.md` L37–L41. Rutas `/versions` requieren Versions; `draft` requiere Drafts; `autosave` requiere Autosave. Si la feature necesaria no está habilitada, la API devuelve un error de configuración/operación coherente con las rutas existentes, no datos vacíos que simulen éxito.
 
 ### 5. Custom Endpoints
 
@@ -86,6 +96,8 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 - [x] R37–R39: multipart, rechazo de archivo en colección normal y serving protegido; cobertura HTTP inicial en `../upload/tasks.md` y `pnpm test:uploads:http`.
 - [x] R9–R16: `depth`, `limit`, `page`, `offset`, `sort`, `where`, `select`, `populate`.
 - [x] R19: `joins` (tipo `join` implementado; REST delega en la Local API).
+- [x] R40–R41: parámetros REST `draft`/`autosave` delegados en Local API, con la semántica de `../versions/spec.md` (`src/pages/api/[col].ts`, `[id].ts`, `globals/[global].ts`).
+- [x] R42–R46: endpoints REST de versiones para colecciones/globals, paginación, restore y `readVersions` (`src/pages/api/**/versions*`). HTTP E2E específico pendiente.
 - [ ] R17–R18: `locale`, `fallback-locale` — pendientes, requieren i18n.
 - [x] R20–R27: Auth (`config.auth`, campo `password`, JWT `local-jwt`, cookies, API keys, sesiones). Implementado en `../authentication/`.
 - [x] R28–R29: Globals.
@@ -99,3 +111,4 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 - **IDs y fechas:** Payload usa `id` ObjectId y `createdAt`/`updatedAt` camelCase; FlexiCMS usa `id` string (UUID) y `createdAt`/`updatedAt` camelCase.
 - `offset` y el tope `MAX_LIMIT` son extensiones/protecciones propias.
 - **Method override (R34) con cabecera propia:** FlexiCMS acepta `X-Flexicms-HTTP-Method-Override: GET` y no la cabecera `X-Payload-HTTP-Method-Override` de Payload, siguiendo la nomenclatura del proyecto (la instancia es `flexicms`, nunca `payload`).
+- GraphQL no forma parte de REST API ni del alcance de Versions; las operaciones GraphQL de Payload quedan diferidas en `../versions/spec.md` V9.

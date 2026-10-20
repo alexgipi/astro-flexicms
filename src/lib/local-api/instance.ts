@@ -16,6 +16,14 @@ import {
 	updateGlobalOperation,
 } from './operations';
 import {
+	findVersionsOperation,
+	findVersionByIDOperation,
+	restoreVersionOperation,
+	findGlobalVersionsOperation,
+	findGlobalVersionByIDOperation,
+	restoreGlobalVersionOperation,
+} from '../versions/operations';
+import {
 	localLogin,
 	localForgotPassword,
 	localResetPassword,
@@ -95,6 +103,12 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 		removeUploadFile: run(removeUploadFileOperation),
 		findGlobal: read(findGlobalOperation, null as never),
 		updateGlobal: run(updateGlobalOperation),
+		findVersions: read(findVersionsOperation, { docs: [] } as never),
+		findVersionByID: read(findVersionByIDOperation, null as never),
+		restoreVersion: run(restoreVersionOperation),
+		findGlobalVersions: read(findGlobalVersionsOperation, { docs: [] } as never),
+		findGlobalVersionByID: read(findGlobalVersionByIDOperation, null as never),
+		restoreGlobalVersion: run(restoreGlobalVersionOperation),
 		auth: run(localAuth),
 		login: run(localLogin),
 		forgotPassword: run(localForgotPassword),
