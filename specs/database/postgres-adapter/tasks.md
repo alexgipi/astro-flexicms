@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-09
-- **Estado: 5/17 opciones implementadas (se reconcilia el "6/17" original: 5 ✅ en la tabla + `migrationDir` parcial)**
+- **Última actualización:** 2026-10-14
+- **Estado:** 6/17 opciones implementadas; `migrationDir` parcial y opciones restantes de media/baja pendientes o deferidas.
 
 ## Fase 1 — Prioridad Alta (R1–R5)
 
@@ -25,7 +25,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [ ] `localesSuffix` — con la implementación de i18n
 - [ ] `relationshipsSuffix` — tablas dedicadas de relaciones (hoy campos directos: `hasMany` como arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y polimórfica como `JSONB`)
-- [ ] `versionsSuffix` — content versioning (fuera de v1)
+- [x] `versionsSuffix` — sufijo de tablas de versiones requerido por `../versions/spec.md` V2.1 (`pnpm test:versions:adapter`).
 - [ ] `allowIDOnCreate` — permitir IDs controlados por el cliente
 - [ ] `beforeSchemaInit` — hooks antes de inicializar el schema
 - [ ] `afterSchemaInit` — hooks después de inicializar el schema (columnas extra, índices compuestos)

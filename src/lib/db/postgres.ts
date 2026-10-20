@@ -9,6 +9,8 @@ export interface PostgresAdapterOptions {
 	pool: PoolConfig;
 	idType?: IDType;
 	push?: boolean;
+	/** Suffix used for separate Versions tables (default `_versions`). */
+	versionsSuffix?: string;
 	transactionOptions?: { isolationLevel?: 'read uncommitted' | 'read committed' | 'repeatable read' | 'serializable' } | false;
 }
 
@@ -65,6 +67,18 @@ const toParam = (value: unknown): unknown => {
 	}
 	return value;
 };
+
+function toDataParam(
+	table: string,
+	field: string,
+	value: unknown,
+	jsonbColumns: Map<string, Set<string>>,
+): unknown {
+	if (jsonbColumns.get(table)?.has(field) && value !== null && value !== undefined) {
+		return JSON.stringify(value) ?? null;
+	}
+	return toParam(value);
+}
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' &&
@@ -168,12 +182,49 @@ function buildWhere(where: Where | undefined): SQL {
 
 const isDev = () => process.env.NODE_ENV !== 'production';
 
-function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): DatabaseAdapter {
+function createAdapter(
+	db: NodePgDatabase,
+	idType: IDType,
+	pushEnabled = true,
+	versionsSuffix = '_versions',
+	jsonbColumns: Map<string, Set<string>> = new Map(),
+): DatabaseAdapter {
 	const idColumnDef = idType === 'serial'
 		? sql`SERIAL PRIMARY KEY`
 		: sql`UUID DEFAULT gen_random_uuid() PRIMARY KEY`;
+	const registerFields = (table: string, fields: CollectionField[]) => {
+		jsonbColumns.set(
+			table,
+			new Set(flattenContainerFields(fields)
+				.filter((field) => postgresColumnType(field) === 'JSONB')
+				.map((field) => field.name)),
+		);
+	};
 
 	const adapter: DatabaseAdapter = {
+		getVersionsTableName(slug, scope) {
+			const prefix = scope === 'global' ? '_global_' : '_';
+			return `${prefix}${slug}${versionsSuffix}`;
+		},
+
+		async ensureVersionStore(name) {
+			jsonbColumns.set(name, new Set(['version', 'createdBy']));
+			await db.execute(sql`CREATE TABLE IF NOT EXISTS ${sql.identifier(name)} (
+				${sql.identifier('id')} TEXT PRIMARY KEY,
+				${sql.identifier('parent')} TEXT NULL,
+				${sql.identifier('version')} JSONB NOT NULL,
+				${sql.identifier('autosave')} BOOLEAN NOT NULL DEFAULT FALSE,
+				${sql.identifier('autosaveRevision')} BIGINT NULL,
+				${sql.identifier('autosaveBaseVersionId')} TEXT NULL,
+				${sql.identifier('createdBy')} JSONB NULL,
+				${sql.identifier('createdAt')} TIMESTAMPTZ NOT NULL DEFAULT now(),
+				${sql.identifier('updatedAt')} TIMESTAMPTZ NOT NULL DEFAULT now()
+			)`);
+			await db.execute(sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN IF NOT EXISTS ${sql.identifier('autosaveRevision')} BIGINT NULL`);
+			await db.execute(sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN IF NOT EXISTS ${sql.identifier('autosaveBaseVersionId')} TEXT NULL`);
+			await db.execute(sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(`${name}_parent_created_at_idx`)} ON ${sql.identifier(name)} (${sql.identifier('parent')}, ${sql.identifier('createdAt')} DESC)`);
+		},
+
 		async tableExists(name) {
 			const res = await db.execute<{ exists: boolean }>(
 				sql`SELECT to_regclass(${name}) IS NOT NULL AS "exists"`,
@@ -182,6 +233,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		},
 
 		async createTable(name, fields) {
+			registerFields(name, fields);
 			const columnDefs = [
 				sql`${sql.identifier('id')} ${idColumnDef}`,
 				...flattenContainerFields(fields).map((f) => sql`${sql.identifier(f.name)} ${sql.raw(postgresColumnType(f))}`),
@@ -221,6 +273,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		},
 
 		async ensureColumns(name, fields) {
+			registerFields(name, fields);
 			for (const field of flattenContainerFields(fields)) {
 				await db.execute(
 					sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN IF NOT EXISTS ${sql.identifier(field.name)} ${sql.raw(postgresColumnType(field))}`,
@@ -229,11 +282,48 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 		},
 
 		async ensureIndexes(name, fields) {
+			// También se registra en adapters con `push: false`: ensureSchema llama a
+			// este método aunque la tabla ya exista y su schema se gestione externamente.
+			registerFields(name, fields);
 			for (const field of flattenContainerFields(fields)) {
-				if (field.unique) {
-					await db.execute(
-						sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(`${name}_${field.name}_idx`)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
+				const indexName = `${name}_${field.name}_idx`;
+				const unique = field.unique && !(field.type === 'slug' && field.disableUnique === true);
+				if (field.type === 'slug' && field.disableUnique === true) {
+					const existing = await db.execute<{ indexdef: string }>(
+						sql`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ${name} AND indexname = ${indexName}`,
 					);
+					if (existing.rows[0]?.indexdef.toLowerCase().includes('create unique index')) {
+						// `disableUnique` must also remove indexes left by an older config.
+						await db.transaction(async (tx) => {
+							await tx.execute(sql`DROP INDEX IF EXISTS ${sql.identifier(indexName)}`);
+							if (field.index) {
+								await tx.execute(
+									sql`CREATE INDEX ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
+								);
+							}
+						});
+					}
+				}
+				if (unique) {
+					if (postgresColumnType(field) === 'TEXT') {
+						const existing = await db.execute<{ indexdef: string }>(
+							sql`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ${name} AND indexname = ${indexName}`,
+						);
+						if (!existing.rows[0]?.indexdef.toLowerCase().includes(' where ')) {
+							// Migrate the former full unique index: blank drafts should not
+							// reserve the empty string, but non-empty values stay unique.
+							await db.transaction(async (tx) => {
+								await tx.execute(sql`DROP INDEX IF EXISTS ${sql.identifier(indexName)}`);
+								await tx.execute(
+									sql`CREATE UNIQUE INDEX ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)}) WHERE ${sql.identifier(field.name)} <> ''`,
+								);
+							});
+						}
+					} else {
+						await db.execute(
+							sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
+						);
+					}
 				} else if (field.index) {
 					await db.execute(
 						sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(`${name}_${field.name}_idx`)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
@@ -327,7 +417,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 				sql`, `,
 			);
 			const values = sql.join(
-				filtered.map(([, value]) => sql.param(toParam(value))),
+				filtered.map(([key, value]) => sql.param(toDataParam(name, key, value, jsonbColumns))),
 				sql`, `,
 			);
 			const res = await db.execute(
@@ -338,7 +428,7 @@ function createAdapter(db: NodePgDatabase, idType: IDType, pushEnabled = true): 
 
 		async update(name, id, data) {
 			const updates = Object.entries(data).map(
-				([key, value]) => sql`${sql.identifier(key)} = ${sql.param(toParam(value))}`,
+				([key, value]) => sql`${sql.identifier(key)} = ${sql.param(toDataParam(name, key, value, jsonbColumns))}`,
 			);
 			updates.push(sql`${sql.identifier('updatedAt')} = now()`);
 			const res = await db.execute(
@@ -389,8 +479,13 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 	const idType = options.idType ?? 'uuid';
 	const pushEnabled = options.push ?? isDev();
 	const transactionsEnabled = options.transactionOptions !== false;
+	const versionsSuffix = options.versionsSuffix ?? '_versions';
+	if (!/^_[A-Za-z0-9_]+$/.test(versionsSuffix)) {
+		throw new Error('postgresAdapter: versionsSuffix debe comenzar con "_" y contener solo letras, números o "_"');
+	}
 	const drizzleDb = drizzle(new Pool(options.pool));
-	const adapter = createAdapter(drizzleDb, idType, pushEnabled);
+	const jsonbColumns = new Map<string, Set<string>>();
+	const adapter = createAdapter(drizzleDb, idType, pushEnabled, versionsSuffix, jsonbColumns);
 
 	if (!transactionsEnabled) return adapter;
 
@@ -405,7 +500,7 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 			const isolationLevel = transactionOptions?.isolationLevel;
 			return drizzleDb.transaction(
 				async (tx) => {
-					const txAdapter = createAdapter(tx, idType, pushEnabled);
+					const txAdapter = createAdapter(tx, idType, pushEnabled, versionsSuffix, jsonbColumns);
 					return fn(txAdapter);
 				},
 				isolationLevel ? { isolationLevel } : undefined,

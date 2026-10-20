@@ -1,4 +1,4 @@
-import type { Collection, CollectionField, FieldType, Global } from './flexi';
+import type { Collection, CollectionField, FieldType, FlexiCmsConfig, Global } from './flexi';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields } from './layout';
 
@@ -147,11 +147,70 @@ export function emptyValue(field: CollectionField): unknown {
 	}
 }
 
+/**
+ * Normaliza contenedores de filas para mantener su contrato de array, también
+ * al leer documentos antiguos con `null` o `{}` (PostgreSQL interpretaba `[]`
+ * ligado como array SQL en una columna JSONB como `{}`).
+ *
+ * Con `initializeMissing` se inicializan los campos ausentes al crear un doc;
+ * las lecturas dejan intactos los campos omitidos por `select`.
+ */
+export function normalizeArrayFieldValues(
+	fields: readonly CollectionField[],
+	data: Record<string, unknown>,
+	config?: FlexiCmsConfig,
+	initializeMissing = false,
+): void {
+	for (const field of flattenContainerFields(fields)) {
+		if (field.type === 'array' || field.type === 'blocks') {
+			const present = Object.hasOwn(data, field.name);
+			if (!present && !initializeMissing) continue;
+
+			const raw = data[field.name];
+			const rows = Array.isArray(raw)
+				? raw
+				: raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length > 0
+					? [raw]
+					: [];
+			data[field.name] = rows;
+
+			if (field.type === 'array') {
+				const rowFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
+				for (const row of rows) {
+					if (row && typeof row === 'object' && !Array.isArray(row)) {
+						normalizeArrayFieldValues(rowFields, row as Record<string, unknown>, config, initializeMissing);
+					}
+				}
+			} else {
+				const blocks = resolveBlocks(field, config);
+				for (const row of rows) {
+					if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+					const blockType = String((row as Record<string, unknown>).blockType ?? '');
+					const block = blocks.find((candidate) => candidate.slug === blockType);
+					if (block) {
+						normalizeArrayFieldValues(block.fields, row as Record<string, unknown>, config, initializeMissing);
+					}
+				}
+			}
+		} else if (field.type === 'group') {
+			const value = data[field.name];
+			if (value && typeof value === 'object' && !Array.isArray(value)) {
+				normalizeArrayFieldValues(
+					(field as CollectionField & { fields?: CollectionField[] }).fields ?? [],
+					value as Record<string, unknown>,
+					config,
+					initializeMissing,
+				);
+			}
+		}
+	}
+}
+
 function castField(field: CollectionField, value: FieldValue): unknown {
 	if (field.type === 'join' || field.type === 'ui') return undefined;
 	if (field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs') return undefined;
 	if (field.type === 'array' || field.type === 'blocks') {
-		if (value === null || value === undefined) return null;
+		if (value === null || value === undefined) return [];
 		const items = Array.isArray(value) ? value : [value];
 		return items
 			.filter(

@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/array.md` (Payload)
 - **Ámbito:** campo `array`: lista ordenada de filas con el mismo esquema (`fields`). Base del motor de filas reutilizado por `blocks`.
-- **Última actualización:** 2026-09-18
+- **Última actualización:** 2026-10-16
 - **Prerrequisitos:** `specs/fields/common/spec.md` y la Fase UI de campos (renderizador anidado `FieldWrapper`).
 
 ## Contexto
@@ -22,6 +22,7 @@ interface ArrayField extends FieldBase {
 
 - **R1.1** Valor: `object[]`.
 - **R1.2** `fields: Field[]` es **requerido** (esquema de cada fila).
+- **R1.3** Un campo vacío o ausente se representa como `[]`, nunca como `null` ni como objeto; PostgreSQL debe conservar esa forma en JSONB.
 
 ### R2 — Opciones específicas
 
@@ -80,7 +81,7 @@ interface ArrayField extends FieldBase {
 ## Criterios de aceptación (Definition of Done)
 
 - [x] `ArrayField` en la unión con `fields` requerido.
-- [x] Persistencia JSONB/mongo; casting normaliza filas.
+- [x] Persistencia JSONB/mongo; casting normaliza filas y `[]` hace round-trip como array.
 - [x] Validaciones: required, rango, filas anidadas.
 - [x] Editor de filas: añadir/quitar/duplicar/reordenar (`isSortable`), collapsibles (`initCollapsed`), `labels` singular/plural, `addRowLabel`.
 - [x] `admin.rowLabel`: label de fila por nombre de campo o función serializada `(row, index) => string`, con fallback a `labels.singular` + índice. Reactivo en vivo.

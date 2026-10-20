@@ -91,11 +91,31 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		validateAdmin(collection, errors);
 		validateAuth(collection, errors);
 		validateAccess(collection.slug, collection.access, COLLECTION_ACCESS_OPS, errors);
+		validateVersions(`collection '${collection.slug}'`, collection.versions, 'collection', errors);
+		const collectionDeclaresStatus = collection.fields.some((field) => 'name' in field && field.name === '_status');
+		const collectionHasStatus = flattenContainerFields(collection.fields).some((field) => field.name === '_status');
+		if (collectionHasStatus && !collectionDeclaresStatus) {
+			errors.push(`collection '${collection.slug}': '_status' debe declararse como campo top-level, no dentro de un layout`);
+		}
+		if (collectionDeclaresStatus &&
+			!(collection.versions !== undefined && collection.versions !== true && collection.versions.drafts !== undefined && collection.versions.drafts !== false)) {
+			errors.push(`collection '${collection.slug}': '_status' solo está disponible con versions.drafts`);
+		}
 	}
 	for (const global of config.globals ?? []) {
 		validateFields(global.slug, global.fields, collections, errors);
 		validateUploadTargets(global.slug, global.fields, uploadCollections, errors);
 		validateAccess(global.slug, global.access, GLOBAL_ACCESS_OPS, errors);
+		validateVersions(`global '${global.slug}'`, global.versions, 'global', errors);
+		const globalDeclaresStatus = global.fields.some((field) => 'name' in field && field.name === '_status');
+		const globalHasStatus = flattenContainerFields(global.fields).some((field) => field.name === '_status');
+		if (globalHasStatus && !globalDeclaresStatus) {
+			errors.push(`global '${global.slug}': '_status' debe declararse como campo top-level, no dentro de un layout`);
+		}
+		if (globalDeclaresStatus &&
+			!(global.versions !== undefined && global.versions !== true && global.versions.drafts !== undefined && global.versions.drafts !== false)) {
+			errors.push(`global '${global.slug}': '_status' solo está disponible con versions.drafts`);
+		}
 	}
 
 	validateGlobalBlocks(config, errors);
@@ -103,8 +123,8 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	return errors;
 }
 
-const COLLECTION_ACCESS_OPS = ['create', 'read', 'update', 'delete', 'admin', 'unlock'];
-const GLOBAL_ACCESS_OPS = ['read', 'update'];
+const COLLECTION_ACCESS_OPS = ['create', 'read', 'readVersions', 'update', 'delete', 'admin', 'unlock'];
+const GLOBAL_ACCESS_OPS = ['read', 'readVersions', 'update'];
 const FIELD_ACCESS_OPS = ['create', 'read', 'update'];
 const STRING_FIELD_TYPES = ['text', 'textarea', 'slug', 'upload', 'email', 'code'];
 /** Tipos con infraestructura implementada (R10 ⚠️/✅). El resto llega en Fase 8. */
@@ -146,6 +166,68 @@ const RESERVED_FIELD_NAMES = ['salt', 'hash', 'file', 'storageKey', 'storageAdap
 const OPTIONS_FIELD_TYPES = ['radio', 'select'];
 /** Tipos que aceptan multi-valor `hasMany` (R1.4). */
 const HAS_MANY_FIELD_TYPES = ['relationship', 'upload', 'select', 'number'];
+
+function validateVersions(
+	owner: string,
+	versions: unknown,
+	scope: 'collection' | 'global',
+	errors: string[],
+): void {
+	if (versions === undefined) return;
+	if (versions !== true && (typeof versions !== 'object' || versions === null || Array.isArray(versions))) {
+		errors.push(`${owner}.versions debe ser true o un objeto de opciones`);
+		return;
+	}
+	if (versions === true) return;
+
+	const options = versions as Record<string, unknown>;
+	const limitName = scope === 'collection' ? 'maxPerDoc' : 'max';
+	const unsupportedLimitName = scope === 'collection' ? 'max' : 'maxPerDoc';
+	if (options[unsupportedLimitName] !== undefined) {
+		errors.push(`${owner}.versions.${unsupportedLimitName} no es válido para ${scope === 'collection' ? 'colecciones' : 'globals'}`);
+	}
+	const limit = options[limitName];
+	if (limit !== undefined && (!Number.isSafeInteger(limit) || (limit as number) < 0)) {
+		errors.push(`${owner}.versions.${limitName} debe ser un entero >= 0`);
+	}
+	if (options.drafts === undefined) return;
+	if (options.drafts !== true && (typeof options.drafts !== 'object' || options.drafts === null || Array.isArray(options.drafts))) {
+		errors.push(`${owner}.versions.drafts debe ser true o un objeto de opciones`);
+		return;
+	}
+	if (options.drafts === true) return;
+
+	const drafts = options.drafts as Record<string, unknown>;
+	for (const key of ['validate', 'localizeStatus'] as const) {
+		if (drafts[key] !== undefined && typeof drafts[key] !== 'boolean') {
+			errors.push(`${owner}.versions.drafts.${key} debe ser boolean`);
+		}
+	}
+	if (drafts.localizeStatus === true) {
+		errors.push(`${owner}.versions.drafts.localizeStatus requiere que i18n esté implementado`);
+	}
+	if (drafts.schedulePublish !== undefined &&
+		typeof drafts.schedulePublish !== 'boolean' &&
+		(typeof drafts.schedulePublish !== 'object' || drafts.schedulePublish === null || Array.isArray(drafts.schedulePublish))) {
+		errors.push(`${owner}.versions.drafts.schedulePublish debe ser boolean o un objeto`);
+	}
+	if (drafts.autosave === undefined) return;
+	if (drafts.autosave !== true &&
+		(typeof drafts.autosave !== 'object' || drafts.autosave === null || Array.isArray(drafts.autosave))) {
+		errors.push(`${owner}.versions.drafts.autosave debe ser true o un objeto de opciones`);
+		return;
+	}
+	if (drafts.autosave === true) return;
+
+	const autosave = drafts.autosave as Record<string, unknown>;
+	if (autosave.interval !== undefined &&
+		(!Number.isSafeInteger(autosave.interval) || (autosave.interval as number) <= 0)) {
+		errors.push(`${owner}.versions.drafts.autosave.interval debe ser un entero > 0`);
+	}
+	if (autosave.showSaveDraftButton !== undefined && typeof autosave.showSaveDraftButton !== 'boolean') {
+		errors.push(`${owner}.versions.drafts.autosave.showSaveDraftButton debe ser boolean`);
+	}
+}
 
 function validateAccess(
 	owner: string,

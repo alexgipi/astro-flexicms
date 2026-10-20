@@ -2,7 +2,7 @@
 
 - **Referencia:** Payload `docs/database/postgres.mdx` (parámetros del adapter `db-postgres`)
 - **Ámbito:** Opciones del adaptador Postgres (`postgresAdapter`) frente al contrato de Payload, y sistemas derivados (push / migraciones).
-- **Última actualización:** 2026-09-09
+- **Última actualización:** 2026-10-14
 
 ## Requisitos
 
@@ -23,7 +23,7 @@
 - **R10** `allowIDOnCreate` — permitir especificar el ID en create. No implementado.
 - **R11** `localesSuffix` — suffixes de i18n. No implementado (sin i18n).
 - **R12** `relationshipsSuffix` — tablas dedicadas de relaciones. No implementado (campos directos: `hasMany` con arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y relación polimórfica con `JSONB`).
-- **R13** `versionsSuffix` — content versioning. No implementado (sin versioning en v1).
+- **R13** `versionsSuffix` — sufijo configurable para las tablas de versiones, requerido por `../versions/spec.md` V2.1. Implementado en `PostgresAdapterOptions` (default `_versions`) y en `getVersionsTableName`.
 - **R14** `readReplicas` — réplicas de lectura. No implementado.
 - **R15** `readReplicasAfterWriteInterval` — depende de R14. No implementado.
 - **R16** `blocksAsJSON` — blocks como JSON. No implementado (sin sistema de blocks).
@@ -37,6 +37,7 @@
 - [x] R1, R2, R4, R5 — `pool`, `push`, `idType`, `transactionOptions` funcionando (config real en `flexicms.config.ts`).
 - [~] R3 — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations`; pendiente cablear `migrationDir` en `PostgresAdapterOptions`.
 - [ ] R6–R16 — opciones de media/alta pendientes (ver `tasks.md` por prioridad).
+- [x] R13 — `versionsSuffix` configura el nombre de los stores de versiones.
 - [x] R17 — decisión arquitectónica: interface genérica + opciones específicas en `postgresAdapter()`.
 
 ## Fuera de alcance (deferidas — no implementar)

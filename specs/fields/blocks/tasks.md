@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** **campo prioritario**. Implementado núcleo + `blockReferences`/`filterOptions` (Fases 1–5 y verificación unit/API). Pendiente Fase 6 (richText) y validación manual de la UI en navegador.
+- **Última actualización:** 2026-10-16
+- **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos); pendientes: Fase 6 y validación manual de la UI.
 
 ## Fase 1 — Tipos y config (requiere common Fase 1)
 
@@ -45,6 +45,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 7 — Verificación
 
 - [x] Crear página/post con mix de bloques, reordenar, duplicar y persistir — `scripts/oleada-blocks-check.ts` (unit) + round-trip POST/GET en dev
+- [x] Campo ausente/null inicia como `[]`; PostgreSQL conserva `[]` en JSONB al crear/actualizar y la API normaliza `{}` legado — `scripts/versions-drafts-test.ts`, `scripts/versions-adapter-test.ts`
 - [x] `GET /api/posts` devuelve `layout` con `blockType` por ítem
 - [x] Error claro al violar min/max rows o usar blockType no permitido
 - [x] `filterOptions` oculta bloques del drawer y falla al guardar (400 `"no permitido según filterOptions"`) si un bloque presente no aplica

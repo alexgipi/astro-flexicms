@@ -143,6 +143,10 @@ export interface DatabaseAdapter {
 	update(name: string, id: string | number, data: Record<string, unknown>): Promise<Record<string, unknown> | null>;
 	delete(name: string, id: string | number): Promise<Record<string, unknown> | null>;
 	transaction?<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T>;
+	/** Ensure a dedicated versions envelope store exists. Optional on adapters without Versions support. */
+	ensureVersionStore?(name: string): Promise<void>;
+	/** Resolve a collection/global versions store name, including adapter-specific suffixes. */
+	getVersionsTableName?(slug: string, scope: 'collection' | 'global'): string;
 	/** El adaptador resuelve los operadores geo de forma nativa (mongo → `2dsphere`/GeoJSON). */
 	nativeGeo?: boolean;
 	/** Candidatos (id + punto) dentro de un bbox — prefilter SQL para la reescritura geo (postgres). */

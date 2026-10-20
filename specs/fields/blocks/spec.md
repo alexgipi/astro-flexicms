@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/blocks.md` (Payload)
 - **Ámbito:** campo `blocks`: array ordenado de "bloques" (objetos con su propio esquema) para construir layouts flexibles. **Campo prioritario (decisión usuario 2026-09-18).**
-- **Última actualización:** 2026-09-19
+- **Última actualización:** 2026-10-16
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/array/spec.md` (patrón array-row), y la Fase UI de campos (renderizador anidado `FieldWrapper`).
 
 ## Contexto
@@ -33,6 +33,7 @@ interface Block {
 - **R1.1** Valor en artefacto: `{ blockType: string; blockName?: string; ...campos }[]`.
 - **R1.2** `blockType` = `slug` del bloque, obligatorio en cada ítem de salida.
 - **R1.3** `blocks: Block[]` es **requerido** en el field (o equivalente vía `blockReferences`).
+- **R1.4** Un campo vacío o ausente se representa como `[]`, nunca como `null` ni como objeto; PostgreSQL debe conservar esa forma en JSONB.
 
 ### R2 — Opciones específicas del field
 
@@ -133,7 +134,7 @@ const CtaBlock: Block = {
 ## Criterios de aceptación (Definition of Done)
 
 - [x] `Block` y `BlocksField` definidos y tipados en la unión.
-- [x] Persistencia JSONB/mongo como array con `blockType`; casting que normaliza ítems.
+- [x] Persistencia JSONB/mongo como array con `blockType`; casting normaliza ítems y `[]` hace round-trip como array también al publicar.
 - [x] Validaciones: required, minRows/maxRows, blockType ∈ slugs, campos anidados, filterOptions.
 - [x] Renderizador anidado de campos (los `fields` de cada bloque se renderizan con `FieldWrapper` recursivo).
 - [x] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable en el header respetando `disableBlockName`), reordenar (`isSortable`).

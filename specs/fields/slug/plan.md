@@ -11,7 +11,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `src/lib/slug.ts`:
   - `generateFieldName` / `injectSlugFields` (flag `checkbox` hidden `{name}_generateSlug` o `checkboxName`).
   - `slugFields`, `applySlugAutogenerate` (POST/PATCH con `existing` y `flagInBody`).
-  - `effectiveUnique` / `withEffectiveUnique` para `disableUnique`.
+- `effectiveUnique` / `withEffectiveUnique` para `disableUnique`.
+- Los adapters eliminan el índice único simple legado cuando `disableUnique` pasa a estar activo.
 - `slugify` configurable (`defaultSlugify` por defecto, `src/lib/slugify.ts`), con `data` y `req` opcional en args.
 - `slugify` serializado al Admin (`toClientField`) y rehidratado (`rehydrateFieldFunction`) → la regeneración del cliente usa la misma función.
 - `validateConfig`: `useAsSlug` existe y es string, `checkboxName` válido y sin colisión, `useAsSlug`/`slugify` solo en `type: 'slug'`.

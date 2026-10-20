@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** completado (Fases 1–5). Motor de filas (`ArrayEditor`) reutilizable por `blocks`.
+- **Última actualización:** 2026-10-16
+- **Estado:** Implementado y verificado (Fases 1–5 y regresión de arrays vacíos). Comparte el motor de filas con `blocks`.
 
 ## Fase 1 — Tipos y config (requiere common Fase 1)
 
@@ -11,7 +11,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `fields` requerido; `minRows`/`maxRows`/`labels`/`defaultValue`/`admin.addRowLabel`
 - [x] `validateConfig`: `fields` no vacío, `minRows <= maxRows`
 - [x] Persistencia JSONB (postgres) / array (mongo); casting de filas
-- [x] `toParam` de postgres serializa a JSON los arrays de filas (JSONB no acepta arrays JS crudos)
+- [x] PostgreSQL serializa por tipo de columna los arrays JSONB (incluido `[]`) sin alterar los arrays SQL
 
 ## Fase 2 — Renderizador anidado (requiere common Fase 3, compartido con blocks)
 
@@ -36,3 +36,4 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Guardar violando min/max devuelve error (`El campo Galería debe tener al menos 1 filas`)
 - [x] Validación anidada (un campo required de la fila bloquea el save)
 - [x] `scripts/oleada-array-check.ts` — asserts del pipeline (config/sanitize/casting/validación/cliente)
+- [x] Round-trip JSONB de `[]`, preservando también `TEXT[]` — `scripts/versions-adapter-test.ts`; normalización de `{}` legado al leer — `scripts/versions-drafts-test.ts`

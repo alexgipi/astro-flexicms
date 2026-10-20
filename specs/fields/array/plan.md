@@ -2,14 +2,15 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** implementado y verificado (Fases 1–5). Comparte el motor de filas con `blocks`.
+- **Última actualización:** 2026-10-16
+- **Estado:** Implementado y verificado (Fases 1–5 y regresión de arrays vacíos). Comparte el motor de filas con `blocks`.
 - **Prerrequisitos satisfechos:** infraestructura común (`common/` Fases 1–3) y el renderizador recursivo.
 
 ## Estado actual
 
 - `ArrayField` está integrado en la unión de campos y en la validación de config.
 - La persistencia usa JSONB en PostgreSQL y arrays en Mongo.
+- Los arrays JSONB vacíos se serializan explícitamente para preservar `[]` al guardar y publicar; lecturas antiguas de `{}` se normalizan.
 - `FieldRenderer` valida y renderiza campos anidados por path.
 - `ArrayEditor` soporta añadir, quitar, duplicar, reordenar y colapsar filas.
 - El motor de filas se reutiliza en `blocks`.

@@ -221,6 +221,15 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 
 	return {
 		nativeGeo: true,
+		getVersionsTableName(slug, scope) {
+			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
+		},
+
+		async ensureVersionStore(name) {
+			const collection = database.collection(name);
+			await collection.createIndex({ id: 1 }, { unique: true });
+			await collection.createIndex({ parent: 1, createdAt: -1 });
+		},
 
 		async tableExists(name) {
 			const collections = await database.listCollections({ name }, { nameOnly: true }).toArray();
@@ -299,9 +308,60 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 			await collection.createIndex({ id: 1 }, { unique: true });
 			const seen = new Set<string>();
 			for (const field of flattenContainerFields(fields)) {
-				if (field.unique) {
+				const unique = field.unique && !(field.type === 'slug' && field.disableUnique === true);
+				if (field.type === 'slug' && field.disableUnique === true) {
+					const indexes = await collection.indexes();
+					for (const index of indexes) {
+						const key = index.key as Record<string, unknown>;
+						const entries = Object.entries(key);
+						if (
+							index.unique === true &&
+							entries.length === 1 &&
+							entries[0][0] === field.name &&
+							entries[0][1] === 1
+						) {
+							// Remove the single-field unique index left by an older config.
+							await collection.dropIndex(index.name!);
+						}
+					}
+				}
+				if (unique) {
+					const isStringValue =
+						field.type === 'text' ||
+						field.type === 'textarea' ||
+						field.type === 'slug' ||
+						field.type === 'email' ||
+						field.type === 'code' ||
+						field.type === 'radio' ||
+						((field.type === 'select' || field.type === 'upload') && !field.hasMany && !Array.isArray(field.relationTo)) ||
+						(field.type === 'relationship' && !field.hasMany && !Array.isArray(field.relationTo));
+					if (isStringValue) {
+						const indexes = await collection.indexes();
+						const matchingUniqueIndexes = indexes.filter((index) => {
+							const key = index.key as Record<string, unknown>;
+						const entries = Object.entries(key);
+						return index.unique === true && entries.length === 1 && entries[0][0] === field.name && entries[0][1] === 1;
+					});
+					const hasNonEmptyIndex = matchingUniqueIndexes.some((index) => {
+						const filter = index.partialFilterExpression?.[field.name] as Record<string, unknown> | undefined;
+						return filter?.$type === 'string' && filter.$gt === '';
+					});
+					if (!hasNonEmptyIndex) {
+						// Replace the old full unique index so existing databases gain
+						// the same blank-value behavior as newly created collections.
+						for (const index of matchingUniqueIndexes) {
+							await collection.dropIndex(index.name!);
+						}
+						await collection.createIndex(
+							{ [field.name]: 1 },
+							{ unique: true, partialFilterExpression: { [field.name]: { $type: 'string', $gt: '' } } },
+						);
+					}
+					seen.add(field.name);
+				} else {
 					await collection.createIndex({ [field.name]: 1 }, { unique: true });
 					seen.add(field.name);
+				}
 				} else if (field.index) {
 					await collection.createIndex({ [field.name]: 1 });
 					seen.add(field.name);

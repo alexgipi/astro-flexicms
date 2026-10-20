@@ -16,6 +16,8 @@ import { flattenContainerFields, flattenFieldPaths, type FlattenedField } from '
 import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
 import { injectUploadFields } from './uploads/runtime';
+import { draftsEnabled, injectDraftStatusField } from './versions/status';
+import { latestVersionSnapshot } from './versions/store';
 
 export { flexicmsConfig };
 export type { Collection, Global };
@@ -116,11 +118,16 @@ export async function findInvalidRelations(
 export const getCollection = (slug: string): Collection | undefined => {
 	const collection = getCollectionFromConfig(flexicmsConfig, slug);
 	if (!collection) return undefined;
-	return injectUploadFields({ ...collection, fields: injectSlugFields(collection) });
+	return injectDraftStatusField(
+		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
+		'collection',
+	);
 };
 
-export const getGlobal = (slug: string): Global | undefined =>
-	getGlobalFromConfig(flexicmsConfig, slug);
+export const getGlobal = (slug: string): Global | undefined => {
+	const global = getGlobalFromConfig(flexicmsConfig, slug);
+	return global ? injectDraftStatusField(global, 'global') : undefined;
+};
 
 /**
  * Colección con `auth` que autentica el Admin Panel (R1):
@@ -144,7 +151,7 @@ export interface ListCollectionResult extends PaginationMeta {
 
 export async function listCollection(
 	collection: Collection,
-	options: { page?: number; limit?: number; search?: string; where?: Where; clampPage?: boolean } = {},
+	options: { page?: number; limit?: number; search?: string; where?: Where; clampPage?: boolean; draft?: boolean } = {},
 ): Promise<ListCollectionResult> {
 	const page = options.page ?? 1;
 	const limit = options.limit ?? DEFAULT_LIMIT;
@@ -170,7 +177,13 @@ export async function listCollection(
 		limit,
 		offset: (effectivePage - 1) * limit,
 	});
-	const docs = await populate(collection, rows, flexicmsConfig.defaultDepth ?? 2);
+	const readDrafts = options.draft === true && draftsEnabled(collection, 'collection');
+	const visibleRows = readDrafts
+		? await Promise.all(rows.map(async (row) =>
+			await latestVersionSnapshot(getDb(), collection, 'collection', row.id as string | number) ?? row,
+		))
+		: rows;
+	const docs = await populate(collection, visibleRows, flexicmsConfig.defaultDepth ?? 2);
 
 	return {
 		docs,
@@ -199,13 +212,26 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 
 	const db = config.db;
 	for (const collection of config.collections) {
-		const fields = schemaFields(injectSlugFields(injectUploadFields(collection)));
+		const uploadCollection = injectUploadFields(collection);
+		const fields = schemaFields(
+			injectDraftStatusField(
+				{ ...uploadCollection, fields: injectSlugFields(uploadCollection) },
+				'collection',
+			).fields,
+		);
 		if (!(await db.tableExists(collection.slug))) {
 			await db.createTable(collection.slug, fields);
 		} else {
 			await syncColumns(db, collection.slug, fields);
 		}
 		await db.ensureIndexes(collection.slug, fields);
+		if (collection.versions !== undefined) {
+			if (!db.ensureVersionStore) {
+				throw new Error(`El adaptador de base de datos no soporta Versions (collection '${collection.slug}')`);
+			}
+			const versionsTable = db.getVersionsTableName?.(collection.slug, 'collection') ?? `_${collection.slug}_versions`;
+			await db.ensureVersionStore(versionsTable);
+		}
 		if (hasAuth(collection) && !usernamesBackfilled) {
 			await backfillUsernames(db, collection);
 		}
@@ -218,17 +244,28 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 	}
 
 	for (const global of config.globals ?? []) {
-		const fields = schemaFields(global.fields);
+		const fields = schemaFields(injectDraftStatusField(global, 'global').fields);
 		if (!(await db.tableExists(global.slug))) {
 			await db.createTable(global.slug, fields);
+			const defaults = Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)]));
+			if (fields.some((field) => field.name === '_status')) {
+				defaults._status = 'draft';
+			}
 			await db.create(global.slug, {
 				id: global.slug,
-				...Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)])),
+				...defaults,
 			});
 		} else {
 			await syncColumns(db, global.slug, fields);
 		}
 		await db.ensureIndexes(global.slug, fields);
+		if (global.versions !== undefined) {
+			if (!db.ensureVersionStore) {
+				throw new Error(`El adaptador de base de datos no soporta Versions (global '${global.slug}')`);
+			}
+			const versionsTable = db.getVersionsTableName?.(global.slug, 'global') ?? `_global_${global.slug}_versions`;
+			await db.ensureVersionStore(versionsTable);
+		}
 	}
 }
 

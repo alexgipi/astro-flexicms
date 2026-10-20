@@ -39,6 +39,7 @@ export type AccessFunction = (args: AccessArgs) => AccessReturn | Promise<Access
 export interface CollectionAccess {
 	create?: AccessFunction;
 	read?: AccessFunction;
+	readVersions?: AccessFunction;
 	update?: AccessFunction;
 	delete?: AccessFunction;
 	admin?: AccessFunction;
@@ -47,8 +48,41 @@ export interface CollectionAccess {
 
 export interface GlobalAccess {
 	read?: AccessFunction;
+	readVersions?: AccessFunction;
 	update?: AccessFunction;
 }
+
+export interface VersionsAutosaveOptions {
+	/** Debounced save interval in milliseconds (default 800). */
+	interval?: number;
+	/** Keep “Save as draft” visible when autosave is enabled (default false). */
+	showSaveDraftButton?: boolean;
+}
+
+export interface VersionsDraftsOptions {
+	/** Validate draft documents before saving (default false). */
+	validate?: boolean;
+	/** Beta; unavailable until i18n is implemented. */
+	localizeStatus?: boolean;
+	/** Future publishing jobs. Configuration alone does not execute scheduled events. */
+	schedulePublish?: boolean | Record<string, unknown>;
+	autosave?: boolean | VersionsAutosaveOptions;
+}
+
+export interface CollectionVersionsOptions {
+	/** Maximum versions retained per document. Default 100; 0 keeps all. */
+	maxPerDoc?: number;
+	drafts?: boolean | VersionsDraftsOptions;
+}
+
+export interface GlobalVersionsOptions {
+	/** Maximum versions retained for this global. No default is imposed. */
+	max?: number;
+	drafts?: boolean | VersionsDraftsOptions;
+}
+
+export type CollectionVersions = true | CollectionVersionsOptions;
+export type GlobalVersions = true | GlobalVersionsOptions;
 
 export interface FieldAccess {
 	create?: AccessFunction;
@@ -836,6 +870,8 @@ export interface Collection {
 	slug: string;
 	label: string;
 	fields: Field[];
+	/** Opt-in version history and optional drafts/autosave. */
+	versions?: CollectionVersions;
 	upload?: true | UploadConfig;
 	defaultPopulate?: SelectType;
 	/** Campos siempre incluidos en la proyección de read aunque `select` los excluya (queries/select R15). */
@@ -854,6 +890,8 @@ export interface Global {
 	slug: string;
 	label: string;
 	fields: Field[];
+	/** Opt-in version history and optional drafts/autosave. */
+	versions?: GlobalVersions;
 	defaultPopulate?: SelectType;
 	/** Access Control del global (A1–A2). */
 	access?: GlobalAccess;

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** parcial (id/createdAt/updatedAt ✅; auth/upload vía `resolveAuthFields`; trash/drafts ❌ por features pendientes).
+- **Última actualización:** 2026-10-14
+- **Estado:** parcial: `id`/timestamps, auth/upload y `_status` con Drafts implementados; `deletedAt`/trash pendiente; custom ID es decisión futura.
 
 ## Fase 1 — Protección de config (G5)
 
@@ -22,10 +22,10 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `filename`, `mimeType`, `filesize`, `width`, `height`, `url`, `thumbnailURL` generados al habilitar upload
 - [x] `focalX/focalY`, `sizes` según config
 
-## Fase 4 — trash / drafts (features pendientes)
+## Fase 4 — trash / drafts
 
 - [ ] `deletedAt` con soft-delete
-- [ ] `_status` con drafts
+- [x] `_status` con Drafts, conforme a `../../versions/spec.md` V4 (`src/lib/versions/status.ts`).
 
 ## Fase 5 — Verificación
 

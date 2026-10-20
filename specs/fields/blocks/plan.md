@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** núcleo implementado. Pendientes: validación manual de la UI, mejoras no bloqueantes del editor y la integración con `richText`.
+- **Última actualización:** 2026-10-16
+- **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos); pendientes: Fase 6 y validación manual de la UI.
 - **Prioridad:** campo prioritario (decisión usuario 2026-09-18).
 - **Prerrequisitos satisfechos:** infraestructura común (`common/` Fases 1–3) y `../array/` (motor de filas reutilizado).
 
@@ -17,6 +17,7 @@ Está implementado el núcleo de `blocks`:
 - `BlockEditor` soporta añadir, quitar, duplicar, colapsar y reordenar bloques.
 - `blockReferences` y `filterOptions` están implementados, incluida la validación server-side.
 - `array` aporta el motor de filas reutilizado por `blocks`.
+- Los campos ausentes/vacíos se mantienen como `[]`; PostgreSQL serializa los arrays JSONB explícitamente, y las lecturas normalizan `{}` legado.
 
 Pendientes actuales:
 

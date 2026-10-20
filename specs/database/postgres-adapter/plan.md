@@ -2,10 +2,10 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-09
-- **Estado:** 5/17 opciones implementadas (pool, push, idType, transactionOptions + sistema de migraciones). `migrationDir` parcial. Media y Baja pendientes/deferidas.
+- **Última actualización:** 2026-10-14
+- **Estado:** 6/17 opciones implementadas; `migrationDir` parcial y opciones restantes de media/baja pendientes o deferidas.
 
-> **Reconciliación:** el documento original marcaba "6/17" pero en su propia tabla solo hay 5 opciones ✅ (pool, push, migrationDir, idType, transactionOptions) y `migrationDir` es **parcial** (en `MigrationOptions`, no en `PostgresAdapterOptions`). Se reconcilia a 5/17.
+> **Reconciliación:** antes de Versions había 5 capacidades implementadas (pool, push, idType, transactionOptions y sistema de migraciones); `migrationDir` seguía parcial. R13 (`versionsSuffix`) añade la sexta capacidad.
 
 ## Estado actual (implementado)
 
@@ -20,8 +20,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
   src/lib/collections.ts
     └─ ensureSchema() — auto-migración primitiva al startup
   ```
-- **Problema arquitectónico clave**: `DatabaseAdapter` es una interface genérica compartida con MongoDB. El adapter postgres no puede exponer nada específico de Postgres/Drizzle sin romper esta abstracción. Decisión: opciones Postgres-específicas en `postgresAdapter()`, no en `DatabaseAdapter`.
-- `PostgresAdapterOptions` (`src/lib/db/postgres.ts`): `pool`, `idType` (default `uuid`), `push` (default en dev), `transactionOptions`.
+- **Problema arquitectónico clave**: `DatabaseAdapter` es una interface genérica compartida con MongoDB. Las opciones Postgres-específicas permanecen en `postgresAdapter()`, no en `DatabaseAdapter`.
+- `PostgresAdapterOptions` (`src/lib/db/postgres.ts`): `pool`, `idType` (default `uuid`), `push` (default en dev), `transactionOptions`, `versionsSuffix` (default `_versions`).
 - `push`: `ensureSchema()` en `src/lib/collections.ts` crea tablas + columnas + índices y dropea columnas obsoletas (vía `listColumns`/`dropColumn`).
 - Migraciones: `src/lib/db/migrate.ts` — `runMigrations()` y `listApplied()` con tracking en tabla `_flexicms_migrations`. `migrationDir` solo en `MigrationOptions`.
 
@@ -32,7 +32,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | G1 | `migrationDir` no cableado en `PostgresAdapterOptions` | R3 | Alta |
 | G2 | `localesSuffix` (i18n) | R11 | Media — con i18n |
 | G3 | `relationshipsSuffix` | R12 | Media |
-| G4 | `versionsSuffix` (versioning) | R13 | Media |
+| G4 | `versionsSuffix` (versioning) | R13, `../versions/spec.md` V2.1 | ✅ Implementado y probado por `scripts/versions-adapter-test.ts` |
 | G5 | `allowIDOnCreate` | R10 | Media |
 | G6 | `beforeSchemaInit` / `afterSchemaInit` | R7/R8 | Media |
 | G7 | `schemaName`, `disableCreateDatabase`, `readReplicas`, `blocksAsJSON`, `generateSchemaOutputFile` | R6, R9, R14–R16 | Baja/Deferida |
@@ -46,7 +46,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 ### Media — cuando se necesite
 - G2: con la implementación de i18n (localized fields).
 - G3: tablas dedicadas de relaciones; el approach JSONB/relaciones directas actual funciona.
-- G4: content versioning (fuera de v1).
+- G4: implementar/configurar el sufijo de tabla requerido por `../versions/`; depende de cerrar el diseño y la persistencia de snapshots.
 - G5: edge case de IDs controlados por el cliente.
 - G6: hooks de schema para migrar DBs existentes / extensibilidad (columnas extra, índices compuestos).
 

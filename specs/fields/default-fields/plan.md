@@ -2,12 +2,13 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** parcial (⚠️): `id`/`createdAt`/`updatedAt` ✅; auth/upload ✅; trash/drafts ❌ por features pendientes; custom ID ❌ decisión futura.
+- **Última actualización:** 2026-10-14
+- **Estado:** parcial: `id`/timestamps, auth/upload y `_status` con Drafts implementados; `deletedAt`/trash pendiente; custom ID es decisión futura.
 
 ## Estado actual (implementado)
 
 - `id` (UUID string) + `createdAt`/`updatedAt` generados en la creación/escritura de colecciones.
+- `_status` se inyecta solo con `versions.drafts` en colecciones y globals; ver `src/lib/versions/status.ts` y `specs/versions/spec.md` V4.
 - `resolveAuthFields` (`src/lib/auth/fields`) inyecta campos auth (email/password/…) con merge de overrides (usado por `injectSlugFields`).
 - Campos base de upload generados y protegidos (`filename`, `mimeType`, `filesize`, `width`, `height`, `url`, `sizes`, `focalX/Y`, `thumbnailURL`, `storageKey`, `storageAdapter`, `prefix`) — ver `../../upload/spec.md`.
 - Campos `image`/`date` antiguos se renombran (common Fase 0).
@@ -18,7 +19,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | # | Brecha | Requisito | Impacto |
 | --- | --- | --- | --- |
 | G1 | Sin `deletedAt`/`trash` | R1 | ✗ feature trash pendiente |
-| G2 | Sin `_status`/drafts/versionado | R1 | ✗ feature drafts pendiente |
+| G2 | `_status`/drafts/versionado | R1 | ✅ `_status` generado por `src/lib/versions/status.ts`; trash sigue pendiente |
 | G4 | Custom ID (`number`/`text`) sin soporte | R1.1 | decisión futura |
 
 ## Decisiones de diseño
@@ -32,7 +33,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 ## Orden sugerido
 
 1. G5 (fail fast de reservados) — barato y previene configs rotas. ✅
-2. trash/drafts cuando sus features existan.
+2. `_status` sigue a `../../versions/` (implementado); trash cuando exista su spec/runtime.
 3. Custom ID cuando se defina el contrato de PK.
 
 ## Riesgos
