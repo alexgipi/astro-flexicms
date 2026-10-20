@@ -2,6 +2,7 @@
 	import { getContext } from 'svelte';
 	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '../../lib/admin/field-form';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
 	import type { VariantOptionGroupsBootstrap } from '../../lib/commerce/variant-option-groups';
 	import FieldWrapper from './FieldWrapper.svelte';
 	import TextField from './TextField.svelte';
@@ -60,6 +61,8 @@
 			newValue: unknown,
 		) => string | undefined;
 		variantOptionsInitial?: VariantOptionGroupsBootstrap | null;
+		onJoinRefresh?: (path: string, value: unknown) => void;
+		draftsEnabled?: boolean;
 	}
 
 	let {
@@ -80,12 +83,15 @@
 		onRegenerate = undefined,
 		liveValidate = undefined,
 		variantOptionsInitial = null,
+		onJoinRefresh = undefined,
+		draftsEnabled = false,
 	}: Props = $props();
 
 	const getOwnerCollection = getContext<(() => string) | undefined>('flexicms:ownerCollection');
 	const ownerCollection = getOwnerCollection?.() ?? '';
 	const getOwnerGlobal = getContext<(() => string) | undefined>('flexicms:ownerGlobal');
 	const ownerGlobal = getOwnerGlobal?.() ?? '';
+	const openFormDrawer = getContext<OpenFormDrawer | undefined>('flexicms:openFormDrawer');
 	const operation = $derived(mode === 'create' ? 'create' : 'update');
 
 	const visible = $derived(evalFieldCondition(field, data, sibling, operation, path));
@@ -347,10 +353,11 @@
 							{sibling}
 							{mode}
 							{id}
-							{disabled}
-							{ownerCollection}
-							{ownerGlobal}
-							oninput={(p, next) => emit(next)}
+								{disabled}
+								{ownerCollection}
+								{ownerGlobal}
+								{openFormDrawer}
+								oninput={(p, next) => emit(next)}
 						/>
 					{/if}
 				{:else}
@@ -412,7 +419,7 @@
 					oninput={(v) => emit(v)}
 				/>
 			{:else if field.type === 'join'}
-				<JoinField {field} {value} {mode} {disabled} {path} parentCollection={ownerCollection} parentId={id} />
+				<JoinField {field} {value} {mode} {disabled} {path} parentCollection={ownerCollection} parentId={id} {data} {sibling} {draftsEnabled} {openFormDrawer} {onJoinRefresh} />
 			{:else if field.type === 'checkbox'}
 				<input
 					id={controlId}

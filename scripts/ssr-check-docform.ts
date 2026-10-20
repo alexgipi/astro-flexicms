@@ -3,6 +3,10 @@ import { compile } from "svelte/compiler";
 
 const src = readFileSync("./src/components/admin/DocForm.svelte", "utf8");
 const compiled = compile(src, { filename: "DocForm.svelte", generate: "server" }).js.code;
+const joinField = readFileSync("./src/components/admin/JoinField.svelte", "utf8");
+compile(joinField, { filename: "JoinField.svelte", generate: "server" });
+const drawer = readFileSync("./src/components/admin/FormDrawer.svelte", "utf8");
+compile(drawer, { filename: "FormDrawer.svelte", generate: "server" });
 if (!compiled.includes("upload.hideRemoveFile")) throw new Error("Compiled DocForm does not apply hideRemoveFile");
 if (!src.includes('class="admin-upload-card"')) throw new Error("DocForm is missing the upload file card");
 if (!src.includes('class="admin-upload-picker"')) throw new Error("DocForm is missing the file replacement picker");

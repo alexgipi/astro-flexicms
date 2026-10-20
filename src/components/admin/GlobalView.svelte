@@ -13,6 +13,8 @@
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import FormDrawer from './FormDrawer.svelte';
+	import type { FormDrawerOpenRequest, OpenFormDrawer } from '../../lib/admin/form-drawer';
 	import { AUTOSAVE_REVISION_HEADER } from '../../lib/versions/rest';
 	import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '../../lib/versions/admin-state';
 
@@ -43,6 +45,14 @@
 	} = $props();
 
 	setContext('flexicms:ownerGlobal', () => slug);
+	let relatedDrawer = $state<FormDrawerOpenRequest | null>(null);
+	const openFormDrawer: OpenFormDrawer = (next) => {
+		relatedDrawer = {
+			...next,
+			returnFocus: next.returnFocus ?? (typeof document !== 'undefined' ? document.activeElement as HTMLElement : undefined),
+		};
+	};
+	setContext('flexicms:openFormDrawer', openFormDrawer);
 
 	const fmt: DraftFmt = {
 		stringify: stringifyDefault,
@@ -309,6 +319,8 @@
 					errors={fieldErrors}
 					mode="edit"
 					disabled={isFieldDisabled(field, 'edit')}
+				onJoinRefresh={(path, value) => { draft[path] = value; }}
+					{draftsEnabled}
 					oninput={(path, value) => {
 						draft[path] = value;
 					}}
@@ -325,6 +337,7 @@
 
 	{#if error}<p class="admin-global-error">Error: {error}</p>{/if}
 	{#if message}<p class="admin-global-ok">{message}</p>{/if}
+	{#if relatedDrawer}<FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />{/if}
 </section>
 
 <style>

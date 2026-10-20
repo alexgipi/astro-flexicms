@@ -28,6 +28,8 @@
         isFieldRenderable,
     } from "../../lib/admin/field-access";
     import FieldRenderer from "./FieldRenderer.svelte";
+    import FormDrawer from "./FormDrawer.svelte";
+    import type { FormDrawerOpenRequest, OpenFormDrawer } from "../../lib/admin/form-drawer";
     import { AUTOSAVE_REVISION_HEADER } from "../../lib/versions/rest";
     import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from "../../lib/versions/admin-state";
 
@@ -53,6 +55,12 @@
         draftsValidate = false,
         autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
         revertVersionId = null,
+        embedded = false,
+        onClose = undefined,
+        onCreated = undefined,
+        onSaved = undefined,
+        onDeleted = undefined,
+        onDuplicated = undefined,
     }: {
         slug: string;
         label: string;
@@ -75,9 +83,24 @@
         draftsValidate?: boolean;
         autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
         revertVersionId?: string | null;
+        embedded?: boolean;
+        onClose?: () => void;
+        onCreated?: (doc: Record<string, unknown>, action: string) => void;
+        onSaved?: (doc: Record<string, unknown>, action: string) => void;
+        onDeleted?: (id: string) => void;
+        onDuplicated?: (doc: Record<string, unknown>) => void;
     } = $props();
 
     setContext("flexicms:ownerCollection", () => slug);
+    setContext("flexicms:ownerGlobal", () => "");
+    let relatedDrawer = $state<FormDrawerOpenRequest | null>(null);
+    const openFormDrawer: OpenFormDrawer = (next) => {
+        relatedDrawer = {
+            ...next,
+            returnFocus: next.returnFocus ?? (typeof document !== "undefined" ? document.activeElement as HTMLElement : undefined),
+        };
+    };
+    setContext("flexicms:openFormDrawer", openFormDrawer);
 
     let current = $state<Record<string, unknown> | null>(
         untrack(() => initial),
@@ -202,6 +225,21 @@
             }
         } catch {
             // A failed count refresh must not turn a successful document save into an error.
+        }
+    }
+
+    async function refreshEmbeddedDoc(): Promise<Record<string, unknown> | null> {
+        if (!embedded || initial?.id === undefined || initial?.id === null) return null;
+        try {
+            const response = await fetch(`/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${draftsEnabled ? "?draft=true" : ""}`);
+            if (!response.ok) return null;
+            const refreshed = await response.json() as Record<string, unknown> | null;
+            if (!refreshed || typeof refreshed !== "object") return null;
+            current = refreshed;
+            draft = initDraft();
+            return refreshed;
+        } catch {
+            return null;
         }
     }
 
@@ -450,6 +488,44 @@
         );
     }
 
+    function refreshJoinDraft(path: string, value: unknown) {
+        const parts = path.split(".").filter(Boolean);
+        if (parts.length === 0) return;
+        const next = { ...draft };
+        let current: Record<string, unknown> | unknown[] = next;
+        let source: Record<string, unknown> | unknown[] = draft;
+        for (const part of parts.slice(0, -1)) {
+            const index = /^\d+$/.test(part) ? Number(part) : -1;
+            const sourceValue = index >= 0
+                ? Array.isArray(source) ? source[index] : undefined
+                : !Array.isArray(source) ? source[part] : undefined;
+            const child = Array.isArray(sourceValue)
+                ? [...sourceValue]
+                : sourceValue && typeof sourceValue === "object"
+                    ? { ...(sourceValue as Record<string, unknown>) }
+                    : {};
+            if (index >= 0) {
+                if (!Array.isArray(current)) return;
+                current[index] = child;
+            } else {
+                if (Array.isArray(current)) return;
+                current[part] = child;
+            }
+            current = child as Record<string, unknown> | unknown[];
+            source = (sourceValue && typeof sourceValue === "object" ? sourceValue : {}) as Record<string, unknown> | unknown[];
+        }
+        const last = parts[parts.length - 1];
+        const lastIndex = /^\d+$/.test(last) ? Number(last) : -1;
+        if (lastIndex >= 0) {
+            if (!Array.isArray(current)) return;
+            current[lastIndex] = value;
+        } else {
+            if (Array.isArray(current)) return;
+            current[last] = value;
+        }
+        draft = next;
+    }
+
     const fieldColumns = $derived(partitionFormFieldsByPosition(fields));
     const mainFields = $derived(fieldColumns.mainFields);
     const sidebarFields = $derived(fieldColumns.sidebarFields);
@@ -562,6 +638,7 @@
                         : [null]
                     : [selectedFiles[0] ?? null];
             let createdId: unknown;
+            let createdDoc: Record<string, unknown> | undefined;
             let updatedDoc: Record<string, unknown> | undefined;
             for (const selectedFile of files) {
                 const baseURL =
@@ -604,6 +681,7 @@
                         doc?: Record<string, unknown>;
                     };
                     createdId = data.doc?.id;
+                    createdDoc = data.doc;
                     completedUploads += selectedFile ? 1 : 0;
                 } else {
                     const data = (await res.json()) as {
@@ -613,6 +691,10 @@
                 }
             }
             if (mode === "create") {
+                if (embedded && createdDoc) {
+                    onCreated?.(createdDoc, saveAction);
+                    return;
+                }
                 window.location.replace(
                     `/admin/c/${slug}/${String(createdId ?? "")}?created=1`,
                 );
@@ -654,7 +736,10 @@
                 // synthetic row keys, so reformatting blocks/arrays remounts their inputs.
                 if (formUnchanged && saveAction !== "autosave") draft = initDraft();
             }
-            lastSavedAt = new Date().toISOString();
+            if (embedded && current && updatedDoc) onSaved?.(current, saveAction);
+            lastSavedAt = typeof updatedDoc?.updatedAt === "string"
+                ? updatedDoc.updatedAt
+                : new Date().toISOString();
             if (formUnchanged) {
                 const fingerprint = autosaveFingerprint(toBody());
                 lastAutosaveFingerprint = fingerprint;
@@ -665,7 +750,7 @@
                 lastFailedAutosaveFingerprint = "";
                 autosaveStatus = "saved";
             }
-            if (upload?.adminThumbnailFunction) {
+            if (upload?.adminThumbnailFunction && !embedded) {
                 window.location.reload();
                 return;
             }
@@ -702,6 +787,10 @@
                 const data = await res.json().catch(() => null);
                 throw new Error(errorFrom(data, res.status));
             }
+            if (embedded) {
+                onDeleted?.(String(initial?.id ?? ""));
+                return;
+            }
             window.location.assign(`/admin/c/${slug}`);
         } catch (e) {
             toast.error(e instanceof Error ? e.message : String(e));
@@ -720,7 +809,12 @@
                 throw new Error(errorFrom(data, res.status));
             }
             toast.success("Se revirtió a la versión publicada");
-            window.location.reload();
+            if (embedded) {
+                const refreshed = await refreshEmbeddedDoc();
+                if (refreshed) onSaved?.(refreshed, "revert");
+            } else {
+                window.location.reload();
+            }
         } catch (e) {
             toast.error(e instanceof Error ? e.message : String(e));
         }
@@ -754,10 +848,11 @@
             }
             clearSelectedFiles();
             filenameEdited = false;
-            if (upload?.adminThumbnailFunction) {
+            if (upload?.adminThumbnailFunction && !embedded) {
                 window.location.reload();
                 return;
             }
+            if (embedded && current) onSaved?.(current, "removeUpload");
             toast.success("Archivo quitado");
         } catch (e) {
             toast.error(e instanceof Error ? e.message : String(e));
@@ -777,7 +872,11 @@
                 const data = await res.json().catch(() => null);
                 throw new Error(errorFrom(data, res.status));
             }
-            const data = (await res.json()) as { doc?: { id?: unknown } };
+            const data = (await res.json()) as { doc?: Record<string, unknown> & { id?: unknown } };
+            if (embedded && data.doc) {
+                onDuplicated?.(data.doc);
+                return;
+            }
             window.location.assign(
                 `/admin/c/${slug}/${String(data.doc?.id ?? "")}`,
             );
@@ -788,14 +887,20 @@
 </script>
 
 <section class="admin-docform">
-    <Toaster position="bottom-right" richColors />
+    {#if !embedded}<Toaster position="bottom-right" richColors />{/if}
     <div class="admin-docform-header">
         <h1 class="admin-docform-title">
             {documentTitle}
         </h1>
-        <a class="admin-docform-back" href={`/admin/c/${slug}`}
-            >← Volver a {label}</a
-        >
+        {#if embedded}
+            {#if mode === "edit" && initial?.id !== undefined && initial?.id !== null}
+                <span class="admin-docform-id">ID: {String(initial.id)}</span>
+            {:else if mode === "create"}
+                <span class="admin-docform-create-context">Creating new {label}</span>
+            {/if}
+        {:else}
+            <a class="admin-docform-back" href={`/admin/c/${slug}`}>← Volver a {label}</a>
+        {/if}
     </div>
 
     <form
@@ -831,7 +936,7 @@
                     </div>
                 {/if}
                 {#if versionsHref}
-                    <a class="admin-docform-versions" href={versionsHref}>Versions ({currentVersionsCount})</a>
+                    <a class="admin-docform-versions" href={versionsHref} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Versions ({currentVersionsCount})</a>
                 {/if}
             </div>
 
@@ -1021,6 +1126,8 @@
                     value={draft[f.name]}
                     initialValue={current?.[f.name]}
                     {variantOptionsInitial}
+                    onJoinRefresh={refreshJoinDraft}
+                    {draftsEnabled}
                     data={draft}
                     sibling={draft}
                     errors={fieldErrors}
@@ -1070,7 +1177,10 @@
                 </aside>
             {/if}
         </div>
-    </form>
+</form>
+    {#if relatedDrawer}
+        <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />
+    {/if}
 </section>
 
 <style>
@@ -1091,6 +1201,17 @@
     .admin-docform-title {
         margin: 0;
         font-size: 1.5rem;
+    }
+
+    .admin-docform-id,
+    .admin-docform-create-context {
+        margin-inline-start: var(--admin-space-2);
+        padding: 0.25rem 0.5rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle, #e5e7eb);
+        color: var(--admin-fg-muted);
+        font-size: 0.85rem;
+        white-space: nowrap;
     }
 
     .admin-docform-back {

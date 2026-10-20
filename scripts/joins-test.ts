@@ -73,6 +73,138 @@ async function main(): Promise<void> {
 	ok('setup: login OK y cookie emitida', login.status === 200 && cookie.startsWith('flexicms-token='), `status ${login.status} cookie ${cookie.slice(0, 20)}`);
 
 	const getById = async (qs: string) => http(`/api/users/${String(user.id)}${qs}`, { headers: { Cookie: cookie } });
+	const relatedFormContext = {
+		ownerCollection: 'users',
+		ownerId: String(user.id),
+		ownerMode: 'edit',
+		fieldPath: 'user_comments',
+		fieldType: 'join',
+		targetCollection: 'comments',
+		data: { id: String(user.id) },
+		siblingData: { id: String(user.id) },
+	};
+	const relatedPermissions = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({ ...relatedFormContext, intent: 'joinPermissions', targetIds: commentIds }),
+	});
+	ok(
+		'Join permisos → solo habilita edición de hijos del padre y creación autorizada',
+		relatedPermissions.status === 200 &&
+			relatedPermissions.body?.canCreate === true &&
+			commentIds.every((id) => relatedPermissions.body?.editableIds?.includes(id)),
+		JSON.stringify(relatedPermissions.body),
+	);
+	const joinCreateForm = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({ ...relatedFormContext, action: 'create' }),
+	});
+	ok(
+		'Join crea formulario target con `author` preseleccionado en servidor',
+		joinCreateForm.status === 200 && joinCreateForm.body?.mode === 'create' && joinCreateForm.body?.initial?.author?.id === String(user.id),
+		JSON.stringify(joinCreateForm.body?.initial),
+	);
+	const joinEditForm = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({ ...relatedFormContext, action: 'edit', targetId: String(c1.id) }),
+	});
+	ok(
+		'Join Edit → carga el documento relacionado con permisos y metadata de edición',
+		joinEditForm.status === 200 && joinEditForm.body?.mode === 'edit' && joinEditForm.body?.initial?.id === String(c1.id),
+		JSON.stringify(joinEditForm.body),
+	);
+	const unrelatedJoinEdit = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({ ...relatedFormContext, action: 'edit', targetId: String(stray.id) }),
+	});
+	ok('Join rechaza editar un documento fuera de la relación `on`', unrelatedJoinEdit.status === 404, `status ${unrelatedJoinEdit.status}`);
+	const relationshipEditForm = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({
+			ownerCollection: 'comments',
+			ownerId: String(c1.id),
+			ownerMode: 'edit',
+			fieldPath: 'author',
+			fieldType: 'relationship',
+			targetCollection: 'users',
+			action: 'edit',
+			targetId: String(user.id),
+			data: { author: String(user.id) },
+			siblingData: { author: String(user.id) },
+		}),
+	});
+	ok(
+		'Relationship Edit → carga solo un target permitido y autorizado',
+		relationshipEditForm.status === 200 && relationshipEditForm.body?.mode === 'edit' && relationshipEditForm.body?.initial?.id === String(user.id),
+		JSON.stringify(relationshipEditForm.body),
+	);
+	const relationshipCreateForm = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({
+			ownerCollection: 'variants',
+			ownerMode: 'create',
+			fieldPath: 'product',
+			fieldType: 'relationship',
+			targetCollection: 'products',
+			action: 'create',
+			data: {},
+			siblingData: {},
+		}),
+	});
+	ok(
+		'Relationship + carga create sin precrear y comunica que el target usa Drafts',
+		relationshipCreateForm.status === 200 && relationshipCreateForm.body?.mode === 'create' && relationshipCreateForm.body?.initial === null && relationshipCreateForm.body?.draftsEnabled === true,
+		JSON.stringify({ status: relationshipCreateForm.status, mode: relationshipCreateForm.body?.mode, draftsEnabled: relationshipCreateForm.body?.draftsEnabled }),
+	);
+	const draftProductSlug = `drawer-draft-${big(Date.now())}`;
+	const draftProduct = await http('/api/products?draft=true', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({ title: 'Drawer Draft', slug: draftProductSlug, _status: 'draft' }),
+	});
+	const draftProductId = String(draftProduct.body?.doc?.id ?? '');
+	ok('Drafts bootstrap create → crea un documento inicial con status draft', draftProduct.status === 201 && Boolean(draftProductId) && draftProduct.body?.doc?._status === 'draft', JSON.stringify(draftProduct.body));
+	const openBootstrappedDraft = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({
+			ownerCollection: 'variants',
+			ownerMode: 'create',
+			fieldPath: 'product',
+			fieldType: 'relationship',
+			targetCollection: 'products',
+			action: 'edit',
+			targetId: draftProductId,
+			data: {},
+			siblingData: {},
+		}),
+	});
+	ok(
+		'El draft bootstrap se puede reabrir en modo edit con su ID/status',
+		openBootstrappedDraft.status === 200 && openBootstrappedDraft.body?.mode === 'edit' && openBootstrappedDraft.body?.initial?.id === draftProductId && openBootstrappedDraft.body?.initial?._status === 'draft',
+		JSON.stringify({ status: openBootstrappedDraft.status, mode: openBootstrappedDraft.body?.mode, id: openBootstrappedDraft.body?.initial?.id, statusValue: openBootstrappedDraft.body?.initial?._status }),
+	);
+	const invalidRelationshipTarget = await http('/api/admin/related-form', {
+		method: 'POST',
+		headers: { Cookie: cookie },
+		body: JSON.stringify({
+			ownerCollection: 'comments',
+			ownerId: String(c1.id),
+			ownerMode: 'edit',
+			fieldPath: 'author',
+			fieldType: 'relationship',
+			targetCollection: 'products',
+			action: 'create',
+			data: {},
+			siblingData: {},
+		}),
+	});
+	ok('Relationship rechaza un target que no está en relationTo', invalidRelationshipTarget.status === 400, `status ${invalidRelationshipTarget.status}`);
 
 	// El PATCH de una colección con un join virtual no devuelve el campo virtual;
 	// el form Admin debe volver a leer el documento tras guardar para rehidratarlo.
@@ -142,6 +274,9 @@ async function main(): Promise<void> {
 	try { await flexicms.delete({ collection: 'comments', id: String(stray.id) }); } catch {}
 	try { await flexicms.delete({ collection: 'users', id: String(user.id) }); } catch {}
 	try { await flexicms.delete({ collection: 'users', id: String(other.id) }); } catch {}
+	if (draftProductId) {
+		try { await flexicms.delete({ collection: 'products', id: draftProductId, overrideAccess: true }); } catch {}
+	}
 	await http('/api/users/logout', { method: 'POST', headers: { Cookie: cookie } });
 
 	ok('getFlexicms singleton compartido', typeof getFlexicms().find === 'function');
