@@ -1,7 +1,7 @@
 # Plan — Variaciones de producto compatibles con Payload
 
 - **Estado:** ✅ Implementado y verificado
-- **Última actualización:** 2026-10-12
+- **Última actualización:** 2026-10-20
 
 ## Resultado
 
@@ -11,7 +11,7 @@ El modelo activo usa las colecciones `variantTypes`, `variantOptions` y `variant
 
 - `src/collections/variant-types.ts`, `variant-options.ts` y `variants.ts`: slugs/fields canónicos, relaciones, hooks y extensiones de esta app (`displayAs`, `swatchColor`, `sku`, barcode/imagen y campos internos derivados).
 - `src/collections/products.ts`: campos `enableVariants`, `variantTypes`, `variants`, `inventory`, `priceInEUREnabled` y `priceInEUR`, con condiciones del Admin. `products.options` queda solo como columna JSON hidden/write-protected de compatibilidad, fuera del modelo y del API.
-- `src/lib/commerce/product-variations.ts`: validación server-side, normalización de claves, combinaciones únicas, precio/inventario EUR y protección de referencias.
+- `src/lib/commerce/product-variations.ts`: validación server-side, normalización de claves, combinaciones únicas, precio/inventario EUR y protección de referencias. Drafts permiten configuración de variantes incompleta por defecto; Publish y `drafts.validate: true` validan que haya tipos/opciones.
 - `src/pages/admin/c/[collection]/[id].astro` y `create.astro` cargan product/types/options con access server-side y pasan un bootstrap no persistente por `DocForm` → `FieldRenderer` → `VariantOptionsField.svelte`. El SSR pinta labels y valores ya seleccionados; el fetch cliente solo queda de fallback para cambios de producto durante la sesión.
 - `src/components/admin/VariantOptionsField.svelte`, `src/pages/api/admin/variant-options.ts` y `src/lib/commerce/variant-option-groups.ts`: carga segura del título de producto y tipos/opciones, un selector por tipo, composición live/read-only de `title` y escritura de IDs en `variants.options`. `src/components/admin/FieldRenderer.svelte` conecta el control solo a ese field y propaga el title al draft.
 - Creación contextual desde `products.variants` y `variantTypes.options`: reutiliza `src/lib/admin/join-create-prefill.ts` y el prefill ya integrado en las rutas/Admin.
@@ -32,7 +32,7 @@ El modelo activo usa las colecciones `variantTypes`, `variantOptions` y `variant
 
 ## Evidencia
 
-- `pnpm run test:product-variations`: config/nombres, relaciones, CRUD, validaciones negativas, populate, carga de opciones por tipo y seed idempotente.
+- `pnpm run test:product-variations`: config/nombres, relaciones, CRUD, validaciones negativas, autosave de configuración de variantes incompleta, rechazo al publicar, `drafts.validate: true`, populate, carga de opciones por tipo y seed idempotente.
 - `pnpm run test:product-variations`: incluye `scripts/product-variations-migration-test.ts` (mapeo EUR, USD bloqueado, apply, archive, repetición, fallo/rollback y reintento) y `scripts/product-variations-admin-check.ts` (compilación SSR y binding del control).
 - `pnpm run test:join-create-prefill`: prefill de `variantOptions.variantType` y `variants.product` al crear desde los joins.
 - `pnpm run test:ssr`: checks SSR existentes de formularios/listados/globales.

@@ -10,6 +10,7 @@ import {
 const products: Collection = {
   slug: "products",
   label: "Products",
+  versions: { drafts: { autosave: true } },
 	access: { read: () => true },
 	hooks: {
 		beforeValidate: [validateProductVariantTypes, validateProductPricing],
@@ -88,17 +89,22 @@ const products: Collection = {
 				condition: (data) => Boolean(data.enableVariants) && Array.isArray(data.variantTypes) && data.variantTypes.length > 0,
 			},
 		},
-		{ name: "priceInEUREnabled", type: "checkbox", label: "Enable EUR price", defaultValue: false },
 		{
-			name: "priceInEUR",
-			type: "number",
-			label: "Price (EUR cents)",
-			min: 0,
-			validate: validateEuroCents,
-			admin: {
-				description: "Importe en céntimos; 1890 representa 18,90 €.",
-				condition: (_data, siblingData) => Boolean(siblingData.priceInEUREnabled),
-			},
+			type: "row",
+			fields: [
+				{ name: "priceInEUREnabled", type: "checkbox", label: "Enable EUR price", defaultValue: false },
+				{
+					name: "priceInEUR",
+					type: "number",
+					label: "Price (EUR cents)",
+					min: 0,
+					validate: validateEuroCents,
+					admin: {
+						description: "Importe en céntimos; 1890 representa 18,90 €.",
+						condition: (_data, siblingData) => Boolean(siblingData.priceInEUREnabled),
+					},
+				},
+			],
 		},
 	],
 };

@@ -1,7 +1,7 @@
 # Tasks — Variaciones de producto compatibles con Payload
 
 - **Estado:** ✅ Implementado y verificado
-- **Última actualización:** 2026-10-12
+- **Última actualización:** 2026-10-20
 
 ## Fase 0 — Contrato
 
@@ -32,6 +32,7 @@
 - [x] Reescribir `src/lib/commerce/product-variations.ts` para los slugs/fields canónicos.
 - [x] Validar existencia/pertenencia, exactamente una opción por tipo, valores repetidos, productos y combinaciones duplicadas.
 - [x] Validar precios EUR/inventario como enteros no negativos; aceptar el draft numérico string del Admin.
+- [x] Permitir configuración de variantes incompleta en drafts con `drafts.validate: false`; validar tipos/opciones al publicar y en drafts con validación explícita (`scripts/product-variations-test.ts`).
 - [x] Proteger el update/delete de productos, tipos y opciones contra referencias huérfanas o combinaciones inválidas.
 - [x] Cubrir el contrato por Local API; la validación no depende del componente ni del filtro visual.
 

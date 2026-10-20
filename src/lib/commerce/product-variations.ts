@@ -1,6 +1,7 @@
 import type { CollectionHookArgs } from '../flexi/types';
 import type { Where } from '../db/types';
 import { ValidationError } from '../local-api/errors';
+import { normalizeVersionsConfig } from '../versions/config';
 
 type RecordValue = Record<string, unknown>;
 
@@ -113,16 +114,18 @@ export async function validateProductVariantTypes(args: CollectionHookArgs): Pro
 	const data = effectiveData(args);
 	const enabled = Boolean(data.enableVariants);
 	const variantTypeIDs = relationshipIDs(data.variantTypes);
+	const drafts = normalizeVersionsConfig(args.collection, 'collection').drafts;
+	const allowIncompleteDraft = drafts.enabled && !drafts.validate && data._status === 'draft';
 	if (new Set(variantTypeIDs).size !== variantTypeIDs.length) {
 		fail('variantTypes', 'No repitas el mismo tipo de variante en el producto.');
 	}
-	if (enabled && variantTypeIDs.length === 0) {
+	if (enabled && variantTypeIDs.length === 0 && !allowIncompleteDraft) {
 		fail('variantTypes', 'Selecciona al menos un tipo de variante o desactiva las variantes.');
 	}
 
 	for (const variantTypeID of variantTypeIDs) {
 		await findByID(args, 'variantTypes', variantTypeID);
-		if (!(await hasOptions(args, variantTypeID))) {
+		if (!allowIncompleteDraft && !(await hasOptions(args, variantTypeID))) {
 			fail('variantTypes', 'Cada tipo seleccionado debe tener al menos una opción.');
 		}
 	}

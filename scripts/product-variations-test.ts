@@ -10,9 +10,20 @@ import { seedJewelryProducts } from '../src/lib/commerce/seed-jewelry-products';
 import { MemoryDatabase } from './lib/memory-db';
 import media from '../src/collections/media';
 import products from '../src/collections/products';
+import productCategories from '../src/collections/product-categories';
 import variantTypes from '../src/collections/variant-types';
 import variantOptions from '../src/collections/variant-options';
 import variants from '../src/collections/variants';
+
+class VersionsMemoryDatabase extends MemoryDatabase {
+	getVersionsTableName(slug: string, scope: 'collection' | 'global'): string {
+		return scope === 'global' ? `_global_${slug}_versions` : `_${slug}_versions`;
+	}
+
+	async ensureVersionStore(name: string): Promise<void> {
+		if (!(await this.tableExists(name))) await this.createTable(name, []);
+	}
+}
 
 const validationContext: ValidateContext = { data: {}, siblingData: {} };
 const field = (fields: typeof variants.fields, name: string) => fields.find(
@@ -29,7 +40,11 @@ assert.equal(variants.slug, 'variants');
 const productFieldNames = products.fields.flatMap((item) => 'name' in item && typeof item.name === 'string' ? [item.name] : []);
 assert.deepEqual(productFieldNames.filter((name) =>
 	['enableVariants', 'variantTypes', 'variants', 'inventory', 'priceInEUREnabled', 'priceInEUR'].includes(name),
-), ['inventory', 'enableVariants', 'variantTypes', 'variants', 'priceInEUREnabled', 'priceInEUR']);
+), ['inventory', 'enableVariants', 'variantTypes', 'variants']);
+const pricingFieldNames = products.fields.flatMap((item) =>
+	'fields' in item ? item.fields.flatMap((nested) => 'name' in nested ? [nested.name] : []) : [],
+);
+assert.deepEqual(pricingFieldNames, ['priceInEUREnabled', 'priceInEUR']);
 assert.equal(field(variants.fields, 'options')?.type, 'relationship');
 assert.equal(field(variants.fields, 'options')?.relationTo, 'variantOptions');
 assert.equal(field(variants.fields, 'options')?.hasMany, true);
@@ -47,11 +62,11 @@ assert.equal(validateInAdmin(variants.fields, 'compareAtPriceInEUR', ''), true, 
 assert.equal(validateInAdmin(variants.fields, 'inventory', '0'), true);
 assert.match(String(validateInAdmin(variants.fields, 'inventory', '-1')), /no pueden ser negativas/);
 
-const db = new MemoryDatabase();
+const db = new VersionsMemoryDatabase();
 const config: FlexiCmsConfig = {
 	name: 'product-variations-test',
 	db,
-	collections: [media, products, variantTypes, variantOptions, variants],
+	collections: [media, productCategories, products, variantTypes, variantOptions, variants],
 };
 assert.deepEqual(validateConfig(config), []);
 
@@ -129,6 +144,75 @@ await rejectValidation(
 	() => flexicms.create({ collection: 'products', data: { title: 'Missing types', slug: 'missing-types', enableVariants: true } }),
 	/Selecciona al menos un tipo/,
 );
+
+const strictDraftProducts: typeof products = {
+	...products,
+	versions: { drafts: { autosave: true, validate: true } },
+};
+const strictDraftDB = new VersionsMemoryDatabase();
+const strictDraftFlexicms = createFlexicms({
+	...config,
+	name: 'product-variations-strict-drafts-test',
+	db: strictDraftDB,
+	collections: [media, productCategories, strictDraftProducts, variantTypes, variantOptions, variants],
+});
+const strictDraftProduct = await strictDraftFlexicms.create({
+	collection: 'products',
+	data: { title: 'Strict draft', slug: 'strict-draft', enableVariants: false },
+	draft: true,
+});
+await rejectValidation(
+	'drafts.validate=true keeps custom product completeness validation enabled',
+	() => strictDraftFlexicms.update({
+		collection: 'products',
+		id: String(strictDraftProduct.id),
+		data: { enableVariants: true },
+		autosave: true,
+	}),
+	/Selecciona al menos un tipo/,
+);
+
+const initiallyIncompleteProductDraft = await flexicms.create({
+	collection: 'products',
+	data: { title: 'Initially incomplete draft', slug: 'initially-incomplete-draft', enableVariants: true },
+	draft: true,
+});
+assert.equal(initiallyIncompleteProductDraft._status, 'draft', 'draft mode is exposed to beforeValidate hooks on create');
+
+const draftVariantProduct = await flexicms.create({
+	collection: 'products',
+	data: { title: 'Draft without variant types', slug: 'draft-without-variant-types', enableVariants: false },
+	draft: true,
+});
+const autosavedIncompleteProduct = await flexicms.update({
+	collection: 'products',
+	id: String(draftVariantProduct.id),
+	data: { enableVariants: true },
+	autosave: true,
+	autosaveRevision: 1,
+}) as Record<string, unknown>;
+assert.equal(autosavedIncompleteProduct.enableVariants, true, 'autosave can persist an intermediate variant configuration');
+assert.equal(autosavedIncompleteProduct._status, 'draft');
+const incompleteProductHistory = await flexicms.findVersions({
+	collection: 'products',
+	where: { parent: { equals: String(draftVariantProduct.id) } },
+});
+assert.equal(
+	incompleteProductHistory.docs.find((version) => version.autosave)?.version.enableVariants,
+	true,
+	'the incomplete configuration is persisted in the autosave snapshot',
+);
+await rejectValidation(
+	'publishing a product still requires at least one variant type',
+	() => flexicms.update({
+		collection: 'products',
+		id: String(draftVariantProduct.id),
+		data: { enableVariants: true, _status: 'published' },
+		draft: true,
+	}),
+	/Selecciona al menos un tipo/,
+);
+
 await rejectValidation(
 	'no permite habilitar un tipo sin valores',
 	() => flexicms.create({
@@ -260,7 +344,7 @@ await rejectValidation(
 	/No puedes eliminar un producto que todavía tiene variantes/,
 );
 
-const seedDatabase = new MemoryDatabase();
+const seedDatabase = new VersionsMemoryDatabase();
 const seedFlexicms = createFlexicms({
 	...config,
 	name: 'product-variations-seed-test',

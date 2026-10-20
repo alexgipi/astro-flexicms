@@ -8,6 +8,7 @@ import { createFlexicms } from '../src/lib/local-api';
 import { MemoryDatabase } from './lib/memory-db';
 import media from '../src/collections/media';
 import products from '../src/collections/products';
+import productCategories from '../src/collections/product-categories';
 import variantTypes from '../src/collections/variant-types';
 import variantOptions from '../src/collections/variant-options';
 import variants from '../src/collections/variants';
@@ -15,7 +16,7 @@ import variants from '../src/collections/variants';
 const config: FlexiCmsConfig = {
 	name: 'join-create-prefill-test',
 	db: new MemoryDatabase(),
-	collections: [media, products, variantTypes, variantOptions, variants],
+	collections: [media, productCategories, products, variantTypes, variantOptions, variants],
 };
 assert.deepEqual(validateConfig(config), []);
 
