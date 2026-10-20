@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 
 	interface Target {
@@ -55,9 +55,13 @@
 	let hydratingRefs = $state<Record<string, boolean>>({});
 	let activeTarget = $state('');
 	let search = $state('');
-	let modalOpen = $state(false);
+	let dropdownOpen = $state(false);
 	let loading = $state(false);
 	let error = $state('');
+	let controlElement: HTMLDivElement | undefined = $state();
+	let searchElement: HTMLInputElement | undefined = $state();
+	let draggingIndex = $state<number | null>(null);
+	let reorderAnnouncement = $state('');
 
 	const polymorphic = $derived(Array.isArray(field.relationTo));
 	const hasMany = $derived(field.hasMany === true);
@@ -70,11 +74,17 @@
 				: [],
 	);
 	const target = $derived(activeTarget || declaredTargets[0] || '');
+	const availableDocs = $derived(docs.filter((doc) => {
+		const docId = idFrom(doc.id);
+		return docId !== undefined && !isSelected({ relationTo: target, id: docId });
+	}));
+	const createHref = $derived(target ? `/admin/c/${encodeURIComponent(target)}/create` : undefined);
+	const pickerId = $derived(`relationship-options-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`);
 	const selected = $derived.by(() => {
 		const items = hasMany
 			? (Array.isArray(value) ? value : [])
 			: value === null || value === undefined || value === '' ? [] : [value];
-			const refs = items.map(parseRef).filter((ref): ref is RelationshipRef => Boolean(ref));
+		const refs = items.map(parseRef).filter((ref): ref is RelationshipRef => Boolean(ref));
 		return refs.filter((ref, index) => refs.findIndex((item) => item.relationTo === ref.relationTo && item.id === ref.id) === index);
 	});
 
@@ -126,20 +136,53 @@
 			return;
 		}
 		emitRefs(hasMany ? [...selected, ref] : [ref]);
-		if (!hasMany) modalOpen = false;
+		if (!hasMany) {
+			dropdownOpen = false;
+			void tick().then(() => controlElement?.querySelector<HTMLButtonElement>('.rf-caret')?.focus());
+		}
 	}
 
 	function remove(index: number) {
 		emitRefs(selected.filter((_, selectedIndex) => selectedIndex !== index));
 	}
 
-	function move(index: number, direction: -1 | 1) {
-		const nextIndex = index + direction;
-		if (nextIndex < 0 || nextIndex >= selected.length) return;
+	function reorder(from: number, to: number) {
+		if (!sortable || from < 0 || to < 0 || from >= selected.length || to >= selected.length || from === to) return;
 		const next = [...selected];
-		const [item] = next.splice(index, 1);
-		next.splice(nextIndex, 0, item);
+		const [item] = next.splice(from, 1);
+		next.splice(to, 0, item);
 		emitRefs(next);
+		reorderAnnouncement = `${selectedTitle(item)} movido a la posición ${to + 1} de ${selected.length}.`;
+	}
+
+	function onDragStart(event: DragEvent, index: number) {
+		if (!sortable || disabled) {
+			event.preventDefault();
+			return;
+		}
+		draggingIndex = index;
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', String(index));
+		}
+	}
+
+	function onDrop(event: DragEvent, index: number) {
+		event.preventDefault();
+		const from = draggingIndex;
+		draggingIndex = null;
+		if (from !== null) reorder(from, index);
+	}
+
+	function onTagKeydown(event: KeyboardEvent, index: number) {
+		if (event.target !== event.currentTarget || !event.altKey) return;
+		if (event.key === 'ArrowUp') {
+			event.preventDefault();
+			reorder(index, index - 1);
+		} else if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			reorder(index, index + 1);
+		}
 	}
 
 	function docTitle(doc: Record<string, unknown> | undefined, fallback: string, relationTo?: string): string {
@@ -184,12 +227,18 @@
 		return hydratingRefs[key] ? 'Cargando…' : ref.id;
 	}
 
-	function openPicker() {
+	async function togglePicker() {
 		if (disabled) return;
+		if (dropdownOpen) {
+			dropdownOpen = false;
+			return;
+		}
 		activeTarget = activeTarget || declaredTargets[0] || '';
 		search = '';
 		error = '';
-		modalOpen = true;
+		dropdownOpen = true;
+		await tick();
+		searchElement?.focus();
 	}
 
 	// Edit forms can intentionally request `depth: 0` (or set `maxDepth: 0`).
@@ -257,7 +306,7 @@
 	});
 
 	$effect(() => {
-		if (!modalOpen) return;
+		if (!dropdownOpen) return;
 		const controller = new AbortController();
 		const requestTarget = target;
 		const requestSearch = search;
@@ -309,97 +358,177 @@
 	});
 
 	$effect(() => {
-		if (typeof window === 'undefined' || !modalOpen) return;
-		const onKeydown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') modalOpen = false;
+		if (typeof document === 'undefined' || !dropdownOpen) return;
+		const onPointerDown = (event: PointerEvent) => {
+			if (event.target instanceof Node && !controlElement?.contains(event.target)) dropdownOpen = false;
 		};
+		const onKeydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				dropdownOpen = false;
+				controlElement?.querySelector<HTMLButtonElement>('.rf-caret')?.focus();
+			}
+		};
+		document.addEventListener('pointerdown', onPointerDown);
 		window.addEventListener('keydown', onKeydown);
-		return () => window.removeEventListener('keydown', onKeydown);
+		return () => {
+			document.removeEventListener('pointerdown', onPointerDown);
+			window.removeEventListener('keydown', onKeydown);
+		};
 	});
 </script>
 
 <div class="rf">
-	{#if selected.length === 0}
-		<p class="rf-empty">Sin selección</p>
-	{:else}
-		<ul class="rf-selected">
-			{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
-				{@const doc = selectedDoc(ref)}
-				<li>
-					<span class="rf-title">{selectedTitle(ref)}</span>
-					{#if polymorphic}<span class="rf-type">{targets.find((item) => item.slug === ref.relationTo)?.label ?? ref.relationTo}</span>{/if}
-					{#if hasMany && sortable}
-						<button type="button" aria-label="Mover hacia arriba" disabled={disabled || index === 0} onclick={() => move(index, -1)}>↑</button>
-						<button type="button" aria-label="Mover hacia abajo" disabled={disabled || index === selected.length - 1} onclick={() => move(index, 1)}>↓</button>
-					{/if}
-					<button type="button" class="rf-remove" disabled={disabled} aria-label={`Quitar ${selectedTitle(ref)}`} onclick={() => remove(index)}>×</button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<div class="rf-actions">
-		<button type="button" disabled={disabled} onclick={openPicker}>{selected.length ? 'Cambiar selección' : 'Seleccionar'}</button>
-		{#if selected.length > 0 && !hasMany}<button type="button" disabled={disabled} onclick={() => emitRefs([])}>Limpiar</button>{/if}
-	</div>
-	{#if error && !modalOpen}<p class="rf-error" role="alert">{error}</p>{/if}
-
-	{#if modalOpen}
-		<div class="rf-layer">
-			<button type="button" class="rf-backdrop" aria-label="Cerrar diálogo" onclick={() => (modalOpen = false)}></button>
-			<dialog open class="rf-modal" aria-labelledby={`rf-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
-				<header class="rf-header">
-					<div><p class="rf-eyebrow">{field.label}</p><h2 id={`rf-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>Seleccionar documento</h2></div>
-					<button type="button" aria-label="Cerrar" onclick={() => (modalOpen = false)}>×</button>
-				</header>
-				{#if polymorphic}
-					<label class="rf-control">Colección destino
-						<select bind:value={activeTarget}>
-							{#each targets as item (item.slug)}<option value={item.slug}>{item.label}</option>{/each}
-						</select>
-					</label>
-				{/if}
-				<label class="rf-control"><span class="sr-only">Buscar documentos</span>
-					<input type="search" bind:value={search} placeholder="Buscar…" />
-				</label>
-				{#if error}<p class="rf-error" role="alert">{error}</p>{/if}
-				{#if loading}<p class="rf-muted">Cargando…</p>
-				{:else if docs.length === 0}<p class="rf-muted">No se encontraron documentos.</p>
-				{:else}
-					<ul class="rf-options">
-						{#each docs as doc (String(doc.id))}
-							{@const docId = idFrom(doc.id) ?? ''}
-							{@const ref = { relationTo: target, id: docId }}
-							<li>
-								<span><strong>{docTitle(doc, docId, target)}</strong><small>{docId}</small></span>
-								<button type="button" class:rf-added={isSelected(ref)} onclick={() => selectDoc(doc)}>{isSelected(ref) ? (hasMany ? 'Quitar' : 'Seleccionado') : 'Añadir'}</button>
+	<div class="rf-selector" bind:this={controlElement}>
+		<div class="rf-control-wrap">
+			<div class="rf-control" class:rf-open={dropdownOpen}>
+				{#if selected.length > 0}
+					<ul class="rf-tags" aria-label="Documentos seleccionados">
+						{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
+							{@const title = selectedTitle(ref)}
+							{@const collectionLabel = targets.find((item) => item.slug === ref.relationTo)?.label ?? ref.relationTo}
+							<li
+								class="rf-tag"
+								class:rf-dragging={draggingIndex === index}
+								draggable={hasMany && sortable && !disabled}
+								tabindex={hasMany && sortable && !disabled ? 0 : undefined}
+								aria-label={title}
+								aria-roledescription={hasMany && sortable ? 'Elemento arrastrable' : undefined}
+								ondragstart={(event) => onDragStart(event, index)}
+								ondragover={(event) => { if (draggingIndex !== null) event.preventDefault(); }}
+								ondrop={(event) => onDrop(event, index)}
+								ondragend={() => (draggingIndex = null)}
+								onkeydown={(event) => onTagKeydown(event, index)}
+							>
+								<span class="rf-tag-title" title={polymorphic ? `${title} · ${collectionLabel}` : title}>{title}</span>
+								<a
+									class="rf-icon-button"
+									href={`/admin/c/${encodeURIComponent(ref.relationTo)}/${encodeURIComponent(ref.id)}`}
+									target="_blank"
+									rel="noopener noreferrer"
+									aria-label={`Editar ${title} en una pestaña nueva`}
+									title="Editar documento"
+								>
+									<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2 13.8 5.2M2.5 13.5l2.7-.5 7.7-7.7a1.4 1.4 0 0 0-2-2l-7.7 7.7-.7 2.5Z"/><path d="M8.5 13.5h5"/></svg>
+								</a>
+								<button
+									type="button"
+									class="rf-icon-button rf-remove"
+									disabled={disabled}
+									aria-label={`Quitar ${title}`}
+									title="Quitar documento"
+									onclick={() => remove(index)}
+								>×</button>
 							</li>
 						{/each}
 					</ul>
 				{/if}
-				<footer class="rf-footer"><span>{selected.length} seleccionado(s)</span><button type="button" onclick={() => (modalOpen = false)}>Listo</button></footer>
-			</dialog>
+				<button
+					type="button"
+					class="rf-input-trigger"
+					disabled={disabled}
+					tabindex={-1}
+					aria-label="Buscar o seleccionar un documento relacionado"
+					aria-haspopup="listbox"
+					aria-expanded={dropdownOpen}
+					aria-controls={pickerId}
+					onclick={togglePicker}
+				>{selected.length === 0 ? 'Seleccionar documento…' : ''}</button>
+				{#if selected.length > 0}
+					<button type="button" class="rf-icon-button rf-clear" disabled={disabled} aria-label="Limpiar selección" title="Limpiar selección" onclick={() => emitRefs([])}>×</button>
+				{/if}
+				<button
+					type="button"
+					class="rf-icon-button rf-caret"
+					disabled={disabled}
+					aria-label={dropdownOpen ? 'Cerrar selector' : 'Abrir selector'}
+					aria-haspopup="listbox"
+					aria-expanded={dropdownOpen}
+					aria-controls={pickerId}
+					onclick={togglePicker}
+				>
+					<svg viewBox="0 0 16 16" aria-hidden="true" class:rf-chevron-open={dropdownOpen}><path d="m3.5 6 4.5 4 4.5-4"/></svg>
+				</button>
+			</div>
+			{#if dropdownOpen}
+				<div class="rf-dropdown" id={pickerId}>
+					{#if polymorphic && targets.length > 1}
+						<label class="rf-target-label">Colección
+							<select class="rf-target" bind:value={activeTarget}>
+								{#each targets as item (item.slug)}<option value={item.slug}>{item.label}</option>{/each}
+							</select>
+						</label>
+					{/if}
+					<label class="rf-search-label">
+						<span class="sr-only">Buscar documentos</span>
+						<input bind:this={searchElement} type="search" bind:value={search} placeholder="Buscar…" />
+					</label>
+					{#if error}
+						<p class="rf-error" role="alert">{error}</p>
+					{:else if loading}
+						<p class="rf-muted">Cargando…</p>
+					{:else if availableDocs.length === 0}
+						<p class="rf-muted">{docs.length > 0 ? 'No hay más documentos disponibles.' : 'No se encontraron documentos.'}</p>
+					{:else}
+						<ul class="rf-options" role="listbox" aria-label="Documentos disponibles">
+							{#each availableDocs as doc (String(doc.id))}
+								{@const docId = idFrom(doc.id) ?? ''}
+								{@const title = docTitle(doc, docId, target)}
+								<li role="presentation">
+									<button type="button" role="option" aria-selected="false" onclick={() => selectDoc(doc)}>
+										<span>{title}</span>
+										{#if polymorphic}<small>{targets.find((item) => item.slug === target)?.label ?? target}</small>{/if}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
 		</div>
-	{/if}
+		{#if createHref}
+			<a class="rf-create" href={createHref} target="_blank" rel="noopener noreferrer" aria-label={`Crear documento en ${targets.find((item) => item.slug === target)?.label ?? target}`} title="Crear documento relacionado">+</a>
+		{/if}
+	</div>
+	{#if error && !dropdownOpen}<p class="rf-error" role="alert">{error}</p>{/if}
+	<span class="sr-only" aria-live="polite">{reorderAnnouncement}</span>
 </div>
 
 <style>
-	.rf { display: grid; gap: var(--admin-space-2); }
-	.rf-empty, .rf-muted { margin: 0; color: var(--admin-fg-muted); font-size: 0.9rem; }
-	.rf-selected, .rf-options { display: grid; gap: var(--admin-space-2); margin: 0; padding: 0; list-style: none; }
-	.rf-selected li, .rf-options li { display: flex; align-items: center; gap: var(--admin-space-2); min-width: 0; padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.5rem); }
-	.rf-title, .rf-options li > span { flex: 1; min-width: 0; }
-	.rf-options li > span { display: grid; overflow: hidden; }
-	.rf-options small, .rf-type { color: var(--admin-fg-muted); font-size: 0.8rem; }
-	.rf-actions { display: flex; gap: var(--admin-space-2); }
+	.rf { display: grid; gap: var(--admin-space-2); min-width: 0; }
+	.rf-selector { display: flex; align-items: stretch; min-width: 0; }
+	.rf-control-wrap { position: relative; flex: 1; min-width: 0; }
+	.rf-control { display: flex; align-items: center; box-sizing: border-box; min-height: 2.5rem; width: 100%; padding: 0.2rem 0.35rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.35rem) 0 0 var(--admin-radius-md, 0.35rem); background: var(--admin-bg); color: var(--admin-fg); }
+	.rf-control:focus-within, .rf-control.rf-open { border-color: var(--admin-accent); box-shadow: 0 0 0 1px var(--admin-accent); z-index: 1; }
+	.rf-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
+	.rf-tag { display: inline-flex; align-items: center; gap: 0.15rem; max-width: 100%; min-width: 0; padding: 0.1rem 0.2rem 0.1rem 0.45rem; border: 1px solid var(--admin-border); border-radius: 0.25rem; background: var(--admin-bg-subtle, #f3f4f6); color: var(--admin-fg); font-size: 0.8rem; cursor: grab; }
+	.rf-tag:active { cursor: grabbing; }
+	.rf-tag:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 1px; }
+	.rf-tag.rf-dragging { opacity: 0.45; }
+	.rf-tag-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rf-muted { color: var(--admin-fg-muted); font-size: 0.85rem; }
+	.rf-input-trigger { flex: 1 0 2rem; min-width: 2rem; height: 2rem; padding: 0 0.35rem; border: 0; border-radius: 0.2rem; background: transparent; color: var(--admin-fg-muted); text-align: left; font: inherit; font-size: 0.85rem; cursor: default; }
+	.rf-input-trigger:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 1px; }
+	.rf-input-trigger:disabled { cursor: not-allowed; }
+	.rf-icon-button, .rf-create { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; box-sizing: border-box; width: 1.65rem; height: 1.65rem; padding: 0; border: 0; border-radius: 0.2rem; background: transparent; color: var(--admin-fg-muted); text-decoration: none; cursor: pointer; }
+	.rf-icon-button:hover, .rf-create:hover { background: var(--admin-bg-subtle, #e5e7eb); color: var(--admin-fg); }
+	.rf-icon-button:focus-visible, .rf-create:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 1px; }
+	.rf-icon-button:disabled { opacity: 0.45; cursor: not-allowed; }
+	.rf-icon-button svg { width: 0.9rem; height: 0.9rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+	.rf-remove { font-size: 1rem; line-height: 1; }
+	.rf-clear { border-left: 1px solid var(--admin-border); border-radius: 0; }
+	.rf-caret { border-radius: 0; }
+	.rf-caret svg { transition: transform 120ms ease; }
+	.rf-caret svg.rf-chevron-open { transform: rotate(180deg); }
+	.rf-create { width: 2.5rem; height: auto; border: 1px solid var(--admin-border); border-left: 0; border-radius: 0 var(--admin-radius-md, 0.35rem) var(--admin-radius-md, 0.35rem) 0; background: var(--admin-bg); color: var(--admin-fg); font-size: 1.2rem; }
+	.rf-dropdown { position: absolute; z-index: 50; top: calc(100% + 0.2rem); left: 0; right: 0; display: grid; gap: 0.4rem; box-sizing: border-box; max-height: min(22rem, 60vh); overflow: auto; padding: 0.35rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.35rem); background: var(--admin-bg); color: var(--admin-fg); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 14%); }
+	.rf-target-label { display: grid; gap: 0.2rem; padding: 0.25rem; color: var(--admin-fg-muted); font-size: 0.75rem; }
+	.rf-target, .rf-search-label input { box-sizing: border-box; width: 100%; min-height: 2.1rem; padding: 0.35rem 0.5rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.3rem); background: var(--admin-bg); color: var(--admin-fg); font: inherit; }
+	.rf-options { display: grid; gap: 0.1rem; margin: 0; padding: 0; list-style: none; }
+	.rf-options button { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; padding: 0.55rem 0.6rem; border: 0; border-radius: 0.2rem; background: transparent; color: var(--admin-fg); text-align: left; font: inherit; cursor: pointer; }
+	.rf-options button:hover, .rf-options button:focus-visible { background: var(--admin-bg-subtle, #e5e7eb); outline: 0; }
+	.rf-options small { color: var(--admin-fg-muted); font-size: 0.75rem; }
 	.rf-error { margin: 0; color: var(--admin-danger, #cf222e); font-size: 0.875rem; }
-	.rf-layer { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 1rem; }
-	.rf-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgb(0 0 0 / 65%); }
-	.rf-modal { position: relative; display: grid; gap: var(--admin-space-3); box-sizing: border-box; width: min(48rem, 100%); max-height: min(85vh, 52rem); overflow: auto; padding: var(--admin-space-4); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.75rem); background: var(--admin-bg); color: var(--admin-fg); box-shadow: 0 1rem 3rem rgb(0 0 0 / 30%); }
-	.rf-header, .rf-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--admin-space-3); }
-	.rf-header h2 { margin: 0; font-size: 1.25rem; }
-	.rf-eyebrow { margin: 0 0 var(--admin-space-1); color: var(--admin-fg-muted); font-size: 0.8rem; }
-	.rf-control { display: grid; gap: var(--admin-space-1); }
-	.rf-control input, .rf-control select { box-sizing: border-box; width: 100%; min-height: 2.5rem; padding: var(--admin-space-2); color: var(--admin-fg); background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.5rem); }
-	.rf-added { color: var(--admin-danger, #cf222e); }
+	.rf-muted { margin: 0; padding: 0.55rem 0.6rem; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+	@media (prefers-reduced-motion: reduce) { .rf-caret svg { transition: none; } }
 </style>

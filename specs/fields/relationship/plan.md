@@ -2,8 +2,8 @@
 
 Auditoría de la implementación y brechas restantes frente a `spec.md`.
 
-- **Última actualización:** 2026-10-12
-- **Estado:** ✅ Relationship simple/polimórfico, picker Admin e hidratación ID-only implementados; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
+- **Última actualización:** 2026-10-19
+- **Estado:** ✅ Picker Admin actualizado a tags con dropdown, creación/edición en pestaña nueva y drag-and-drop; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
 - **Prerrequisitos:** campos comunes (`../common/`) y motor de depth (`../../queries/depth/`).
 
 ## Estado verificado
@@ -12,11 +12,11 @@ Auditoría de la implementación y brechas restantes frente a `spec.md`.
 - Casting/DB mapping cubre referencias simples y polimórficas, single y multi: PostgreSQL usa `TEXT`, `TEXT[]` o `JSONB`; MongoDB conserva strings/arrays u objetos/arrays.
 - Local API valida forma/cardinalidad, destino e ID existente, recorre paths anidados y ejecuta `filterOptions` al escribir, también en `updateMany`.
 - Populate resuelve referencias simples/polimórficas con `depth`, `maxDepth` y select. Con `overrideAccess: false`, aplica el `access.read` del destino y omite documentos no legibles.
-- `RelationshipField.svelte` integra búsqueda, selección single/multi, target picker polimórfico, títulos, quitar y reordenamiento opcional.
+- `RelationshipField.svelte` presenta tags editables/quitable, drag-and-drop (con alternativa de teclado), caret con dropdown flotante y búsqueda; las opciones seleccionadas se excluyen. El botón `+` crea en la colección activa en pestaña nueva. `admin.isSortable: false` inhabilita el arrastre.
 - `GlobalView` proporciona el slug del global como propietario del field; `POST /api/admin/relationship-field/options` resuelve owners de collections o globals, aplica filtros/orden server-side y utiliza Local API con `overrideAccess: false` para candidatos y selecciones existentes.
 - `scripts/endpoints-test.ts` verifica por HTTP que el picker resuelva un field relationship de `site_settings` y devuelva sus destinos y selección hidratada.
 - `scripts/relationship-runtime-test.ts` cubre config, casting, forma de valores, filtros, referencias inválidas (incluidas anidadas), mapeo PostgreSQL, parseo de valores legacy y populate/access con adapter simulado. No ejercita los adapters reales ni el endpoint/componente Admin.
-- `scripts/relationship-field-hydration-check.ts` compila SSR `RelationshipField.svelte` y verifica la hidratación de refs seleccionados vía endpoint sin escribir sobre el draft.
+- `scripts/relationship-field-hydration-check.ts` compila SSR `RelationshipField.svelte` y verifica hidratación ID-only y aserciones estáticas de tags, dropdown, exclusión de seleccionados, drag-and-drop y enlaces de edición/creación.
 
 ## Brechas restantes
 

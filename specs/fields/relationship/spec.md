@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/relationship.md` (Payload), adaptada a FlexiCMS.
 - **Ámbito:** referencias a documentos de otras colecciones, persistencia, validación, populate por profundidad y edición desde Admin.
-- **Última actualización:** 2026-10-12
-- **Estado:** implementado el field relationship simple y polimórfico, `hasMany`, validación de referencias y filtros, persistencia por adapter, populate con control de lectura y picker Admin con búsqueda/orden/reordenamiento para collections y globals. Las selecciones ID-only del form de edición hidratan su título al montar sin cambiar el draft. Faltan pruebas HTTP/UI completas del picker y round-trip de persistencia contra PostgreSQL y MongoDB.
+- **Última actualización:** 2026-10-19
+- **Estado:** implementado el field relationship simple y polimórfico, `hasMany`, validación de referencias y filtros, persistencia por adapter, populate con control de lectura y picker Admin con búsqueda, dropdown y tags arrastrables para collections y globals. Las selecciones ID-only del form de edición hidratan su título al montar sin cambiar el draft. Faltan pruebas HTTP/UI completas del picker y round-trip de persistencia contra PostgreSQL y MongoDB.
 - **Prerrequisitos:** `../common/spec.md` y `../../queries/depth/spec.md`.
 - **Relacionado:** la relación inversa `join` se documenta en `../join/`.
 
@@ -72,7 +72,8 @@ El cliente no recibe funciones ejecutables de configuración. El endpoint Admin 
 - `FieldRenderer` usa `RelationshipField.svelte`, que presenta las referencias seleccionadas por título (`useAsTitle` cuando está disponible) y recurre al ID.
 - Si el documento de edición trae únicamente IDs (por ejemplo, porque el field declara `maxDepth: 0`), `RelationshipField` consulta al montar el endpoint Admin con los refs seleccionados y presenta `selectedDocs`; el draft conserva los IDs. Access/filter siguen aplicándose y, si el destino no es legible, el UI mantiene el ID como fallback.
 - El picker funciona tanto en campos de collections como de globals; el endpoint recibe el propietario explícito y resuelve el field en la configuración correspondiente.
-- El picker incluye búsqueda, selección single/multi, selector de colección para destinos polimórficos y controles para quitar/reordenar. `admin.isSortable: false` desactiva el reordenamiento.
+- El picker presenta las selecciones como tags con edición en pestaña nueva y acción para quitar. `hasMany` permite reordenar por drag-and-drop (y con Alt+↑/↓ al enfocar un tag); `admin.isSortable: false` desactiva el reordenamiento.
+- El caret abre un dropdown flotante con búsqueda y selección single/multi; los documentos seleccionados no aparecen entre las opciones. En destinos polimórficos permite elegir la colección activa. El botón `+` abre `/admin/c/{colección}/create` en una pestaña nueva.
 - `POST /api/admin/relationship-field/options` devuelve destinos/opciones y títulos, aplica `filterOptions`/`sortOptions`, y usa Local API con `overrideAccess: false` para proteger candidatos y referencias seleccionadas.
 - El picker envía referencias como IDs simples o `{ relationTo, value }`; el server vuelve a validar existencia y filtros al guardar.
 - **Cobertura pendiente:** no hay pruebas automatizadas HTTP/UI del ciclo completo del picker (incluyendo búsqueda, filtros, orden y permisos).
@@ -111,7 +112,9 @@ Un valor polimórfico single es `{ relationTo: 'images', value: 'document-id' }`
 - [x] `filterOptions` aplicado a la lista de candidatos y validado al escribir.
 - [x] Populate simple/polimórfico con depth, maxDepth, selección y `access.read`.
 - [x] Hidratar al montar los labels de referencias ID-only en edición sin cambiar la forma del valor persistido; mantener fallback al ID si el destino no es legible.
-- [x] Picker Admin con búsqueda, selección single/multi, destino polimórfico y reordenamiento opcional.
+- [x] Picker Admin con búsqueda en dropdown, selección single/multi, selector polimórfico y filtrado de las opciones ya seleccionadas.
+- [x] Mostrar relaciones como tags con edición en pestaña nueva, quitar selección y reordenamiento drag-and-drop opcional; respetar `admin.isSortable: false`.
+- [x] Botón `+` para crear un documento en la colección activa en una pestaña nueva.
 - [x] Resolver el propietario del field en collections o globals y cubrir con prueba HTTP una relación configurada en un global.
 - [x] Prueba runtime/config (`scripts/relationship-runtime-test.ts`) para config, casting, tipos PostgreSQL, referencias simples/polimórficas, filtros, referencias inválidas/nested y populate con acceso permitido/denegado.
 - [ ] Cobertura HTTP/UI completa del endpoint/picker para búsqueda, permisos, filtros, sorting, multi-select y callbacks (hay una regresión HTTP del propietario global en `scripts/endpoints-test.ts`).

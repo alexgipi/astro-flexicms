@@ -2,8 +2,8 @@
 
 Checklist contrastado con la implementación actual. El contrato está en `spec.md`.
 
-- **Última actualización:** 2026-10-12
-- **Estado:** ✅ Relationship simple/polimórfico, picker Admin e hidratación ID-only implementados; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
+- **Última actualización:** 2026-10-19
+- **Estado:** ✅ Picker Admin actualizado a tags con dropdown, creación/edición en pestaña nueva y drag-and-drop; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
 
 ## Fase 1 — Tipo y configuración
 
@@ -41,7 +41,10 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 - [x] Mostrar títulos (`useAsTitle` si está configurado) incluso para objetos que ya llegan populados, sin esperar a abrir el picker; fallback al ID.
 - [x] En edición, hidratar los títulos de relaciones ID-only al montar vía `selectedDocs`, sin mutar los IDs del draft y respetando access/filtros.
 - [x] Implementar selección single/multi y destino para fields polimórficos.
-- [x] Implementar quitar y reordenar elementos; respetar `admin.isSortable: false`.
+- [x] Mostrar selecciones como tags con edición en pestaña nueva y acción de quitar.
+- [x] Reordenar tags con drag-and-drop y alternativa de teclado; respetar `admin.isSortable: false` sin mostrar flechas.
+- [x] Sustituir el modal por dropdown con caret; ocultar de las opciones los documentos ya seleccionados.
+- [x] Añadir botón `+` que abre la ruta de creación de la colección activa en una pestaña nueva.
 - [x] Serializar valores seleccionados en forma simple o `{ relationTo, value }`.
 - [x] Resolver el owner del picker como collection o global y añadir regresión HTTP con relación en `site_settings`.
 - [ ] Añadir pruebas HTTP del endpoint: búsqueda, sorting, filtros estáticos/callback y denegación de acceso.
@@ -54,4 +57,5 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 - [x] Incorporar el runtime test como `pnpm test:relationship`.
 - [x] Cubrir por HTTP la carga de opciones y la hidratación de una selección para un relationship perteneciente a un global (`scripts/endpoints-test.ts`).
 - [x] Añadir check SSR estático del flujo de hidratación ID-only (`scripts/relationship-field-hydration-check.ts`).
+- [x] Ampliar el check del componente para dropdown, filtrado de seleccionados, reorder draggable y enlaces de editar/crear.
 - [ ] Añadir cobertura de integración del endpoint/picker y de ambos adapters de base de datos.
