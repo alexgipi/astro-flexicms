@@ -9,7 +9,7 @@ const pickerEffectStart = source.indexOf("$effect(() => {\n\t\tif (!dropdownOpen
 const hydrationBlock = source.slice(hydrationStart, pickerEffectStart);
 
 assert.ok(source.includes("fetch('/api/admin/relationship-field/options'"), 'hidrata usando el endpoint Admin existente');
-assert.ok(source.includes('selected: unresolved'), 'solicita solo las relaciones seleccionadas sin título');
+assert.ok(source.includes('selected: unresolved'), 'solicita referencias seleccionadas sin título o metadata de edición');
 assert.ok(source.includes('hydratedDocs = next'), 'guarda los docs para presentación sin mutar el draft');
 assert.ok(source.includes("return hydratingRefs[key] ? 'Cargando…' : ref.id"), 'usa ID como fallback si no puede leer el documento');
 assert.ok(hydrationBlock.length > 0 && !hydrationBlock.includes('oninput('), 'la hidratación visual no modifica el ID del draft');
@@ -17,7 +17,10 @@ assert.ok(source.includes('class="rf-dropdown"') && source.includes('rf-caret'),
 assert.ok(source.includes('class="rf-input-trigger"') && source.includes('onclick={togglePicker}'), 'el área de entrada también abre el dropdown');
 assert.ok(source.includes('!isSelected({ relationTo: target, id: docId })'), 'oculta del dropdown los documentos ya seleccionados');
 assert.ok(source.includes('draggable={hasMany && sortable && !disabled}') && source.includes('ondrop={(event) => onDrop(event, index)}'), 'permite reordenar tags con drag and drop');
-assert.ok(source.includes('`/admin/c/${encodeURIComponent(target)}/create`'), 'el botón + crea en la colección activa');
-assert.ok(source.includes('target="_blank"') && source.includes('aria-label={`Editar ${title} en una pestaña nueva`}'), 'el icono de editar abre el documento en otra pestaña');
+assert.ok(source.includes('targetCollection: targetSlug') && source.includes("action: 'create'"), 'el botón + abre create de la colección activa en el drawer');
+assert.ok(source.includes('class="rf-create"') && source.includes('onclick={openCreate}'), 'el botón + se conecta al formulario embebido');
+assert.ok(source.includes("action: 'edit'") && source.includes('onclick={(event) => openEdit(ref, event, index)}'), 'el icono Edit abre el target seleccionado en el drawer');
+assert.ok(source.includes('selectedDocsEditable') && source.includes('item.canEdit === true'), 'la UI refleja el permiso de edición autorizado por servidor');
+assert.ok(!source.includes('target="_blank"') && !source.includes('/admin/c/${encodeURIComponent(target)}/create'), 'relationship ya no navega a otra pestaña para editar/crear');
 assert.ok(!source.includes('<dialog') && !source.includes('Cambiar selección') && !source.includes('Mover hacia arriba'), 'no conserva el modal ni las flechas de orden');
 console.log('RelationshipField hydration and picker checks passed.');

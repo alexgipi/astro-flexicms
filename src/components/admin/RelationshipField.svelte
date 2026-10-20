@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
 
 	interface Target {
 		slug: string;
 		label: string;
+		canCreate?: boolean;
 	}
 
 	interface RelationshipRef {
@@ -15,7 +17,7 @@
 	interface OptionsResponse {
 		targets: Target[];
 		docs: Record<string, unknown>[];
-		selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown> }>;
+		selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown>; canEdit?: boolean }>;
 	}
 
 	interface Props {
@@ -30,6 +32,7 @@
 		disabled: boolean;
 		ownerCollection: string;
 		ownerGlobal?: string;
+		openFormDrawer?: OpenFormDrawer;
 		oninput: (path: string, value: unknown) => void;
 	}
 
@@ -45,10 +48,12 @@
 		disabled,
 		ownerCollection,
 		ownerGlobal = '',
+		openFormDrawer = undefined,
 		oninput,
 	}: Props = $props();
 
 	let targets = $state<Target[]>([]);
+	let targetOptionsLoaded = $state(false);
 	let docs = $state<Record<string, unknown>[]>([]);
 	let hydratedDocs = $state<Record<string, Record<string, unknown>>>({});
 	let hydrationAttempted = $state<Record<string, boolean>>({});
@@ -78,7 +83,6 @@
 		const docId = idFrom(doc.id);
 		return docId !== undefined && !isSelected({ relationTo: target, id: docId });
 	}));
-	const createHref = $derived(target ? `/admin/c/${encodeURIComponent(target)}/create` : undefined);
 	const pickerId = $derived(`relationship-options-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`);
 	const selected = $derived.by(() => {
 		const items = hasMany
@@ -220,6 +224,12 @@
 		return hydratedDocs[refKey(ref)] ?? populatedDoc(ref) ?? docs.find((doc) => idFrom(doc.id) === ref.id && target === ref.relationTo);
 	}
 
+	function canEdit(ref: RelationshipRef): boolean {
+		return !hydrationAttempted[refKey(ref)] || selectedDocsEditable[refKey(ref)] === true;
+	}
+
+	let selectedDocsEditable = $state<Record<string, boolean>>({});
+
 	function selectedTitle(ref: RelationshipRef): string {
 		const key = refKey(ref);
 		const title = docTitle(selectedDoc(ref), '', ref.relationTo);
@@ -241,13 +251,73 @@
 		searchElement?.focus();
 	}
 
+	function rememberDoc(ref: RelationshipRef, doc: Record<string, unknown>) {
+		const docId = idFrom(doc.id) ?? ref.id;
+		const enriched = { ...doc };
+		if (typeof field.relationTitleFields?.[ref.relationTo] === 'string') {
+			const title = enriched[field.relationTitleFields[ref.relationTo]];
+			if (typeof title === 'string' || typeof title === 'number') enriched.__flexicmsTitle = String(title);
+		}
+		hydratedDocs = { ...hydratedDocs, [refKey({ ...ref, id: docId })]: enriched };
+	}
+
+	function openEdit(ref: RelationshipRef, event: MouseEvent, index: number) {
+		if (disabled || !openFormDrawer || !canEdit(ref)) return;
+		openFormDrawer({
+			...(ownerCollection ? { ownerCollection } : {}),
+			...(ownerGlobal ? { ownerGlobal } : {}),
+			...(id === undefined ? {} : { ownerId: String(id) }),
+			ownerMode: mode,
+			fieldPath: path,
+			fieldType: 'relationship',
+			targetCollection: ref.relationTo,
+			action: 'edit',
+			targetId: ref.id,
+			data,
+			siblingData: sibling,
+			returnFocus: event.currentTarget as HTMLElement,
+			callbacks: {
+				onSaved: (doc) => rememberDoc(ref, doc),
+				onDeleted: () => remove(index),
+			},
+		});
+	}
+
+	function openCreate(event: MouseEvent) {
+		if (disabled || !openFormDrawer || !target || targets.find((item) => item.slug === target)?.canCreate !== true) return;
+		const targetSlug = target;
+		openFormDrawer({
+			...(ownerCollection ? { ownerCollection } : {}),
+			...(ownerGlobal ? { ownerGlobal } : {}),
+			...(id === undefined ? {} : { ownerId: String(id) }),
+			ownerMode: mode,
+			fieldPath: path,
+			fieldType: 'relationship',
+			targetCollection: targetSlug,
+			action: 'create',
+			data,
+			siblingData: sibling,
+			returnFocus: event.currentTarget as HTMLElement,
+			callbacks: {
+				onCreated: (doc) => {
+					const docId = idFrom(doc.id);
+					if (!docId) return;
+					const ref = { relationTo: targetSlug, id: docId };
+					rememberDoc(ref, doc);
+					emitRefs(hasMany ? [...selected, ref] : [ref]);
+				},
+			},
+		});
+	}
+
 	// Edit forms can intentionally request `depth: 0` (or set `maxDepth: 0`).
 	// Hydrate only the selected labels for display; keep the draft as IDs.
 	$effect(() => {
 		const attemptedSnapshot = untrack(() => hydrationAttempted);
 		const loadingSnapshot = untrack(() => hydratingRefs);
 		const unresolved = selected.filter((ref) =>
-			!docTitle(selectedDoc(ref), '', ref.relationTo).trim() && !attemptedSnapshot[refKey(ref)],
+			(!docTitle(selectedDoc(ref), '', ref.relationTo).trim() || selectedDocsEditable[refKey(ref)] === undefined)
+				&& !attemptedSnapshot[refKey(ref)],
 		);
 		if (unresolved.length === 0) return;
 
@@ -288,11 +358,16 @@
 				const payload = await response.json() as OptionsResponse;
 				if (!response.ok || controller.signal.aborted) return;
 				const next = { ...hydratedDocs };
+				const nextEditable = { ...selectedDocsEditable };
 				for (const item of payload.selectedDocs ?? []) {
 					const docId = idFrom(item.doc?.id);
-					if (docId) next[`${item.relationTo}:${docId}`] = item.doc;
+					if (docId) {
+						next[`${item.relationTo}:${docId}`] = item.doc;
+						nextEditable[`${item.relationTo}:${docId}`] = item.canEdit === true;
+					}
 				}
 				hydratedDocs = next;
+				selectedDocsEditable = nextEditable;
 			})
 			.catch(() => {
 				// A missing/denied selection remains represented by its ID below.
@@ -306,7 +381,7 @@
 	});
 
 	$effect(() => {
-		if (!dropdownOpen) return;
+		if (!dropdownOpen && targetOptionsLoaded) return;
 		const controller = new AbortController();
 		const requestTarget = target;
 		const requestSearch = search;
@@ -325,6 +400,7 @@
 				operation: mode === 'create' ? 'create' : 'update',
 				...(id === undefined ? {} : { id }),
 				...(requestTarget ? { relationTo: requestTarget } : {}),
+				includeDocs: dropdownOpen,
 				...(requestSearch ? { search: requestSearch } : {}),
 				selected: requestSelected,
 			}),
@@ -339,13 +415,19 @@
 				if (!response.ok) throw new Error(payload.message ?? payload.error ?? firstError ?? 'No se pudieron cargar las opciones.');
 				if (controller.signal.aborted) return;
 				targets = payload.targets ?? [];
+				targetOptionsLoaded = true;
 				docs = payload.docs ?? [];
-				const nextHydrated: Record<string, Record<string, unknown>> = {};
+			const nextHydrated: Record<string, Record<string, unknown>> = {};
+			const nextEditable: Record<string, boolean> = {};
 				for (const item of payload.selectedDocs ?? []) {
 					const docId = idFrom(item.doc?.id);
-					if (docId) nextHydrated[`${item.relationTo}:${docId}`] = item.doc;
+					if (docId) {
+						nextHydrated[`${item.relationTo}:${docId}`] = item.doc;
+						nextEditable[`${item.relationTo}:${docId}`] = item.canEdit === true;
+					}
 				}
 				hydratedDocs = nextHydrated;
+				selectedDocsEditable = nextEditable;
 				error = '';
 			})
 			.catch((cause: unknown) => {
@@ -389,6 +471,7 @@
 							<li
 								class="rf-tag"
 								class:rf-dragging={draggingIndex === index}
+								class:disabled={disabled}
 								draggable={hasMany && sortable && !disabled}
 								tabindex={hasMany && sortable && !disabled ? 0 : undefined}
 								aria-label={title}
@@ -400,16 +483,16 @@
 								onkeydown={(event) => onTagKeydown(event, index)}
 							>
 								<span class="rf-tag-title" title={polymorphic ? `${title} · ${collectionLabel}` : title}>{title}</span>
-								<a
-									class="rf-icon-button"
-									href={`/admin/c/${encodeURIComponent(ref.relationTo)}/${encodeURIComponent(ref.id)}`}
-									target="_blank"
-									rel="noopener noreferrer"
-									aria-label={`Editar ${title} en una pestaña nueva`}
-									title="Editar documento"
-								>
-									<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2 13.8 5.2M2.5 13.5l2.7-.5 7.7-7.7a1.4 1.4 0 0 0-2-2l-7.7 7.7-.7 2.5Z"/><path d="M8.5 13.5h5"/></svg>
-								</a>
+					<button
+						type="button"
+						class="rf-icon-button"
+						disabled={disabled || !openFormDrawer || !canEdit(ref)}
+						aria-label={`Editar ${title}`}
+						title="Editar documento"
+						onclick={(event) => openEdit(ref, event, index)}
+					>
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2 13.8 5.2M2.5 13.5l2.7-.5 7.7-7.7a1.4 1.4 0 0 0-2-2l-7.7 7.7-.7 2.5Z"/><path d="M8.5 13.5h5"/></svg>
+					</button>
 								<button
 									type="button"
 									class="rf-icon-button rf-remove"
@@ -485,8 +568,8 @@
 				</div>
 			{/if}
 		</div>
-		{#if createHref}
-			<a class="rf-create" href={createHref} target="_blank" rel="noopener noreferrer" aria-label={`Crear documento en ${targets.find((item) => item.slug === target)?.label ?? target}`} title="Crear documento relacionado">+</a>
+		{#if target && targets.find((item) => item.slug === target)?.canCreate}
+			<button type="button" class="rf-create" disabled={disabled || !openFormDrawer} onclick={openCreate} aria-label={`Crear documento en ${targets.find((item) => item.slug === target)?.label ?? target}`} title="Crear documento relacionado">+</button>
 		{/if}
 	</div>
 	{#if error && !dropdownOpen}<p class="rf-error" role="alert">{error}</p>{/if}
@@ -500,8 +583,17 @@
 	.rf-control { display: flex; align-items: center; box-sizing: border-box; min-height: 2.5rem; width: 100%; padding: 0.2rem 0.35rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.35rem) 0 0 var(--admin-radius-md, 0.35rem); background: var(--admin-bg); color: var(--admin-fg); }
 	.rf-control:focus-within, .rf-control.rf-open { border-color: var(--admin-accent); box-shadow: 0 0 0 1px var(--admin-accent); z-index: 1; }
 	.rf-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
-	.rf-tag { display: inline-flex; align-items: center; gap: 0.15rem; max-width: 100%; min-width: 0; padding: 0.1rem 0.2rem 0.1rem 0.45rem; border: 1px solid var(--admin-border); border-radius: 0.25rem; background: var(--admin-bg-subtle, #f3f4f6); color: var(--admin-fg); font-size: 0.8rem; cursor: grab; }
-	.rf-tag:active { cursor: grabbing; }
+	.rf-tag { display: inline-flex; align-items: center; gap: 0.15rem; max-width: 100%; min-width: 0; padding: 0.1rem 0.2rem 0.1rem 0.45rem; border: 1px solid var(--admin-border); border-radius: 0.25rem; background: var(--admin-bg-subtle, #f3f4f6); color: var(--admin-fg); font-size: 0.8rem;}
+	.rf-tag[draggable="true"] {
+	    cursor: grab;
+		&:active {
+		    cursor: grabbing;
+		}
+	}
+	.rf-tag.disabled {
+	    opacity: 0.45;
+        cursor: not-allowed;
+	}
 	.rf-tag:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 1px; }
 	.rf-tag.rf-dragging { opacity: 0.45; }
 	.rf-tag-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -7,6 +7,7 @@ import { createHookContext } from '../../../../lib/hooks/context';
 import { getFlexicms } from '../../../../lib/local-api';
 import { jsonError } from '../../../../lib/api/errors';
 import { handleLocalError } from '../../../../lib/local-api/errors';
+import { buildAccessRequest, resolveAccess } from '../../../../lib/access';
 
 export const prerender = false;
 
@@ -111,6 +112,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	const flexicms = getFlexicms();
 	const context = createHookContext();
 	const operation = body.operation;
+	const ownerReq = buildAccessRequest(owner, user, flexicmsConfig, context, flexicms);
+	const ownerFieldAccess = await resolveAccess({
+		owner: field,
+		operation,
+		req: ownerReq,
+		siblingData: record(body.siblingData) ?? undefined,
+	});
+	const ownerFieldCanUse = ownerFieldAccess === true;
 	const data = record(body.data) ?? {};
 	const siblingData = record(body.siblingData) ?? data;
 	const search = typeof body.search === 'string' ? body.search.trim().slice(0, 100) : undefined;
@@ -150,13 +159,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	}
 
 	try {
-		const targets = targetSlugs.flatMap((slug) => {
+		const targetResults = await Promise.all(targetSlugs.map(async (slug) => {
 			const targetCollection = flexicmsConfig.collections.find((collection) => collection.slug === slug);
-			return targetCollection ? [{ slug, label: targetCollection.label }] : [];
-		});
+			if (!targetCollection) return null;
+			const targetReq = buildAccessRequest(targetCollection, user, flexicmsConfig, context, flexicms);
+			const createAccess = await resolveAccess({ owner: targetCollection, operation: 'create', req: targetReq });
+			return { slug, label: targetCollection.label, canCreate: ownerFieldCanUse && createAccess === true };
+		}));
+		const targets = targetResults.filter((target): target is NonNullable<typeof target> => target !== null);
 		let docs: Record<string, unknown>[] = [];
 
-		if (requestedTarget) {
+		if (requestedTarget && body.includeDocs !== false) {
 			const targetFilter = await filterFor(requestedTarget);
 			if (targetFilter !== false) {
 				const result = await flexicms.find({
@@ -176,7 +189,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			}
 		}
 
-		const selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown> }> = [];
+		const selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown>; canEdit: boolean }> = [];
 		for (const ref of selected) {
 			if (!targetSlugs.includes(ref.relationTo)) continue;
 			try {
@@ -206,7 +219,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
 					});
 					if (match.docs.length === 0) continue;
 				}
-				selectedDocs.push({ relationTo: ref.relationTo, doc: titleFor(ref.relationTo, doc) });
+				const targetCollection = getRawCollection(flexicmsConfig, ref.relationTo);
+				let canEdit = false;
+				if (targetCollection) {
+					const targetReq = buildAccessRequest(targetCollection, user, flexicmsConfig, context, flexicms);
+					const updateAccess = await resolveAccess({ owner: targetCollection, operation: 'update', req: targetReq, id: ref.id, doc });
+					canEdit = ownerFieldCanUse && updateAccess === true;
+				}
+			selectedDocs.push({ relationTo: ref.relationTo, doc: titleFor(ref.relationTo, doc), canEdit });
 			} catch {
 				// Selected documents outside the caller's read access stay undisclosed.
 			}
