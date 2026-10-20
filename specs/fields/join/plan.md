@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-10-10
-- **Estado:** ✅ Implementado y verificado; Drawer inline diferido
+- **Última actualización:** 2026-10-20
+- **Estado:** ✅ Local API y prefill contextual implementados y verificados; ⚠️ Admin actual conserva Type/enlaces; drawer, Edit y tabla sin Type especificados en `specs/admin/form-drawer/`, pendientes de implementación.
 - **Prerrequisitos:** infraestructura común, `relationship` (lado directo), capa de queries + auth y Local API (G2).
 
 ## Estado actual (implementado)
@@ -23,6 +23,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G6 | Admin: tabla read-only (Type, `defaultColumns`, `allowCreate`, `disableRowTypes`) | R6 | Admin ✔ |
 | G7 | Columnas relación renderizan `useAsTitle`; globals admin SSR; populate sin secrets | R6 | Admin+seguridad ✔ |
 | G8 | Crear un documento desde `allowCreate` debe preseleccionar la relación `on` con el ID del padre persistido, validando el contexto server-side | R6 | Implementado ✔ |
+| G9 | Reemplazar Type/enlaces por columnas de datos + Edit; create/edit en drawer y refresh inline | `specs/admin/form-drawer/` | Contrato definido; pendiente |
 
 ## Enfoque implementado
 
@@ -41,9 +42,9 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 3. ✔ Resolución en read con paginación y acceso.
 4. ✔ Parity shape/options (R5) + Admin tabla y creación contextual (R6).
 
-## Fuera de alcance (diferido)
+## Brechas pendientes
 
-- **Drawer inline de creación**: requiere `GET /api/admin/form-meta`, `DocForm` en modo `embedded` y refresh del Join. El flujo actual conserva la ruta de create en una pestaña nueva y prellena la relación.
+- **Drawer inline y edición**: definidos en `specs/admin/form-drawer/`; falta resolver el formulario destino con access, embebido sin navegación y refresco del Join. El runtime actual conserva enlaces/ruta standalone hasta completar esa implementación.
 
 ## Riesgos (mitigación aplicada)
 

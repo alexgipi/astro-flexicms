@@ -19,23 +19,24 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-62 specs en 13 áreas:
+64 specs en 14 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
-| [admin](admin/) | 9 | ✅ 7 completadas; ⚠️ 1 con QA visual pendiente; 📐 1 propuesta |
+| [admin](admin/) | 10 | ✅ 7 completadas; ⚠️ 1 con QA visual pendiente; 📐 2 propuestas |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
-| [database](database/) | 1 | ⚠️ 5/17 opciones del adapter Postgres |
+| [database](database/) | 1 | ⚠️ 6/17 opciones del adapter Postgres; `migrationDir` parcial; `versionsSuffix` implementado |
 | [email](email/) | 1 | ✅ 100% implementado |
 | [ecommerce](ecommerce/) | 1 | ✅ Modelo Payload, selector Admin y título dinámico implementados |
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
-| [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + `duplicate` + `findDistinct`; ⚠️ sin regresión específica de field access para `findDistinct`; pendientes i18n/locks/permissions/tipos |
+| [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave; pendientes i18n/locks/permissions/tipos |
 | [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
-| [rest-api](rest-api/) | 1 | ✅ 35/36 (97%) |
+| [rest-api](rest-api/) | 1 | ✅ 35/36 del contrato previo + rutas Versions/Drafts/Autosave; pendientes i18n y HTTP E2E de Versions |
 | [upload](upload/) | 3 | ⚠️ Core local + `@flexicms/storage-s3` implementados; quedan otros adapters cloud y `put` con streams |
+| [versions](versions/) | 1 | ⚠️ Runtime/UI base V1–V8 implementados; cierre de verificación parcial; GraphQL diferido |
 
 ## Detalle
 
@@ -52,11 +53,12 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [admin/dashboard](admin/dashboard/) | ✅ Shell del admin | — | `pnpm test:ssr` |
 | [admin/auth](admin/auth/) | ✅ Login/logout/forgot/reset/verify + guard | — | `pnpm test:auth-hooks` |
 | [admin/first-user-setup](admin/first-user-setup/) | 📐 Propuesta; pendiente de implementación | Ruta `/admin/setup`, creación segura y atómica del primer usuario | Tests de bootstrap (pendientes) |
-| [admin/collection-list](admin/collection-list/) | ✅ Tabla configurable | — | `pnpm test:ssr` |
-| [admin/collection-list-server-data](admin/collection-list-server-data/) | ✅ SSR-first, sin flicker | — | `pnpm test:ssr` |
+| [admin/collection-list](admin/collection-list/) | ✅ Tabla configurable, placeholders `<No {label}>` y lectura del snapshot draft activo | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |
+| [admin/collection-list-server-data](admin/collection-list-server-data/) | ✅ SSR-first, sin flicker; snapshot activo cuando Drafts está habilitado | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |
 | [admin/collection-search](admin/collection-search/) | ✅ `?search=` deep-linked | — | `pnpm test:ssr` |
 | [admin/collection-form](admin/collection-form/) | ✅ create/edit/delete/duplicate | `condition`/`validate` anidados | `pnpm test:ssr`, `pnpm test:access` |
 | [admin/collection-form-toasts](admin/collection-form-toasts/) | ✅ Svelte Sonner en `DocForm`; éxitos y errores globales como toast | — | `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` |
+| [admin/form-drawer](admin/form-drawer/) | 📐 Propuesta de drawers inline para `relationship`/`join`, edición, creación contextual y drafts | Implementación completa, seguridad, refresco Join y QA visual/teclado | Tests de Admin/fields, `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` (pendientes) |
 | [admin/field-sidebar](admin/field-sidebar/) | ⚠️ Implementado; pendiente QA visual en navegador | `admin.position?: 'main' \| 'sidebar'` en formularios de colección | `pnpm test:admin-field-sidebar`, `pnpm test:ssr`, `pnpm typecheck`, `pnpm build`; QA visual pendiente |
 
 ### authentication
@@ -70,7 +72,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [database/postgres-adapter](database/postgres-adapter/) | ⚠️ 5/17 opciones + sistema de migraciones | `schemaName`, `*Suffix`, `readReplicas`, `blocksAsJSON` (varios diferidos) | `pnpm db:migrate-timestamps`, `pnpm db:migrate-hasmany-arrays` |
+| [database/postgres-adapter](database/postgres-adapter/) | ⚠️ 6/17 opciones + sistema de migraciones | `migrationDir` parcial; otros `*Suffix`, `schemaName`, `readReplicas`, `blocksAsJSON` | `pnpm test:versions:adapter`, `pnpm db:migrate-timestamps`, `pnpm db:migrate-hasmany-arrays` |
 
 ### email
 
@@ -82,7 +84,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [product-variations](ecommerce/product-variations/) | ✅ Slugs/fields Payload, selector Svelte con bootstrap SSR, título derivado en vivo y validación; migración probada con adapter transaccional | Fuera de alcance: matriz inline, checkout, inventario transaccional y versions; `title` read-only por diseño | `pnpm run test:product-variations`, `pnpm run test:join-create-prefill`, `pnpm run test:ssr`, `pnpm run typecheck`, `pnpm run build`, `pnpm run db:migrate-product-variations` |
+| [product-variations](ecommerce/product-variations/) | ✅ Slugs/fields Payload, selector Svelte con bootstrap SSR, título derivado en vivo y validación; drafts incompletos hasta Publish (`drafts.validate` permite modo estricto); migración probada con adapter transaccional | Fuera de alcance: matriz inline, checkout, inventario transaccional y versions; `title` read-only por diseño | `pnpm run test:product-variations`, `pnpm run test:join-create-prefill`, `pnpm run test:ssr`, `pnpm run typecheck`, `pnpm run build`, `pnpm run db:migrate-product-variations` |
 
 ### fields
 
@@ -90,7 +92,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [fields/common](fields/common/) | ✅ Infraestructura común (23 tipos, `condition`/`validate`/`defaultValue`, hooks, `access` recursivo) | Layout (`width`), `localized`, `virtual`, `admin.components.*`, `condition` anidada | `pnpm test:fields:option2`, `pnpm test:select`, `pnpm test:admin-field-sidebar` |
 | [fields/text](fields/text/) | ✅ Banco de pruebas | `hasMany`, layout | `pnpm test:oleada:a` |
-| [fields/slug](fields/slug/) | ✅ Nativo (Opción 2); edit respeta flag guardado y defaults | Cobertura E2E de PATCH y colisión `unique` | `pnpm test:fields:option2`, `pnpm test:local-api` |
+| [fields/slug](fields/slug/) | ✅ Nativo (Opción 2); edit respeta flag guardado/defaults y `disableUnique` limpia índices únicos legados | Cobertura E2E de PATCH y colisión `unique` | `pnpm test:fields:option2`, `pnpm test:local-api`, `pnpm test:versions:adapter` |
 | [fields/checkbox](fields/checkbox/) | ✅ | — | `pnpm test:oleada:a` |
 | [fields/number](fields/number/) | ✅ `min`/`max` | `hasMany` (UI y validación per-ítem) | `pnpm test:oleada:a` |
 | [fields/date](fields/date/) | ✅ Casting, ISO 8601 y validación | `admin.date` y picker configurable | `pnpm test:oleada:a` |
@@ -101,18 +103,18 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/select](fields/select/) | ✅ single + `hasMany` | `isSearchable` (documentado, sin UI) | `pnpm test:oleada:a` |
 | [fields/point](fields/point/) | ✅ Con capa geo | — | `pnpm test:geo` |
 | [fields/upload](fields/upload/) | ✅ Tipo, persistencia, picker/modal | Tipos requeridos complejos (bloqueados por diseño) | `pnpm test:upload-field*` |
-| [fields/relationship](fields/relationship/) | ✅ Simple/polimórfica + picker Admin para collections/globals; hidrata labels ID-only al editar | Cobertura HTTP/UI completa, round-trip PG/Mongo, migración simple→polimórfica | `pnpm test:relationship`, `pnpm test:endpoints` |
+| [fields/relationship](fields/relationship/) | ✅ Simple/polimórfica + picker Admin de tags, dropdown y drag-and-drop; hidrata labels ID-only al editar | Cobertura HTTP/UI completa, round-trip PG/Mongo, migración simple→polimórfica | `pnpm test:relationship`, `pnpm test:endpoints` |
 | [fields/relationship/relationship-migrations](fields/relationship/relationship-migrations/) | 📐 Propuesta, no implementada | Detección de drift y migración scoped en el Admin | `pnpm db:migrate-hasmany-arrays` (global) |
 | [fields/rich-text](fields/rich-text/) | ⚠️ Editor Tiptap + persistencia JSONB + formato ProseMirror | Validación/`required`, MongoDB, `editor.features`, render fuera del Admin, integración con `blocks` | `pnpm test:richtext` |
-| [fields/array](fields/array/) | ✅ Fases 1–5 | — | `pnpm test:oleada` |
-| [fields/blocks](fields/blocks/) | ⚠️ Núcleo + `blockReferences`/`filterOptions` | Fase 6 (nodo `block` embebido en `richText`), validación manual de la UI | `pnpm test:oleada` |
+| [fields/array](fields/array/) | ✅ Fases 1–5; arrays vacíos JSONB preservan `[]` | — | `pnpm test:oleada`, `pnpm test:versions:adapter` (PostgreSQL) |
+| [fields/blocks](fields/blocks/) | ⚠️ Núcleo + `blockReferences`/`filterOptions`; `[]` persiste como array JSONB y `{}` legado se normaliza | Fase 6 (nodo `block` embebido en `richText`), validación manual de la UI | `pnpm test:versions:drafts`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:oleada` |
 | [fields/group](fields/group/) | ✅ | — | `pnpm test:oleada` |
 | [fields/tabs](fields/tabs/) | ⚠️ Núcleo implementado | UI fina de pestañas | `pnpm test:oleada` |
 | [fields/row](fields/row/) | ✅ Transparente a datos | Suma exacta de `width` = 100% (UI fina) | `pnpm test:oleada` |
 | [fields/collapsible](fields/collapsible/) | ✅ Transparente a datos | — | `pnpm test:oleada` |
 | [fields/ui](fields/ui/) | ⚙️ HTML allowlist y link HTTPS declarativo implementados | QA manual del link en navegador | `pnpm test:fields:option2` |
-| [fields/join](fields/join/) | ✅ Local API, tabla Admin y prefill contextual al crear desde Join | Drawer inline (diferido) | `pnpm run test:join-create-prefill`, `pnpm test:joins`, `pnpm run typecheck`, `pnpm run build` |
-| [fields/default-fields](fields/default-fields/) | ⚠️ `id`/`createdAt`/`updatedAt`/auth/upload | `deletedAt` (trash) y `_status` (drafts): sin features que las respalden | `pnpm test:local-api` |
+| [fields/join](fields/join/) | ✅ Local API y prefill contextual; ⚠️ tabla Admin actual conserva Type/enlaces | Drawer inline, Edit y tabla sin Type especificados en `admin/form-drawer`; implementación pendiente | `pnpm run test:join-create-prefill`, `pnpm test:joins`, `pnpm run typecheck`, `pnpm run build` |
+| [fields/default-fields](fields/default-fields/) | ⚠️ `id`/timestamps/auth/upload + `_status` con Drafts implementados | `deletedAt` (trash); custom ID diferido | `pnpm test:fields:option2`, `pnpm test:versions:config` |
 
 ### hooks
 
@@ -128,7 +130,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [local-api](local-api/) | ✅ CRUD, `joins`, uploads (`file`/`filePath`, `removeUploadFile`), `duplicate`/`duplicateFromID` y `findDistinct` | i18n, `overrideLock`, `permissions` en `auth`, tipos generados; regresión de field access para `findDistinct` sin fixture activo | `pnpm test:local-api` |
+| [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct y Versions/Drafts/Autosave | i18n, `overrideLock`, `permissions` en `auth`, tipos generados; falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts` |
 
 ### plugins
 
@@ -156,7 +158,13 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [rest-api](rest-api/) | ✅ 35/36 (97%) | `locale`/`fallback-locale` (requieren i18n) | `pnpm test:endpoints`, `pnpm test:method-override`, `pnpm test:http` |
+| [rest-api](rest-api/) | ✅ 35/36 del contrato previo + rutas Versions/Drafts/Autosave | HTTP E2E específico Versions; `locale`/`fallback-locale` requieren i18n | `pnpm test:endpoints`, `pnpm test:method-override`, `pnpm test:http`; parser `pnpm test:versions:rest` |
+
+### versions
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` bloqueado por aserción ajena a Versions en `scripts/oleada-blocks-check.ts`; jobs para `schedulePublish`, i18n para `localizeStatus` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
 
 ### upload
 
@@ -171,8 +179,8 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 Estas features bloquean requisitos ya marcados como pendientes en varias specs. No tienen aún un `spec.md` propio:
 
 - **i18n / localización** — desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos, `localesSuffix`, `addLocalesToRequestFromData` con `req.locale` real.
-- **Versions** — `readVersions`, `versionsSuffix`, Diff en el Admin.
-- **Drafts y trash** — `_status` y `deletedAt` (`fields/default-fields`).
+- **Trash** — `deletedAt` (`fields/default-fields`); sin spec/runtime propio todavía.
+- **Jobs queue/worker** — dependencia pendiente para ejecutar `schedulePublish` en `versions/`.
 - **Document locks** — `overrideLock` (Local API L13).
 - **GraphQL** — citado como fuera de scope en todas las specs.
 - **Generación de tipos TypeScript** — Local API L36, `typescriptSchema` (common R9).

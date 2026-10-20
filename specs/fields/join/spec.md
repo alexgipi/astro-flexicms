@@ -2,8 +2,9 @@
 
 - **Referencia:** `docs/fields/join.md` (Payload)
 - **Ámbito:** campo `join`: relación **inversa** (virtual). En lugar de guardar IDs, consulta la colección que apunta hacia este documento y devuelve los matches. No se persiste.
-- **Última actualización:** 2026-10-10
+- **Última actualización:** 2026-10-20
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/relationship/spec.md` (lado directo), capa de queries + auth, Local API y queries/pagination (parity R5).
+- **Relacionado:** [`../../admin/form-drawer/`](../../admin/form-drawer/) define la integración inline del formulario Admin.
 
 ## Contexto
 
@@ -25,7 +26,7 @@ interface JoinField extends FieldBase {
 	admin?: {
 		defaultColumns?: string[]; // columnas de la tabla (campos de `collection`)
 		allowCreate?: boolean;     // control "Nuevo {target}" (default true)
-		disableRowTypes?: boolean; // ocultar la columna Type (default false)
+		disableRowTypes?: boolean; // obsoleto: la UI ya no renderiza una columna Type
 	};
 }
 ```
@@ -44,8 +45,8 @@ interface JoinField extends FieldBase {
 | `defaultSort` | join | — | Orden de los docs (string `campo`/`-campo`, lista por comas). |
 | `maxDepth` | join | 0 | Profundidad de populate de cada resultado. |
 | `admin.defaultColumns` | join | target `admin.defaultColumns` → fallback | Columnas de la tabla Admin. |
-| `admin.allowCreate` | join | `true` | Link "Nuevo {target}" (crea en la colección objetivo). |
-| `admin.disableRowTypes` | join | `false` | Ocultar la columna Type. |
+| `admin.allowCreate` | join | `true` | Acción "Nuevo {target}" (crea en la colección objetivo). |
+| `admin.disableRowTypes` | join | obsoleto | Se acepta por compatibilidad, pero el Admin no renderiza columna Type. |
 
 ### R3 — Validación default
 
@@ -71,12 +72,12 @@ interface JoinField extends FieldBase {
 ### R6 — Admin (tabla read-only y creación relacionada)
 
 - Se resuelven los joins server-side en la página de edición (`[collection]/[id].astro`, `resolveJoins` con el user del admin), revalidando `read` del target; 403 → tabla vacía.
-- Tabla con primera columna **Type** (label de la colección objetivo, `joinTypeLabel`), salvo `admin.disableRowTypes`, y columnas efectivas: `join.admin.defaultColumns` → `target.admin.defaultColumns` → fallback del listado (auth: id/email/username+2; resto: id+3), excluyendo join/ui/hidden.
-- Link por fila al doc objetivo; `hasNextPage`/`totalDocs` se muestran con "Ver todos" (listado del target).
-- `admin.allowCreate` habilita la acción "Nuevo {target}" desde el Join. Al iniciar la creación desde un documento padre ya guardado, el Admin debe preseleccionar en el formulario hijo el ID de ese padre en el campo de relación indicado por `on`.
+- La tabla no muestra una columna fija **Type**. Sus columnas efectivas son: `join.admin.defaultColumns` → `target.admin.defaultColumns` → fallback del listado (auth: id/email/username+2; resto: id+3), excluyendo join/ui/hidden. `admin.disableRowTypes` queda obsoleto y no controla la presentación.
+- La primera columna de datos muestra el valor (por ejemplo, ID/título) y una acción **Edit** que abre el formulario del documento destino en el drawer. `hasNextPage`/`totalDocs` se muestran con "Ver todos" (listado del target).
+- `admin.allowCreate` habilita la acción "Nuevo {target}" desde el Join y abre el formulario create en el drawer. Al iniciar la creación desde un documento padre ya guardado, el Admin debe preseleccionar en el formulario hijo el ID de ese padre en el campo de relación indicado por `on`.
 - El Join no persiste una segunda relación: al guardar, la referencia se almacena únicamente en el documento hijo, en el campo `on`. En el ejemplo `product_options.values` (`collection: 'product_option_values', on: 'option'`), el formulario de `product_option_values` recibe `option = product_options.id`.
 - El contexto de creación debe resolverse y validarse en el servidor contra la configuración del Join y la relación de destino; no se debe confiar en un nombre de campo o ID arbitrarios proporcionados por el cliente. Sin ID del padre, no se ofrece la acción de crear desde el Join.
-- **Drawer inline de creación diferido:** el prefill desde la ruta normal de creación no requiere un Drawer. El Drawer y el refresh inline del Join siguen fuera de alcance (requieren `GET /api/admin/form-meta`, `DocForm` con modo `embedded` y actualización del Join tras crear).
+- **Drawer inline y refresh:** el flujo normal de la ruta de creación permanece sin cambios. El contrato del drawer de creación/edición y la actualización inline del Join está en [`../../admin/form-drawer/`](../../admin/form-drawer/); sigue pendiente de implementación.
 - `toNestedFieldMeta` no tiene config → en globals el join degrada (columna id por defecto, sin Type) sin romper.
 
 ## Ejemplos
@@ -100,7 +101,7 @@ interface JoinField extends FieldBase {
 - [x] Endpoint/read resuelve los matches con `where`, `defaultLimit`, `defaultSort` y `maxDepth`.
 - [x] Excluido de la API si `hidden` o sin permiso `read` sobre `collection`.
 - [x] Shape `{docs,hasNextPage,totalDocs?}` (R5) + options `joins` en Local API y REST (`?joins[field][prop]`), `joins: false`.
-- [x] Tabla Admin read-only con Type/`defaultColumns`/`allowCreate`/`disableRowTypes` (R6), joins resueltos en SSR.
+- [ ] Tabla Admin read-only sin Type, con `defaultColumns`, acción Edit y creación en drawer; refresh tras create/edit (detalle en `admin/form-drawer`).
 - [x] Al crear desde `admin.allowCreate`, preseleccionar server-side la relación `on` del documento hijo con el ID del padre persistido; validar el contexto y mantener una única fuente de verdad.
 
 ## Desviaciones del contrato
