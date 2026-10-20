@@ -27,6 +27,8 @@ import {
 } from "../../../../lib/uploads/runtime";
 import { relationshipID, relationshipIDs } from "../../../../lib/commerce/product-variations";
 import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "../../../../lib/commerce/variant-option-groups";
+import { injectDraftStatusField } from "../../../../lib/versions/status";
+import { normalizeVersionsConfig } from "../../../../lib/versions/config";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -42,8 +44,21 @@ let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
 let variantProductInitial: Record<string, unknown> | null = null;
 let variantTitleInitial: string | null = null;
 let generateDefaults: Record<string, boolean> = {};
+let versionsHref: string | null = null;
+let versionsCount = 0;
+let revertVersionId: string | null = null;
+let draftsEnabled = false;
+let draftsValidate = false;
+let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
 
 if (coll && id) {
+    const versionsConfig = normalizeVersionsConfig(coll, "collection");
+    draftsEnabled = versionsConfig.drafts.enabled;
+    draftsValidate = versionsConfig.drafts.validate;
+    autosaveOptions = {
+        ...versionsConfig.drafts.autosave,
+        enabled: versionsConfig.drafts.autosave.enabled && !coll.upload,
+    };
     await ensureSchema();
     const req = buildAccessRequest(coll, user, flexicmsConfig);
     const readRes = await resolveAccess({
@@ -66,6 +81,19 @@ if (coll && id) {
     }
 
     if (!notFound && doc) {
+        const persistedDocForAccess = doc;
+        if (draftsEnabled) {
+            const draftDoc = await getFlexicms().findByID({
+                collection: coll.slug,
+                id,
+                draft: true,
+                depth: 0,
+                user,
+                overrideAccess: false,
+                showHiddenFields: true,
+            });
+            if (draftDoc) doc = draftDoc;
+        }
         // fields/join admin R5: el form viaja por vida server-side (no REST), así
         // que los joins se resuelven aquí con el user del admin (acceso `read` del
         // target revalidado; 403 → join `[]`).
@@ -127,7 +155,7 @@ if (coll && id) {
         const rawColl = getRawCollection(flexicmsConfig, coll.slug);
         if (rawColl)
             meta = await buildFormMeta({
-                collection: rawColl,
+                collection: injectDraftStatusField(rawColl, "collection"),
                 user,
                 config: flexicmsConfig,
                 mode: "edit",
@@ -135,13 +163,35 @@ if (coll && id) {
                 doc,
             });
         const [updateRes, deleteRes, createRes] = await Promise.all([
-            resolveAccess({ owner: coll, operation: "update", req, id, doc }),
-            resolveAccess({ owner: coll, operation: "delete", req, id, doc }),
+            resolveAccess({ owner: coll, operation: "update", req, id, doc: persistedDocForAccess }),
+            resolveAccess({ owner: coll, operation: "delete", req, id, doc: persistedDocForAccess }),
             resolveAccess({ owner: coll, operation: "create", req }),
         ]);
         canUpdate = updateRes === true;
         canDelete = deleteRes === true;
         canDuplicate = createRes === true;
+        if (versionsConfig.enabled) {
+            const versionsAccess = await resolveAccess({ owner: coll, operation: "readVersions", req });
+            if (versionsAccess !== false) {
+                try {
+                    const history = await getFlexicms().findVersions({
+                        collection: coll.slug,
+                        where: { parent: { equals: String(id) } },
+                        limit: 1000,
+                        sort: [{ field: "updatedAt", direction: "desc" }, { field: "createdAt", direction: "desc" }],
+                        user,
+                        overrideAccess: false,
+                    });
+                    versionsHref = `/admin/c/${coll.slug}/${id}/versions`;
+                    versionsCount = history.totalDocs;
+                    if (canUpdate && draftsEnabled && persistedDocForAccess._status === "published") {
+                        revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === "published")?.id ?? null;
+                    }
+                } catch {
+                    // No exponer enlace ni contador cuando readVersions deniega.
+                }
+            }
+        }
     }
 }
 
@@ -189,6 +239,12 @@ if (coll && doc) {
             canSave={canUpdate}
             canDelete={canDelete}
             canDuplicate={canDuplicate}
+            versionsHref={versionsHref}
+            versionsCount={versionsCount}
+            draftsEnabled={draftsEnabled}
+            draftsValidate={draftsValidate}
+            autosaveOptions={autosaveOptions}
+            revertVersionId={revertVersionId}
             announce={announce}
             generate={generateDefaults}
             client:load

@@ -534,6 +534,22 @@ export function collectErrors(
 	return errors;
 }
 
+/** Extract field-path validation errors returned by a REST write response. */
+export function validationFieldErrorsFromResponse(value: unknown): Record<string, string> {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+	const rawErrors = (value as Record<string, unknown>).errors;
+	if (!Array.isArray(rawErrors)) return {};
+	const fieldErrors: Record<string, string> = {};
+	for (const item of rawErrors) {
+		if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+		const { field, message } = item as Record<string, unknown>;
+		if (typeof field === 'string' && field !== '' && typeof message === 'string') {
+			fieldErrors[field] = message;
+		}
+	}
+	return fieldErrors;
+}
+
 function walkFields(
 	fields: readonly FormFieldMeta[],
 	holder: Record<string, unknown>,

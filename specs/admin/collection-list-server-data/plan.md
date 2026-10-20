@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-12
-- **Estado:** completado (2026-09-12).
+- **Última actualización:** 2026-10-20
+- **Estado:** completado y ampliado (R6 Drafts, 2026-10-20).
 
 ## Estado actual (implementado)
 
@@ -13,6 +13,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `src/lib/collections.ts`: expone `getDb`, `ensureSchema`, `getCollection`; `src/lib/populate.ts` expone `populate(collection, docs, depth, options)`.
 - `astro.config.mjs`: `output: 'server'`, adaptador node standalone.
 - Datos: la DB se consulta con `count()` + `list()` y `populate()` (profundidad `flexicmsConfig.defaultDepth ?? 2`), el mismo camino que la API por defecto.
+- Con Drafts habilitado, el listado SSR sustituye las filas por su snapshot más reciente; los fetches de `CollectionView` envían `draft=true`. Versions sin Drafts conserva la fila principal.
 
 ## Brechas frente al contrato
 
@@ -29,6 +30,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
   - `ensureSchema()`; `where` mergeado (búsqueda + `where` opcional, con `and` como la API); sort `createdAt desc`; `count()` y `list()` con offset `(page-1)*limit`; `populate(collection, rows, flexicmsConfig.defaultDepth ?? 2)`.
   - Clamp: si `clampPage` y `page > totalPages` → `effectivePage = Math.max(1, totalPages)`; la respuesta incluye `page: effectivePage` y la meta de `paginationMeta`.
 - **G3**: `[collection].astro` llama a `listCollection` en el frontmatter y pasa `initialDocs` + meta. `CollectionView.svelte` inicializa `items`/`totalDocs`/`totalPages`/`hasPrevPage`/`hasNextPage`/`page`/`searchDraft`/`searchTerm` desde props mediante wrappers (patrón `initialPageValue()` existente; evita `state_referenced_locally`); `onMount` solo hace `restoreColumns()` + `updateUrl()`, sin `load()`. `load()` intacto para acciones posteriores.
+- **R6**: `listCollection` acepta `draft`; para colecciones con Drafts aplica `latestVersionSnapshot()` por fila antes de `populate()`. La página Astro habilita esa opción desde `normalizeVersionsConfig`; las recargas cliente adjuntan `draft=true`.
 
 ## Orden sugerido
 

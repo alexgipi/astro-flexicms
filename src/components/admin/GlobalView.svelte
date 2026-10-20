@@ -1,27 +1,45 @@
 <script lang="ts">
 	import { onMount, setContext } from 'svelte';
+	import { Toaster, toast } from 'svelte-sonner';
 	import {
 		collectErrors,
 		effectiveFields,
 		formatDraftValue,
 		serializeDraftValue,
+		validationFieldErrorsFromResponse,
 		type DraftFmt,
 	} from '../../lib/admin/field-form';
 	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/field-functions';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import { AUTOSAVE_REVISION_HEADER } from '../../lib/versions/rest';
+	import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '../../lib/versions/admin-state';
 
 	let {
 		slug,
 		label,
 		fields = [],
 		initial = null,
+		versionsHref = null,
+		versionsCount = 0,
+		draftsEnabled = false,
+		draftsValidate = false,
+		autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
+		revertVersionId = null,
+		canUpdate = true,
 	}: {
 		slug: string;
 		label: string;
 		fields: FormFieldMeta[];
 		initial?: Record<string, unknown> | null;
+		versionsHref?: string | null;
+		versionsCount?: number;
+		draftsEnabled?: boolean;
+		draftsValidate?: boolean;
+		autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
+		revertVersionId?: string | null;
+		canUpdate?: boolean;
 	} = $props();
 
 	setContext('flexicms:ownerGlobal', () => slug);
@@ -57,10 +75,19 @@
 	}
 
 	let doc = $state<Record<string, unknown>>(initial ?? {});
+	let currentVersionsCount = $state(versionsCount);
 	let draft = $state<Record<string, unknown>>(formatDraft(doc));
 	let error = $state('');
 	let message = $state('');
 	let fieldErrors = $state<Record<string, string>>({});
+	let autosaveReady = $state(false);
+	let autosaveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	let lastSavedAt = $state<string | null>(null);
+	let activeSave = $state(false);
+	let lastAutosaveFingerprint = $state('');
+	let lastFailedAutosaveFingerprint = $state('');
+	let lastPersistedFingerprint = $state('');
+	let lastAutosaveRevision = 0;
 
 	function initDraft() {
 		draft = formatDraft(doc);
@@ -70,10 +97,40 @@
 		message = '';
 	}
 
+	function toBody(): Record<string, unknown> {
+		const body: Record<string, unknown> = {};
+		for (const field of effectiveFields(fields)) body[field.name] = serializeDraftValue(field, draft[field.name]);
+		return body;
+	}
+
+	const publishUnchanged = $derived(
+		draftsEnabled && isUnchangedPublished(doc._status, toBody(), lastPersistedFingerprint),
+	);
+
+	function nextAutosaveRevision(): number {
+		lastAutosaveRevision = Math.max(Date.now() * 1000, lastAutosaveRevision + 1);
+		return lastAutosaveRevision;
+	}
+
+	async function refreshVersionsCount() {
+		if (!versionsHref) return;
+		try {
+			const response = await fetch(`/api/globals/${encodeURIComponent(slug)}/versions?limit=1`);
+			if (!response.ok) return;
+			const result: unknown = await response.json();
+			if (result && typeof result === 'object' && 'totalDocs' in result &&
+				typeof result.totalDocs === 'number') {
+				currentVersionsCount = result.totalDocs;
+			}
+		} catch {
+			// A failed count refresh must not turn a successful global save into an error.
+		}
+	}
+
 	async function load() {
 		resetMessage();
 		try {
-			const res = await fetch(`/api/globals/${slug}`);
+			const res = await fetch(`/api/globals/${slug}${draftsEnabled ? '?draft=true' : ''}`);
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			doc = (await res.json()) as Record<string, unknown>;
 			error = '';
@@ -83,32 +140,54 @@
 		}
 	}
 
-	async function save() {
+	async function save(action: 'default' | 'draft' | 'publish' | 'unpublish' | 'autosave' = 'default') {
+		const saveAction = action === 'default' && draftsEnabled ? 'publish' : action;
+		if (activeSave) return;
+		if (saveAction === 'publish' && publishUnchanged) return;
 		resetMessage();
-		const nextErrors = collectErrors(fields, draft, {
-			mode: 'edit',
-			root: draft,
-			event: 'submit',
-		});
-		fieldErrors = nextErrors;
-		if (Object.keys(nextErrors).length > 0) {
-			error = 'Corrige los errores marcados en el formulario.';
-			return;
+		if (draftsEnabled && !draftsValidate && (saveAction === 'draft' || saveAction === 'autosave')) {
+			fieldErrors = {};
+		} else {
+			const nextErrors = collectErrors(fields, draft, {
+				mode: 'edit',
+				root: draft,
+				event: 'submit',
+			});
+			fieldErrors = nextErrors;
+			if (Object.keys(nextErrors).length > 0) {
+				error = 'Corrige los errores marcados en el formulario.';
+				return;
+			}
 		}
-		const body: Record<string, unknown> = {};
-		for (const field of effectiveFields(fields)) {
-			body[field.name] = serializeDraftValue(field, draft[field.name]);
+		const body = toBody();
+		const inputFingerprint = JSON.stringify(body);
+		const autosaveInputFingerprint = saveAction === 'autosave' ? autosaveFingerprint(body) : '';
+		if (draftsEnabled) {
+			if (saveAction === 'publish') body._status = 'published';
+			else if (saveAction === 'draft' || saveAction === 'autosave' || saveAction === 'unpublish') body._status = 'draft';
 		}
+		activeSave = true;
+		const autosaveRevision = saveAction === 'autosave' ? nextAutosaveRevision() : undefined;
+		if (saveAction === 'autosave') autosaveStatus = 'saving';
 		try {
-			const res = await fetch(`/api/globals/${slug}`, {
+			const query = saveAction === 'autosave'
+				? '?draft=true&autosave=true'
+				: draftsEnabled && (saveAction === 'draft' || saveAction === 'publish') ? '?draft=true' : '';
+			const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+			if (autosaveRevision !== undefined) headers[AUTOSAVE_REVISION_HEADER] = String(autosaveRevision);
+			const res = await fetch(`/api/globals/${slug}${query}`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers,
 				body: JSON.stringify(body),
 			});
 			if (!res.ok) {
 				let msg = `HTTP ${res.status}`;
 				try {
 					const errBody: unknown = await res.json();
+					if (saveAction !== 'autosave') {
+						const serverFieldErrors = validationFieldErrorsFromResponse(errBody);
+						if (Object.keys(serverFieldErrors).length > 0) fieldErrors = serverFieldErrors;
+					}
 					if (errBody && typeof errBody === 'object') {
 						const record = errBody as Record<string, unknown>;
 						const first = Array.isArray(record.errors)
@@ -122,22 +201,91 @@
 				}
 				throw new Error(msg);
 			}
-			doc = (await res.json()) as Record<string, unknown>;
-			initDraft();
-			message = 'Guardado';
+			const updatedDoc = (await res.json()) as Record<string, unknown>;
+			const formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
+			doc = updatedDoc;
+			// Keep the active form tree intact during autosave; rebuilding it regenerates
+			// synthetic row keys and can remount nested array/block inputs.
+			if (formUnchanged && saveAction !== 'autosave') initDraft();
+			lastSavedAt = new Date().toISOString();
+			if (formUnchanged) {
+				const fingerprint = autosaveFingerprint(toBody());
+				lastAutosaveFingerprint = fingerprint;
+				lastPersistedFingerprint = fingerprint;
+			}
+			await refreshVersionsCount();
+			if (saveAction === 'autosave') {
+				lastFailedAutosaveFingerprint = '';
+				autosaveStatus = 'saved';
+			}
+			message = saveAction === 'autosave' ? '' : saveAction === 'draft' ? 'Borrador guardado' : 'Guardado';
 			error = '';
+			if (saveAction !== 'autosave') toast.success(message);
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
+			if (saveAction === 'autosave') {
+				lastFailedAutosaveFingerprint = autosaveInputFingerprint;
+				autosaveStatus = 'error';
+			}
+			toast.error(error);
+		} finally {
+			activeSave = false;
+		}
+	}
+
+	async function revertToPublished() {
+		if (!revertVersionId || !confirm('¿Descartar el borrador activo y volver a la publicación vigente?')) return;
+		try {
+			const response = await fetch(`/api/globals/${encodeURIComponent(slug)}/versions/${encodeURIComponent(revertVersionId)}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			toast.success('Se revirtió a la versión publicada');
+			window.location.reload();
+		} catch (e) {
+			const message = e instanceof Error ? e.message : String(e);
+			error = message;
+			toast.error(message);
 		}
 	}
 
 	onMount(() => {
-		if (!initial) load();
+		let cancelled = false;
+		void (async () => {
+			if (!initial) await load();
+			if (cancelled) return;
+			lastAutosaveFingerprint = autosaveFingerprint(toBody());
+			lastPersistedFingerprint = autosaveFingerprint(toBody());
+			if (typeof doc.updatedAt === 'string') lastSavedAt = doc.updatedAt;
+			autosaveReady = true;
+		})();
+		return () => { cancelled = true; autosaveReady = false; };
+	});
+
+	$effect(() => {
+		const fingerprint = autosaveFingerprint(toBody());
+		if (!shouldScheduleAutosave({
+			enabled: draftsEnabled && autosaveOptions.enabled,
+			ready: autosaveReady,
+			saving: activeSave,
+			fingerprint,
+			lastSavedFingerprint: lastAutosaveFingerprint,
+			lastFailedFingerprint: lastFailedAutosaveFingerprint,
+		})) return;
+		const timer = window.setTimeout(() => { void save('autosave'); }, autosaveOptions.interval);
+		return () => window.clearTimeout(timer);
 	});
 </script>
 
 <section class="admin-global">
+	<Toaster position="bottom-right" richColors />
 	<h1 class="admin-global-title">{label}</h1>
+	<div class="admin-global-actions" aria-live="polite">
+		<span>Status: {adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId))}</span>
+		{#if autosaveOptions.enabled}<span>{autosaveStatus === 'saving' ? 'Guardando…' : autosaveStatus === 'error' ? 'Error al guardar' : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString()}` : 'Pendiente'}</span>{/if}
+		{#if versionsHref}<a href={versionsHref}>Versions ({currentVersionsCount})</a>{/if}
+	</div>
 
 	<form
 		novalidate
@@ -165,7 +313,12 @@
 				/>
 			{/if}
 		{/each}
-		<button type="submit">Guardar</button>
+		<div class="admin-global-actions__buttons">
+			{#if draftsEnabled && (!autosaveOptions.enabled || autosaveOptions.showSaveDraftButton)}<button type="button" onclick={() => save('draft')} disabled={!canUpdate || activeSave}>Save as draft</button>{/if}
+			{#if draftsEnabled && doc._status === 'published'}<button type="button" onclick={() => save('unpublish')} disabled={!canUpdate || activeSave}>Unpublish</button>{/if}
+			{#if doc._status === 'draft' && revertVersionId}<button type="button" onclick={revertToPublished} disabled={!canUpdate || activeSave}>Revert to published</button>{/if}
+			<button type="submit" disabled={!canUpdate || activeSave || publishUnchanged}>{draftsEnabled ? 'Publish' : 'Guardar'}</button>
+		</div>
 	</form>
 
 	{#if error}<p class="admin-global-error">Error: {error}</p>{/if}
@@ -194,6 +347,8 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
+	.admin-global-actions, .admin-global-actions__buttons { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+	.admin-global-actions { margin: 0 0 var(--admin-space-3); color: var(--admin-fg-muted); font-size: .9rem; }
 
 	.admin-global-form button[type='submit']:hover {
 		filter: brightness(1.08);

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import ColumnsPanel from './ColumnsPanel.svelte';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '../../lib/preferences';
+	import { formatCollectionCellValue } from '../../lib/admin/collection-cell';
 	import type { FieldType } from '../../lib/flexi/types';
 
 	interface FieldMeta {
@@ -26,6 +27,7 @@
 		slug,
 		label,
 		uploadEnabled = false,
+		draftsEnabled = false,
 		uploadThumbnailSize,
 		fields = [],
 		defaultColumns = [],
@@ -44,6 +46,7 @@
 		slug: string;
 		label: string;
 		uploadEnabled?: boolean;
+		draftsEnabled?: boolean;
 		uploadThumbnailSize?: string;
 		fields: FieldMeta[];
 		defaultColumns: string[];
@@ -143,6 +146,7 @@
 	let hasPrevPage = $state(initialHasPrevPageValue());
 	let hasNextPage = $state(initialHasNextPageValue());
 	let loading = $state(false);
+	let creatingDraft = $state(false);
 	let error = $state('');
 	let message = $state('');
 	let selectedIds = $state<string[]>([]);
@@ -255,6 +259,7 @@
 		try {
 			const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
 			if (searchTerm !== '') params.set('search', searchTerm);
+			if (draftsEnabled) params.set('draft', 'true');
 			const res = await fetch(`/api/${slug}?${params.toString()}`);
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const data = (await res.json()) as {
@@ -282,6 +287,35 @@
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function createDraft() {
+		if (creatingDraft) return;
+		resetMessages();
+		creatingDraft = true;
+		try {
+			const response = await fetch(`/api/${encodeURIComponent(slug)}?draft=true`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({}),
+			});
+			if (!response.ok) {
+				// Required/custom validation may need the full form before a draft can be created.
+				window.location.assign(`/admin/c/${encodeURIComponent(slug)}/create`);
+				return;
+			}
+			const result = (await response.json()) as { doc?: { id?: unknown } };
+			if (result.doc?.id === undefined || result.doc.id === null) {
+				throw new Error('La respuesta no incluyó el ID del documento creado.');
+			}
+			window.location.assign(
+				`/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(String(result.doc.id))}?created=1`,
+			);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			creatingDraft = false;
 		}
 	}
 
@@ -462,28 +496,42 @@
 	}
 
 	function renderCell(name: string, item: Record<string, unknown>): string {
-		if (name === 'id') return String(item.id ?? '');
-		if (name === 'createdAt' || name === 'updatedAt') return formatDate(item[name]);
 		const field = cellField(name);
-		if (!field) return '';
+		const label = columnOrder.find((column) => column.name === name)?.label ?? field?.label ?? name;
+		if (name === 'id') return formatCollectionCellValue(item.id, label);
+		if (name === 'createdAt' || name === 'updatedAt') {
+			return formatCollectionCellValue(formatDate(item[name]), label);
+		}
+		if (!field) return formatCollectionCellValue(undefined, label);
 		const raw = item[name];
-		if (raw === null || raw === undefined) return '';
+		if (raw === null || raw === undefined || raw === '') return formatCollectionCellValue(raw, label);
 		switch (field.type) {
 			case 'checkbox':
-				return raw ? '✓' : '✗';
+				return formatCollectionCellValue(raw ? '✓' : '✗', label);
 			case 'date':
-				return formatDate(raw);
+				return formatCollectionCellValue(formatDate(raw), label);
 			case 'relationship':
-				return renderRelation(field, raw);
+				return formatCollectionCellValue(renderRelation(field, raw), label);
 			case 'point':
-				return Array.isArray(raw) && raw.length === 2 ? `${raw[0]}, ${raw[1]} (lon, lat)` : String(raw);
+				return formatCollectionCellValue(
+					Array.isArray(raw) && raw.length === 2 ? `${raw[0]}, ${raw[1]} (lon, lat)` : raw,
+					label,
+				);
 			default:
-				return String(raw);
+				return formatCollectionCellValue(raw, label);
 		}
+	}
+
+	function refreshAfterHistoryRestore(event: PageTransitionEvent) {
+		if (!event.persisted) return;
+		selectedIds = [];
+		void load();
 	}
 
 	onMount(() => {
 		updateUrl();
+		window.addEventListener('pageshow', refreshAfterHistoryRestore);
+		return () => window.removeEventListener('pageshow', refreshAfterHistoryRestore);
 	});
 </script>
 
@@ -514,7 +562,16 @@
 			>
 				Columnas
 			</button>
-			{#if canCreate}
+			{#if canCreate && draftsEnabled && !uploadEnabled}
+				<button
+					class="admin-collection-create-button"
+					type="button"
+					disabled={creatingDraft}
+					onclick={createDraft}
+				>
+					{creatingDraft ? 'Creando…' : 'Crear'}
+				</button>
+			{:else if canCreate}
 				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
 					Crear
 				</a>
@@ -771,6 +828,10 @@
 </section>
 
 <style>
+	.admin-collection {
+		padding: var(--admin-space-4);
+	}
+
 	.admin-collection-header {
 		display: flex;
 		align-items: center;
@@ -836,13 +897,19 @@
 		border-radius: var(--admin-radius-sm);
 		background: var(--admin-accent);
 		color: var(--admin-accent-fg);
+		font: inherit;
 		font-weight: 600;
 		text-decoration: none;
 		cursor: pointer;
 	}
 
-	.admin-collection-create-button:hover {
+	.admin-collection-create-button:hover:not(:disabled) {
 		filter: brightness(1.08);
+	}
+
+	.admin-collection-create-button:disabled {
+		opacity: 0.65;
+		cursor: wait;
 	}
 
 	.admin-collection-searchbar {
@@ -1200,5 +1267,11 @@
 		background: var(--admin-accent);
 		color: var(--admin-accent-fg);
 		font-weight: 600;
+	}
+
+	@media (max-width: 720px) {
+		.admin-collection {
+			padding: var(--admin-space-3);
+		}
 	}
 </style>

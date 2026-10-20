@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
+import { formatCollectionCellValue } from '../src/lib/admin/collection-cell';
 
 const source = readFileSync('./src/components/admin/CollectionView.svelte', 'utf8');
 compile(source, { filename: 'CollectionView.svelte', generate: 'server' });
@@ -12,4 +13,24 @@ assert.equal(
   'Expected document-delete actions in both table and card views',
 );
 assert.ok(source.includes('admin-collection-delete-batch'), 'Bulk document deletion should remain available');
-console.log('CollectionView SSR compilation keeps document deletion visible');
+assert.ok(source.includes('draftsEnabled && !uploadEnabled'), 'Draft-enabled non-upload collections create from the table without rendering the create form');
+assert.ok(source.includes('fetch(`/api/${encodeURIComponent(slug)}?draft=true`'), 'Direct table creation uses the normal draft REST endpoint');
+assert.ok(source.includes('/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(String(result.doc.id))}?created=1'), 'Successful direct creation opens the document editor');
+assert.ok(source.includes("window.location.assign(`/admin/c/${encodeURIComponent(slug)}/create`);"), 'Failed empty-draft creation falls back to the full create form');
+assert.ok(source.includes("window.addEventListener('pageshow', refreshAfterHistoryRestore)"), 'CollectionView refreshes when restored from browser history');
+assert.ok(source.includes('if (!event.persisted) return;'), 'CollectionView only refetches after BFCache restoration');
+assert.ok(source.includes("if (draftsEnabled) params.set('draft', 'true')"), 'Draft-enabled collection refreshes read the latest draft snapshot');
+assert.equal(formatCollectionCellValue(null, 'Title'), '<No Title>');
+assert.equal(formatCollectionCellValue(undefined, 'Slug'), '<No Slug>');
+assert.equal(formatCollectionCellValue('', 'Title'), '<No Title>');
+assert.equal(formatCollectionCellValue([], 'Categories'), '<No Categories>');
+assert.equal(formatCollectionCellValue('Published', 'Title'), 'Published');
+assert.equal(formatCollectionCellValue(false, 'Enabled'), 'false');
+assert.equal(formatCollectionCellValue(0, 'Inventory'), '0');
+assert.equal(formatCollectionCellValue('0', 'Count'), '0');
+assert.ok(source.includes('formatCollectionCellValue(renderRelation(field, raw), label)'), 'Empty rendered relationship cells use their field label');
+const collectionPage = readFileSync('./src/pages/admin/c/[collection].astro', 'utf8');
+assert.ok(collectionPage.includes('draft: versionsConfig?.drafts.enabled ?? false'), 'The SSR collection list requests draft snapshots only when Drafts are enabled');
+const collectionHelpers = readFileSync('./src/lib/collections.ts', 'utf8');
+assert.ok(collectionHelpers.includes("latestVersionSnapshot(getDb(), collection, 'collection'"), 'SSR list data overlays each row with its latest version snapshot');
+console.log('CollectionView SSR compilation and history restoration checks passed');

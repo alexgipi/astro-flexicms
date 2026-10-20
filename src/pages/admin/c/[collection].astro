@@ -15,9 +15,11 @@ import {
     sanitizeColumns,
 } from "../../../lib/preferences";
 import { flattenContainerFields } from "../../../lib/layout";
+import { normalizeVersionsConfig } from "../../../lib/versions/config";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
+const versionsConfig = coll ? normalizeVersionsConfig(coll, "collection") : null;
 const title = coll?.label ?? (collection ? collection : "No encontrado");
 
 const user = Astro.locals.user ?? null;
@@ -39,6 +41,7 @@ const initial = coll
           page: initialPage,
           limit: DEFAULT_LIMIT,
           search: initialSearch,
+          draft: versionsConfig?.drafts.enabled ?? false,
       })
     : null;
 const initialDocs =
@@ -126,6 +129,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             slug={coll.slug}
             label={coll.label}
             uploadEnabled={Boolean(coll.upload)}
+            draftsEnabled={versionsConfig?.drafts.enabled ?? false}
 
             uploadThumbnailSize={
                 typeof coll.upload === "object" &&

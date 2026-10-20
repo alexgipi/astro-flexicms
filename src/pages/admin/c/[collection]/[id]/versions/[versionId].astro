@@ -1,0 +1,84 @@
+---
+import AdminLayout from '../../../../../../layouts/AdminLayout.astro';
+import VersionDiff from '../../../../../../components/admin/VersionDiff.svelte';
+import flexicmsConfig from '../../../../../../../flexicms.config';
+import { getCollection, getDb, ensureSchema } from '../../../../../../lib/collections';
+import { getFlexicms } from '../../../../../../lib/local-api';
+import { buildAccessRequest, resolveAccess } from '../../../../../../lib/access';
+import { createHookContext } from '../../../../../../lib/hooks/context';
+import type { VersionDocument } from '../../../../../../lib/local-api/types';
+import { defaultVersionComparisonID } from '../../../../../../lib/versions/admin-state';
+
+const { collection: slug = '', id = '', versionId = '' } = Astro.params;
+const collection = getCollection(slug);
+const user = Astro.locals.user ?? null;
+let selected: VersionDocument | null = null;
+let versions: VersionDocument[] = [];
+let againstId = '';
+let currentlyPublishedId: string | null = null;
+let documentTitle = id;
+let versionsCount = 0;
+let canRestore = false;
+
+if (collection && id && versionId && collection.versions !== undefined) {
+	await ensureSchema();
+	const flexicms = getFlexicms();
+	try {
+		const [targetDoc, selectedVersion, history] = await Promise.all([
+			getDb().get(collection.slug, id),
+			flexicms.findVersionByID({ collection: slug, id: versionId, user, overrideAccess: false, depth: 0 }),
+			flexicms.findVersions({
+				collection: slug,
+				where: { parent: { equals: id } },
+				limit: 1000,
+				sort: [{ field: 'updatedAt', direction: 'desc' }],
+				user,
+				overrideAccess: false,
+				depth: 0,
+			}),
+		]);
+		const req = buildAccessRequest(collection, user, flexicmsConfig);
+		const updateAccess = await resolveAccess({ owner: collection, operation: 'update', req, id, doc: targetDoc ?? undefined });
+		canRestore = updateAccess === true;
+		selected = selectedVersion;
+		versions = history.docs;
+		versionsCount = history.totalDocs;
+		const titleValue = collection.admin?.useAsTitle && targetDoc
+			? targetDoc[collection.admin.useAsTitle]
+			: undefined;
+		if (typeof titleValue === 'string' || typeof titleValue === 'number' || typeof titleValue === 'boolean') {
+			documentTitle = String(titleValue).trim() || id;
+		}
+		if (selected && !versions.some((version) => version.id === selected!.id)) versions = [selected, ...versions];
+		const latestPublished = history.docs.find((version) => !version.autosave && version.version._status === 'published');
+		currentlyPublishedId = targetDoc?._status === 'published' ? latestPublished?.id ?? null : null;
+		againstId = Astro.url.searchParams.get('against') ?? defaultVersionComparisonID(versions, versionId) ?? '';
+	} catch {
+		selected = null;
+	}
+}
+
+const title = collection ? `${collection.label} · Compare Versions` : 'Compare Versions';
+const parentURL = `/admin/c/${slug}/${id}`;
+---
+
+<AdminLayout title={title}>
+	{collection && selected && versions.length > 1 && againstId ? (
+		<VersionDiff
+			versions={versions}
+			selectedId={versionId}
+			initialAgainstId={againstId}
+			currentlyPublishedId={currentlyPublishedId}
+			recordTitle={documentTitle}
+			editURL={parentURL}
+			versionsURL={`/admin/c/${collection.slug}/${id}/versions`}
+			versionsCount={versionsCount}
+			restoreURL={`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionId)}`}
+			backURL={parentURL}
+			canRestore={canRestore}
+			client:load
+		/>
+	) : (
+		<section class="admin-notfound"><h1>No encontrado</h1><p>No tienes permiso para leer estas versiones o no hay otra versión disponible.</p><a href={collection ? `/admin/c/${collection.slug}/${id}/versions` : '/admin'}>← Volver a Versions</a></section>
+	)}
+</AdminLayout>

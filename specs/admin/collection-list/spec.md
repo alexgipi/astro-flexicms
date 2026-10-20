@@ -2,7 +2,7 @@
 
 - **Referencia:** List View de Payload (concepto; tabla de documentos con columnas configurables y acciones por fila).
 - **Ámbito:** refactor del listado de colección (hoy `<ul><li><pre>` en `CollectionView.svelte`) a una tabla con columnas configurables (mostrar/ocultar/reordenar), título de relación via `useAsTitle`, paginación con estado en la URL, y acciones de duplicar/eliminar por fila y en lote.
-- **Última actualización:** 2026-09-11
+- **Última actualización:** 2026-10-20
 - **Dependencias:** shell del Admin (`AdminLayout`, `src/styles/admin.css`) ya implementado; la ruta `/admin/c/[collection]` donde vive la vista. La vista de edición y el formulario de create siguen en specs posteriores.
 
 ## Contexto
@@ -36,11 +36,12 @@
 - **R2.1** Sustituir el `<ul>`/`<pre>` por una `<table>` con tres zonas de columnas: checkbox de selección, columnas visibles configuradas, y columna de acciones.
 - **R2.2** La **primera columna visible siempre es un enlace** a la edición del documento: `/admin/c/{collection}/{id}`. Por defecto esa celda es el `id`; si el usuario reordena las columnas y coloca otro campo primero (p. ej. `title`), ese campo se convierte en el enlace. La celda enlaza mostrando su valor.
 - **R2.3** Render de cada celda según tipo:
-  - `text`/`slug`/`textarea`/`image`/`number`: su valor como string (vacío si falta).
+  - `text`/`slug`/`textarea`/`image`/`number`: su valor como string; si falta o es `null`, `undefined` o `''`, mostrar `<No {label}>` (p. ej. `<No Title>`). También aplicar el placeholder a una celda formateada vacía; `false` y `0` son valores válidos.
   - `boolean`: ✓ / ✗.
   - `datetime`: formato legible local.
   - `relation`: si está poblada (objeto), toma el campo `admin.useAsTitle` de la colección relacionada; si la relacionada no lo define o no está poblada, muestra el `id`. `hasMany` → lista de títulos unida con ", ".
 - **R2.4** Mensajes de éxito/error y recarga de la lista se conservan tras cada acción.
+- **R2.5** Con Drafts habilitado, la lista muestra el snapshot más reciente del documento (incluido Autosave) tanto en SSR como en las recargas. Tener Versions sin Drafts no cambia el documento que muestra la lista: sigue siendo el documento principal.
 
 ### R3 — Barra de configuración de columnas
 
@@ -87,7 +88,8 @@
 
 - [x] R1: `admin.useAsTitle` y `admin.defaultColumns` tipados y validados; fallbacks definidos.
 
-- [x] R2: tabla en lugar de `<pre>`; primera columna visible enlaza a `/admin/c/{col}/{id}`; celdas de relación usan `useAsTitle` del relacionado (fallback id).
+- [x] R2: tabla en lugar de `<pre>`; primera columna visible enlaza a `/admin/c/{col}/{id}`; celdas de relación usan `useAsTitle` del relacionado (fallback id); celdas vacías usan `<No {label}>` sin alterar `false`/`0`.
+- [x] R2.5: con Drafts, SSR y recargas muestran la versión más reciente; Versions sin Drafts conserva el documento principal.
 
 - [x] R3: panel de columnas con mostrar/ocultar (incl. id), reordenar por drag & drop y flechas, persistencia en `localStorage` y restauración.
 

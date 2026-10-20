@@ -18,7 +18,7 @@ assert.ok(
 	'GlobalView should pass the populated relationship value separately from its normalized draft ID',
 );
 assert.ok(
-	source.includes('if (!initial) load();'),
+	source.includes('if (!initial) await load();'),
 	'GlobalView should only fetch client-side when Astro did not provide an initial document',
 );
 assert.ok(compiled.includes('formatDraftValue'), 'GlobalView SSR output should include field-value formatting');

@@ -2,7 +2,7 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import GlobalView from "../../../components/admin/GlobalView.svelte";
 import flexicmsConfig from "../../../../flexicms.config";
-import { getGlobal } from "../../../lib/flexi/config-helpers";
+import { getGlobal as getRawGlobal } from "../../../lib/flexi/config-helpers";
 import { sanitizeFields } from "../../../lib/flexi/client-field";
 import { toNestedFieldMeta } from "../../../lib/admin/form-meta";
 import { buildAccessRequest } from "../../../lib/access";
@@ -11,9 +11,13 @@ import { resolveJoins } from "../../../lib/local-api/operations";
 import { createHookContext } from "../../../lib/hooks/context";
 import { ensureSchema } from "../../../lib/collections";
 import type { FormFieldMeta } from "../../../lib/admin/form-meta";
+import { injectDraftStatusField } from "../../../lib/versions/status";
+import { normalizeVersionsConfig } from "../../../lib/versions/config";
+import { resolveAccess } from "../../../lib/access";
 
 const { global } = Astro.params as { global?: string };
-const g = global ? getGlobal(flexicmsConfig, global) : undefined;
+const rawGlobal = global ? getRawGlobal(flexicmsConfig, global) : undefined;
+const g = rawGlobal ? injectDraftStatusField(rawGlobal, "global") : undefined;
 const user = Astro.locals.user ?? null;
 const title = g?.label ?? (global ? global : "No encontrado");
 
@@ -22,14 +26,32 @@ let notFound = false;
 // Se calcula después de cargar el doc: el access anidado (group/tabs con `name`)
 // necesita el `siblingData` real para valorarse.
 let fields: FormFieldMeta[] = [];
+let versionsHref: string | null = null;
+let versionsCount = 0;
+let revertVersionId: string | null = null;
+let draftsEnabled = false;
+let draftsValidate = false;
+let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
+let canUpdate = false;
 
 if (g) {
+	const versionsConfig = normalizeVersionsConfig(g, "global");
+	draftsEnabled = versionsConfig.drafts.enabled;
+	draftsValidate = versionsConfig.drafts.validate;
+	autosaveOptions = versionsConfig.drafts.autosave;
 	await ensureSchema();
 	try {
 		const flexicms = getFlexicms();
 		const context = createHookContext();
+		const accessReq = buildAccessRequest(g, user, flexicmsConfig, context, flexicms);
+		const updateAccess = await resolveAccess({ owner: g, operation: "update", req: accessReq });
+		canUpdate = updateAccess === true;
+		const mainDoc = draftsEnabled
+			? await flexicms.findGlobal({ slug: g.slug, draft: false, depth: 0, user, context, overrideAccess: false })
+			: null;
 		const loaded = await flexicms.findGlobal({
 			slug: g.slug,
+			draft: draftsEnabled,
 			user,
 			context,
 			overrideAccess: false,
@@ -43,6 +65,28 @@ if (g) {
 			depth: 1,
 		});
 		doc = enriched ?? null;
+		if (versionsConfig.enabled) {
+			const req = buildAccessRequest(g, user, flexicmsConfig, context, flexicms);
+			const versionsAccess = await resolveAccess({ owner: g, operation: "readVersions", req });
+			if (versionsAccess !== false) {
+				try {
+					const history = await flexicms.findGlobalVersions({
+						slug: g.slug,
+						limit: 1000,
+						sort: [{ field: "updatedAt", direction: "desc" }, { field: "createdAt", direction: "desc" }],
+						user,
+						overrideAccess: false,
+					});
+					versionsHref = `/admin/g/${g.slug}/versions`;
+					versionsCount = history.totalDocs;
+					if (canUpdate && draftsEnabled && mainDoc?._status === "published") {
+						revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === "published")?.id ?? null;
+					}
+				} catch {
+					// No exponer el enlace ni el contador si readVersions lo deniega.
+				}
+			}
+		}
 		fields = await Promise.all(
 			sanitizeFields(g.fields).map((f) =>
 				toNestedFieldMeta(f, flexicmsConfig, {
@@ -60,7 +104,20 @@ if (g) {
 
 <AdminLayout title={title}>
 	{g && doc ? (
-		<GlobalView slug={g.slug} label={g.label} fields={fields} initial={doc} client:load />
+		<GlobalView
+			slug={g.slug}
+			label={g.label}
+			fields={fields}
+			initial={doc}
+			versionsHref={versionsHref}
+			versionsCount={versionsCount}
+			draftsEnabled={draftsEnabled}
+			draftsValidate={draftsValidate}
+			autosaveOptions={autosaveOptions}
+			revertVersionId={revertVersionId}
+			canUpdate={canUpdate}
+			client:load
+		/>
 	) : (
 		<section class="admin-notfound">
 			<h1>No encontrado</h1>

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** completado (Fases 1–7).
+- **Última actualización:** 2026-10-20
+- **Estado:** completado (Fases 1–8).
 
 ## Fase 1 — Config admin (R1) ✅
 
@@ -26,6 +26,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Render `<table>` en vez del `<pre>`; columnas: checkbox + visibles + acciones
 - [x] Primera columna visible enlaza a `/admin/c/{col}/{id}`
 - [x] Celda por tipo: string/boolean ✓✗/datetime/relation (useAsTitle del relacionado, fallback id; hasMany ", ")
+- [x] Celdas vacías/null/`''` muestran `<No {label}>`; `false` y `0` siguen siendo valores visibles
 - [x] Mensajes ok/error y recarga tras acciones
 
 ## Fase 4 — Panel columnas (R3) ✅
@@ -60,6 +61,14 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Tras eliminar (individual/lote), clamp a última página válida (`Math.max(1, totalPages)`) si la página queda vacía
 - [x] Selección en lote se limpia al cambiar de página (con aviso)
 - [x] Deep-link `?page=2` restaura la página correcta al montar
+
+## Fase 8 — Placeholders y snapshots draft ✅
+
+- [x] `src/lib/admin/collection-cell.ts`: placeholder estilo Payload basado en el label; probado para null/undefined/`''` y valores presentes
+- [x] `src/lib/collections.ts`: opción `draft` resuelve el snapshot más reciente antes de poblar la fila
+- [x] SSR pasa `draft` solo cuando Drafts está habilitado; recargas client-side añaden `draft=true`
+- [x] Una colección con Versions sin Drafts sigue mostrando el documento principal
+- [x] SSR compile y resolución del snapshot autosaved verificados con `pnpm test:ssr` y `pnpm test:versions:drafts`
 
 ## Notas de verificación
 

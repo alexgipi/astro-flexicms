@@ -2,12 +2,13 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-27
-- **Estado:** implementado y verificado; la edición completa se documenta en `../collection-form/`.
+- **Última actualización:** 2026-10-20
+- **Estado:** completado (Fases 1–8).
 
 ## Estado actual (implementado)
 
 - `CollectionView.svelte` renderiza una tabla con columnas configurables, celdas por tipo, acciones y paginación.
+- Las celdas sin valor muestran `<No {label}>`; con Drafts, el listado inicial SSR y las recargas muestran el snapshot más reciente, incluido Autosave.
 - La página Astro pasa fields, columnas, títulos relacionados y la página inicial desde la configuración y la URL.
 - El listado soporta selección y borrado individual/en lote, duplicado, deep-link de paginación y persistencia de columnas.
 - Endpoints de listado:
@@ -32,6 +33,7 @@ Las brechas G1–G8 están resueltas. La vista de listado, configuración de col
 - **G6**: placeholder `src/pages/admin/c/[collection]/[id].astro` dentro del `AdminLayout` ("edición no implementada").
 - **G7**: estilos scoped con `--admin-*`; `overflow-x` en `.admin-table-*` para móvil.
 - **G8**: `CollectionView.svelte` añade props `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` que la página Astro lee del query string y pasa al componente. El componente renderiza controles de paginación (prev/next + números + "Mostrando X–Y de Z") al pie de la tabla; al navegar, actualiza la URL con `history.replaceState` y vuelve a llamar a la API con `?page=N&limit=10`. Tras eliminar, si `page > totalPages` retrocede a la última página; al cambiar de página, limpia la selección en lote. Decisión: query param en vez de segmento de ruta para evitar colisión con `/admin/c/[collection]/[id]`.
+- **Ajuste R2.3/R2.5**: `formatCollectionCellValue()` representa los valores ausentes como `<No {label}>`, preservando `false`/`0`. `listCollection(..., { draft: true })` aplica `latestVersionSnapshot()` antes de poblar relaciones; Astro activa esa lectura solo con Drafts, y `CollectionView.load()` manda `draft=true` en refrescos.
 
 ## Verificación
 

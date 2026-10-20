@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-12
-- **Estado:** completado (2026-09-12).
+- **Última actualización:** 2026-10-20
+- **Estado:** completado y ampliado (R6 Drafts, 2026-10-20).
 
 ## Fase 1 — Helpers compartidos en lib (R1)
 
@@ -73,3 +73,11 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Sidebar colapsado → recargar → SSR colapsado
 - [x] Incógnito/sesión nueva → defaults (por visitante)
 - [x] `pnpm astro build` sin errores
+
+## Fase 11 — Snapshot draft en el listado (R6) ✅
+
+- [x] `listCollection` acepta `draft` y aplica `latestVersionSnapshot()` antes de poblar documentos.
+- [x] `[collection].astro` activa el snapshot solo si Drafts está habilitado.
+- [x] `CollectionView.load()` añade `draft=true` al consultar el listado.
+- [x] Versions sin Drafts no altera la lectura de la tabla principal.
+- [x] Verificado con `pnpm test:ssr`, `pnpm test:versions:drafts`, `pnpm typecheck`.

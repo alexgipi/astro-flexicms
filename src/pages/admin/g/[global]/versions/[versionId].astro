@@ -1,0 +1,73 @@
+---
+import AdminLayout from '../../../../../layouts/AdminLayout.astro';
+import VersionDiff from '../../../../../components/admin/VersionDiff.svelte';
+import flexicmsConfig from '../../../../../../flexicms.config';
+import { getGlobal, getDb, ensureSchema } from '../../../../../lib/collections';
+import { getFlexicms } from '../../../../../lib/local-api';
+import { buildAccessRequest, resolveAccess } from '../../../../../lib/access';
+import type { VersionDocument } from '../../../../../lib/local-api/types';
+import { defaultVersionComparisonID } from '../../../../../lib/versions/admin-state';
+
+const { global: slug = '', versionId = '' } = Astro.params;
+const global = getGlobal(slug);
+const user = Astro.locals.user ?? null;
+let selected: VersionDocument | null = null;
+let versions: VersionDocument[] = [];
+let againstId = '';
+let currentlyPublishedId: string | null = null;
+let versionsCount = 0;
+let canRestore = false;
+
+if (global && versionId && global.versions !== undefined) {
+	await ensureSchema();
+	const flexicms = getFlexicms();
+	try {
+		const [targetDoc, selectedVersion, history] = await Promise.all([
+			getDb().get(global.slug, global.slug),
+			flexicms.findGlobalVersionByID({ slug, id: versionId, user, overrideAccess: false, depth: 0 }),
+			flexicms.findGlobalVersions({
+				slug,
+				limit: 1000,
+				sort: [{ field: 'updatedAt', direction: 'desc' }],
+				user,
+				overrideAccess: false,
+				depth: 0,
+			}),
+		]);
+		const req = buildAccessRequest(global, user, flexicmsConfig);
+		const updateAccess = await resolveAccess({ owner: global, operation: 'update', req, id: slug, doc: targetDoc });
+		canRestore = updateAccess === true;
+		selected = selectedVersion;
+		versions = history.docs;
+		versionsCount = history.totalDocs;
+		if (selected && !versions.some((version) => version.id === selected!.id)) versions = [selected, ...versions];
+		const latestPublished = history.docs.find((version) => !version.autosave && version.version._status === 'published');
+		currentlyPublishedId = targetDoc?._status === 'published' ? latestPublished?.id ?? null : null;
+		againstId = Astro.url.searchParams.get('against') ?? defaultVersionComparisonID(versions, versionId) ?? '';
+	} catch {
+		selected = null;
+	}
+}
+
+const title = global ? `${global.label} · Compare Versions` : 'Compare Versions';
+const backURL = `/admin/g/${slug}`;
+---
+
+<AdminLayout title={title}>
+	{global && selected && versions.length > 1 && againstId ? (
+		<VersionDiff
+			versions={versions}
+			selectedId={versionId}
+			initialAgainstId={againstId}
+			currentlyPublishedId={currentlyPublishedId}
+			recordTitle={global.label}
+			editURL={`/admin/g/${global.slug}`}
+			versionsURL={`/admin/g/${global.slug}/versions`}
+			versionsCount={versionsCount}
+			restoreURL={`/api/globals/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionId)}`}
+			backURL={backURL}
+			canRestore={canRestore}
+			client:load
+		/>
+	) : <section class="admin-notfound"><h1>No encontrado</h1><p>No tienes permiso para leer estas versiones o no hay otra versión disponible.</p><a href={global ? `/admin/g/${global.slug}/versions` : '/admin'}>← Volver a Versions</a></section>}
+</AdminLayout>

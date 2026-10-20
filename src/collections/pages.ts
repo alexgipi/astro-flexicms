@@ -3,7 +3,12 @@ import type { Collection } from "../lib/flexi/types";
 const pages: Collection = {
   slug: "pages",
   label: "Pages",
-  access: { read: () => true },
+  versions: { drafts: { autosave: true } },
+  access: {
+    read: ({ req }) => req.user
+      ? true
+      : { or: [{ _status: { equals: "published" } }, { _status: { exists: false } }] },
+  },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },
     {
@@ -36,8 +41,8 @@ const pages: Collection = {
       label: "Secciones",
       labels: { singular: "Sección", plural: "Secciones" },
       blockReferences: ["richContent", "imageBlock"],
-      filterOptions: ({ siblingData }) =>
-        siblingData.compact === true ? ["imageBlock"] : true,
+      // filterOptions: ({ siblingData }) =>
+      //   siblingData.compact === true ? ["imageBlock"] : true,
     },
   ],
 };

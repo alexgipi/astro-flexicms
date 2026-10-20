@@ -74,7 +74,7 @@ assert.match(docForm, /partitionFormFieldsByPosition\(fields\)/);
 assert.match(docForm, /fieldColumns\.mainFields/);
 assert.match(docForm, /fieldColumns\.sidebarFields/);
 assert.match(docForm, /if hasRenderableSidebarFields/);
-assert.match(docForm, /<aside class="admin-docform-sidebar" aria-label=/);
+assert.match(docForm, /<aside\s+class="admin-docform-sidebar"\s+aria-label=/);
 assert.match(docForm, /grid-template-columns: minmax\(0, 2fr\) minmax\(16rem, 1fr\)/);
 assert.match(docForm, /@media \(max-width: 56rem\)/);
 assert.match(docForm, /for \(const f of effectiveRoot\)/, 'el body sigue recorriendo todos los campos efectivos');

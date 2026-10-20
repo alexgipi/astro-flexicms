@@ -10,6 +10,7 @@
         partitionFormFieldsByPosition,
         serializeDraftValue,
         validateFieldMeta,
+        validationFieldErrorsFromResponse,
         type DraftFmt,
     } from "../../lib/admin/field-form";
     import {
@@ -27,6 +28,8 @@
         isFieldRenderable,
     } from "../../lib/admin/field-access";
     import FieldRenderer from "./FieldRenderer.svelte";
+    import { AUTOSAVE_REVISION_HEADER } from "../../lib/versions/rest";
+    import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from "../../lib/versions/admin-state";
 
     let {
         slug,
@@ -44,6 +47,12 @@
         announce = "",
         generate = {},
         variantOptionsInitial = null,
+        versionsHref = null,
+        versionsCount = 0,
+        draftsEnabled = false,
+        draftsValidate = false,
+        autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
+        revertVersionId = null,
     }: {
         slug: string;
         label: string;
@@ -60,6 +69,12 @@
         announce?: string;
         generate?: Record<string, boolean>;
         variantOptionsInitial?: VariantOptionGroupsBootstrap | null;
+        versionsHref?: string | null;
+        versionsCount?: number;
+        draftsEnabled?: boolean;
+        draftsValidate?: boolean;
+        autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
+        revertVersionId?: string | null;
     } = $props();
 
     setContext("flexicms:ownerCollection", () => slug);
@@ -67,6 +82,7 @@
     let current = $state<Record<string, unknown> | null>(
         untrack(() => initial),
     );
+    let currentVersionsCount = $state(versionsCount);
     let selectedFiles = $state<File[]>([]);
     let selectedPreviewUrl = $state<string | null>(null);
     let filenameEdited = $state(false);
@@ -142,6 +158,18 @@
     let draft = $state<Record<string, unknown>>(initDraft());
     let autogen = $state<Record<string, boolean>>(initAutogen());
     let fieldErrors = $state<Record<string, string>>({});
+    let autosaveReady = $state(false);
+    let autosaveStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
+    let lastSavedAt = $state<string | null>(null);
+    let lastAutosaveFingerprint = $state("");
+    let lastFailedAutosaveFingerprint = $state("");
+    let lastPersistedFingerprint = $state("");
+    let lastAutosaveRevision = 0;
+    let activeSave = $state(false);
+    let creatingInitialDraft = $state(false);
+    const publishUnchanged = $derived(
+        draftsEnabled && isUnchangedPublished(current?._status, toBody(), lastPersistedFingerprint),
+    );
     const documentTitle = $derived.by(() => {
         const value = useAsTitle ? draft[useAsTitle] : undefined;
         if (typeof value === "string" && value.trim() !== "") return value;
@@ -151,8 +179,66 @@
         return mode === "edit" ? String(initial?.id ?? "") : "[Untitled]";
     });
 
+    function nextAutosaveRevision(): number {
+        lastAutosaveRevision = Math.max(Date.now() * 1000, lastAutosaveRevision + 1);
+        return lastAutosaveRevision;
+    }
+
+    async function refreshVersionsCount() {
+        if (!versionsHref || mode !== "edit" || initial?.id === undefined || initial?.id === null) return;
+        const params = new URLSearchParams({
+            where: JSON.stringify({ parent: { equals: String(initial.id) } }),
+            limit: "1",
+        });
+        try {
+            const response = await fetch(`/api/${encodeURIComponent(slug)}/versions?${params}`);
+            if (!response.ok) return;
+            const result: unknown = await response.json();
+            if (result && typeof result === "object" && "totalDocs" in result &&
+                typeof result.totalDocs === "number") {
+                currentVersionsCount = result.totalDocs;
+            }
+        } catch {
+            // A failed count refresh must not turn a successful document save into an error.
+        }
+    }
+
     onMount(() => {
         if (announce) toast.success(announce);
+        lastAutosaveFingerprint = autosaveFingerprint(toBody());
+        lastPersistedFingerprint = autosaveFingerprint(toBody());
+        if (typeof current?.updatedAt === "string") lastSavedAt = current.updatedAt;
+        autosaveReady = true;
+        if (mode === "create" && draftsEnabled && !upload) {
+            creatingInitialDraft = true;
+            void (async () => {
+                try {
+                    await save("draft");
+                } catch (error) {
+                    toast.error(error instanceof Error ? error.message : String(error));
+                } finally {
+                    creatingInitialDraft = false;
+                }
+            })();
+        }
+        return () => { autosaveReady = false; };
+    });
+
+    $effect(() => {
+        const enabled = mode === "edit" && draftsEnabled && autosaveOptions.enabled && !upload;
+        const fingerprint = autosaveFingerprint(toBody());
+        if (!shouldScheduleAutosave({
+            enabled,
+            ready: autosaveReady,
+            saving: activeSave,
+            fingerprint,
+            lastSavedFingerprint: lastAutosaveFingerprint,
+            lastFailedFingerprint: lastFailedAutosaveFingerprint,
+        })) return;
+        const timer = window.setTimeout(() => {
+            void save("autosave");
+        }, autosaveOptions.interval);
+        return () => window.clearTimeout(timer);
     });
 
     /** Contenedores de layout expandidos a nivel de raíz respetando `condition`
@@ -421,22 +507,36 @@
         return body;
     }
 
-    async function save() {
+    async function save(action: "default" | "draft" | "publish" | "unpublish" | "autosave" = "default") {
+        const saveAction = action === "default" && draftsEnabled ? "publish" : action;
+        if (activeSave) return;
+        if (saveAction === "publish" && publishUnchanged) return;
         const toValidate = effectiveRoot.filter(
             (f) => renderable(f) && !(f.autogenName && isAutoSlug(f)),
         );
-        const nextErrors = collectErrors(toValidate, draft, {
-            mode,
-            id: initial?.id,
-            root: draft,
-            event: "submit",
-        });
-        fieldErrors = nextErrors;
-        if (Object.keys(nextErrors).length > 0) {
-            toast.error("Corrige los errores marcados en el formulario.");
-            return;
+        const skipClientValidation = draftsEnabled && !draftsValidate && (saveAction === "draft" || saveAction === "autosave");
+        if (skipClientValidation) {
+            fieldErrors = {};
+        } else {
+            const nextErrors = collectErrors(toValidate, draft, {
+                mode,
+                id: initial?.id,
+                root: draft,
+                event: "submit",
+            });
+            fieldErrors = nextErrors;
+            if (Object.keys(nextErrors).length > 0) {
+                toast.error("Corrige los errores marcados en el formulario.");
+                return;
+            }
         }
         const body = toBody();
+        const inputFingerprint = JSON.stringify(body);
+        const autosaveInputFingerprint = saveAction === "autosave" ? autosaveFingerprint(body) : "";
+        if (draftsEnabled) {
+            if (saveAction === "publish") body._status = "published";
+            else if (saveAction === "draft" || saveAction === "autosave" || saveAction === "unpublish") body._status = "draft";
+        }
         if (upload && mode === "edit" && selectedFiles.length > 0) {
             const currentFilename = String(current?.filename ?? "");
             const draftFilename = String(body.filename ?? "");
@@ -449,6 +549,9 @@
             delete body.filename;
         }
         let completedUploads = 0;
+        const autosaveRevision = saveAction === "autosave" ? nextAutosaveRevision() : undefined;
+        activeSave = true;
+        if (saveAction === "autosave") autosaveStatus = "saving";
         try {
             const files =
                 mode === "create" && upload?.bulkUpload
@@ -459,14 +562,21 @@
             let createdId: unknown;
             let updatedDoc: Record<string, unknown> | undefined;
             for (const selectedFile of files) {
-                const url =
+                const baseURL =
                     mode === "create"
                         ? `/api/${slug}`
                         : `/api/${slug}/${String(initial?.id)}`;
+                const query = saveAction === "autosave"
+                    ? "?draft=true&autosave=true"
+                    : draftsEnabled && (saveAction === "draft" || saveAction === "publish")
+                        ? "?draft=true"
+                        : "";
+                const url = `${baseURL}${query}`;
                 let requestBody: BodyInit = JSON.stringify(body);
-                const headers: HeadersInit = {
+                const headers: Record<string, string> = {
                     "Content-Type": "application/json",
                 };
+                if (autosaveRevision !== undefined) headers[AUTOSAVE_REVISION_HEADER] = String(autosaveRevision);
                 if (upload) {
                     const form = new FormData();
                     form.set("_payload", JSON.stringify(body));
@@ -481,6 +591,10 @@
                 });
                 if (!res.ok) {
                     const data = await res.json().catch(() => null);
+                    if (saveAction !== "autosave") {
+                        const serverFieldErrors = validationFieldErrorsFromResponse(data);
+                        if (Object.keys(serverFieldErrors).length > 0) fieldErrors = serverFieldErrors;
+                    }
                     throw new Error(errorFrom(data, res.status));
                 }
                 if (mode === "create") {
@@ -497,17 +611,18 @@
                 }
             }
             if (mode === "create") {
-                window.location.assign(
+                window.location.replace(
                     `/admin/c/${slug}/${String(createdId ?? "")}?created=1`,
                 );
                 return;
             }
+            let formUnchanged = false;
             if (updatedDoc && typeof updatedDoc === "object") {
                 let refreshedDoc = updatedDoc;
                 if (containsJoinField(fields)) {
                     let refreshedSuccessfully = false;
                     try {
-                        const documentURL = `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial?.id))}`;
+                        const documentURL = `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial?.id))}${draftsEnabled ? "?draft=true" : ""}`;
                         const refreshed = await fetch(documentURL);
                         if (refreshed.ok) {
                             const data: unknown = await refreshed.json();
@@ -531,8 +646,22 @@
                         );
                     }
                 }
+                formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
                 current = refreshedDoc;
-                draft = initDraft();
+                // Autosave must not rebuild the active form tree: serialization strips
+                // synthetic row keys, so reformatting blocks/arrays remounts their inputs.
+                if (formUnchanged && saveAction !== "autosave") draft = initDraft();
+            }
+            lastSavedAt = new Date().toISOString();
+            if (formUnchanged) {
+                const fingerprint = autosaveFingerprint(toBody());
+                lastAutosaveFingerprint = fingerprint;
+                lastPersistedFingerprint = fingerprint;
+            }
+            await refreshVersionsCount();
+            if (saveAction === "autosave") {
+                lastFailedAutosaveFingerprint = "";
+                autosaveStatus = "saved";
             }
             if (upload?.adminThumbnailFunction) {
                 window.location.reload();
@@ -540,14 +669,23 @@
             }
             clearSelectedFiles();
             filenameEdited = false;
-            toast.success("Guardado");
+            if (saveAction !== "autosave") {
+                if (saveAction === "draft") toast.success("Borrador guardado");
+                else toast.success("Guardado");
+            }
         } catch (e) {
             const reason = e instanceof Error ? e.message : String(e);
+            if (saveAction === "autosave") {
+                lastFailedAutosaveFingerprint = autosaveInputFingerprint;
+                autosaveStatus = "error";
+            }
             toast.error(
                 completedUploads > 0
                     ? `${reason} Se crearon ${completedUploads} archivo(s) antes del error.`
                     : reason,
             );
+        } finally {
+            activeSave = false;
         }
     }
 
@@ -563,6 +701,24 @@
                 throw new Error(errorFrom(data, res.status));
             }
             window.location.assign(`/admin/c/${slug}`);
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    async function revertToPublished() {
+        if (!revertVersionId || !confirm("¿Descartar el borrador activo y volver a la publicación vigente?")) return;
+        try {
+            const res = await fetch(`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(revertVersionId)}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            toast.success("Se revirtió a la versión publicada");
+            window.location.reload();
         } catch (e) {
             toast.error(e instanceof Error ? e.message : String(e));
         }
@@ -643,6 +799,7 @@
     <form
         novalidate
         class="admin-docform-form"
+        class:creatingInitialDraft={creatingInitialDraft}
         onsubmit={(e) => {
             e.preventDefault();
             save();
@@ -651,8 +808,12 @@
         <div class="admin-docform-actions">
             <div class="admin-docform-actions__left">
                 <div>
-                    <span class="status-label">Status:</span> <span class="status-value">{mode === "create" ? "Draft" : "Published"}</span>
-                </div>
+                        <span class="status-label">Status:</span>
+                        <span class="status-value">{adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create")}</span>
+                    </div>
+                    {#if creatingInitialDraft}
+                        <div role="status" aria-live="polite">Creating draft…</div>
+                    {/if}
 
                 <div>
                     <span class="status-label">Last Modified:</span> <span class="status-value">{current?.updatedAt ? new Date(String(current.updatedAt)).toLocaleString() : "-"}</span>
@@ -661,16 +822,42 @@
                 <div>
                     <span class="status-label">Created At:</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString() : "-"}</span>
                 </div>
+                {#if autosaveOptions.enabled && mode === "edit"}
+                    <div aria-live="polite">
+                        <span class="status-label">Autosave:</span>
+                        <span class="status-value">{autosaveStatus === "saving" ? "Guardando…" : autosaveStatus === "error" ? "Error al guardar" : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString()}` : "Pendiente"}</span>
+                    </div>
+                {/if}
+                {#if versionsHref}
+                    <a class="admin-docform-versions" href={versionsHref}>Versions ({currentVersionsCount})</a>
+                {/if}
             </div>
 
             <div class="admin-docform-actions__right">
-                <button
-                    type="submit"
-                    class="admin-docform-save"
-                    disabled={!canSave && mode === "edit"}
-                >
-                    Publish changes
-                </button>
+                {#if draftsEnabled}
+                    {#if mode === "create" || !autosaveOptions.enabled || autosaveOptions.showSaveDraftButton}
+                        <button type="button" class="admin-docform-secondary" onclick={() => save("draft")} disabled={activeSave || (!canSave && mode === "edit")}>
+                            Save as draft
+                        </button>
+                    {/if}
+                    <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || publishUnchanged}>
+                        Publish
+                    </button>
+                    {#if mode === "edit" && current?._status === "published"}
+                        <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave}>
+                            Unpublish
+                        </button>
+                    {/if}
+                    {#if mode === "edit" && current?._status === "draft" && revertVersionId}
+                        <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave}>
+                            Revert to published
+                        </button>
+                    {/if}
+                {:else}
+                    <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit")}>
+                        Publish changes
+                    </button>
+                {/if}
 
                 <button type="button" class="admin-docform-more">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis-vertical preview-icon"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
@@ -837,7 +1024,7 @@
                     errors={fieldErrors}
                     {mode}
                     id={initial?.id}
-                    disabled={disabledField(f)}
+                    disabled={disabledField(f) || creatingInitialDraft}
                     autogenActive={f.autogenName
                         ? (autogen[f.name] ?? true)
                         : false}
@@ -919,6 +1106,10 @@
         display: flex;
         flex: auto;
         flex-direction: column;
+    }
+
+    .admin-docform-form.creatingInitialDraft :global(.fw-label .fw-hint) {
+        display: none;
     }
 
     .admin-docform-fields-layout {

@@ -3,7 +3,7 @@
 - **Referencia:** patrón SSR de Astro: el HTML inicial ya incluye los datos; la hidratación (island `client:load`) no hace un fetch inicial.
 - **Ámbito:** que la primera carga de la tabla de colección (`CollectionView.svelte`) muestre los documentos sin parpadeo. Hoy el HTML inicial sale vacío (los `items` se cargan con `fetch` en `onMount`); con este cambio la página Astro consulta la BD en el frontmatter (SSR) y pasa la data como props, eliminando el estado "No hay documentos todavía." transitorio y el fetch redundante inicial.
 - **Ámbito R5 (preferencias):** el punto anterior movió la *data* al server, pero las columnas visibles/orden seguían en `localStorage` (solo-cliente) → al recargar una página con columnas personalizadas, el SSR renderizaba los defaults y el orden "saltaba" al hidratar. Este cambio mueve las preferencias de columnas a **Astro Sessions** (server-side, por visitante) y el estado colapsado del sidebar a **cookies**, de modo que el primer HTML SSR ya refleja las preferencias. La spec además documenta la **hoja de ruta a tabla en BD** (Payload-style) para cuando exista auth.
-- **Última actualización:** 2026-09-12
+- **Última actualización:** 2026-10-20
 - **Dependencias:** spec `admin/collection-list` (tabla + paginación `?page`) y `admin/collection-search` (param `search` + regla de campos buscables). `astro.config` con `output: 'server'`.
 
 ## Contexto
@@ -25,16 +25,18 @@ La página Astro es dinámica (`output: 'server'`) y ya importa `flexicms.config
   ```ts
   listCollection(
     collection: Collection,
-    options?: { page?: number; limit?: number; search?: string; where?: Where; clampPage?: boolean },
+    options?: { page?: number; limit?: number; search?: string; where?: Where; clampPage?: boolean; draft?: boolean },
   ): Promise<ListCollectionResult>
   ```
   con `ListCollectionResult` = `{ docs, totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage }` (misma forma que la API).
 - **R2.2** Comportamiento: `ensureSchema()`; `where` = merge de `options.where` con `buildSearchWhere` cuando `search` no vacío (igual que la API: `and` si hay `where` explícito, si no el `searchWhere` directo); sort `createdAt desc`; `count()` + `list()` con `page`/`limit`/`offset`; `populate()` con `flexicmsConfig.defaultDepth ?? 2` (relaciones pobladas, como la API por defecto, para el `useAsTitle` de las celdas).
 - **R2.3** `clampPage` (default `true`): si `page > totalPages`, usa la última página válida (`Math.max(1, totalPages)`) para la consulta y la devuelve en el resultado. Evita páginas vacías por URL fuera de rango y la doble llamada.
+- **R2.4** Con `draft: true` y Drafts habilitado, cada fila se reemplaza por su snapshot de versión más reciente antes de poblar relaciones. Sin Drafts, se conserva el documento principal.
 
 ### R3 — Fetch inicial en `[collection].astro`
 
-- **R3.1** Tras resolver `coll`, `initialPage` e `initialSearch`: `const initial = coll ? await listCollection(coll, { page: initialPage, limit: DEFAULT_LIMIT, search: initialSearch }) : null`.
+- **R3.1** Tras resolver `coll`, `initialPage` e `initialSearch`: `const initial = coll ? await listCollection(coll, { page: initialPage, limit: DEFAULT_LIMIT, search: initialSearch, draft }) : null`, con `draft` verdadero únicamente si Drafts está habilitado.
+- **R3.1.1** La página pasa `draft: true` a `listCollection` solo cuando `versions.drafts` está habilitado; el HTML inicial debe reflejar el mismo snapshot que la vista de edición.
 - **R3.2** Se pasa a `CollectionView`:
   - `initialDocs={initial?.docs ?? []}`
   - `initialTotalDocs`, `initialTotalPages`, `initialHasPrevPage`, `initialHasNextPage` desde `initial` (0/1/false/false si `null`)
@@ -47,6 +49,7 @@ La página Astro es dinámica (`output: 'server'`) y ya importa `flexicms.config
 - **R4.2** Estados se inicializan desde props usando wrappers (patrón actual `initialPageValue()`/`initialSearchValue()` para evitar el warning Svelte 5 `state_referenced_locally`): `items`, `totalDocs`, `totalPages`, `hasPrevPage`, `hasNextPage`, y `page` (que ahora sale correcto durante el SSR para la barra de paginación y los números activos). `searchDraft`/`searchTerm` se inicializan con `initialSearch` para que el chip `Filtrando por "…"` y el estado vacío diferenciado salgan correctos en el SSR.
 - **R4.3** `onMount`: solo `restoreColumns()` + `updateUrl()` (corrige la URL si `?page` estaba fuera de rango y fue clampeado). **Desaparece el `await load()` inicial.**
 - **R4.4** `load()` no cambia: sigue con `?page&limit&search` y el clamp post-borrado; se usa para paginación, búsqueda, crear, duplicar y eliminar.
+- **R4.5** Si Drafts está habilitado, `load()` envía `draft=true` para mantener las filas sincronizadas con el snapshot más reciente tras acciones/recargas.
 
 ## Criterios de aceptación (Definition of Done)
 
@@ -59,6 +62,12 @@ La página Astro es dinámica (`output: 'server'`) y ya importa `flexicms.config
 - [x] R4: la tabla SSR ya muestra filas, paginación y chip de búsqueda; sin fetch inicial en `onMount`.
 
 - [x] Sin regresión: paginación, búsqueda, crear/duplicar/eliminar y el clamp post-borrado siguen funcionando; `pnpm astro build` OK.
+
+### R6 — Drafts en el listado SSR y cliente
+
+- [x] R6.1: SSR y `CollectionView.load()` muestran el snapshot más reciente solo para colecciones con Drafts habilitado.
+- [x] R6.2: Versions sin Drafts continúa mostrando el documento principal.
+- [x] R6.3: SSR y recargas verificadas con `pnpm test:ssr` y `pnpm test:versions:drafts`.
 
 ### DoD R5 (preferencias server-side)
 

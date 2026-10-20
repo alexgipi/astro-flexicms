@@ -10,10 +10,12 @@ import { getFlexicms } from "../../../../lib/local-api";
 import { buildJoinCreatePrefill } from "../../../../lib/admin/join-create-prefill";
 import { relationshipID } from "../../../../lib/commerce/product-variations";
 import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "../../../../lib/commerce/variant-option-groups";
+import { normalizeVersionsConfig } from "../../../../lib/versions/config";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
 const user = Astro.locals.user ?? null;
+const versionsConfig = coll ? normalizeVersionsConfig(coll, "collection") : null;
 
 let canCreate = false;
 let meta: Awaited<ReturnType<typeof buildFormMeta>> | null = null;
@@ -109,6 +111,8 @@ const title =
             isAuth={meta.isAuth}
             verifyEnabled={meta.verifyEnabled}
             generate={{}}
+            draftsEnabled={versionsConfig?.drafts.enabled ?? false}
+            draftsValidate={versionsConfig?.drafts.validate ?? false}
             client:load
         />
     ) : coll ? (
