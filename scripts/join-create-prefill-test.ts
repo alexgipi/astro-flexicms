@@ -13,9 +13,19 @@ import variantTypes from '../src/collections/variant-types';
 import variantOptions from '../src/collections/variant-options';
 import variants from '../src/collections/variants';
 
+class VersionsMemoryDatabase extends MemoryDatabase {
+	getVersionsTableName(slug: string, scope: 'collection' | 'global'): string {
+		return scope === 'global' ? `_global_${slug}_versions` : `_${slug}_versions`;
+	}
+
+	async ensureVersionStore(name: string): Promise<void> {
+		if (!(await this.tableExists(name))) await this.createTable(name, []);
+	}
+}
+
 const config: FlexiCmsConfig = {
 	name: 'join-create-prefill-test',
-	db: new MemoryDatabase(),
+	db: new VersionsMemoryDatabase(),
 	collections: [media, productCategories, products, variantTypes, variantOptions, variants],
 };
 assert.deepEqual(validateConfig(config), []);
