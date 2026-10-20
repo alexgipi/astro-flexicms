@@ -14,6 +14,14 @@ assert.ok(
 	'GlobalView should create draft values synchronously for its first SSR render',
 );
 assert.ok(
+	source.includes("typeof doc.updatedAt === 'string' ? doc.updatedAt : null"),
+	'GlobalView autosave status should initialize from the SSR document timestamp',
+);
+assert.ok(
+	source.includes("typeof updatedDoc.updatedAt === 'string'"),
+	'GlobalView autosave status should use the server timestamp after a save',
+);
+assert.ok(
 	source.includes('initialValue={doc[field.name]}'),
 	'GlobalView should pass the populated relationship value separately from its normalized draft ID',
 );

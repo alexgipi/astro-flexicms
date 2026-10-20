@@ -160,7 +160,9 @@
     let fieldErrors = $state<Record<string, string>>({});
     let autosaveReady = $state(false);
     let autosaveStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
-    let lastSavedAt = $state<string | null>(null);
+    let lastSavedAt = $state<string | null>(
+        typeof current?.updatedAt === "string" ? current.updatedAt : null,
+    );
     let lastAutosaveFingerprint = $state("");
     let lastFailedAutosaveFingerprint = $state("");
     let lastPersistedFingerprint = $state("");

@@ -82,7 +82,7 @@
 	let fieldErrors = $state<Record<string, string>>({});
 	let autosaveReady = $state(false);
 	let autosaveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
-	let lastSavedAt = $state<string | null>(null);
+	let lastSavedAt = $state<string | null>(typeof doc.updatedAt === 'string' ? doc.updatedAt : null);
 	let activeSave = $state(false);
 	let lastAutosaveFingerprint = $state('');
 	let lastFailedAutosaveFingerprint = $state('');
@@ -207,7 +207,9 @@
 			// Keep the active form tree intact during autosave; rebuilding it regenerates
 			// synthetic row keys and can remount nested array/block inputs.
 			if (formUnchanged && saveAction !== 'autosave') initDraft();
-			lastSavedAt = new Date().toISOString();
+			lastSavedAt = typeof updatedDoc.updatedAt === 'string'
+				? updatedDoc.updatedAt
+				: new Date().toISOString();
 			if (formUnchanged) {
 				const fingerprint = autosaveFingerprint(toBody());
 				lastAutosaveFingerprint = fingerprint;
