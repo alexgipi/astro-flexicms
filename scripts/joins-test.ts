@@ -262,7 +262,7 @@ async function main(): Promise<void> {
 	const html = await adminHtml.text();
 	ok('admin SSR → 200 con cookies', adminHtml.status === 200, `status ${adminHtml.status}`);
 	ok('admin SSR muestra tabla de join (User Comments + columnas defaultColumns)', html.includes('User Comments') && html.includes('J1') && html.includes('J2') && html.includes('Title'), `len ${html.length}`);
-	ok('admin SSR muestra columna Type (joinTypeLabel)', html.includes('Type'), `len ${html.length}`);
+	ok('admin SSR no muestra columna Type fija', !/<th[^>]*>Type<\/th>/.test(html), `len ${html.length}`);
 
 	// Aislamiento: el otro user solo ve su propio comentario (Stray).
 	const otherDoc = await http(`/api/users/${String(other.id)}?joins[user_comments][count]=true`, { headers: { Cookie: cookie } });

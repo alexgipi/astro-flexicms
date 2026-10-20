@@ -24,7 +24,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
-| [admin](admin/) | 10 | ✅ 7 completadas; ⚠️ 1 con QA visual pendiente; 📐 2 propuestas |
+| [admin](admin/) | 10 | ✅ 7 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
 | [database](database/) | 1 | ⚠️ 6/17 opciones del adapter Postgres; `migrationDir` parcial; `versionsSuffix` implementado |
 | [email](email/) | 1 | ✅ 100% implementado |
@@ -58,7 +58,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [admin/collection-search](admin/collection-search/) | ✅ `?search=` deep-linked | — | `pnpm test:ssr` |
 | [admin/collection-form](admin/collection-form/) | ✅ create/edit/delete/duplicate | `condition`/`validate` anidados | `pnpm test:ssr`, `pnpm test:access` |
 | [admin/collection-form-toasts](admin/collection-form-toasts/) | ✅ Svelte Sonner en `DocForm`; éxitos y errores globales como toast | — | `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` |
-| [admin/form-drawer](admin/form-drawer/) | 📐 Propuesta de drawers inline para `relationship`/`join`, edición, creación contextual y drafts | Implementación completa, seguridad, refresco Join y QA visual/teclado | Tests de Admin/fields, `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` (pendientes) |
+| [admin/form-drawer](admin/form-drawer/) | ⚠️ Drawers inline Relationship/Join, edición/creación contextual, permisos, Drafts y refresh implementados | QA visual/teclado y prueba E2E específica del fallback `drafts.validate` | `pnpm test:joins`, `pnpm test:relationship`, `pnpm test:ssr`, `pnpm test:versions`, `pnpm typecheck`, `pnpm build` |
 | [admin/field-sidebar](admin/field-sidebar/) | ⚠️ Implementado; pendiente QA visual en navegador | `admin.position?: 'main' \| 'sidebar'` en formularios de colección | `pnpm test:admin-field-sidebar`, `pnpm test:ssr`, `pnpm typecheck`, `pnpm build`; QA visual pendiente |
 
 ### authentication
@@ -113,7 +113,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/row](fields/row/) | ✅ Transparente a datos | Suma exacta de `width` = 100% (UI fina) | `pnpm test:oleada` |
 | [fields/collapsible](fields/collapsible/) | ✅ Transparente a datos | — | `pnpm test:oleada` |
 | [fields/ui](fields/ui/) | ⚙️ HTML allowlist y link HTTPS declarativo implementados | QA manual del link en navegador | `pnpm test:fields:option2` |
-| [fields/join](fields/join/) | ✅ Local API y prefill contextual; ⚠️ tabla Admin actual conserva Type/enlaces | Drawer inline, Edit y tabla sin Type especificados en `admin/form-drawer`; implementación pendiente | `pnpm run test:join-create-prefill`, `pnpm test:joins`, `pnpm run typecheck`, `pnpm run build` |
+| [fields/join](fields/join/) | ✅ Local API, prefill contextual y tabla Admin sin Type con Edit/create drawer | QA visual/teclado pendiente | `pnpm run test:join-create-prefill`, `pnpm test:joins` (32 checks), `pnpm test:ssr`, typecheck/build |
 | [fields/default-fields](fields/default-fields/) | ⚠️ `id`/timestamps/auth/upload + `_status` con Drafts implementados | `deletedAt` (trash); custom ID diferido | `pnpm test:fields:option2`, `pnpm test:versions:config` |
 
 ### hooks

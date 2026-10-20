@@ -77,7 +77,7 @@ interface JoinField extends FieldBase {
 - `admin.allowCreate` habilita la acción "Nuevo {target}" desde el Join y abre el formulario create en el drawer. Al iniciar la creación desde un documento padre ya guardado, el Admin debe preseleccionar en el formulario hijo el ID de ese padre en el campo de relación indicado por `on`.
 - El Join no persiste una segunda relación: al guardar, la referencia se almacena únicamente en el documento hijo, en el campo `on`. En el ejemplo `product_options.values` (`collection: 'product_option_values', on: 'option'`), el formulario de `product_option_values` recibe `option = product_options.id`.
 - El contexto de creación debe resolverse y validarse en el servidor contra la configuración del Join y la relación de destino; no se debe confiar en un nombre de campo o ID arbitrarios proporcionados por el cliente. Sin ID del padre, no se ofrece la acción de crear desde el Join.
-- **Drawer inline y refresh:** el flujo normal de la ruta de creación permanece sin cambios. El contrato del drawer de creación/edición y la actualización inline del Join está en [`../../admin/form-drawer/`](../../admin/form-drawer/); sigue pendiente de implementación.
+- **Drawer inline:** el comportamiento se implementa según [`../../admin/form-drawer/`](../../admin/form-drawer/). Las rutas standalone de create/edit permanecen sin cambios.
 - `toNestedFieldMeta` no tiene config → en globals el join degrada (columna id por defecto, sin Type) sin romper.
 
 ## Ejemplos
@@ -101,7 +101,7 @@ interface JoinField extends FieldBase {
 - [x] Endpoint/read resuelve los matches con `where`, `defaultLimit`, `defaultSort` y `maxDepth`.
 - [x] Excluido de la API si `hidden` o sin permiso `read` sobre `collection`.
 - [x] Shape `{docs,hasNextPage,totalDocs?}` (R5) + options `joins` en Local API y REST (`?joins[field][prop]`), `joins: false`.
-- [ ] Tabla Admin read-only sin Type, con `defaultColumns`, acción Edit y creación en drawer; refresh tras create/edit (detalle en `admin/form-drawer`).
+- [x] Tabla Admin read-only sin Type, con `defaultColumns`, acción Edit y creación en drawer; refresh tras create/edit (detalle en `admin/form-drawer`).
 - [x] Al crear desde `admin.allowCreate`, preseleccionar server-side la relación `on` del documento hijo con el ID del padre persistido; validar el contexto y mantener una única fuente de verdad.
 
 ## Desviaciones del contrato
@@ -113,4 +113,4 @@ interface JoinField extends FieldBase {
 - `hasNextPage` por probe `limit+1` (paridad Payload, evita count extra); `totalDocs` usa `countOperation` (mismo acceso/where).
 - `hasMany` en `join` no existe como opción (siempre devuelve array), igual que Payload.
 - Recursión entre joins mutuos: las queries internas usan `skipJoins` (un nivel por query); `select` y `hidden` determinan qué joins se resuelven.
-- Admin: el join se resuelve en SSR solo en `[collection]/[id].astro` (los globals fetchean vía API, donde ya se resuelve). El inline drawer NO se implementa (R6, fuera de alcance).
+- Admin: el join se resuelve en SSR en `[collection]/[id].astro` (los globals fetchean vía API, donde ya se resuelve). Los drawers de edición/creación del formulario de colección se describen en `specs/admin/form-drawer/`; globals conservan su comportamiento actual sin acciones de Join.

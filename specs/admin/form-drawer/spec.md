@@ -3,7 +3,7 @@
 - **Referencia:** capturas de referencia proporcionadas por el usuario (tabla Join, drawer de edición/creación de Join y campo Relationship con sus drawers); formularios de colección definidos en [`../collection-form/`](../collection-form/).
 - **Ámbito:** abrir en un drawer el formulario normal del documento relacionado desde acciones de los campos `relationship` y `join`, en lugar de navegar a otra página. Incluye crear, editar, permisos, versiones/drafts y refresco del campo anfitrión.
 - **Última actualización:** 2026-10-20
-- **Estado:** 📐 Propuesta; pendiente de implementación.
+- **Estado:** ⚠️ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`.
 - **Depende de:** [`../collection-form/`](../collection-form/), [`../field-sidebar/`](../field-sidebar/), [`../../fields/relationship/`](../../fields/relationship/), [`../../fields/join/`](../../fields/join/) y [`../../versions/`](../../versions/).
 - **Fuera de alcance deliberado:** el flujo especializado del campo `upload` (selección/subida de archivos) no se convierte en un drawer de formulario relacionado.
 
@@ -78,15 +78,16 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 
 ## Definition of Done
 
-- [ ] FD1: activadores de Relationship y Join abren el formulario target adecuado sin navegar.
-- [ ] FD2: drawer modal accesible, responsive y visualmente alineado con las capturas; composición sin formularios anidados.
-- [ ] FD3: metadata/documento seguros, access del formulario normal y validación server-side del contexto.
-- [ ] FD4: editar documentos relacionados conserva la referencia/Join y refresca etiquetas/filas tras guardar.
-- [ ] FD5: creación desde Relationship respeta `versions.drafts`, `drafts.validate`, selección posterior y create normal sin Drafts.
-- [ ] FD6: tabla Join sin Type, acción Edit y creación contextual en drawer con refresh inline.
-- [ ] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` no cambia.
-- [ ] Pruebas de componente/API cubren permisos, contextos simples/polimórficos, edición, creación, validación draft, Join prefill/refresh y errores.
-- [ ] Verificación visual y teclado en viewport ancho y estrecho; `pnpm test:ssr`, `pnpm typecheck` y `pnpm build` pasan.
+- [x] FD1: activadores de Relationship y Join abren el formulario target adecuado sin navegar.
+- [x] FD2: drawer modal accesible, composición sin formularios anidados y layout responsive implementados; la inspección visual/teclado queda pendiente.
+- [x] FD3: metadata/documento seguros, access del formulario normal y validación server-side del contexto.
+- [x] FD4: editar documentos relacionados conserva la referencia/Join y refresca etiquetas/filas tras guardar.
+- [x] FD5: creación desde Relationship respeta Drafts, selección posterior y create normal sin Drafts, incluido el fallback de validación en la implementación.
+- [x] FD6: tabla Join sin Type, acción Edit y creación contextual en drawer con refresh inline.
+- [x] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` no cambia.
+- [ ] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `scripts/joins-test.ts`.
+- [ ] QA visual/teclado en navegador para capturas, focus trap y viewport ancho/estrecho.
+- [x] `pnpm test:ssr`, `pnpm typecheck` y `pnpm build` pasan.
 
 ## Fuera de alcance
 

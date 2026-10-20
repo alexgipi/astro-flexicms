@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ✅ Local API y prefill contextual implementados y verificados; ⚠️ Admin actual conserva Type/enlaces; drawer, Edit y tabla sin Type especificados en `specs/admin/form-drawer/`, pendientes de implementación.
+- **Estado:** ✅ Local API, prefill contextual y Admin sin Type con drawers Edit/create implementados; ⚠️ pendiente QA visual/teclado en navegador (`specs/admin/form-drawer/`).
 - **Prerrequisitos:** infraestructura común, `relationship` (lado directo), capa de queries + auth y Local API (G2).
 
 ## Estado actual (implementado)
@@ -20,17 +20,17 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G3 | `validateConfig` de `on`/`collection`/límites/`where`/sort/columnas | R3 | Config inválida ✔ |
 | G4 | Resolución en read (pag., where, populate, acceso) | R4 | API ✔ |
 | G5 | Shape `{docs,hasNextPage,totalDocs?}` + options `joins` | R5 | Parity ✔ |
-| G6 | Admin: tabla read-only (Type, `defaultColumns`, `allowCreate`, `disableRowTypes`) | R6 | Admin ✔ |
+| G6 | Admin: tabla read-only sin Type, `defaultColumns`, Edit y create en drawer | R6 / `specs/admin/form-drawer/` | Implementado; QA visual pendiente |
 | G7 | Columnas relación renderizan `useAsTitle`; globals admin SSR; populate sin secrets | R6 | Admin+seguridad ✔ |
 | G8 | Crear un documento desde `allowCreate` debe preseleccionar la relación `on` con el ID del padre persistido, validando el contexto server-side | R6 | Implementado ✔ |
-| G9 | Reemplazar Type/enlaces por columnas de datos + Edit; create/edit en drawer y refresh inline | `specs/admin/form-drawer/` | Contrato definido; pendiente |
+| G9 | Reemplazar Type/enlaces por columnas de datos + Edit; create/edit en drawer y refresh inline | `specs/admin/form-drawer/` | Implementado; QA visual pendiente |
 
 ## Enfoque implementado
 
 - **G2**: la Local API (spec `../local-api`) es la capa de read reutilizable; REST delega en ella.
 - **G1/G3**: `JoinFieldType` en la unión; `validateFieldConfig` (strings, límites >= 0, `where` estructural) y `validateJoinTargets` (colección existe, `on` es `relationship`/`upload` de esa colección cuyo `relationTo` incluye la colección actual; `defaultSort`/`admin.defaultColumns` contra columnas conocidas del target).
 - **G4/G5**: `resolveJoins` en `operations.ts` — para cada doc, `findOperation({ collection: join.collection, where: { and: [on:equals/contains(id), field.where?, joins[field].where?] }, limit: joins[field].limit ?? defaultLimit ?? 10 (+1 probe para hasNextPage), sort: joins[field].sort ?? defaultSort (vía `parseSortParam`), depth: maxDepth ?? 0, pagination: false, skipJoins: true })`. `count: true` → `countOperation` para `totalDocs`. `joins: false`/`skipJoins` corta toda la resolución. El `where` y el acceso se combinan con el del read padre (mismo parser de queries / `opAccess`). Un 403 del acceso del objetivo se traduce a `{docs:[],hasNextPage:false}`, no rompe el doc. REST: `parseJoins` (`?joins[field][prop]`) + `joins=false`.
-- **G6**: `form-meta.ts` calcula `joinTypeLabel` (label del target), `joinColumns` (join.admin.defaultColumns → target.admin.defaultColumns → fallback del listado, excl. join/ui/hidden) y `disableRowTypes`/`allowCreate`; `JoinField.svelte` pinta la tabla read-only con enlaces y "Nuevo {target}". SSR en `[collection]/[id].astro` con `resolveJoins` + user del admin (los globals fetchean por API client-side). `field-form.ts` nunca serializa el join al body.
+- **G6/G9**: `form-meta.ts` calcula las columnas efectivas; `JoinField.svelte` ya no muestra Type, presenta Edit en la primera columna y abre el drawer para editar/crear. `POST /api/admin/related-form` autoriza el target y conserva el prefill. `JoinField` relee el valor virtual tras guardar; `field-form.ts` nunca serializa el join al body.
 - **G7**: cada columna de join lleva `useAsTitle` (definido por el campo relación del target → `admin.useAsTitle` de la colección destino); `JoinField` renderiza con preferencia `useAsTitle` → `id` (espejo de `CollectionView.renderRelation`). `resolveJoins` acepta `depth` override para el admin (`depth: 1` en `[collection]/[id].astro` y `g/[global].astro`; este último pasa `initial` a `GlobalView`, que deja de fetchear on-mount). `populate.ts` strippea los campos ocultos de la colección referenciada (`password`, `_verificationToken`…), que antes viajaban enteros a depth ≥1.
 - **G7**: cada columna de join lleva `useAsTitle` (definido por el campo relación del target → `admin.useAsTitle` de la colección destino); `JoinField` renderiza con preferencia `useAsTitle` → `id` (espejo de `CollectionView.renderRelation`). `resolveJoins` acepta `depth` override para el admin (`depth: 1` en `[collection]/[id].astro` y `g/[global].astro`; este último pasa `initial` a `GlobalView`, que deja de fetchear on-mount). `populate.ts` strippea los campos ocultos de la colección referenciada (`password`, `_verificationToken`…), que antes viajaban enteros a depth ≥1.
 - **G8**: `JoinField` envía `joinField`, `joinParentCollection` y `joinParentId` a la ruta de create. `create.astro` vuelve a resolver el Join desde config, lee el padre con `overrideAccess: false` y pasa a `DocForm.initial` la relación `on` del hijo. `buildJoinCreatePrefill` valida target, path, `relationTo`, `allowCreate` y produce la forma de referencia apropiada (single/hasMany/polimórfica); el API normal valida y persiste la referencia en el hijo.
@@ -42,9 +42,9 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 3. ✔ Resolución en read con paginación y acceso.
 4. ✔ Parity shape/options (R5) + Admin tabla y creación contextual (R6).
 
-## Brechas pendientes
+## Verificación pendiente
 
-- **Drawer inline y edición**: definidos en `specs/admin/form-drawer/`; falta resolver el formulario destino con access, embebido sin navegación y refresco del Join. El runtime actual conserva enlaces/ruta standalone hasta completar esa implementación.
+- QA visual/teclado del drawer en navegador. API, SSR, pruebas de acceso/contexto y flujo de Join pasan; la evidencia está en `scripts/joins-test.ts`, `pnpm test:ssr`, typecheck y build.
 
 ## Riesgos (mitigación aplicada)
 
