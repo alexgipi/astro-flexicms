@@ -5,7 +5,7 @@ import {
 	getGlobal as getGlobalFromConfig,
 	validateConfig as validateConfigFromConfig,
 } from './flexi/config-helpers';
-import type { DatabaseAdapter, Where } from './db';
+import type { DatabaseAdapter, SortKey, Where } from './db';
 import { emptyValue } from './casting';
 import { populate } from './populate';
 import { buildSearchWhere, SEARCH_TERM_MAX } from './search';
@@ -18,6 +18,8 @@ import { backfillUsernames } from './auth/usernames';
 import { injectUploadFields } from './uploads/runtime';
 import { draftsEnabled, injectDraftStatusField } from './versions/status';
 import { latestVersionSnapshot } from './versions/store';
+import { injectOrderFields } from './orderable';
+import { parseSortParam } from './parse-sort';
 
 export { flexicmsConfig };
 export type { Collection, Global };
@@ -118,10 +120,10 @@ export async function findInvalidRelations(
 export const getCollection = (slug: string): Collection | undefined => {
 	const collection = getCollectionFromConfig(flexicmsConfig, slug);
 	if (!collection) return undefined;
-	return injectDraftStatusField(
+	return injectOrderFields(injectDraftStatusField(
 		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
 		'collection',
-	);
+	), flexicmsConfig);
 };
 
 export const getGlobal = (slug: string): Global | undefined => {
@@ -151,7 +153,7 @@ export interface ListCollectionResult extends PaginationMeta {
 
 export async function listCollection(
 	collection: Collection,
-	options: { page?: number; limit?: number; search?: string; where?: Where; clampPage?: boolean; draft?: boolean } = {},
+	options: { page?: number; limit?: number; search?: string; where?: Where; sort?: SortKey[]; clampPage?: boolean; draft?: boolean } = {},
 ): Promise<ListCollectionResult> {
 	const page = options.page ?? 1;
 	const limit = options.limit ?? DEFAULT_LIMIT;
@@ -171,8 +173,15 @@ export async function listCollection(
 	const totalPages = totalDocs === 0 ? 0 : Math.ceil(totalDocs / limit);
 	const effectivePage = clampPage ? Math.min(page, Math.max(1, totalPages)) : page;
 
+	let defaultSort: SortKey[] | undefined;
+	if (collection.defaultSort) {
+		const parsed = parseSortParam(collection.defaultSort.split(','));
+		if (!('error' in parsed)) defaultSort = parsed.sort;
+	}
 	const rows = await getDb().list(collection.slug, {
-		sort: [{ field: 'createdAt', direction: 'desc' }],
+		sort: options.sort?.length ? options.sort : defaultSort ?? (collection.orderable
+			? [{ field: '_order', direction: 'asc' }, { field: 'id', direction: 'asc' }]
+			: [{ field: 'createdAt', direction: 'desc' }]),
 		where,
 		limit,
 		offset: (effectivePage - 1) * limit,
@@ -214,10 +223,10 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 	for (const collection of config.collections) {
 		const uploadCollection = injectUploadFields(collection);
 		const fields = schemaFields(
-			injectDraftStatusField(
+			injectOrderFields(injectDraftStatusField(
 				{ ...uploadCollection, fields: injectSlugFields(uploadCollection) },
 				'collection',
-			).fields,
+			), config).fields,
 		);
 		if (!(await db.tableExists(collection.slug))) {
 			await db.createTable(collection.slug, fields);

@@ -193,6 +193,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 	const client = options.client ?? new MongoClient(options.uri ?? 'mongodb://127.0.0.1:27017');
 	const database = client.db(options.dbName ?? 'flexicms');
 	const pointFieldPaths = new Map<string, Set<string>>();
+	const orderableRankFields = new Map<string, Set<string>>();
 
 	const capturePointFields = (name: string, fields: CollectionField[]): void => {
 		const paths = new Set(
@@ -201,6 +202,9 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				.map((f) => f.path),
 		);
 		if (paths.size > 0) pointFieldPaths.set(name, paths);
+		orderableRankFields.set(name, new Set(flattenContainerFields(fields)
+			.filter((field) => (field as CollectionField & { orderableRank?: boolean }).orderableRank === true)
+			.map((field) => field.name)));
 	};
 
 	const toStoredPoint = (value: unknown): unknown => {
@@ -284,6 +288,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 
 		async dropTable(name) {
 			pointFieldPaths.delete(name);
+			orderableRankFields.delete(name);
 			await database.collection(name).drop().catch(() => undefined);
 		},
 
@@ -363,7 +368,14 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 					seen.add(field.name);
 				}
 				} else if (field.index) {
-					await collection.createIndex({ [field.name]: 1 });
+					if ((field as CollectionField & { orderableRank?: boolean }).orderableRank === true) {
+						await collection.createIndex(
+							{ [field.name]: 1 },
+							{ name: `${name}_${field.name}_orderable_idx`, collation: { locale: 'simple' } },
+						);
+					} else {
+						await collection.createIndex({ [field.name]: 1 });
+					}
 					seen.add(field.name);
 				}
 			}
@@ -392,6 +404,9 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 					for (const key of options.sort) sort[key.field] = key.direction === 'desc' ? -1 : 1;
 				} else {
 					sort.createdAt = -1;
+				}
+				if (options.sort?.some((key) => orderableRankFields.get(name)?.has(key.field))) {
+					cursor.collation({ locale: 'simple' });
 				}
 				cursor.sort(sort as Sort);
 			}

@@ -55,6 +55,7 @@ import { parseSortParam } from '../parse-sort';
 import { latestVersionSnapshot, saveVersionSnapshot, snapshotFromVersionRecord } from '../versions/store';
 import { draftsEnabled, injectDraftStatusField, resolveDraftWriteMode } from '../versions/status';
 import { matchesAccessWhere } from '../versions/access';
+import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, getOrderRankDefinitions, injectOrderFields, validateOrderKeys } from '../orderable';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
 import type {
 	CountOptions,
@@ -82,10 +83,10 @@ import type {
 function resolveCollection(config: FlexiCmsConfig, slug: string): Collection {
 	const collection = getCollectionFromConfig(config, slug);
 	if (!collection) throw new APIError(`Unknown collection: ${slug}`, 404);
-	return injectDraftStatusField(
+	return injectOrderFields(injectDraftStatusField(
 		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
 		'collection',
-	);
+	), config);
 }
 
 function resolveGlobal(config: FlexiCmsConfig, slug: string): Global {
@@ -146,6 +147,23 @@ async function finalDocs(
 			? await Promise.all(docs.map((doc) => addUploadURL(owner, doc, config, { includeStorageKeys: showHidden === true, urlCache })))
 			: docs;
 	return showHidden === true ? withUploadURLs : stripHiddenFields(withUploadURLs, owner);
+}
+
+/** populate oculta metadata interna de sus filas; `showHiddenFields` restaura los ranks propios. */
+function restoreOrderFields(
+	docs: Record<string, unknown>[],
+	source: Record<string, unknown>[],
+	collection: Collection,
+	config: FlexiCmsConfig,
+	showHiddenFields?: boolean,
+): Record<string, unknown>[] {
+	if (showHiddenFields !== true) return docs;
+	const names = getOrderRankDefinitions(config, collection.slug).map((definition) => definition.field);
+	return docs.map((doc, index) => {
+		const out = { ...doc };
+		for (const name of names) if (Object.hasOwn(source[index] ?? {}, name)) out[name] = source[index][name];
+		return out;
+	});
 }
 
 async function validateUploadReferences(args: {
@@ -366,6 +384,31 @@ function invalidRelationsMessage(invalid: { field: string; invalidIds: string[];
 		.join('; ')}`;
 }
 
+function getValueAtPath(value: Record<string, unknown>, path: string): unknown {
+	return path.split('.').filter(Boolean).reduce<unknown>((current, part) => {
+		if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
+		return (current as Record<string, unknown>)[part];
+	}, value);
+}
+
+function joinReferenceMatches(value: unknown, ownerSlug: string, relationTo: string | string[], parentId: unknown): boolean {
+	const values = Array.isArray(value) ? value : [value];
+	return values.some((raw) => {
+		let id: unknown = raw;
+		if (Array.isArray(relationTo)) {
+			if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+			const reference = raw as Record<string, unknown>;
+			if (reference.relationTo !== ownerSlug) return false;
+			id = reference.value;
+		}
+		if (id && typeof id === 'object' && !Array.isArray(id)) {
+			const reference = id as Record<string, unknown>;
+			id = reference.id ?? reference.value;
+		}
+		return String(id ?? '') === String(parentId ?? '');
+	});
+}
+
 /**
  * fields/join R4 — resuelve los campos `join` (virtuales) de cada doc.
  *
@@ -377,8 +420,9 @@ function invalidRelationsMessage(invalid: { field: string; invalidIds: string[];
  * Soporta query options por join (`options.joins[fieldName]`: `limit`/`where`/
  * `sort`/`count`) y `joins: false` para desactivar toda la resolución. Reutiliza
  * `findOperation`, por lo que el acceso `read` de la colección objetivo se
- * revalida y sus hooks corren igual que en REST. N+1 deliberado: el número de
- * docs objetivo está acotado por `defaultLimit`.
+ * revalida y sus hooks corren igual que en REST. N+1 deliberado; los scopes `on`
+ * directos se filtran en la BD, y los `on` anidados/polimórficos se filtran en
+ * memoria después del read-access check para mantener paridad entre adapters.
  */
 export async function resolveJoins(
 	flexicms: FlexiCms,
@@ -421,18 +465,21 @@ export async function resolveJoins(
 		docs.map(async (doc) => {
 			const out = { ...doc };
 			for (const join of joinsToResolve) {
-				const on = join.on.split('.')[0];
 				const target = getCollectionFromConfig(flexicms.config, join.collection);
-				const onField = target ? findFieldByPath(target.fields, on.split('.')) : undefined;
-				const op = onField?.hasMany ? 'contains' : 'equals';
-				const base: Where = { [on]: { [op]: doc.id } };
+				const onField = target ? findFieldByPath(target.fields, join.on.split('.')) : undefined;
+				const canQueryScope = Boolean(onField && !join.on.includes('.') && !Array.isArray(onField.relationTo));
+				const base: Where | undefined = canQueryScope
+					? { [join.on]: { [onField?.hasMany ? 'contains' : 'equals']: doc.id } }
+					: undefined;
 
 				const joinQuery = joinsOptions?.[join.name];
 				const queryWhere = joinQuery?.where;
-				const combined: Where =
-					join.where || queryWhere
-						? { and: [base, ...(join.where ? [join.where as Where] : []), ...(queryWhere ? [queryWhere] : [])] }
-						: base;
+				const filters = [
+					...(base ? [base] : []),
+					...(join.where ? [join.where as Where] : []),
+					...(queryWhere ? [queryWhere] : []),
+				];
+				const combined = filters.length > 1 ? { and: filters } : filters[0];
 
 				let limit = join.defaultLimit ?? 10;
 				if (joinQuery?.limit !== undefined) {
@@ -450,6 +497,11 @@ export async function resolveJoins(
 						throw new APIError(`joins['${join.name}'].sort inválido: '${sortRaw}'`, 400);
 					}
 					sort = parsedSort.sort;
+				} else if (join.orderable === true) {
+					sort = [
+						{ field: getJoinOrderFieldName(owner.slug, join.name), direction: 'asc' },
+						{ field: 'id', direction: 'asc' },
+					];
 				}
 
 				const count = joinQuery?.count === true;
@@ -461,19 +513,27 @@ export async function resolveJoins(
 						collection: join.collection,
 						where: combined,
 						sort,
-						limit: effectiveLimit,
+						limit: canQueryScope ? effectiveLimit : 0,
 						depth: options.depth ?? join.maxDepth ?? 0,
 						pagination: false,
 						overrideAccess: options.overrideAccess,
 						user: options.user,
 						context: options.context,
 						skipJoins: true,
+						showHiddenFields: options.showHiddenFields,
 					});
-					const all = result.docs;
+					const all = !onField || canQueryScope
+						? result.docs
+						: result.docs.filter((relatedDoc) => joinReferenceMatches(
+							getValueAtPath(relatedDoc, join.on),
+							owner.slug,
+							onField.relationTo ?? '',
+							doc.id,
+						));
 					const docsShown = limit > 0 ? all.slice(0, limit) : all;
 					const hasNextPage = limit > 0 && all.length > limit;
 					let totalDocs: number | undefined;
-					if (count && limit > 0) {
+					if (count && limit > 0 && canQueryScope) {
 						const counted = await countOperation(flexicms, {
 							collection: join.collection,
 							where: combined,
@@ -482,6 +542,8 @@ export async function resolveJoins(
 							context: options.context,
 						});
 						totalDocs = counted.totalDocs;
+					} else if (count && limit > 0) {
+						totalDocs = all.length;
 					}
 					out[join.name] = {
 						docs: docsShown,
@@ -541,6 +603,14 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	const invalidSort = options.sort?.find((key) => !knownColumns(collection).includes(key.field));
 	if (invalidSort) throw new APIError(`sort inválido: campo '${invalidSort.field}' no existe`, 400);
+	let defaultSort: SortKey[] | undefined;
+	if (collection.defaultSort) {
+		const parsed = parseSortParam(collection.defaultSort.split(','));
+		if (!('error' in parsed)) defaultSort = parsed.sort;
+	}
+	const effectiveSort = options.sort?.length
+		? options.sort
+		: defaultSort ?? (collection.orderable ? [{ field: '_order', direction: 'asc' }, { field: 'id', direction: 'asc' }] : [{ field: 'createdAt', direction: 'desc' }]);
 
 	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
@@ -560,7 +630,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	const listOptions: ListOptions = {
 		// near (geo-operators R4): sustituye el sort por defecto/explícito.
-		...(geoResolved.near ? { near: geoResolved.near } : options.sort ? { sort: options.sort } : {}),
+		...(geoResolved.near ? { near: geoResolved.near } : { sort: effectiveSort }),
 		limit,
 		offset,
 		where: resolved,
@@ -592,11 +662,13 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, docs, {
 			query: options,
 		});
+		const sourceDocs = docs;
 		docs = await populate(collection, docs, depth, {
 			populate: options.populate,
 			select,
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
 		}, config.db, config);
+		docs = restoreOrderFields(docs, sourceDocs, collection, config, options.showHiddenFields);
 		if (!options.skipJoins) {
 			docs = await resolveJoins(flexicms, collection, docs, options);
 		}
@@ -636,6 +708,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	} else {
 		totalDocs = await config.db.count(collection.slug, resolved);
 		rows = await config.db.list(collection.slug, listOptions);
+		rows = await prepareReadRows(rows);
 	}
 	const docs = await readDocs(rows);
 	const body = { ...paginationMeta(totalDocs, page, limit), docs };
@@ -705,11 +778,13 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 	docs = await runCollectionReadTransform(ctx, collection.hooks?.beforeRead, docs, {
 		query: { id, depth },
 	});
+	const sourceDocs = docs;
 	docs = await populate(collection, docs, depth, {
 		populate: options.populate,
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
 	}, config.db, config);
+	docs = restoreOrderFields(docs, sourceDocs, collection, config, options.showHiddenFields);
 	docs = await resolveJoins(flexicms, collection, docs, options);
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: collection, req, docs });
@@ -848,7 +923,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const baseData =
 		options.duplicateFromID === undefined
 			? options.data
-			: await readDuplicateSource(config.db, collection, options.duplicateFromID, options.data);
+			: await readDuplicateSource(config.db, collection, options.duplicateFromID, options.data, config);
 	const inputData = isUploadCollection(collection) ? stripManagedUploadInput(baseData) : baseData;
 	const override = options.overrideAccess ?? true;
 	const hasVerify = Boolean(collection.auth && normalizeAuth(collection.auth).verify);
@@ -872,6 +947,11 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 			data: writeBody,
 		});
 		if (createResolution !== true) throw forbiddenError();
+	}
+	try {
+		validateOrderKeys(writeBody, config, collection.slug);
+	} catch (error) {
+		throw new APIError(error instanceof Error ? error.message : String(error), 400);
 	}
 	if (isUploadCollection(collection) && typeof inputData.prefix === 'string') {
 		try {
@@ -943,6 +1023,18 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		flexicms,
 	});
 	normalizeArrayFieldValues(collection.fields, record, config, true);
+	try {
+		record = await assignOrderKeys({
+			db: config.db,
+			config,
+			collection,
+			data: record,
+			explicitFields: options.duplicateFromID === undefined ? new Set(Object.keys(options.data)) : new Set(),
+			resetFields: options.duplicateFromID !== undefined,
+		});
+	} catch (error) {
+		throw new APIError(error instanceof Error ? error.message : String(error), 400);
+	}
 
 	if (isUploadCollection(collection)) {
 		if (typeof record.prefix === 'string') {
@@ -1179,11 +1271,13 @@ async function readDuplicateSource(
 	collection: Collection,
 	id: string | number,
 	overlay: Record<string, unknown>,
+	config: FlexiCmsConfig,
 ): Promise<Record<string, unknown>> {
 	const source = await db.get(collection.slug, id);
 	if (!source) throw notFoundError();
 	const merged: Record<string, unknown> = { ...source };
 	for (const key of DUPLICATE_RESET_FIELDS) delete merged[key];
+	for (const definition of getOrderRankDefinitions(config, collection.slug)) delete merged[definition.field];
 	return { ...merged, ...overlay };
 }
 
@@ -1235,6 +1329,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 
 	const base: Record<string, unknown> = { ...row };
 	for (const key of DUPLICATE_RESET_FIELDS) delete base[key];
+	for (const definition of getOrderRankDefinitions(config, collection.slug)) delete base[definition.field];
 
 	await runFieldHooks('beforeDuplicate', {
 		fields: collection.fields,
@@ -1277,6 +1372,17 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 				data: writeBody,
 			});
 			if (createResolution !== true) throw forbiddenError();
+		}
+		try {
+			Object.assign(writeBody, await assignOrderKeys({
+				db: config.db,
+				config,
+				collection,
+				data: writeBody,
+				resetFields: true,
+			}));
+		} catch (error) {
+			throw new APIError(error instanceof Error ? error.message : String(error), 400);
 		}
 		const invalid = await findInvalidRelations(collection, writeBody, config.db);
 		if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
@@ -1335,6 +1441,7 @@ async function updateByIdOperation(
 	flexicms: FlexiCms,
 	options: UpdateOptions,
 	removeFile = false,
+	orderOnlyField?: string,
 ): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
@@ -1372,8 +1479,14 @@ async function updateByIdOperation(
 	let writeBody = override
 		? inputData
 		: await filterFieldsByAccess({ owner: collection, operation: 'update', req: accessReq, body: inputData, id });
+	if (orderOnlyField && !Object.hasOwn(writeBody, orderOnlyField)) throw forbiddenError();
 	if (draftMode.isDraft && writeBody._status !== 'published') {
 		writeBody = { ...writeBody, _status: 'draft' };
+	}
+	try {
+		validateOrderKeys(writeBody, config, collection.slug);
+	} catch (error) {
+		throw new APIError(error instanceof Error ? error.message : String(error), 400);
 	}
 	let patchData = buildPatch(collection, writeBody);
 
@@ -1421,30 +1534,32 @@ async function updateByIdOperation(
 		collectionHookArgs(ctx, { operation: 'update', args: { id, body: inputData } }),
 	);
 
-	const validateArgs = collectionHookArgs(ctx, {
-		operation: 'update',
-		data: patchData,
-		originalDoc: existing,
-	});
-	await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
-	patchData = validateArgs.data;
-	applySlugAutogenerate(collection, patchData, {
-		flagInBody: new Set(Object.keys(writeBody)),
-		existing,
-	});
-	await runFieldHooks('beforeValidate', {
-		fields: collection.fields,
-		data: patchData,
-		config,
-		context: ctx.context,
-		operation: 'update',
-		collection,
-		originalDoc: existing,
-		previousSiblingDoc: existing,
-		user: options.user ?? null,
-		overrideAccess: override,
-		flexicms,
-	});
+	if (!orderOnlyField) {
+		const validateArgs = collectionHookArgs(ctx, {
+			operation: 'update',
+			data: patchData,
+			originalDoc: existing,
+		});
+		await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
+		patchData = validateArgs.data;
+		applySlugAutogenerate(collection, patchData, {
+			flagInBody: new Set(Object.keys(writeBody)),
+			existing,
+		});
+		await runFieldHooks('beforeValidate', {
+			fields: collection.fields,
+			data: patchData,
+			config,
+			context: ctx.context,
+			operation: 'update',
+			collection,
+			originalDoc: existing,
+			previousSiblingDoc: existing,
+			user: options.user ?? null,
+			overrideAccess: override,
+			flexicms,
+		});
+	}
 
 	const changeArgs = collectionHookArgs(ctx, {
 		operation: 'update',
@@ -1467,6 +1582,19 @@ async function updateByIdOperation(
 		flexicms,
 	});
 	normalizeArrayFieldValues(collection.fields, patchData, config);
+	try {
+		patchData = await assignChangedJoinOrderKeys({
+			db: config.db,
+			config,
+			collection,
+			existing,
+			data: patchData,
+			explicitFields: new Set(Object.keys(writeBody)),
+		});
+		validateOrderKeys(patchData, config, collection.slug);
+	} catch (error) {
+		throw new APIError(error instanceof Error ? error.message : String(error), 400);
+	}
 
 	if (isUploadCollection(collection)) {
 		if (typeof patchData.prefix === 'string') {
@@ -1492,7 +1620,7 @@ async function updateByIdOperation(
 			}
 		}
 	}
-	const validationErrors = validateFieldsData(collection.fields, patchData, {
+	const validationErrors = orderOnlyField ? [] : validateFieldsData(collection.fields, patchData, {
 		data: { ...existing, ...patchData },
 		siblingData: { ...existing, ...patchData },
 		operation: 'update',
@@ -1536,9 +1664,19 @@ async function updateByIdOperation(
 	try {
 		const persist = async (db: DatabaseAdapter) => {
 			const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
-			const updated = saveDraftOnly
-				? { ...existing, ...data, id, updatedAt: new Date() }
-				: await db.update(collection.slug, id, data);
+			if (orderOnlyField && !Object.hasOwn(data, orderOnlyField)) {
+				throw new APIError('La clave de orden no puede ser eliminada durante la actualización.', 400);
+			}
+			let updated: Record<string, unknown> | null;
+			if (saveDraftOnly) {
+				updated = { ...existing, ...data, id, updatedAt: new Date() };
+				if (orderOnlyField) {
+					const persistedRank = await db.update(collection.slug, id, { [orderOnlyField]: data[orderOnlyField] });
+					if (!persistedRank) throw notFoundError();
+				}
+			} else {
+				updated = await db.update(collection.slug, id, data);
+			}
 			if (!updated) throw notFoundError();
 			normalizeArrayFieldValues(collection.fields, updated, config);
 			const savedVersion = await saveVersionSnapshot({
@@ -1626,6 +1764,39 @@ async function updateByIdOperation(
 	return responseDoc;
 }
 
+/**
+ * Internal rank-only update used by the Admin reorder mutation. It preserves
+ * update access, hooks, timestamps and Versions/Drafts behavior while skipping
+ * content validation: changing hidden order metadata must not require an
+ * incomplete draft's business fields to be valid.
+ */
+export async function updateOrderOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<Document> {
+	if (options.id === undefined || options.where !== undefined || options.file !== undefined ||
+		options.filePath !== undefined || options.autosave === true || options.autosaveRevision !== undefined) {
+		throw new APIError('La mutation de orden solo admite un documento y una clave interna.', 400);
+	}
+	const collection = resolveCollection(flexicms.config, options.collection);
+	const fields = Object.keys(options.data);
+	const [field] = fields;
+	const orderFields = new Set(getOrderRankDefinitions(flexicms.config, collection.slug).map((definition) => definition.field));
+	if (fields.length !== 1 || !field || !orderFields.has(field)) {
+		throw new APIError('La mutation de orden solo admite una clave de orden interna.', 400);
+	}
+	try {
+		validateOrderKeys(options.data, flexicms.config, collection.slug);
+	} catch (error) {
+		throw new APIError(error instanceof Error ? error.message : String(error), 400);
+	}
+	const mainDoc = await flexicms.config.db.get(collection.slug, options.id);
+	if (!mainDoc) throw notFoundError();
+	const activeSnapshot = draftsEnabled(collection, 'collection')
+		? await latestVersionSnapshot(flexicms.config.db, collection, 'collection', options.id)
+		: null;
+	const activeDoc = activeSnapshot ?? mainDoc;
+	const draft = draftsEnabled(collection, 'collection') && activeDoc._status === 'draft';
+	return updateByIdOperation(flexicms, { ...options, draft }, false, field);
+}
+
 async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<ManyResult> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
@@ -1642,6 +1813,11 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				req: accessReq,
 				body: options.data,
 			});
+	try {
+		validateOrderKeys(writeBody, config, collection.slug);
+	} catch (error) {
+		throw new APIError(error instanceof Error ? error.message : String(error), 400);
+	}
 	if (draftMode.isDraft && writeBody._status !== 'published') {
 		writeBody = { ...writeBody, _status: 'draft' };
 	}
@@ -1732,6 +1908,15 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					flexicms,
 				});
 				normalizeArrayFieldValues(collection.fields, perRow, config);
+				perRow = await assignChangedJoinOrderKeys({
+					db,
+					config,
+					collection,
+					existing: row,
+					data: perRow,
+					explicitFields: flagInBody,
+				});
+				validateOrderKeys(perRow, config, collection.slug);
 				const vErrors = validateFieldsData(collection.fields, perRow, {
 					data: perRow,
 					operation: 'update',

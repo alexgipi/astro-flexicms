@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql, type SQL } from 'drizzle-orm';
 import { Pool, type PoolConfig } from 'pg';
@@ -189,10 +190,14 @@ function createAdapter(
 	versionsSuffix = '_versions',
 	jsonbColumns: Map<string, Set<string>> = new Map(),
 ): DatabaseAdapter {
+	const orderableRankColumns = new Map<string, Set<string>>();
 	const idColumnDef = idType === 'serial'
 		? sql`SERIAL PRIMARY KEY`
 		: sql`UUID DEFAULT gen_random_uuid() PRIMARY KEY`;
 	const registerFields = (table: string, fields: CollectionField[]) => {
+		orderableRankColumns.set(table, new Set(flattenContainerFields(fields)
+			.filter((field) => (field as CollectionField & { orderableRank?: boolean }).orderableRank === true)
+			.map((field) => field.name)));
 		jsonbColumns.set(
 			table,
 			new Set(flattenContainerFields(fields)
@@ -286,7 +291,10 @@ function createAdapter(
 			// este método aunque la tabla ya exista y su schema se gestione externamente.
 			registerFields(name, fields);
 			for (const field of flattenContainerFields(fields)) {
-				const indexName = `${name}_${field.name}_idx`;
+				const orderableRank = (field as CollectionField & { orderableRank?: boolean }).orderableRank === true;
+				const indexName = orderableRank
+					? `${name.slice(0, 8)}_${createHash('sha256').update(`${name}\0${field.name}`).digest('hex').slice(0, 32)}_idx`
+					: `${name}_${field.name}_idx`;
 				const unique = field.unique && !(field.type === 'slug' && field.disableUnique === true);
 				if (field.type === 'slug' && field.disableUnique === true) {
 					const existing = await db.execute<{ indexdef: string }>(
@@ -325,9 +333,15 @@ function createAdapter(
 						);
 					}
 				} else if (field.index) {
-					await db.execute(
-						sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(`${name}_${field.name}_idx`)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
-					);
+					if (orderableRank) {
+						await db.execute(
+							sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(`${name}_${field.name}_idx`)} ON ${sql.identifier(name)} (${sql.identifier(field.name)} COLLATE "C")`,
+						);
+					} else {
+						await db.execute(
+							sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(`${name}_${field.name}_idx`)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
+						);
+					}
 				}
 			}
 		},
@@ -342,8 +356,13 @@ function createAdapter(
 				?? (options.sort?.length
 					? sql` ORDER BY ${sql.join(
 							options.sort.map(
-								(key) =>
-									sql`${sql.identifier(key.field)} ${key.direction === 'desc' ? sql`DESC` : sql`ASC`}`,
+								(key) => {
+									const column = sql.identifier(key.field);
+									const direction = key.direction === 'desc' ? sql`DESC` : sql`ASC`;
+									return orderableRankColumns.get(name)?.has(key.field)
+										? sql`${column} COLLATE "C" ${direction}`
+										: sql`${column} ${direction}`;
+								},
 							),
 							sql`, `,
 						)}`

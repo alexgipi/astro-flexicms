@@ -11,6 +11,7 @@ const products: Collection = {
   slug: "products",
   label: "Products",
   versions: { drafts: { autosave: true } },
+  orderable: true,
 	access: { read: () => true },
 	hooks: {
 		beforeValidate: [validateProductVariantTypes, validateProductPricing],
@@ -84,6 +85,7 @@ const products: Collection = {
 			on: "product",
 			defaultLimit: 100,
 			maxDepth: 1,
+			orderable: true,
 			admin: {
 				defaultColumns: ["title", "options", "inventory", "priceInEUR", "active"],
 				condition: (data) => Boolean(data.enableVariants) && Array.isArray(data.variantTypes) && data.variantTypes.length > 0,
