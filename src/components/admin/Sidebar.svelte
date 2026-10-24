@@ -11,11 +11,13 @@
 		globals = [],
 		initialCollectionsOpen = true,
 		initialGlobalsOpen = true,
+		initialNavOpen = true,
 	}: {
 		collections: Item[];
 		globals: Item[];
 		initialCollectionsOpen?: boolean;
 		initialGlobalsOpen?: boolean;
+		initialNavOpen?: boolean;
 	} = $props();
 
 	type SectionKey = 'collections' | 'globals';
@@ -30,7 +32,7 @@
 
 	let collectionsOpen = $state(initialCollectionsValue());
 	let globalsOpen = $state(initialGlobalsValue());
-	let navOpen = $state(false);
+	let navOpen = $state(initialNavOpen);
 	let pathname = $state('');
 
 	$effect(() => {
@@ -41,10 +43,24 @@
 		fetch('/api/admin/preferences', {
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ key: SIDEBAR_KEY, value: { collections: collectionsOpen, globals: globalsOpen } }),
+			body: JSON.stringify({
+				key: SIDEBAR_KEY,
+				value: { collections: collectionsOpen, globals: globalsOpen, navOpen },
+			}),
 		}).catch(() => {
 			// sin persistencia si la petición falla
 		});
+	}
+
+	function toggleNav() {
+		navOpen = !navOpen;
+		document
+			.querySelector<HTMLElement>('.admin-shell')
+			?.style.setProperty(
+				'--admin-sidebar-current-width',
+				navOpen ? 'var(--admin-sidebar-width)' : '0px',
+			);
+		persist();
 	}
 
 	function toggleSection(key: SectionKey) {
@@ -61,16 +77,28 @@
 	}
 </script>
 
-<nav class="admin-sidebar" class:open={navOpen}>
-	<button
-		class="admin-sidebar-toggle"
-		type="button"
-		onclick={() => (navOpen = !navOpen)}
-		aria-expanded={navOpen}
-	>
-		{navOpen ? 'Cerrar' : 'Menú'}
-	</button>
+<button
+	class="admin-sidebar-toggle"
+	type="button"
+	onclick={toggleNav}
+	aria-label={navOpen ? 'Collapse navigation' : 'Expand navigation'}
+	aria-expanded={navOpen}
+	aria-controls="admin-sidebar-nav"
+>
+	{#if navOpen}
+		<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left" aria-hidden="true">
+			<path d="m15 18-6-6 6-6" />
+		</svg>
+	{:else}
+		<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu" aria-hidden="true">
+			<path d="M4 5h16" />
+			<path d="M4 12h16" />
+			<path d="M4 19h16" />
+		</svg>
+	{/if}
+</button>
 
+<nav class="admin-sidebar" class:collapsed={!navOpen} id="admin-sidebar-nav">
 	<div class="admin-sidebar-body">
 		{#if collections.length > 0}
 			<section class="admin-sidebar-section">
@@ -138,15 +166,49 @@
 
 <style>
 	.admin-sidebar {
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		gap: var(--admin-space-2);
+		width: var(--admin-sidebar-width);
 		height: 100%;
-		padding: var(--admin-space-3);
+		padding: 3.75rem var(--admin-space-3) var(--admin-space-3);
+		border-right: 1px solid var(--admin-border);
+		background: var(--admin-bg-subtle);
+		transition: transform 0.2s ease, visibility 0s;
 	}
 
 	.admin-sidebar-toggle {
-		display: none;
+		position: fixed;
+		z-index: 100;
+		top: var(--admin-space-3);
+		left: var(--admin-space-3);
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		padding: 0;
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg-muted);
+		cursor: pointer;
+	}
+
+	.admin-sidebar-toggle:hover {
+		border-color: var(--admin-accent);
+		color: var(--admin-accent);
+	}
+
+	.admin-sidebar-toggle svg {
+		width: 1.125rem;
+		height: 1.125rem;
+	}
+
+	.admin-sidebar.collapsed {
+		transform: translateX(-105%);
+		visibility: hidden;
+		transition: transform 0.2s ease, visibility 0s 0.2s;
 	}
 
 	.admin-sidebar-section + .admin-sidebar-section {
@@ -216,33 +278,23 @@
 	}
 
 	@media (max-width: 720px) {
-		.admin-sidebar {
-			padding: var(--admin-space-2) var(--admin-space-3);
-		}
-
 		.admin-sidebar-toggle {
-			display: inline-flex;
-			align-self: flex-start;
-			padding: var(--admin-space-1) var(--admin-space-3);
-			border: 1px solid var(--admin-border);
-			border-radius: var(--admin-radius-sm);
-			background: var(--admin-bg);
-			color: var(--admin-fg);
-			font-size: 0.85rem;
-			cursor: pointer;
+			position: static;
+			margin: var(--admin-space-2);
 		}
 
-		.admin-sidebar-toggle:hover {
-			border-color: var(--admin-accent);
-			color: var(--admin-accent);
+		.admin-sidebar {
+			width: 100%;
+			height: auto;
+			border-right: 0;
+			border-bottom: 1px solid var(--admin-border);
 		}
 
-		.admin-sidebar-body {
+		.admin-sidebar.collapsed {
 			display: none;
-		}
-
-		.admin-sidebar.open .admin-sidebar-body {
-			display: block;
+			transform: none;
+			visibility: visible;
+			transition: none;
 		}
 	}
 </style>

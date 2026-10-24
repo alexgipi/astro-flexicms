@@ -55,15 +55,17 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 	}
 
 	if (key === SIDEBAR_KEY) {
-		const record = value as { collections?: unknown; globals?: unknown } | null;
+		const record = value as { collections?: unknown; globals?: unknown; navOpen?: unknown } | null;
 		if (record === null || typeof record !== 'object') {
-			return jsonError('value debe ser { collections: boolean, globals: boolean }', 400);
+			return jsonError('value debe ser un objeto con preferencias del sidebar', 400);
 		}
 		const collectionsOpen =
 			record.collections === true || record.collections === false ? record.collections : true;
 		const globalsOpen = record.globals === true || record.globals === false ? record.globals : true;
-		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen }), {
+		const navOpen = record.navOpen === true || record.navOpen === false ? record.navOpen : true;
+		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen, navOpen }), {
 			path: '/',
+			maxAge: 60 * 60 * 24 * 365,
 		});
 		return new Response(JSON.stringify({ ok: true }), {
 			headers: { 'Content-Type': 'application/json' },

@@ -22,12 +22,13 @@ const globals = (flexicmsConfig.globals ?? []).map((g) => ({
 }));
 
 const sidebarRaw = Astro.cookies.get(SIDEBAR_KEY)?.value;
-let sidebarPrefs: { collections?: boolean; globals?: boolean } = {};
+let sidebarPrefs: { collections?: boolean; globals?: boolean; navOpen?: boolean } = {};
 if (sidebarRaw) {
     try {
         sidebarPrefs = JSON.parse(sidebarRaw) as {
             collections?: boolean;
             globals?: boolean;
+            navOpen?: boolean;
         };
     } catch {
         sidebarPrefs = {};
@@ -39,6 +40,8 @@ const initialCollectionsOpen =
         : true;
 const initialGlobalsOpen =
     typeof sidebarPrefs.globals === "boolean" ? sidebarPrefs.globals : true;
+const initialNavOpen =
+    typeof sidebarPrefs.navOpen === "boolean" ? sidebarPrefs.navOpen : true;
 
 const pageTitle = title
     ? `${title} · ${flexicmsConfig.name}`
@@ -62,7 +65,10 @@ if (currentUser) {
         <title>{pageTitle}</title>
     </head>
     <body class="admin-page">
-        <div class="admin-shell">
+        <div
+            class="admin-shell"
+            style={`--admin-sidebar-current-width: ${initialNavOpen ? "var(--admin-sidebar-width)" : "0px"}`}
+        >
             <div class="admin-shell-sidebar">
                 <Sidebar
                     client:load
@@ -70,11 +76,12 @@ if (currentUser) {
                     globals={globals}
                     initialCollectionsOpen={initialCollectionsOpen}
                     initialGlobalsOpen={initialGlobalsOpen}
+                    initialNavOpen={initialNavOpen}
                 />
             </div>
 
             <div class="admin-shell-content">
-                <header class="admin-header">
+                <header class="admin-header gutter--left gutter--right">
                     <a class="admin-header-brand" href="/admin">
                         {flexicmsConfig.name}
                     </a>
@@ -117,7 +124,6 @@ if (currentUser) {
         align-items: center;
         gap: var(--admin-space-2);
         height: 3.25rem;
-        padding-inline: var(--admin-space-4);
         border-bottom: 1px solid var(--admin-border);
         background: var(--admin-bg);
     }
@@ -148,8 +154,9 @@ if (currentUser) {
 
     .admin-shell {
         display: grid;
-        grid-template-columns: 16rem 1fr;
+        grid-template-columns: var(--admin-sidebar-current-width, var(--admin-sidebar-width)) minmax(0, 1fr);
         min-height: 100dvh;
+        transition: grid-template-columns 0.2s ease;
     }
 
     .admin-shell-content {
@@ -158,8 +165,8 @@ if (currentUser) {
     }
 
     .admin-shell-sidebar {
-        border-right: 1px solid var(--admin-border);
-        background: var(--admin-bg-subtle);
+        min-width: 0;
+        overflow: hidden;
     }
 
     .admin-shell-main {
@@ -170,15 +177,6 @@ if (currentUser) {
     @media (max-width: 720px) {
         .admin-shell {
             display: block;
-        }
-
-        .admin-shell-sidebar {
-            border-right: none;
-            border-bottom: 1px solid var(--admin-border);
-        }
-
-        .admin-header {
-            padding-inline: var(--admin-space-3);
         }
     }
 </style>
