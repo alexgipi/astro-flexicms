@@ -24,6 +24,7 @@
     "test:collection-hooks": "tsx scripts/collection-hooks-test.ts",
     "test:auth-hooks": "tsx scripts/auth-hooks-test.ts",
     "test:joins": "tsx scripts/joins-test.ts",
+    "test:orderable": "tsx scripts/orderable-test.ts",
     "test:geo": "tsx scripts/geo-operators-test.ts",
     "test:oleada": "tsx scripts/oleada-array-check.ts && tsx scripts/oleada-blocks-check.ts && tsx scripts/oleada-group-check.ts && tsx scripts/oleada-point-check.ts",
     "test:local-api": "tsx scripts/local-api-test.ts",
@@ -84,10 +85,12 @@
     "bcryptjs": "^3.0.3",
     "diff-match-patch-es": "^2.0.1",
     "drizzle-orm": "^0.45.2",
+    "fractional-indexing": "^4.0.0",
     "jose": "^6.2.12",
     "mongodb": "^7.6.0",
     "pg": "^8.23.0",
     "qs": "^6.16.0",
+    "sortablejs": "^1.15.7",
     "svelte": "^5.57.0",
     "svelte-sonner": "^1.2.1",
     "tailwindcss": "^4.3.3"
@@ -102,6 +105,7 @@
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",
+    "@types/sortablejs": "^1.15.9",
     "tsx": "^4.23.13"
   },
   "optionalDependencies": {
