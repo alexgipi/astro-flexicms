@@ -83,7 +83,7 @@
 		align-items: center;
 		gap: var(--admin-space-1, 0.25rem);
 		padding: var(--admin-space-2, 0.5rem);
-		border-bottom: 1px solid var(--admin-border, #d1d9e0);
+		border-bottom: 1px solid var(--admin-border, #ebebeb);
 	}
 
 	.rte-editor-toolbar-button {
@@ -99,7 +99,7 @@
 	}
 
 	.rte-editor-toolbar-button:hover:not(:disabled) {
-		border-color: var(--admin-border, #d1d9e0);
+		border-color: var(--admin-border, #ebebeb);
 	}
 
 	.rte-editor-toolbar-button.active {
@@ -117,6 +117,6 @@
 		width: 1px;
 		align-self: stretch;
 		margin-inline: var(--admin-space-1, 0.25rem);
-		background: var(--admin-border, #d1d9e0);
+		background: var(--admin-border, #ebebeb);
 	}
 </style>

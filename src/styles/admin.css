@@ -5,12 +5,16 @@
 	--admin-bg-subtle: #f6f8fa;
 	--admin-fg: #1f2328;
 	--admin-fg-muted: #59636e;
-	--admin-border: #d1d9e0;
+	--admin-border: #ebebeb;
 	--admin-accent: #0969da;
 	--admin-accent-fg: #ffffff;
 	--admin-accent-subtle: #ddf4ff;
 	--admin-sidebar-width: 275px;
 	--gutter-h: 60px;
+	--main-gutter-h-left: 60px;
+	--main-gutter-h-right: 40px;
+	--sidebar-gutter-h-left: 40px;
+	--sidebar-gutter-h-right: 60px;
 
 	--admin-radius-sm: 4px;
 	--admin-radius-md: 8px;

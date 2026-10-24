@@ -22,7 +22,11 @@ const globals = (flexicmsConfig.globals ?? []).map((g) => ({
 }));
 
 const sidebarRaw = Astro.cookies.get(SIDEBAR_KEY)?.value;
-let sidebarPrefs: { collections?: boolean; globals?: boolean; navOpen?: boolean } = {};
+let sidebarPrefs: {
+    collections?: boolean;
+    globals?: boolean;
+    navOpen?: boolean;
+} = {};
 if (sidebarRaw) {
     try {
         sidebarPrefs = JSON.parse(sidebarRaw) as {
@@ -123,8 +127,7 @@ if (currentUser) {
         display: flex;
         align-items: center;
         gap: var(--admin-space-2);
-        height: 3.25rem;
-        border-bottom: 1px solid var(--admin-border);
+        height: 56px;
         background: var(--admin-bg);
     }
 
@@ -154,7 +157,9 @@ if (currentUser) {
 
     .admin-shell {
         display: grid;
-        grid-template-columns: var(--admin-sidebar-current-width, var(--admin-sidebar-width)) minmax(0, 1fr);
+        grid-template-columns:
+            var(--admin-sidebar-current-width, var(--admin-sidebar-width))
+            minmax(0, 1fr);
         min-height: 100dvh;
         transition: grid-template-columns 0.2s ease;
     }
