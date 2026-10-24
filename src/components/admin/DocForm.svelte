@@ -927,7 +927,7 @@
                 </div>
 
                 <div>
-                    <span class="status-label">Created At:</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString() : "-"}</span>
+                    <span class="status-label">Created:</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString() : "-"}</span>
                 </div>
                 {#if autosaveOptions.enabled && mode === "edit"}
                     <div aria-live="polite">
@@ -991,6 +991,8 @@
                     {/if}
                 {/if}
             </div>
+
+            <div class="admin-docform-divider"></div>
         </div>
 
         {#if upload && selectedFiles.length > 0}
@@ -1169,7 +1171,6 @@
             {#if hasRenderableSidebarFields}
                 <aside
                     class="admin-docform-sidebar"
-                    class:gutter--right={!embedded}
                     aria-label="Campos de la barra lateral"
                 >
                     {#each sidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
@@ -1195,13 +1196,29 @@
         display: flex;
         align-items: center;
         gap: var(--admin-space-3);
-        padding-block: var(--admin-space-4);
+        padding-bottom: var(--admin-space-4);
         border-block-end: 1px solid var(--admin-border);
+        height: 60px;
+        margin-top: 8px;
+        position: relative;
+
+        &:after {
+            content: "";
+            background: var(--theme-elevation-100);
+            width: 100%;
+            height: 1px;
+            display: block;
+            position: absolute;
+            top: calc(100% - 1px);
+            left: 0;
+        }
     }
 
     .admin-docform-title {
         margin: 0;
-        font-size: 1.5rem;
+        font-size: 2rem;
+        line-height: 1;
+        font-weight: 500;
     }
 
     .admin-docform-id,
@@ -1247,13 +1264,19 @@
         max-width: none;
     }
 
+    .admin-docform-fields-layout.has-sidebar .admin-docform-main-fields {
+        padding-left: var(--main-gutter-h-left);
+        padding-right: var(--main-gutter-h-right);
+    }
+
     .admin-docform-main-fields,
     .admin-docform-sidebar {
         display: grid;
         align-content: start;
         gap: var(--admin-space-3);
         min-width: 0;
-        padding-block: var(--admin-space-4);
+        padding-top: 30px;
+        padding-bottom: 60px;
     }
 
     /* Embebido (FormDrawer): sin gutter, conserva el padding propio */
@@ -1266,6 +1289,8 @@
 
     .admin-docform-sidebar {
         border-inline-start: 1px solid var(--admin-border);
+        padding-left: var(--sidebar-gutter-h-left);
+        padding-right: var(--sidebar-gutter-h-right);
     }
 
     @media (max-width: 56rem) {
@@ -1408,16 +1433,43 @@
         gap: var(--admin-space-2);
         padding-block: var(--admin-space-2);
         min-height: 56px;
-        border-block-end: 1px solid var(--admin-border);
         position: sticky;
-        bottom: 0;
-        background: var(--admin-bg);
+        top: 0;
+
+        &::before, &::after {
+            content: " ";
+            position: absolute;
+            inset: 0;
+        }
+
+        &::before {
+            background: var(--admin-bg);
+            opacity: .3;
+        }
+
+        &::after {
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+        }
+    }
+
+    .admin-docform-divider {
+        background: var(--admin-border);
+        height: 1px;
+        left: 0;
+        position: absolute;
+        top: 100%;
+        width: 100%;
+        z-index: 3;
     }
 
     .admin-docform-actions__left {
         display: flex;
         gap: 1.5rem;
-        font-size: 14px;
+        font-size: 13px;
+        line-height: 20px;
+        position: relative;
+        z-index: 4;
 
         .status-label {
             color: #808080;
@@ -1432,6 +1484,8 @@
         display: flex;
         align-items: center;
         gap: 0.5rem;
+        position: relative;
+        z-index: 4;
     }
 
     .admin-docform-save {
