@@ -13,50 +13,81 @@ export function versionsTableName(
 		(scope === 'global' ? `_global_${owner.slug}_versions` : `_${owner.slug}_versions`);
 }
 
-export async function latestVersionSnapshot(
-	db: DatabaseAdapter,
-	owner: VersionsOwner,
-	scope: 'collection' | 'global',
-	parent?: string | number,
-): Promise<Record<string, unknown> | null> {
-	const where = scope === 'collection' ? { parent: { equals: String(parent) } } : undefined;
-	const [latest] = await db.list(versionsTableName(db, owner, scope), {
-		...(where ? { where } : {}),
-		sort: [{ field: 'updatedAt', direction: 'desc' }],
-		limit: 1,
-	});
-	if (!latest) return null;
-	const snapshot = latest.version;
-	if (typeof snapshot === 'string') {
-		try {
-			return JSON.parse(snapshot) as Record<string, unknown>;
-		} catch {
-			return null;
-		}
-	}
-	return snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
-		? snapshot as Record<string, unknown>
-		: null;
-}
+const latestVersionSort = [
+	{ field: 'updatedAt', direction: 'desc' },
+	{ field: 'createdAt', direction: 'desc' },
+	{ field: 'autosaveRevision', direction: 'desc' },
+	{ field: 'id', direction: 'desc' },
+] as const;
 
-export function snapshotFromVersionRecord(
-	versionRecord: Record<string, unknown> | null,
-	fallback: Record<string, unknown>,
-): Record<string, unknown> {
+function readVersionSnapshot(versionRecord: Record<string, unknown> | null): Record<string, unknown> | null {
 	const value = versionRecord?.version;
 	if (typeof value === 'string') {
 		try {
 			const parsed: unknown = JSON.parse(value);
 			return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
 				? parsed as Record<string, unknown>
-				: fallback;
+				: null;
 		} catch {
-			return fallback;
+			return null;
 		}
 	}
 	return value && typeof value === 'object' && !Array.isArray(value)
 		? value as Record<string, unknown>
-		: fallback;
+		: null;
+}
+
+export async function latestVersionSnapshot(
+	db: DatabaseAdapter,
+	owner: VersionsOwner,
+	scope: 'collection' | 'global',
+	parent?: string | number,
+): Promise<Record<string, unknown> | null> {
+	const table = versionsTableName(db, owner, scope);
+	const parentWhere = scope === 'collection' ? { parent: { equals: String(parent) } } : {};
+	const [latestNonAutosave] = await db.list(table, {
+		where: {
+			...parentWhere,
+			// Legacy version rows may not have the autosave field at all.
+			or: [{ autosave: { equals: false } }, { autosave: { exists: false } }],
+		},
+		sort: [...latestVersionSort],
+		limit: 1,
+	});
+	const headID = latestNonAutosave?.id;
+	const autosaveWhere = {
+		...parentWhere,
+		autosave: { equals: true },
+		...(headID === undefined
+			? { autosaveBaseVersionId: { exists: false } }
+			: { autosaveBaseVersionId: { equals: String(headID) } }),
+	};
+	const [latestAutosave] = await db.list(table, {
+		where: autosaveWhere,
+		sort: [...latestVersionSort],
+		limit: 1,
+	});
+
+	// With no non-autosave head, only legacy/initial autosaves with no base are
+	// eligible. Otherwise the autosave must belong to the current head. This
+	// prevents an autosave from before Publish from resurfacing afterward.
+	const autosaveBase = latestAutosave?.autosaveBaseVersionId;
+	const autosaveMatchesHead = latestAutosave && (
+		headID === undefined
+			? autosaveBase === null || autosaveBase === undefined
+			: String(autosaveBase ?? '') === String(headID)
+	);
+	const autosaveSnapshot = autosaveMatchesHead ? readVersionSnapshot(latestAutosave) : null;
+	const useAutosave = autosaveSnapshot !== null && autosaveSnapshot._status !== 'published';
+	const selected = useAutosave ? latestAutosave : latestNonAutosave;
+	return readVersionSnapshot(selected ?? null);
+}
+
+export function snapshotFromVersionRecord(
+	versionRecord: Record<string, unknown> | null,
+	fallback: Record<string, unknown>,
+): Record<string, unknown> {
+	return readVersionSnapshot(versionRecord) ?? fallback;
 }
 
 function retentionLimit(owner: VersionsOwner, scope: 'collection' | 'global'): number | undefined {

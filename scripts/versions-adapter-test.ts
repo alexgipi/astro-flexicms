@@ -4,7 +4,7 @@ import { MongoClient } from 'mongodb';
 import { Pool } from 'pg';
 import { mongoAdapter } from '../src/lib/db/mongo';
 import { postgresAdapter } from '../src/lib/db/postgres';
-import { saveVersionSnapshot } from '../src/lib/versions/store';
+import { latestVersionSnapshot, saveVersionSnapshot } from '../src/lib/versions/store';
 import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
 
 const databaseURL = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
@@ -117,6 +117,15 @@ try {
 	assert.equal(postPublishVersions.length, 4, 'the published snapshot closes the old autosave cycle');
 	assert.equal(postPublishVersions.filter((version) => version.autosave === true).length, 2);
 	assert.equal(postPublishVersions.find((version) => version.autosave === true && version.id !== activeAutosave.id)?.autosaveBaseVersionId, publishedBase.id);
+	await rawPool.query(
+		`UPDATE "${table}" SET "updatedAt" = '2999-01-01T00:00:00.000Z' WHERE "id" = $1`,
+		[activeAutosave.id],
+	);
+	assert.equal(
+		(await latestVersionSnapshot(adapter, owner, 'collection', 'parent-2'))?.title,
+		'changed after publish',
+		'a stale autosave with a later timestamp cannot override the active post-publish autosave',
+	);
 	console.log('versions adapter: PostgreSQL storage and autosave-cycle checks passed');
 } finally {
 	await adapter.dropTable?.(table);

@@ -12,7 +12,9 @@ const matches = (doc: Record<string, unknown>, where: Where | undefined): boolea
 		if (key === 'or') return (condition as Where[]).some((item) => matches(doc, item));
 	if (condition && typeof condition === 'object' && !Array.isArray(condition)) {
 		const filters = condition as Record<string, unknown>;
-		return !Object.hasOwn(filters, 'equals') || doc[key] === filters.equals;
+		if (Object.hasOwn(filters, 'equals') && doc[key] !== filters.equals) return false;
+		if (Object.hasOwn(filters, 'exists') && (doc[key] !== undefined && doc[key] !== null) !== filters.exists) return false;
+		return true;
 	}
 	return doc[key] === condition;
 });
@@ -141,6 +143,66 @@ assert.equal(history.docs.filter((version) => version.autosave).length, 1);
 assert.equal((await flexicms.findByID({ collection: 'articles', id: created.id as string, draft: true }))?.title, 'autosave 2');
 const latestDraftSnapshot = await latestVersionSnapshot(adapter, config.collections[0], 'collection', created.id as string);
 assert.equal(latestDraftSnapshot?.title, 'autosave 2', 'the collection list can resolve the latest autosave snapshot');
+
+const versionRows = tables.get('_articles_versions') ?? [];
+const tiedUpdatedAt = new Date('2026-10-20T10:00:00.000Z');
+versionRows.push(
+	{
+		id: 'tied-old', parent: 'tied-document', autosave: false,
+		createdAt: new Date('2026-10-20T09:00:00.000Z'), updatedAt: tiedUpdatedAt,
+		version: { title: '', _status: 'draft' },
+	},
+	{
+		id: 'tied-new', parent: 'tied-document', autosave: false,
+		createdAt: new Date('2026-10-20T09:01:00.000Z'), updatedAt: tiedUpdatedAt,
+		version: { title: 'latest tied version', _status: 'draft' },
+	},
+	{
+		id: 'published-head', parent: 'stale-autosave-document', autosave: false,
+		createdAt: new Date('2026-10-20T09:02:00.000Z'), updatedAt: new Date('2026-10-20T09:02:00.000Z'),
+		version: { title: 'published head', _status: 'published' },
+	},
+	{
+		id: 'old-autosave', parent: 'stale-autosave-document', autosave: true,
+		autosaveBaseVersionId: 'older-head', autosaveRevision: 900,
+		createdAt: new Date('2026-10-20T09:03:00.000Z'), updatedAt: new Date('2026-10-20T09:03:00.000Z'),
+		version: { title: '', _status: 'draft' },
+	},
+	{
+		id: 'active-head', parent: 'active-autosave-document', autosave: false,
+		createdAt: new Date('2026-10-20T09:04:00.000Z'), updatedAt: new Date('2026-10-20T09:04:00.000Z'),
+		version: { title: 'published head', _status: 'published' },
+	},
+	{
+		id: 'active-autosave', parent: 'active-autosave-document', autosave: true,
+		autosaveBaseVersionId: 'active-head', autosaveRevision: 100,
+		createdAt: new Date('2026-10-20T09:05:00.000Z'), updatedAt: new Date('2026-10-20T09:05:00.000Z'),
+		version: { title: 'current working copy', _status: 'draft' },
+	},
+	{
+		id: 'late-stale-autosave', parent: 'active-autosave-document', autosave: true,
+		autosaveBaseVersionId: 'previous-head', autosaveRevision: 999,
+		createdAt: new Date('2026-10-20T09:06:00.000Z'), updatedAt: new Date('2026-10-20T09:06:00.000Z'),
+		version: { title: '', _status: 'draft' },
+	},
+);
+tables.set('_articles_versions', versionRows);
+
+assert.equal(
+	(await latestVersionSnapshot(adapter, config.collections[0], 'collection', 'tied-document'))?.title,
+	'latest tied version',
+	'a createdAt tie-breaker selects the newer non-autosave version when updatedAt is equal',
+);
+assert.equal(
+	(await latestVersionSnapshot(adapter, config.collections[0], 'collection', 'stale-autosave-document'))?.title,
+	'published head',
+	'an autosave from before Publish cannot replace the current published head',
+);
+assert.equal(
+	(await latestVersionSnapshot(adapter, config.collections[0], 'collection', 'active-autosave-document'))?.title,
+	'current working copy',
+	'the autosave based on the current head wins over a later stale autosave from another cycle',
+);
 
 await flexicms.update({
 	collection: 'articles', id: created.id as string,
