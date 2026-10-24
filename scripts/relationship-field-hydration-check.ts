@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
+import { buildSortableOptions } from '../src/lib/admin/sortable';
 
 const source = readFileSync('./src/components/admin/RelationshipField.svelte', 'utf8');
 compile(source, { filename: 'RelationshipField.svelte', generate: 'server' });
+const defaultListOptions = buildSortableOptions({ handle: '.rf-tag' }, () => undefined);
+assert.equal('draggable' in defaultListOptions, false, 'omite draggable undefined para conservar el selector predeterminado de SortableJS');
+assert.equal(defaultListOptions.handle, '.rf-tag');
+const filteredListOptions = buildSortableOptions(
+	{ handle: '.rf-tag', filter: 'button', preventOnFilter: false },
+	() => undefined,
+);
+assert.equal(filteredListOptions.filter, 'button');
+assert.equal(filteredListOptions.preventOnFilter, false);
 const hydrationStart = source.indexOf('// Edit forms can intentionally request');
 const pickerEffectStart = source.indexOf("$effect(() => {\n\t\tif (!dropdownOpen)", hydrationStart);
 const hydrationBlock = source.slice(hydrationStart, pickerEffectStart);
@@ -16,7 +26,7 @@ assert.ok(hydrationBlock.length > 0 && !hydrationBlock.includes('oninput('), 'la
 assert.ok(source.includes('class="rf-dropdown"') && source.includes('rf-caret'), 'usa un dropdown flotante abierto con caret');
 assert.ok(source.includes('class="rf-input-trigger"') && source.includes('onclick={togglePicker}'), 'el área de entrada también abre el dropdown');
 assert.ok(source.includes('!isSelected({ relationTo: target, id: docId })'), 'oculta del dropdown los documentos ya seleccionados');
-assert.ok(source.includes('draggable={hasMany && sortable && !disabled}') && source.includes('ondrop={(event) => onDrop(event, index)}'), 'permite reordenar tags con drag and drop');
+assert.ok(source.includes('use:sortableList={{') && source.includes("handle: '.rf-tag'") && source.includes("filter: 'button'") && source.includes('function onSortableEnd'), 'permite reordenar tags animados con SortableJS sin bloquear sus botones');
 assert.ok(source.includes('targetCollection: targetSlug') && source.includes("action: 'create'"), 'el botón + abre create de la colección activa en el drawer');
 assert.ok(source.includes('class="rf-create"') && source.includes('onclick={openCreate}'), 'el botón + se conecta al formulario embebido');
 assert.ok(source.includes("action: 'edit'") && source.includes('onclick={(event) => openEdit(ref, event, index)}'), 'el icono Edit abre el target seleccionado en el drawer');
