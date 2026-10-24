@@ -3,6 +3,7 @@ import { normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { resolveBlocks, globalBlocks } from './blocks';
 import { flattenContainerFields } from '../layout';
 import { isSafeFieldPath, isSafeLinkPrefix } from '../admin/ui-link';
+import { getJoinOrderFieldName } from '../orderable';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	return config.collections.find((c) => c.slug === slug);
@@ -84,10 +85,33 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	}
 
 	for (const collection of config.collections) {
+		if (collection.orderable !== undefined && typeof collection.orderable !== 'boolean') {
+			errors.push(`collection '${collection.slug}'.orderable debe ser boolean`);
+		}
+		if (collection.defaultSort !== undefined) {
+			if (typeof collection.defaultSort !== 'string' || collection.defaultSort.trim() === '') {
+				errors.push(`collection '${collection.slug}'.defaultSort debe ser un string no vacío`);
+			} else {
+				const columns = new Set(['id', 'createdAt', 'updatedAt', ...flattenContainerFields(collection.fields)
+					.filter((field) => !['join', 'ui'].includes(field.type)).map((field) => field.name)]);
+				for (const key of collection.defaultSort.split(',')) {
+					const name = key.replace(/^-/, '').trim();
+					if (!name || !columns.has(name)) errors.push(`collection '${collection.slug}'.defaultSort contiene un campo inválido: '${name}'`);
+				}
+			}
+		}
+		if (collection.orderable && flattenContainerFields(collection.fields).some((field) => field.name === '_order')) {
+			errors.push(`collection '${collection.slug}': '_order' está reservado para el orden manual`);
+		}
 		validateCollectionUploadConfig(collection, errors);
 		validateFields(collection.slug, collection.fields, collections, errors);
 		validateUploadTargets(collection.slug, collection.fields, uploadCollections, errors);
 		validateJoinTargets(collection, config, errors);
+		walkFieldTree(collection.fields, (field) => {
+			if (field.type === 'join' && field.orderable === true && !collection.fields.includes(field)) {
+				errors.push(`${collection.slug}.${field.name}: Join orderable solo está soportado en el nivel raíz de una Collection`);
+			}
+		});
 		validateAdmin(collection, errors);
 		validateAuth(collection, errors);
 		validateAccess(collection.slug, collection.access, COLLECTION_ACCESS_OPS, errors);
@@ -104,6 +128,9 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	}
 	for (const global of config.globals ?? []) {
 		validateFields(global.slug, global.fields, collections, errors);
+		if (flattenContainerFields(global.fields).some((field) => field.type === 'join' && field.orderable === true)) {
+			errors.push(`global '${global.slug}': Join orderable no está soportado en Globals`);
+		}
 		validateUploadTargets(global.slug, global.fields, uploadCollections, errors);
 		validateAccess(global.slug, global.access, GLOBAL_ACCESS_OPS, errors);
 		validateVersions(`global '${global.slug}'`, global.versions, 'global', errors);
@@ -752,8 +779,14 @@ export function validateFieldConfig(
 			`${owner}.${field.name}: 'hasMany' solo es válido con type '${HAS_MANY_FIELD_TYPES.join('/')}'`,
 		);
 	}
+	if (field.type !== 'join' && 'orderable' in (field as unknown as Record<string, unknown>)) {
+		errors.push(`${owner}.${fieldName}: 'orderable' solo es válido en Collections o campos Join`);
+	}
 	if (field.type === 'join') {
-		const joinField = field as CollectionField & { collection?: unknown; on?: unknown; defaultLimit?: unknown; maxDepth?: unknown; where?: unknown };
+		const joinField = field as CollectionField & { collection?: unknown; on?: unknown; defaultLimit?: unknown; maxDepth?: unknown; where?: unknown; orderable?: unknown };
+		if (joinField.orderable !== undefined && typeof joinField.orderable !== 'boolean') {
+			errors.push(`${owner}.${fieldName}: 'orderable' debe ser boolean`);
+		}
 		if (typeof joinField.collection !== 'string' || joinField.collection.trim() === '') {
 			errors.push(`${owner}.${field.name}: type 'join' requiere 'collection' (slug string no vacío)`);
 		} else if (checkRelationExistence && !relationTargets.has(joinField.collection)) {
@@ -938,7 +971,7 @@ function validateJoinTargets(collection: Collection, config: FlexiCmsConfig, err
 	const currentSlug = collection.slug;
 	walkFieldTree(collection.fields, (field) => {
 		if (field.type !== 'join') return;
-		const joinField = field as CollectionField & { collection?: unknown; on?: unknown };
+		const joinField = field as CollectionField & { collection?: unknown; on?: unknown; orderable?: unknown };
 		const target = getCollection(config, String(joinField.collection ?? ''));
 		if (!target) return;
 		const onPath = String(joinField.on ?? '').split('.');
@@ -954,6 +987,15 @@ function validateJoinTargets(collection: Collection, config: FlexiCmsConfig, err
 				`${currentSlug}.${field.name}: join 'on' '${joinField.on}' debe ser un campo 'relationship'/'upload' en '${target.slug}'`,
 			);
 			return;
+		}
+		if (joinField.orderable === true && pathCrossesRepeatedContainer(target.fields, String(joinField.on).split('.'))) {
+			errors.push(`${currentSlug}.${field.name}: orderable no admite un 'on' dentro de array/blocks porque una clave no representa órdenes por fila`);
+		}
+		if (joinField.orderable === true && onField.hasMany === true) {
+			errors.push(`${currentSlug}.${field.name}: orderable requiere que '${joinField.on}' sea singular (hasMany no puede ser true)`);
+		}
+		if (joinField.orderable === true && flattenContainerFields(target.fields).some((candidate) => candidate.name === getJoinOrderFieldName(currentSlug, field.name))) {
+			errors.push(`${currentSlug}.${field.name}: la clave interna orderable colisiona con un campo de '${target.slug}'`);
 		}
 		const relTo = Array.isArray(onField.relationTo) ? onField.relationTo : [onField.relationTo];
 		if (!relTo.includes(currentSlug)) {
@@ -998,6 +1040,18 @@ function validateJoinTargets(collection: Collection, config: FlexiCmsConfig, err
 			}
 		}
 	});
+}
+
+function pathCrossesRepeatedContainer(fields: readonly CollectionField[], path: string[]): boolean {
+	const [head, ...rest] = path;
+	if (!head) return false;
+	const field = fields.find((candidate) => 'name' in candidate && candidate.name === head);
+	if (!field || rest.length === 0) return false;
+	if (field.type === 'array' || field.type === 'blocks') return true;
+	if (field.type === 'group' || field.type === 'row' || field.type === 'collapsible') {
+		return pathCrossesRepeatedContainer((field as CollectionField & { fields?: CollectionField[] }).fields ?? [], rest);
+	}
+	return false;
 }
 
 /**

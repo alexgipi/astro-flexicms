@@ -681,6 +681,8 @@ export interface JoinFieldType extends FieldBase {
 	type: 'join';
 	collection: string;
 	on: string;
+	/** Permite reordenar los documentos destino dentro del scope singular de `on`. */
+	orderable?: boolean;
 	where?: Where;
 	/** Límite por defecto de resultados (join R2; `0` = todos). */
 	defaultLimit?: number;
@@ -872,6 +874,10 @@ export interface Collection {
 	fields: Field[];
 	/** Opt-in version history and optional drafts/autosave. */
 	versions?: CollectionVersions;
+	/** Orden manual por fractional indexing; omitido/false conserva el sort histórico. */
+	orderable?: boolean;
+	/** Sort de colección configurado como fallback cuando no hay `sort` explícito. */
+	defaultSort?: string;
 	upload?: true | UploadConfig;
 	defaultPopulate?: SelectType;
 	/** Campos siempre incluidos en la proyección de read aunque `select` los excluya (queries/select R15). */

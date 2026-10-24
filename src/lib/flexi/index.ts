@@ -1,6 +1,8 @@
 import type { FlexiCmsConfig, FlexiCmsConfigInput, FlexiCmsPluginConfig } from './types';
 import { registerGlobalBlocks } from './blocks-registry';
 
+export { generateKeyBetween, generateNKeysBetween, getJoinOrderFieldName, ORDERABLE_DIGITS } from '../orderable';
+
 export { getFlexicms } from '../local-api/instance';
 export type { FlexiCms } from '../local-api/types';
 
