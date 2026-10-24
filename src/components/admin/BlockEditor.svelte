@@ -5,6 +5,7 @@
 	import type { SerializedFieldFunction } from '../../lib/flexi/field-functions';
 	import type { FormFieldMeta, FormBlocksMeta } from '../../lib/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -157,6 +158,12 @@
 		commit(next);
 	}
 
+	function onSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = sortableIndexes(event);
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		commit(moveSortableItem(rows, oldIndex, newIndex));
+	}
+
 	function handleRowInput(
 		rowIndex: number,
 		nestedName: string,
@@ -169,7 +176,16 @@
 	}
 </script>
 
-<div class="be" class:be-disabled={disabled}>
+<div
+	class="be"
+	class:be-disabled={disabled}
+	use:sortableList={{
+		disabled: disabled || !sortable,
+		draggable: '.be-row',
+		handle: '.be-drag-handle',
+		onEnd: onSortEnd,
+	}}
+>
 	{#each rows as row, i (row._key as string)}
 		{@const block = findBlock(row.blockType)}
 		<fieldset class="be-row" disabled={disabled}>
@@ -182,6 +198,9 @@
 				>
 					{isCollapsed(row) ? '▸' : '▾'}
 				</button>
+				{#if sortable}
+					<button type="button" class="be-drag-handle" disabled={disabled} aria-label="Arrastrar bloque" title="Arrastrar para reordenar">⠿</button>
+				{/if}
 				<span class="be-title">{block?.label ?? String(row.blockType ?? 'bloque')}</span>
 				{#if block && !block.disableBlockName}
 					<input
@@ -336,7 +355,8 @@
 	}
 
 	.be-btn,
-	.be-toggle {
+	.be-toggle,
+	.be-drag-handle {
 		border: 1px solid var(--admin-border);
 		border-radius: var(--admin-radius-sm);
 		background: var(--admin-bg);
@@ -346,6 +366,8 @@
 		line-height: 1;
 		cursor: pointer;
 	}
+
+	.be-drag-handle { cursor: grab; touch-action: none; }
 
 	.be-btn:disabled,
 	.be-toggle:disabled {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
 	import UploadRequiredField from './UploadRequiredField.svelte';
 	import { serializeRequiredCreateFields, requiredFieldBlockReason } from '../../lib/admin/upload-required-fields';
 
@@ -162,6 +163,12 @@
 		const [item] = next.splice(index, 1);
 		next.splice(nextIndex, 0, item);
 		emitRefs(next);
+	}
+
+	function onSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = sortableIndexes(event);
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		emitRefs(moveSortableItem(selected, oldIndex, newIndex));
 	}
 
 	function displayName(doc: Record<string, unknown> | undefined, fallbackId: string): string {
@@ -508,11 +515,22 @@
 
 <div class="urf" class:urf-disabled={disabled}>
 	{#if selected.length > 0}
-		<ul class="urf-selected" aria-label="Archivos seleccionados">
+		<ul
+			class="urf-selected"
+			aria-label="Archivos seleccionados"
+			use:sortableList={{
+				disabled: disabled || !hasMany || !sortable,
+				handle: '.urf-drag-handle',
+				onEnd: onSortEnd,
+			}}
+		>
 			{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
 				{@const doc = selectedDoc(ref)}
 				{@const preview = previewUrl(doc, ref.relationTo)}
 				<li class="urf-selected-item">
+					{#if hasMany && sortable}
+						<button type="button" class="urf-drag-handle" disabled={disabled} aria-label="Arrastrar archivo" title="Arrastrar para reordenar">⠿</button>
+					{/if}
 					{#if preview}
 						<img class="urf-preview" src={preview} alt="" loading="lazy" />
 					{:else}
@@ -699,6 +717,7 @@
 	.urf-error { color: #cf222e; font-size: 0.875rem; }
 	.urf-selected, .urf-candidates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--admin-space-2); padding: 0; margin: 0; list-style: none; }
 	.urf-selected-item, .urf-candidate { box-sizing: border-box; display: flex; align-items: center; gap: var(--admin-space-2); min-width: 0; width: 100%; padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-bg); color: var(--admin-fg); text-align: left; }
+	.urf-drag-handle { flex: 0 0 auto; padding: 0; border: 0; background: transparent; color: var(--admin-fg-muted); cursor: grab; touch-action: none; }
 	.urf-candidate { min-height: 4.5rem; cursor: pointer; }
 	.urf-candidate:hover:not(:disabled) { border-color: var(--admin-accent); }
 	.urf-candidate:disabled { cursor: default; opacity: 0.6; }

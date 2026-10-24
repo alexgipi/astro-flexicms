@@ -7,6 +7,7 @@
 		rehydrateFieldFunction,
 	} from '../../lib/flexi/field-functions';
 	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {
@@ -114,6 +115,12 @@
 		commit(next);
 	}
 
+	function onSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = sortableIndexes(event);
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		commit(moveSortableItem(rows, oldIndex, newIndex));
+	}
+
 	function handleRowInput(
 		rowIndex: number,
 		nestedName: string,
@@ -156,7 +163,16 @@
 	}
 </script>
 
-<div class="ae" class:ae-disabled={disabled}>
+<div
+	class="ae"
+	class:ae-disabled={disabled}
+	use:sortableList={{
+		disabled: disabled || !sortable,
+		draggable: '.ae-row',
+		handle: '.ae-drag-handle',
+		onEnd: onSortEnd,
+	}}
+>
 	{#if rows.length > 0}
 		<div class="ae-header">
 			<span class="ae-label">{field.label}</span>
@@ -192,6 +208,9 @@
 				>
 					{isCollapsed(row) ? '▸' : '▾'}
 				</button>
+				{#if sortable}
+					<button type="button" class="ae-drag-handle" disabled={disabled} aria-label="Arrastrar fila" title="Arrastrar para reordenar">⠿</button>
+				{/if}
 				<span class="ae-title">
 					{rowLabelFor(row, i) || `${singular} ${i + 1}`}
 				</span>
@@ -341,7 +360,8 @@
 	}
 
 	.ae-btn,
-	.ae-toggle {
+	.ae-toggle,
+	.ae-drag-handle {
 		border: 1px solid var(--admin-border);
 		border-radius: var(--admin-radius-sm);
 		background: var(--admin-bg);
@@ -351,6 +371,8 @@
 		line-height: 1;
 		cursor: pointer;
 	}
+
+	.ae-drag-handle { cursor: grab; touch-action: none; }
 
 	.ae-btn:disabled,
 	.ae-toggle:disabled {

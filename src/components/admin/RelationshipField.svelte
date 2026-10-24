@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
 
@@ -65,7 +66,6 @@
 	let error = $state('');
 	let controlElement: HTMLDivElement | undefined = $state();
 	let searchElement: HTMLInputElement | undefined = $state();
-	let draggingIndex = $state<number | null>(null);
 	let reorderAnnouncement = $state('');
 
 	const polymorphic = $derived(Array.isArray(field.relationTo));
@@ -159,23 +159,9 @@
 		reorderAnnouncement = `${selectedTitle(item)} movido a la posición ${to + 1} de ${selected.length}.`;
 	}
 
-	function onDragStart(event: DragEvent, index: number) {
-		if (!sortable || disabled) {
-			event.preventDefault();
-			return;
-		}
-		draggingIndex = index;
-		if (event.dataTransfer) {
-			event.dataTransfer.effectAllowed = 'move';
-			event.dataTransfer.setData('text/plain', String(index));
-		}
-	}
-
-	function onDrop(event: DragEvent, index: number) {
-		event.preventDefault();
-		const from = draggingIndex;
-		draggingIndex = null;
-		if (from !== null) reorder(from, index);
+	function onSortableEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = sortableIndexes(event);
+		if (oldIndex !== undefined && newIndex !== undefined) reorder(oldIndex, newIndex);
 	}
 
 	function onTagKeydown(event: KeyboardEvent, index: number) {
@@ -464,24 +450,32 @@
 		<div class="rf-control-wrap">
 			<div class="rf-control" class:rf-open={dropdownOpen}>
 				{#if selected.length > 0}
-					<ul class="rf-tags" aria-label="Documentos seleccionados">
+					<ul
+						class="rf-tags"
+						aria-label="Documentos seleccionados"
+						use:sortableList={{
+							disabled: !hasMany || !sortable || disabled,
+							handle: '.rf-tag',
+							filter: 'button',
+							preventOnFilter: false,
+							onEnd: onSortableEnd,
+						}}
+					>
 						{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
 							{@const title = selectedTitle(ref)}
 							{@const collectionLabel = targets.find((item) => item.slug === ref.relationTo)?.label ?? ref.relationTo}
 							<li
 								class="rf-tag"
-								class:rf-dragging={draggingIndex === index}
+								class:rf-sortable={hasMany && sortable && !disabled}
 								class:disabled={disabled}
-								draggable={hasMany && sortable && !disabled}
 								tabindex={hasMany && sortable && !disabled ? 0 : undefined}
 								aria-label={title}
 								aria-roledescription={hasMany && sortable ? 'Elemento arrastrable' : undefined}
-								ondragstart={(event) => onDragStart(event, index)}
-								ondragover={(event) => { if (draggingIndex !== null) event.preventDefault(); }}
-								ondrop={(event) => onDrop(event, index)}
-								ondragend={() => (draggingIndex = null)}
 								onkeydown={(event) => onTagKeydown(event, index)}
 							>
+								{#if hasMany && sortable}
+									<span class="rf-sort-handle" aria-hidden="true" title="Arrastrar para reordenar">⠿</span>
+								{/if}
 								<span class="rf-tag-title" title={polymorphic ? `${title} · ${collectionLabel}` : title}>{title}</span>
 					<button
 						type="button"
@@ -584,18 +578,13 @@
 	.rf-control:focus-within, .rf-control.rf-open { border-color: var(--admin-accent); box-shadow: 0 0 0 1px var(--admin-accent); z-index: 1; }
 	.rf-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
 	.rf-tag { display: inline-flex; align-items: center; gap: 0.15rem; max-width: 100%; min-width: 0; padding: 0.1rem 0.2rem 0.1rem 0.45rem; border: 1px solid var(--admin-border); border-radius: 0.25rem; background: var(--admin-bg-subtle, #f3f4f6); color: var(--admin-fg); font-size: 0.8rem;}
-	.rf-tag[draggable="true"] {
-	    cursor: grab;
-		&:active {
-		    cursor: grabbing;
-		}
-	}
+	.rf-tag.rf-sortable { cursor: grab; }
+	.rf-sort-handle { color: var(--admin-fg-muted); cursor: grab; touch-action: none; }
 	.rf-tag.disabled {
 	    opacity: 0.45;
         cursor: not-allowed;
 	}
 	.rf-tag:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 1px; }
-	.rf-tag.rf-dragging { opacity: 0.45; }
 	.rf-tag-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.rf-muted { color: var(--admin-fg-muted); font-size: 0.85rem; }
 	.rf-input-trigger { flex: 1 0 2rem; min-width: 2rem; height: 2rem; padding: 0 0.35rem; border: 0; border-radius: 0.2rem; background: transparent; color: var(--admin-fg-muted); text-align: left; font: inherit; font-size: 0.85rem; cursor: default; }

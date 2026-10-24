@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
+
 	interface ColumnDef {
 		name: string;
 		label: string;
@@ -14,44 +16,21 @@
 
 	let { columns, ontoggle, onmove, onreorder }: Props = $props();
 
-	let dragIndex = $state<number | null>(null);
-	let dragOverIndex = $state<number | null>(null);
-
-	function handleDrop(targetIndex: number) {
-		if (dragIndex !== null && dragIndex !== targetIndex) {
-			const next = [...columns];
-			const [moved] = next.splice(dragIndex, 1);
-			next.splice(targetIndex, 0, moved);
-			onreorder(next);
-		}
-		dragIndex = null;
-		dragOverIndex = null;
+	function onSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = sortableIndexes(event);
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		onreorder(moveSortableItem(columns, oldIndex, newIndex));
 	}
 </script>
 
 <div class="admin-columns-panel">
 	<p class="admin-columns-hint">Arrastra para reordenar o usa las flechas.</p>
-	<ul class="admin-columns-list">
+	<ul
+		class="admin-columns-list"
+		use:sortableList={{ handle: '.admin-columns-grip', onEnd: onSortEnd }}
+	>
 		{#each columns as col, index (col.name)}
-			<li
-				class="admin-columns-item"
-				class:dragging={index === dragIndex}
-				class:drag-over={index === dragOverIndex}
-				draggable="true"
-				ondragstart={() => (dragIndex = index)}
-				ondragover={(e) => {
-					e.preventDefault();
-					dragOverIndex = index;
-				}}
-				ondragleave={() => {
-					if (dragOverIndex === index) dragOverIndex = null;
-				}}
-				ondrop={() => handleDrop(index)}
-				ondragend={() => {
-					dragIndex = null;
-					dragOverIndex = null;
-				}}
-			>
+			<li class="admin-columns-item">
 				<span class="admin-columns-grip">⠿</span>
 				<label class="admin-columns-toggle">
 					<input type="checkbox" checked={col.visible} onchange={() => ontoggle(col.name)} />
@@ -115,17 +94,11 @@
 		cursor: grab;
 	}
 
-	.admin-columns-item.dragging {
-		opacity: 0.5;
-	}
-
-	.admin-columns-item.drag-over {
-		border-color: var(--admin-accent);
-	}
-
 	.admin-columns-grip {
 		color: var(--admin-fg-muted);
 		font-size: 0.9rem;
+		cursor: grab;
+		touch-action: none;
 	}
 
 	.admin-columns-toggle {
