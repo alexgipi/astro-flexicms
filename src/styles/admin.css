@@ -9,6 +9,8 @@
 	--admin-accent: #0969da;
 	--admin-accent-fg: #ffffff;
 	--admin-accent-subtle: #ddf4ff;
+	--admin-sidebar-width: 275px;
+	--gutter-h: 60px;
 
 	--admin-radius-sm: 4px;
 	--admin-radius-md: 8px;
@@ -31,6 +33,29 @@
 
 .admin-page :is(input, textarea, select, button) {
 	font-family: inherit;
+}
+
+.gutter--left {
+	padding-left: var(--gutter-h);
+}
+
+.gutter--right {
+	padding-right: var(--gutter-h);
+}
+
+@media (max-width: 720px) {
+	:root {
+		--gutter-h: 20px;
+	}
+}
+
+.admin-sortable-ghost {
+	opacity: 0.35;
+}
+
+.admin-sortable-chosen {
+	cursor: grabbing;
+	user-select: none;
 }
 
 .admin-auth-form {

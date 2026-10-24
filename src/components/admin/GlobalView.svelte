@@ -290,7 +290,7 @@
 	});
 </script>
 
-<section class="admin-global">
+<section class="admin-global gutter--left gutter--right">
 	<Toaster position="bottom-right" richColors />
 	<h1 class="admin-global-title">{label}</h1>
 	<div class="admin-global-actions" aria-live="polite">
@@ -341,6 +341,10 @@
 </section>
 
 <style>
+	.admin-global {
+		padding-block: var(--admin-space-4);
+	}
+
 	.admin-global-form {
 		display: grid;
 		gap: var(--admin-space-3);

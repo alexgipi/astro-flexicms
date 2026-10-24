@@ -13,7 +13,7 @@
 	} = $props();
 </script>
 
-<div class="admin-home">
+<div class="admin-home gutter--left gutter--right">
 	<h1 class="admin-home-title">Dashboard</h1>
 
 	{#if collections.length > 0}
@@ -42,6 +42,10 @@
 </div>
 
 <style>
+	.admin-home {
+		padding-block: var(--admin-space-4);
+	}
+
 	.admin-home-title {
 		margin: 0 0 var(--admin-space-2);
 		font-size: 1.5rem;

@@ -79,6 +79,12 @@ const parentURL = `/admin/c/${slug}/${id}`;
 			client:load
 		/>
 	) : (
-		<section class="admin-notfound"><h1>No encontrado</h1><p>No tienes permiso para leer estas versiones o no hay otra versión disponible.</p><a href={collection ? `/admin/c/${collection.slug}/${id}/versions` : '/admin'}>← Volver a Versions</a></section>
+		<section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No tienes permiso para leer estas versiones o no hay otra versión disponible.</p><a href={collection ? `/admin/c/${collection.slug}/${id}/versions` : '/admin'}>← Volver a Versions</a></section>
 	)}
 </AdminLayout>
+
+<style>
+	.admin-notfound {
+		padding-block: var(--admin-space-4);
+	}
+</style>

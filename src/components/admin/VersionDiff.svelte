@@ -183,7 +183,7 @@
 </script>
 
 <section class="version-diff" aria-labelledby="version-diff-title">
-	<header class="version-diff__record-header">
+	<header class="version-diff__record-header gutter--left gutter--right">
 		<h1>{recordTitle}</h1>
 		<nav aria-label="Document actions">
 			<a href={editURL}>Edit</a>
@@ -193,7 +193,7 @@
 		</nav>
 	</header>
 	<div class="version-diff__content">
-		<header class="version-diff__titlebar">
+		<header class="version-diff__titlebar gutter--left gutter--right">
 			<h2 id="version-diff-title">Compare Versions</h2>
 			<label class="version-diff__checkbox">
 				<input type="checkbox" bind:checked={modifiedOnly} />
@@ -319,7 +319,7 @@
 
 <style>
 	.version-diff { --version-diff-control-height: 2.75rem; display: flex; flex-direction: column; min-width: 0; min-height: calc(100dvh - 3.25rem); }
-	.version-diff__record-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: var(--admin-space-3) var(--admin-space-4); border-bottom: 1px solid var(--admin-border); }
+	.version-diff__record-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: var(--admin-space-3); border-bottom: 1px solid var(--admin-border); }
 	.version-diff__record-header h1 { min-width: 0; margin: 0; overflow: hidden; font-size: 1.35rem; text-overflow: ellipsis; white-space: nowrap; }
 	.version-diff__record-header nav { display: flex; align-items: center; gap: var(--admin-space-2); flex: 0 0 auto; }
 	.version-diff__record-header nav a { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .65rem; border-radius: var(--admin-radius-sm); color: var(--admin-fg); text-decoration: none; font-size: .85rem; }
@@ -327,7 +327,7 @@
 	.version-diff__record-header nav a.active { background: var(--admin-bg-subtle); }
 	.version-diff__record-header nav a span { min-width: 1.25rem; padding: .05rem .3rem; border-radius: var(--admin-radius-sm); background: #c9c9c9; text-align: center; font-size: .75rem; }
 	.version-diff__content { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0; min-width: 0; min-height: 0; }
-	.version-diff__titlebar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: var(--admin-space-3) var(--admin-space-4); border-bottom: 1px solid var(--admin-border); }
+	.version-diff__titlebar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: var(--admin-space-3); border-bottom: 1px solid var(--admin-border); }
 	.version-diff__titlebar h2 { margin: 0; font-size: 1.5rem; }
 	.version-diff__checkbox { display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 	.version-diff__checkbox input { margin: 0; }
@@ -374,10 +374,10 @@
 	.version-diff__error { color: var(--admin-danger, #dc2626); }
 	@media (max-width: 760px) {
 		.version-diff { min-height: auto; }
-		.version-diff__record-header { align-items: flex-start; padding: var(--admin-space-3); }
+		.version-diff__record-header { align-items: flex-start; padding-block: var(--admin-space-3); }
 		.version-diff__record-header nav { gap: var(--admin-space-1); }
 		.version-diff__record-header nav a { padding: .4rem; }
-		.version-diff__titlebar { align-items: flex-start; padding-inline: var(--admin-space-3); }
+		.version-diff__titlebar { align-items: flex-start; }
 		.version-diff__comparison-grid { grid-template-columns: 1fr; grid-template-rows: auto minmax(14rem, 1fr) auto minmax(14rem, 1fr); grid-template-areas: "compare-head" "compare-json" "current-head" "current-json"; }
 		.version-diff__side-header--compare { border-right: 0; }
 		.version-diff__panel--compare { border-right: 0; border-bottom: 1px solid var(--admin-border); }

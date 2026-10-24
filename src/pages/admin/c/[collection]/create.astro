@@ -125,7 +125,7 @@ const title =
             <a href={`/admin/c/${coll.slug}`}>← Volver a {coll.label}</a>
         </section>
     ) : (
-        <section class="admin-notfound">
+        <section class="admin-notfound gutter--left gutter--right">
             <h1>No encontrado</h1>
             <p>
                 No existe la colección <code>{collection ?? ""}</code>.
@@ -137,6 +137,10 @@ const title =
 
 <style>
     .admin-denied h1,
+    .admin-notfound {
+        padding-block: var(--admin-space-4);
+    }
+
     .admin-notfound h1 {
         margin: 0 0 var(--admin-space-2);
         font-size: 1.5rem;

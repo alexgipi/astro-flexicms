@@ -88,7 +88,7 @@ function statusFor(version: VersionDocument): string[] {
 
 <AdminLayout title={title}>
 	{collection && allowed ? (
-		<section class="versions-page">
+		<section class="versions-page gutter--left gutter--right">
 			<header>
 				<div>
 					<a href={`/admin/c/${collection.slug}/${id}`}>← Volver al documento</a>
@@ -124,12 +124,12 @@ function statusFor(version: VersionDocument): string[] {
 			{canRestore && <p class="muted">You can restore any version from its comparison page.</p>}
 		</section>
 	) : (
-		<section class="admin-notfound"><h1>No encontrado</h1><p>No existe el documento o no tienes permiso para ver sus versiones.</p><a href={collection ? `/admin/c/${collection.slug}` : '/admin'}>← Volver</a></section>
+		<section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No existe el documento o no tienes permiso para ver sus versiones.</p><a href={collection ? `/admin/c/${collection.slug}` : '/admin'}>← Volver</a></section>
 	)}
 </AdminLayout>
 
 <style>
-	.versions-page { display: grid; gap: 1rem; padding: var(--admin-space-4); }
+	.versions-page { display: grid; gap: 1rem; padding-block: var(--admin-space-4); }
 	.versions-page header { display: flex; justify-content: space-between; }
 	.versions-page h1 { margin: .5rem 0; }
 	.table-wrap { overflow-x: auto; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md); }
@@ -140,5 +140,4 @@ function statusFor(version: VersionDocument): string[] {
 	.badge--currently-published { background: #bce1f8; }
 	nav { display: flex; gap: 1rem; align-items: center; }
 	.muted { color: var(--admin-fg-muted); }
-	@media (max-width: 720px) { .versions-page { padding: var(--admin-space-3); } }
 </style>

@@ -83,7 +83,7 @@ function statusFor(version: VersionDocument): string[] {
 
 <AdminLayout title={title}>
 	{global && allowed ? (
-		<section class="versions-page">
+		<section class="versions-page gutter--left gutter--right">
 			<header>
 				<div><a href={`/admin/g/${global.slug}`}>← Volver al global</a><h1>Versions</h1><p>{totalDocs} versions · Estado: <strong>{documentState}</strong></p></div>
 			</header>
@@ -110,11 +110,11 @@ function statusFor(version: VersionDocument): string[] {
 			</nav>
 			{canRestore && <p class="muted">You can restore any version from its comparison page.</p>}
 		</section>
-	) : <section class="admin-notfound"><h1>No encontrado</h1><p>No tienes permiso para ver las versiones del global.</p><a href="/admin">← Volver</a></section>}
+	) : <section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No tienes permiso para ver las versiones del global.</p><a href="/admin">← Volver</a></section>}
 </AdminLayout>
 
 <style>
-	.versions-page { display: grid; gap: 1rem; }
+	.versions-page { display: grid; gap: 1rem; padding-block: var(--admin-space-4); }
 	.versions-page h1 { margin: .5rem 0; }
 	.table-wrap { overflow-x: auto; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md); }
 	table { width: 100%; border-collapse: collapse; text-align: left; }

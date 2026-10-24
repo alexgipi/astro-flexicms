@@ -250,7 +250,7 @@ if (coll && doc) {
             client:load
         />
     ) : (
-        <section class="admin-notfound">
+        <section class="admin-notfound gutter--left gutter--right">
             <h1>No encontrado</h1>
             <p>
                 No existe el documento <code>{id}</code> en{" "}
@@ -262,6 +262,10 @@ if (coll && doc) {
 </AdminLayout>
 
 <style>
+    .admin-notfound {
+        padding-block: var(--admin-space-4);
+    }
+
     .admin-notfound h1 {
         margin: 0 0 var(--admin-space-2);
         font-size: 1.5rem;

@@ -886,9 +886,9 @@
     }
 </script>
 
-<section class="admin-docform">
+<section class="admin-docform" class:embedded={embedded}>
     {#if !embedded}<Toaster position="bottom-right" richColors />{/if}
-    <div class="admin-docform-header">
+    <div class="admin-docform-header" class:gutter--left={!embedded} class:gutter--right={!embedded}>
         <h1 class="admin-docform-title">
             {documentTitle}
         </h1>
@@ -912,7 +912,7 @@
             save();
         }}
     >
-        <div class="admin-docform-actions">
+        <div class="admin-docform-actions" class:gutter--left={!embedded} class:gutter--right={!embedded}>
             <div class="admin-docform-actions__left">
                 <div>
                         <span class="status-label">Status:</span>
@@ -1161,7 +1161,7 @@
             class="admin-docform-fields-layout"
             class:has-sidebar={hasRenderableSidebarFields}
         >
-            <div class="admin-docform-main-fields">
+            <div class="admin-docform-main-fields" class:gutter--left={!embedded}>
                 {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
                     {@render renderField(f)}
                 {/each}
@@ -1169,6 +1169,7 @@
             {#if hasRenderableSidebarFields}
                 <aside
                     class="admin-docform-sidebar"
+                    class:gutter--right={!embedded}
                     aria-label="Campos de la barra lateral"
                 >
                     {#each sidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
@@ -1194,7 +1195,7 @@
         display: flex;
         align-items: center;
         gap: var(--admin-space-3);
-        padding: var(--admin-space-4);
+        padding-block: var(--admin-space-4);
         border-block-end: 1px solid var(--admin-border);
     }
 
@@ -1252,7 +1253,15 @@
         align-content: start;
         gap: var(--admin-space-3);
         min-width: 0;
-        padding: var(--admin-space-4);
+        padding-block: var(--admin-space-4);
+    }
+
+    /* Embebido (FormDrawer): sin gutter, conserva el padding propio */
+    .admin-docform.embedded .admin-docform-header,
+    .admin-docform.embedded .admin-docform-actions,
+    .admin-docform.embedded .admin-docform-main-fields,
+    .admin-docform.embedded .admin-docform-sidebar {
+        padding-inline: var(--admin-space-4);
     }
 
     .admin-docform-sidebar {
@@ -1397,7 +1406,7 @@
         align-items: center;
         justify-content: space-between;
         gap: var(--admin-space-2);
-        padding: var(--admin-space-2) var(--admin-space-4);
+        padding-block: var(--admin-space-2);
         min-height: 56px;
         border-block-end: 1px solid var(--admin-border);
         position: sticky;
