@@ -56,8 +56,6 @@ const parseQuery = (params: URLSearchParams): ParsedQuery | { error: Response } 
 		const parsedSort = parseSortParam(sortRaw);
 		if ('error' in parsedSort) return { error: jsonError(parsedSort.error, 400) };
 		options.sort = parsedSort.sort;
-	} else {
-		options.sort = [{ field: 'createdAt', direction: 'desc' }];
 	}
 
 	let limit = DEFAULT_LIMIT;
@@ -118,8 +116,9 @@ const parseBody = async (request: Request): Promise<{ body: Record<string, unkno
 
 /**
  * R1 — GET /api/{col}: delega en `flexicms.find` (spec local-api L33). La capa
- * REST conserva el parsing de query (default sort, clamp de `limit` a MAX_LIMIT,
- * pagination) y las respuestas de error; la Local API ejecuta el pipeline.
+ * REST conserva el parsing de query (sort explícito, clamp de `limit` a MAX_LIMIT,
+ * pagination) y las respuestas de error; la Local API elige defaultSort, rank manual
+ * o createdAt como sort efectivo y ejecuta el pipeline.
  */
 export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	const col = params.col;
