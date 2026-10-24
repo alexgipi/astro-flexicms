@@ -16,6 +16,7 @@ import {
 } from "../../../lib/preferences";
 import { flattenContainerFields } from "../../../lib/layout";
 import { normalizeVersionsConfig } from "../../../lib/versions/config";
+import { parseSortParam } from "../../../lib/parse-sort";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -35,35 +36,29 @@ if (coll && req) {
 const pageRaw = Number(Astro.url.searchParams.get("page"));
 const initialPage = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
 const initialSearch = Astro.url.searchParams.get("search") ?? "";
+const sortRaw = Astro.url.searchParams.getAll("sort").map((value) => value.trim()).filter(Boolean);
+const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
+const initialSort = parsedSort && !("error" in parsedSort) ? parsedSort.sort : undefined;
+const manualOrderActive = Boolean(coll?.orderable && !coll.defaultSort && sortRaw.length === 0);
 
 const initial = coll
     ? await listCollection(coll, {
           page: initialPage,
           limit: DEFAULT_LIMIT,
           search: initialSearch,
+          ...(initialSort ? { sort: initialSort } : {}),
           draft: versionsConfig?.drafts.enabled ?? false,
       })
     : null;
-const initialDocs =
-    coll?.upload && initial
-        ? await Promise.all(
-              initial.docs.map(async (doc) => {
-                  const [safeDoc] = stripHiddenFields(
-                      [await addUploadURL(coll, doc, flexicmsConfig)],
-                      coll,
-                  );
-                  const thumbnailURL = await adminThumbnailURL(
-                      coll,
-                      doc,
-                      flexicmsConfig,
-                  );
-                  return {
-                      ...safeDoc,
-                      ...(thumbnailURL ? { thumbnailURL } : {}),
-                  };
-              }),
-          )
-        : (initial?.docs ?? []);
+const initialDocs = coll && initial
+    ? await Promise.all(initial.docs.map(async (doc) => {
+          const withURLs = coll.upload ? await addUploadURL(coll, doc, flexicmsConfig) : doc;
+          const [safeDoc] = stripHiddenFields([withURLs], coll);
+          if (!coll.upload) return safeDoc;
+          const thumbnailURL = await adminThumbnailURL(coll, doc, flexicmsConfig);
+          return { ...safeDoc, ...(thumbnailURL ? { thumbnailURL } : {}) };
+      }))
+    : [];
 
 let initialColumns: { visible: string[] } | null = null;
 if (coll) {
@@ -130,6 +125,8 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             label={coll.label}
             uploadEnabled={Boolean(coll.upload)}
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
+            orderable={Boolean(coll.orderable)}
+            manualOrderActive={manualOrderActive}
 
             uploadThumbnailSize={
                 typeof coll.upload === "object" &&
@@ -153,7 +150,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             client:load
         />
     ) : (
-        <section class="admin-notfound">
+        <section class="admin-notfound gutter--left gutter--right">
             <h1>No encontrado</h1>
             <p>
                 No existe la colección <code>{collection}</code>.
@@ -164,6 +161,10 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
 </AdminLayout>
 
 <style>
+    .admin-notfound {
+        padding-block: var(--admin-space-4);
+    }
+
     .admin-notfound h1 {
         margin: 0 0 var(--admin-space-2);
         font-size: 1.5rem;

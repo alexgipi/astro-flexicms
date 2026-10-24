@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-64 specs en 14 áreas:
+65 specs en 15 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -32,6 +32,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave; pendientes i18n/locks/permissions/tipos |
+| [orderable](orderable/) | 1 | ⚠️ Runtime/API/Admin implementados; faltan HTTP E2E, conformance live PostgreSQL/MongoDB y QA visual/teclado |
 | [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 35/36 del contrato previo + rutas Versions/Drafts/Autosave; pendientes i18n y HTTP E2E de Versions |
@@ -131,6 +132,12 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct y Versions/Drafts/Autosave | i18n, `overrideLock`, `permissions` en `auth`, tipos generados; falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts` |
+
+### orderable
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [orderable](orderable/) | ⚠️ F1–F5 implementadas; pruebas locales y build pasan | HTTP E2E de mutation; ejecutar casos live con `DATABASE_URL`/`MONGO_URI` y QA visual/teclado; conformance Drafts/Versions live | `pnpm test:orderable` (casos live condicionales), `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` |
 
 ### plugins
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '../../lib/admin/form-meta';
 	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
+	import { sortableList, type SortableEvent } from '../../lib/admin/sortable';
 
 	interface JoinValue {
 		docs?: unknown[];
@@ -43,7 +44,8 @@
 	} = $props();
 
 	const join = $derived((value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as JoinValue);
-	const docs = $derived(Array.isArray(join.docs) ? join.docs : []);
+	let optimisticDocs = $state<unknown[] | null>(null);
+	const docs = $derived(optimisticDocs ?? (Array.isArray(join.docs) ? join.docs : []));
 	const columns = $derived(
 		Array.isArray(field.joinColumns) && field.joinColumns.length > 0
 			? (field.joinColumns as Column[])
@@ -59,6 +61,10 @@
 	let editableIds = $state<string[]>([]);
 	let canCreateTarget = $state(false);
 	let checkingActions = $state(true);
+	let reordering = $state(false);
+	let reorderMessage = $state('');
+	let reorderError = $state('');
+	const manualOrderActive = $derived(field.orderable === true && field.manualOrderActive === true);
 
 	$effect(() => {
 		if (!parentCollection || !parentID || !target || mode !== 'edit') {
@@ -146,6 +152,53 @@
 		}
 	}
 
+	async function reorderRow(id: string, anchorId: string, position: 'before' | 'after') {
+		if (!manualOrderActive || disabled || reordering || !parentID || !editableIds.includes(id) || id === anchorId) return;
+		const previous = [...docs];
+		const moving = previous.find((doc) => String((doc as Record<string, unknown>).id ?? '') === id);
+		const rest = previous.filter((doc) => String((doc as Record<string, unknown>).id ?? '') !== id);
+		const anchorIndex = rest.findIndex((doc) => String((doc as Record<string, unknown>).id ?? '') === anchorId);
+		if (!moving || anchorIndex < 0) return;
+		const insertAt = anchorIndex + (position === 'after' ? 1 : 0);
+		const next = [...rest.slice(0, insertAt), moving, ...rest.slice(insertAt)];
+		optimisticDocs = next;
+		onJoinRefresh?.(path, { ...join, docs: next });
+		reordering = true;
+		reorderMessage = '';
+		reorderError = '';
+		try {
+			const response = await fetch('/api/admin/reorder', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ kind: 'join', ownerCollection: parentCollection, ownerId: parentID, fieldPath: path, id, anchorId, position }),
+			});
+			if (!response.ok) {
+				const result = await response.json().catch(() => null);
+				throw new Error(result?.errors?.[0]?.message ?? result?.error ?? `HTTP ${response.status}`);
+			}
+			optimisticDocs = null;
+			await refreshJoin();
+			reorderMessage = `Orden actualizado. Nueva posición: ${next.findIndex((doc) => String((doc as Record<string, unknown>).id ?? '') === id) + 1}.`;
+		} catch (error) {
+			optimisticDocs = previous;
+			onJoinRefresh?.(path, { ...join, docs: previous });
+			reorderError = error instanceof Error ? error.message : String(error);
+		} finally {
+			reordering = false;
+		}
+	}
+
+	function onJoinSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = event;
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		const moving = docs[oldIndex] as Record<string, unknown> | undefined;
+		const anchor = docs[newIndex] as Record<string, unknown> | undefined;
+		const id = String(moving?.id ?? '');
+		const anchorId = String(anchor?.id ?? '');
+		if (!id || !anchorId) return;
+		void reorderRow(id, anchorId, oldIndex < newIndex ? 'after' : 'before');
+	}
+
 	function openEdit(doc: Record<string, unknown>, event: MouseEvent) {
 		const id = doc.id;
 		if (disabled || !openFormDrawer || id === undefined || id === null || !editableIds.includes(String(id))) return;
@@ -214,6 +267,9 @@
 </script>
 
 <div class="jf">
+	{#if reorderMessage}<p class="jf-reorder-ok" role="status">{reorderMessage}</p>{/if}
+	{#if reorderError}<p class="jf-reorder-error" role="alert">{reorderError}</p>{/if}
+	<span class="jf-sr-only" aria-live="polite">{reorderMessage || reorderError}</span>
 	{#if docs.length === 0}
 		<p class="jf-empty">Sin resultados</p>
 	{:else}
@@ -221,14 +277,33 @@
 			<table class="jf-table">
 				<thead>
 					<tr>
+						{#if manualOrderActive}
+							<th class="jf-order-head" scope="col" aria-label="Orden manual" title="Orden manual">
+								<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+							</th>
+						{/if}
 						{#each columns as col (col.name)}
 							<th>{col.label}</th>
 						{/each}
 					</tr>
 				</thead>
-				<tbody>
+				<tbody
+					use:sortableList={{
+						disabled: !manualOrderActive || disabled || checkingActions || reordering,
+						draggable: 'tr.jf-sortable-row',
+						handle: '.jf-drag-handle',
+						onEnd: onJoinSortEnd,
+					}}
+				>
 					{#each docs as doc (String((doc as Record<string, unknown>).id ?? JSON.stringify(doc)))}
-						<tr>
+						<tr
+							class:jf-sortable-row={manualOrderActive && !disabled && !checkingActions && !reordering && editableIds.includes(String((doc as Record<string, unknown>).id ?? ''))}
+						>
+						{#if manualOrderActive}
+							<td class="jf-order-cell">
+								<span class="jf-drag-handle" aria-hidden="true" title="Arrastra para reordenar">⠿</span>
+							</td>
+						{/if}
 							{#each columns as col, idx (col.name)}
 								<td>
 									{#if idx === 0}
@@ -320,6 +395,14 @@
 		font-weight: 600;
 		white-space: nowrap;
 	}
+
+	.jf-order-head, .jf-order-cell { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-inline: 0.25rem !important; text-align: center !important; white-space: nowrap; }
+	.jf-order-head svg { display: block; width: 1.25rem; height: 1.25rem; margin-inline: auto; }
+	.jf-sortable-row .jf-drag-handle { cursor: grab; touch-action: none; }
+	.jf-reorder-ok, .jf-reorder-error { margin: 0; font-size: 0.8rem; }
+	.jf-reorder-ok { color: var(--admin-accent); }
+	.jf-reorder-error { color: #cf222e; }
+	.jf-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 	.jf-table tbody tr:nth-child(odd) td {
 		background: #fff;

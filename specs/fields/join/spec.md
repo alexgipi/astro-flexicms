@@ -4,7 +4,7 @@
 - **Ámbito:** campo `join`: relación **inversa** (virtual). En lugar de guardar IDs, consulta la colección que apunta hacia este documento y devuelve los matches. No se persiste.
 - **Última actualización:** 2026-10-20
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/relationship/spec.md` (lado directo), capa de queries + auth, Local API y queries/pagination (parity R5).
-- **Relacionado:** [`../../admin/form-drawer/`](../../admin/form-drawer/) define la integración inline del formulario Admin.
+- **Relacionado:** [`../../admin/form-drawer/`](../../admin/form-drawer/) define la integración inline del formulario Admin; [`../../orderable/spec.md`](../../orderable/spec.md) define la extensión de orden manual compartida con Collections.
 
 ## Contexto
 

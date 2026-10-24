@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Toaster, toast } from 'svelte-sonner';
 	import ColumnsPanel from './ColumnsPanel.svelte';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '../../lib/preferences';
 	import { formatCollectionCellValue } from '../../lib/admin/collection-cell';
+	import { sortableList, type SortableEvent } from '../../lib/admin/sortable';
 	import type { FieldType } from '../../lib/flexi/types';
 
 	interface FieldMeta {
@@ -42,6 +44,8 @@
 		initialColumns = null,
 		initialView = 'list',
 		canCreate = true,
+		orderable = false,
+		manualOrderActive = false,
 	}: {
 		slug: string;
 		label: string;
@@ -61,6 +65,8 @@
 		initialColumns?: ColumnPrefs | null;
 		initialView?: CollectionViewMode;
 		canCreate?: boolean;
+		orderable?: boolean;
+		manualOrderActive?: boolean;
 	} = $props();
 
 	const LIMIT = 10;
@@ -147,12 +153,11 @@
 	let hasNextPage = $state(initialHasNextPageValue());
 	let loading = $state(false);
 	let creatingDraft = $state(false);
-	let error = $state('');
-	let message = $state('');
 	let selectedIds = $state<string[]>([]);
 	let searchDraft = $state(initialSearchValue());
 	let searchTerm = $state(initialSearchValue());
 	let searchTimer: ReturnType<typeof setTimeout> | null = null;
+	let reordering = $state(false);
 
 	const visibleColumns = $derived(columnOrder.filter((c) => c.visible));
 	const allSelected = $derived(items.length > 0 && selectedIds.length === items.length);
@@ -181,11 +186,6 @@
 		return out;
 	}
 
-	function resetMessages() {
-		message = '';
-		error = '';
-	}
-
 	function persistColumns() {
 		const visible = columnOrder.filter((c) => c.visible).map((c) => c.name);
 		fetch('/api/admin/preferences', {
@@ -193,7 +193,7 @@
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ key: columnsKey(slug), value: { visible } }),
 		}).catch(() => {
-			// sin persistencia si la petición falla; el estado visual no cambia
+			toast.error('No se pudieron guardar las columnas.');
 		});
 	}
 
@@ -205,7 +205,7 @@
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ key: collectionViewKey(slug), value: next }),
 		}).catch(() => {
-			// La vista cambia localmente aunque no se pueda guardar la preferencia.
+			toast.error('No se pudo guardar la preferencia de vista.');
 		});
 	}
 
@@ -213,7 +213,7 @@
 		const col = columnOrder.find((c) => c.name === name);
 		if (!col) return;
 		if (col.visible && !uploadEnabled && columnOrder.filter((c) => c.visible).length === 1) {
-			message = 'Debe quedar al menos una columna visible';
+			toast.error('Debe quedar al menos una columna visible.');
 			return;
 		}
 		col.visible = !col.visible;
@@ -254,12 +254,14 @@
 	}
 
 	async function load() {
-		resetMessages();
 		loading = true;
 		try {
 			const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
 			if (searchTerm !== '') params.set('search', searchTerm);
 			if (draftsEnabled) params.set('draft', 'true');
+			if (typeof window !== 'undefined') {
+				for (const sort of new URL(window.location.href).searchParams.getAll('sort')) params.append('sort', sort);
+			}
 			const res = await fetch(`/api/${slug}?${params.toString()}`);
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const data = (await res.json()) as {
@@ -284,15 +286,58 @@
 				return;
 			}
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			loading = false;
 		}
 	}
 
+	async function reorderRow(id: string, anchorId: string, position: 'before' | 'after') {
+		if (!orderable || !manualOrderActive || reordering || id === anchorId) return;
+		const previous = [...items];
+		const moving = items.find((item) => String(item.id) === id);
+		const withoutMoving = items.filter((item) => String(item.id) !== id);
+		const anchorIndex = withoutMoving.findIndex((item) => String(item.id) === anchorId);
+		if (!moving || anchorIndex < 0) return;
+		const insertAt = anchorIndex + (position === 'after' ? 1 : 0);
+		items = [...withoutMoving.slice(0, insertAt), moving, ...withoutMoving.slice(insertAt)];
+		reordering = true;
+		try {
+			const response = await fetch('/api/admin/reorder', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ kind: 'collection', collection: slug, id, anchorId, position }),
+			});
+			if (!response.ok) {
+				const data = await response.json().catch(() => null);
+				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${response.status}`);
+			}
+			await load();
+			const newPosition = items.findIndex((item) => String(item.id) === id) + 1;
+			toast.success(`Orden actualizado. Nueva posición: ${newPosition}.`);
+		} catch (e) {
+			items = previous;
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			reordering = false;
+		}
+	}
+
+	function onCollectionSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = event;
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		const moving = items[oldIndex];
+		const anchor = items[newIndex];
+		if (!moving || !anchor) return;
+		void reorderRow(
+			String(moving.id),
+			String(anchor.id),
+			oldIndex < newIndex ? 'after' : 'before',
+		);
+	}
+
 	async function createDraft() {
 		if (creatingDraft) return;
-		resetMessages();
 		creatingDraft = true;
 		try {
 			const response = await fetch(`/api/${encodeURIComponent(slug)}?draft=true`, {
@@ -313,7 +358,7 @@
 				`/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(String(result.doc.id))}?created=1`,
 			);
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			creatingDraft = false;
 		}
@@ -326,7 +371,7 @@
 		updateUrl();
 		selectedIds = [];
 		await load();
-		if (hadSelection) message = 'Selección limpiada al cambiar de página';
+		if (hadSelection) toast.info('Selección limpiada al cambiar de página.');
 	}
 
 	function clearSearchTimer() {
@@ -358,7 +403,6 @@
 	}
 
 	async function duplicate(id: unknown) {
-		resetMessages();
 		try {
 			const res = await fetch(`/api/${slug}/${String(id)}/duplicate`, {
 				method: 'POST',
@@ -368,16 +412,15 @@
 				const data = await res.json().catch(() => null);
 				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 			}
-			message = 'Documento duplicado';
+			toast.success('Documento duplicado.');
 			await load();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			toast.error(e instanceof Error ? e.message : String(e));
 		}
 	}
 
 	async function removeOne(id: unknown) {
 		if (!confirm('¿Eliminar este documento?')) return;
-		resetMessages();
 		try {
 			const res = await fetch(`/api/${slug}/${String(id)}`, {
 				method: 'DELETE',
@@ -387,10 +430,10 @@
 				const data = await res.json().catch(() => null);
 				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 			}
-			message = 'Documento eliminado';
+			toast.success('Documento eliminado.');
 			await load();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			toast.error(e instanceof Error ? e.message : String(e));
 		}
 	}
 
@@ -398,7 +441,6 @@
 		const ids = selectedIds;
 		if (ids.length === 0) return;
 		if (!confirm(`¿Eliminar ${ids.length} documento(s)?`)) return;
-		resetMessages();
 		try {
 			const qs = ids.map((id) => `where[id][in]=${encodeURIComponent(id)}`).join('&');
 			const res = await fetch(`/api/${slug}?${qs}`, {
@@ -409,16 +451,17 @@
 				const data = await res.json().catch(() => null);
 				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 			}
-			const data = await res.json();
+			const data = await res.json() as { docs?: unknown[]; errors?: string[] };
 			selectedIds = [];
-			if (data.errors?.length) {
-				error = data.errors.join('; ');
-			} else {
-				message = `${ids.length} documento(s) eliminado(s)`;
+			const deletedCount = data.docs?.length ?? ids.length;
+			if (deletedCount > 0) {
+				toast.success(deletedCount === 1 ? 'Documento eliminado.' : `${deletedCount} documentos eliminados.`);
 			}
+			if (data.errors?.length) toast.error(data.errors.join('; '));
+			else if (deletedCount === 0) toast.info('No se encontraron documentos para eliminar.');
 			await load();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			toast.error(e instanceof Error ? e.message : String(e));
 		}
 	}
 
@@ -525,7 +568,7 @@
 	function refreshAfterHistoryRestore(event: PageTransitionEvent) {
 		if (!event.persisted) return;
 		selectedIds = [];
-		void load();
+		window.location.reload();
 	}
 
 	onMount(() => {
@@ -535,7 +578,7 @@
 	});
 </script>
 
-<section class="admin-collection">
+<section class="admin-collection gutter--left gutter--right">
 	<div class="admin-collection-header">
 		<h1 class="admin-collection-title">{label}</h1>
 		<div class="admin-collection-actions">
@@ -587,9 +630,6 @@
 			onreorder={reorderColumns}
 		/>
 	{/if}
-
-	{#if message}<p class="admin-collection-ok">{message}</p>{/if}
-	{#if error}<p class="admin-collection-error">Error: {error}</p>{/if}
 
 	<div class="admin-collection-searchbar">
 		<form
@@ -645,6 +685,11 @@
 							aria-label="Seleccionar todas las filas visibles"
 						/>
 					</th>
+					{#if orderable && manualOrderActive}
+						<th class="admin-collection-th-order" scope="col" aria-label="Orden manual" title="Orden manual">
+							<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+						</th>
+					{/if}
 					{#if uploadEnabled}
 						<th class="admin-collection-th admin-collection-th-thumbnail">Archivo</th>
 					{/if}
@@ -654,9 +699,19 @@
 					<th class="admin-collection-th-actions">Acciones</th>
 				</tr>
 			</thead>
-			<tbody>
+			<tbody
+				use:sortableList={{
+					disabled: !orderable || !manualOrderActive || reordering || loading,
+					draggable: '.admin-collection-sortable',
+					handle: '.admin-collection-drag-handle',
+					onEnd: onCollectionSortEnd,
+				}}
+			>
 				{#each items as item (item.id)}
-					<tr class="admin-collection-row">
+					<tr
+						class="admin-collection-row"
+						class:admin-collection-sortable={orderable && manualOrderActive}
+					>
 						<td class="admin-collection-td-check">
 							<input
 								type="checkbox"
@@ -665,6 +720,11 @@
 								aria-label="Seleccionar fila"
 							/>
 						</td>
+						{#if orderable && manualOrderActive}
+							<td class="admin-collection-td-order">
+								<span class="admin-collection-drag-handle" aria-hidden="true" title="Arrastra para reordenar">⠿</span>
+							</td>
+						{/if}
 						{#if uploadEnabled}
 							<td class="admin-collection-td-thumbnail">
 								<a href={`/admin/c/${slug}/${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
@@ -709,7 +769,7 @@
 					<tr>
 						<td
 							class="admin-collection-empty"
-							colspan={visibleColumns.length + 2 + (uploadEnabled ? 1 : 0)}
+							colspan={visibleColumns.length + 2 + (uploadEnabled ? 1 : 0) + (orderable && manualOrderActive ? 1 : 0)}
 						>
 							{#if searchTerm !== ''}
 								Sin resultados para "{searchTerm}".
@@ -827,9 +887,11 @@
 	{/if}
 </section>
 
+<Toaster position="bottom-right" richColors />
+
 <style>
 	.admin-collection {
-		padding: var(--admin-space-4);
+		padding-block: var(--admin-space-4);
 	}
 
 	.admin-collection-header {
@@ -991,16 +1053,6 @@
 		border-color: var(--admin-accent);
 	}
 
-	.admin-collection-ok {
-		margin-block: var(--admin-space-2);
-		color: var(--admin-accent);
-	}
-
-	.admin-collection-error {
-		margin-block: var(--admin-space-2);
-		color: #cf222e;
-	}
-
 	.admin-collection-toolbar {
 		display: flex;
 		gap: var(--admin-space-2);
@@ -1053,6 +1105,17 @@
 		text-align: center;
 	}
 
+	.admin-collection-th-order,
+	.admin-collection-td-order {
+		width: 2.75rem;
+		min-width: 2.75rem;
+		max-width: 2.75rem;
+		padding-inline: 0.25rem !important;
+		text-align: center !important;
+	}
+
+	.admin-collection-sortable .admin-collection-drag-handle { cursor: grab; touch-action: none; }
+	.admin-collection-th-order svg { display: block; width: 1.25rem; height: 1.25rem; margin-inline: auto; }
 	.admin-collection-th-actions,
 	.admin-collection-td-actions {
 		white-space: nowrap;

@@ -113,6 +113,10 @@ export interface FormFieldMeta {
 	disableRowTypes?: boolean;
 	/** Control "crear relacionado" de `join` (join/admin R5, default `true`). */
 	allowCreate?: boolean;
+	/** Drag-and-drop activado para este Join orderable. */
+	orderable?: boolean;
+	/** False si `defaultSort` reemplaza el rank manual. */
+	manualOrderActive?: boolean;
 }
 
 /** Meta de un bloque para el Admin (blocks/spec R3). */
@@ -462,8 +466,8 @@ async function blockMeta(
 function resolveJoinMeta(
 	field: CollectionField,
 	config: FlexiCmsConfig,
-): { joinTypeLabel?: string; joinColumns: { name: string; label: string; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean } {
-	const joinField = field as { collection?: string; admin?: { defaultColumns?: string[]; allowCreate?: boolean; disableRowTypes?: boolean } };
+): { joinTypeLabel?: string; joinColumns: { name: string; label: string; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean; orderable?: boolean; manualOrderActive?: boolean } {
+	const joinField = field as { collection?: string; orderable?: boolean; defaultSort?: string; admin?: { defaultColumns?: string[]; allowCreate?: boolean; disableRowTypes?: boolean } };
 	const target = joinField.collection ? config.collections.find((c) => c.slug === joinField.collection) : undefined;
 	const columnName = (name: string) => {
 		const f = flattenContainerFields(target?.fields ?? []).find((x) => x.name === name);
@@ -495,6 +499,7 @@ function resolveJoinMeta(
 		joinColumns: declared.map(columnName),
 		...(joinField.admin?.disableRowTypes === true ? { disableRowTypes: true } : {}),
 		...(joinField.admin?.allowCreate === false ? { allowCreate: false } : {}),
+		...(joinField.orderable === true ? { orderable: true, manualOrderActive: !joinField.defaultSort } : {}),
 	};
 }
 
