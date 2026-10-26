@@ -7,7 +7,8 @@ import { getFlexicms } from '../../../../../../lib/local-api';
 import { buildAccessRequest, resolveAccess } from '../../../../../../lib/access';
 import { createHookContext } from '../../../../../../lib/hooks/context';
 import type { VersionDocument } from '../../../../../../lib/local-api/types';
-import { defaultVersionComparisonID } from '../../../../../../lib/versions/admin-state';
+import { defaultVersionComparisonID, formatVersionTimestamp } from '../../../../../../lib/versions/admin-state';
+import { documentTitle as computeDocumentTitle } from '../../../../../../lib/admin/document-title';
 
 const { collection: slug = '', id = '', versionId = '' } = Astro.params;
 const collection = getCollection(slug);
@@ -43,12 +44,7 @@ if (collection && id && versionId && collection.versions !== undefined) {
 		selected = selectedVersion;
 		versions = history.docs;
 		versionsCount = history.totalDocs;
-		const titleValue = collection.admin?.useAsTitle && targetDoc
-			? targetDoc[collection.admin.useAsTitle]
-			: undefined;
-		if (typeof titleValue === 'string' || typeof titleValue === 'number' || typeof titleValue === 'boolean') {
-			documentTitle = String(titleValue).trim() || id;
-		}
+		documentTitle = computeDocumentTitle(collection.admin?.useAsTitle, targetDoc ?? null, id);
 		if (selected && !versions.some((version) => version.id === selected!.id)) versions = [selected, ...versions];
 		const latestPublished = history.docs.find((version) => !version.autosave && version.version._status === 'published');
 		currentlyPublishedId = targetDoc?._status === 'published' ? latestPublished?.id ?? null : null;
@@ -59,10 +55,16 @@ if (collection && id && versionId && collection.versions !== undefined) {
 }
 
 const title = collection ? `${collection.label} · Compare Versions` : 'Compare Versions';
+const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? selected.createdAt) : "";
 const parentURL = `/admin/c/${slug}/${id}`;
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={collection && selected ? [
+    { label: collection.label ?? (slug ?? ""), href: `/admin/c/${encodeURIComponent(slug)}` },
+    { label: documentTitle, href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}` },
+    { label: "Versions", href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}/versions` },
+    { label: versionStamp },
+] : [{ label: "No encontrado" }]}>
 	{collection && selected && versions.length > 1 && againstId ? (
 		<VersionDiff
 			versions={versions}

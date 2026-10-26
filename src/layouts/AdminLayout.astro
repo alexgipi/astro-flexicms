@@ -8,9 +8,10 @@ import "../styles/admin.css";
 
 interface Props {
     title?: string;
+    breadcrumbs?: { label: string; href?: string }[];
 }
 
-const { title } = Astro.props;
+const { title, breadcrumbs = [] } = Astro.props;
 
 const collections = flexicmsConfig.collections.map((c) => ({
     slug: c.slug,
@@ -86,10 +87,27 @@ if (currentUser) {
 
             <div class="admin-shell-content">
                 <header class="admin-header gutter--left gutter--right">
-                    <a class="admin-header-brand" href="/admin">
-                        {flexicmsConfig.name}
-                    </a>
-                    <span class="admin-header-label">Admin</span>
+                    <nav class="admin-breadcrumb" aria-label="Breadcrumb">
+                        <a class="admin-header-brand" href="/admin">
+                            {flexicmsConfig.name}
+                        </a>
+                        <span class="admin-breadcrumb-sep" aria-hidden="true">/</span>
+                        {breadcrumbs.map((crumb, i) => {
+                            const isLast = i === breadcrumbs.length - 1;
+                            return (
+                                <>
+                                    {crumb.href && !isLast ? (
+                                        <a class="admin-breadcrumb-link" href={crumb.href}>{crumb.label}</a>
+                                    ) : (
+                                        <span class="admin-breadcrumb-current" aria-current="page" title={crumb.label}>
+                                            {crumb.label}
+                                        </span>
+                                    )}
+                                    {!isLast && <span class="admin-breadcrumb-sep" aria-hidden="true">/</span>}
+                                </>
+                            );
+                        })}
+                    </nav>
                     {currentUser && (
                         <div class="admin-header-user">
                             {userLabel && (
@@ -126,6 +144,7 @@ if (currentUser) {
     .admin-header {
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: var(--admin-space-2);
         height: 56px;
         background: var(--admin-bg);
@@ -136,11 +155,48 @@ if (currentUser) {
         font-size: 1.05rem;
         color: var(--admin-fg);
         text-decoration: none;
+        flex: 0 0 auto;
     }
 
-    .admin-header-label {
-        font-size: 0.85rem;
+    .admin-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: var(--admin-space-2);
+        min-width: 0;
+        font-size: 0.875rem;
+        white-space: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .admin-breadcrumb::-webkit-scrollbar {
+        display: none;
+    }
+
+    .admin-breadcrumb-sep {
         color: var(--admin-fg-muted);
+        opacity: 0.6;
+        flex: 0 0 auto;
+    }
+
+    .admin-breadcrumb-link {
+        color: var(--admin-fg-muted);
+        text-decoration: none;
+        flex: 0 0 auto;
+    }
+
+    .admin-breadcrumb-link:hover {
+        color: var(--admin-fg);
+        text-decoration: underline;
+    }
+
+    .admin-breadcrumb-current {
+        color: var(--admin-fg);
+        font-weight: 500;
+        max-width: 24ch;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex: 0 0 auto;
     }
 
     .admin-header-user {

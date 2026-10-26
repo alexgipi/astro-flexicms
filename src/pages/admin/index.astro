@@ -4,7 +4,7 @@ import Dashboard from "../../components/admin/Dashboard.svelte";
 import flexicmsConfig from "../../../flexicms.config";
 ---
 
-<AdminLayout title="Dashboard">
+<AdminLayout title="Dashboard" breadcrumbs={[{ label: "Dashboard" }]}>
 	<Dashboard
 		collections={flexicmsConfig.collections.map((c) => ({ slug: c.slug, label: c.label }))}
 		globals={(flexicmsConfig.globals ?? []).map((g) => ({ slug: g.slug, label: g.label }))}

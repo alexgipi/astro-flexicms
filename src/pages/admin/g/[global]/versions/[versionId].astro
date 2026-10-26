@@ -51,9 +51,14 @@ if (global && versionId && global.versions !== undefined) {
 
 const title = global ? `${global.label} · Compare Versions` : 'Compare Versions';
 const backURL = `/admin/g/${slug}`;
+const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? selected.createdAt) : "";
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={global && selected ? [
+    { label: global.label ?? (slug ?? ""), href: `/admin/g/${encodeURIComponent(slug)}` },
+    { label: "Versions", href: `/admin/g/${encodeURIComponent(slug)}/versions` },
+    { label: versionStamp },
+] : [{ label: "No encontrado" }]}>
 	{global && selected && versions.length > 1 && againstId ? (
 		<VersionDiff
 			versions={versions}

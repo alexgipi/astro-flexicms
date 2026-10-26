@@ -8,6 +8,7 @@ import {
     ensureSchema,
 } from "../../../../lib/collections";
 import { buildFormMeta } from "../../../../lib/admin/form-meta";
+import { documentTitle } from "../../../../lib/admin/document-title";
 import {
     buildAccessRequest,
     resolveAccess,
@@ -223,7 +224,10 @@ if (coll && doc) {
 
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={coll ? [
+    { label: coll.label ?? (collection ?? "No encontrado"), href: `/admin/c/${encodeURIComponent(collection ?? "")}` },
+    { label: documentTitle(coll.admin?.useAsTitle, doc, String(id ?? "")) },
+] : [{ label: "No encontrado" }]}>
     {coll && meta && doc && !notFound ? (
         <DocForm
             slug={coll.slug}

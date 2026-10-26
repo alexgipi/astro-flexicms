@@ -19,12 +19,12 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-65 specs en 15 áreas:
+66 specs en 15 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
-| [admin](admin/) | 10 | ✅ 7 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
+| [admin](admin/) | 11 | ✅ 8 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
 | [database](database/) | 1 | ⚠️ 6/17 opciones del adapter Postgres; `migrationDir` parcial; `versionsSuffix` implementado |
 | [email](email/) | 1 | ✅ 100% implementado |
@@ -52,6 +52,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [admin/dashboard](admin/dashboard/) | ✅ Shell del admin | — | `pnpm test:ssr` |
+| [admin/breadcrumb](admin/breadcrumb/) | ✅ Breadcrumb en header del Admin | — | `pnpm test:breadcrumb`, `pnpm test:ssr` |
 | [admin/auth](admin/auth/) | ✅ Login/logout/forgot/reset/verify + guard | — | `pnpm test:auth-hooks` |
 | [admin/first-user-setup](admin/first-user-setup/) | 📐 Propuesta; pendiente de implementación | Ruta `/admin/setup`, creación segura y atómica del primer usuario | Tests de bootstrap (pendientes) |
 | [admin/collection-list](admin/collection-list/) | ✅ Tabla configurable, placeholders `<No {label}>` y lectura del snapshot draft activo | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |

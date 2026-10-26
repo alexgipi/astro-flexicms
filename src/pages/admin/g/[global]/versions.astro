@@ -81,7 +81,10 @@ function statusFor(version: VersionDocument): string[] {
 }
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={global ? [
+    { label: global.label ?? (global.slug ?? ""), href: `/admin/g/${encodeURIComponent(global.slug)}` },
+    { label: "Versions" },
+] : [{ label: "No encontrado" }]}>
 	{global && allowed ? (
 		<section class="versions-page gutter--left gutter--right">
 			<header>

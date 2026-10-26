@@ -102,7 +102,7 @@ if (g) {
 }
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={g ? [{ label: g.label ?? (global ?? "No encontrado") }] : [{ label: "No encontrado" }]}>
 	{g && doc ? (
 		<GlobalView
 			slug={g.slug}
