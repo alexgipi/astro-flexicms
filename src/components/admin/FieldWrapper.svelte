@@ -56,7 +56,7 @@
 <style>
 	.fw {
 		display: grid;
-		gap: var(--admin-space-1);
+		gap: 5px;
 	}
 
 	.fw-row {
@@ -68,9 +68,9 @@
 	.fw-label {
 		display: flex;
 		align-items: center;
-		gap: var(--admin-space-2);
-		font-weight: 600;
-		font-size: 0.9rem;
+		gap: 5px;
+		font-size: 13px;
+		line-height: 20px;
 	}
 
 	.fw-required {

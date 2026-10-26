@@ -48,7 +48,7 @@
 {#if kind === 'textarea'}
 	<textarea
 		id={id}
-		class="tf-input {mono ? 'tf-mono' : ''}"
+		class="tf-input tf-textarea {mono ? 'tf-mono' : ''}"
 		bind:value
 		rows={rows ?? 2}
 		placeholder={placeholder}
@@ -77,22 +77,40 @@
 
 <style>
 	.tf-input {
+		border: 1px solid #ddd;
+		border-radius: 3px;
+		background: #fff;
 		width: 100%;
-		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
+		color: #2f2f2f;
+		appearance: none;
+		padding: 8px 15px;
+		font-size: 13px;
+		line-height: 20px;
+		transition-property: border, box-shadow, background-color;
+		transition-duration: .1s, .1s, .5s;
+		transition-timing-function: cubic-bezier(0, .2, .2, 1);
+		box-shadow: 0 2px 2px -1px #0000001a;
+
+		&:not(.tf-textarea) {
+			height: 40px;
+		}
+
+		&:not(:disabled) {
+			&:hover {
+				box-shadow: 0 2px 2px -1px #0003;
+				border-color: #c3c3c3;
+			}
+
+			&:focus, &:focus-within, &:active {
+				border-color: #9a9a9a;
+				outline: none;
+			}
+		}
 	}
 
 	.tf-mono {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 		font-size: 0.9rem;
-	}
-
-	.tf-input:focus {
-		outline: none;
-		border-color: var(--admin-accent);
 	}
 
 	.tf-input:disabled,
