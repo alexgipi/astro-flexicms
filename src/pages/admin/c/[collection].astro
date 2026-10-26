@@ -118,7 +118,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
       : [];
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={coll ? [{ label: coll.label ?? collection ?? "No encontrado" }] : [{ label: "No encontrado" }]}>
     {coll ? (
         <CollectionView
             slug={coll.slug}

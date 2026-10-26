@@ -80,13 +80,18 @@ const documentState = currentDoc?._status === 'published'
 	: currentDraftId ? 'Draft' : 'Draft';
 const totalPages = Math.ceil(totalDocs / 10);
 const title = collection ? `${collection.label} · Versions` : 'Versions';
+const docTitle = collection ? documentTitle(collection.admin?.useAsTitle, currentDoc, id) : (id ?? "");
 
 function statusFor(version: VersionDocument): string[] {
 	return adminVersionStatusLabels(version, currentDraftId, currentlyPublishedId);
 }
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={collection ? [
+    { label: collection.label ?? (collection.slug ?? ""), href: `/admin/c/${encodeURIComponent(collection.slug)}` },
+    { label: docTitle, href: `/admin/c/${encodeURIComponent(collection.slug)}/${encodeURIComponent(id)}` },
+    { label: "Versions" },
+] : [{ label: "No encontrado" }]}>
 	{collection && allowed ? (
 		<section class="versions-page gutter--left gutter--right">
 			<header>

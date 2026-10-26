@@ -97,7 +97,7 @@ const title =
           : "No encontrado";
 ---
 
-<AdminLayout title={title}>
+<AdminLayout title={title} breadcrumbs={coll ? [{ label: coll.label ?? (collection ?? "No encontrado"), href: `/admin/c/${encodeURIComponent(collection ?? "")}` }, { label: "Crear" }] : [{ label: "No encontrado" }]}>
     {coll && meta ? (
         <DocForm
             slug={coll.slug}

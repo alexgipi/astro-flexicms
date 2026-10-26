@@ -157,3 +157,10 @@ export function adminVersionStatusLabels(
 	}
 	return ['Draft'];
 }
+
+/** Formatea el timestamp de una versión para el breadcrumb (paridad con VersionDiff). */
+export function formatVersionTimestamp(value: unknown): string {
+	if (value === undefined || value === null) return 'Fecha desconocida';
+	const date = value instanceof Date ? value : new Date(String(value));
+	return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
