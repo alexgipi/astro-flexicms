@@ -32,8 +32,7 @@ export default defineConfig({
   db: postgresAdapter({
     pool: {
       connectionString:
-        process.env.DATABASE_URL ??
-        "postgres://postgres:Play69!!@127.0.0.1:5432/flexicms",
+        process.env.DATABASE_URL,
     },
     idType: "uuid",
   }),
