@@ -7,6 +7,7 @@ import { buildAccessRequest, resolveAccess } from '../../../../../lib/access';
 import { createHookContext } from '../../../../../lib/hooks/context';
 import type { VersionDocument } from '../../../../../lib/local-api/types';
 import { adminVersionStatusLabels, currentDraftVersionID } from '../../../../../lib/versions/admin-state';
+import { documentTitle } from '../../../../../lib/admin/document-title';
 
 const { collection: slug = '', id = '' } = Astro.params;
 const collection = getCollection(slug);
