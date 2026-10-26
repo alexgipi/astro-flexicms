@@ -17,7 +17,7 @@
 
 ### R2 — Trails por ruta
 
-- **R2.1** Dashboard: `FlexiCMS /`.
+- **R2.1** Dashboard: `FlexiCMS / Dashboard`.
 - **R2.2** Lista de colección/global: `… / <label>`.
 - **R2.3** Formulario: `… / <label> / <título del documento>`.
 - **R2.4** Tabla de versiones: `… / <título> / Versions`.
