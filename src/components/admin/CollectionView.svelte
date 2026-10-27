@@ -580,8 +580,24 @@
 
 <section class="admin-collection gutter--left gutter--right">
 	<div class="admin-collection-header">
-		<h1 class="admin-collection-title">{label}</h1>
-		<div class="admin-collection-actions">
+		<div class="admin-collection-title-row">
+			<h1 class="admin-collection-title">{label}</h1>
+			{#if canCreate && draftsEnabled && !uploadEnabled}
+				<button
+					class="admin-collection-create-button"
+					type="button"
+					disabled={creatingDraft}
+					onclick={createDraft}
+				>
+					{creatingDraft ? 'Creating…' : 'Create New'}
+				</button>
+			{:else if canCreate}
+				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
+					Create New
+				</a>
+			{/if}
+		</div>
+		<div class="admin-collection-header-actions">
 			{#if uploadEnabled}
 				<div class="admin-collection-view-switch" role="group" aria-label="Vista de la colección">
 					<button
@@ -599,61 +615,49 @@
 				</div>
 			{/if}
 			<button
-				class="admin-collection-columns-button"
+				class="admin-collection-header-action active"
 				type="button"
-				onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
-			>
-				Columnas
-			</button>
-			{#if canCreate && draftsEnabled && !uploadEnabled}
-				<button
-					class="admin-collection-create-button"
-					type="button"
-					disabled={creatingDraft}
-					onclick={createDraft}
-				>
-					{creatingDraft ? 'Creando…' : 'Crear'}
-				</button>
-			{:else if canCreate}
-				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
-					Crear
-				</a>
-			{/if}
+				disabled
+				aria-current="page"
+			>All {label}</button>
+			<a class="admin-collection-header-action" href="#">Trash</a>
 		</div>
 	</div>
 
-	{#if columnsPanelOpen}
-		<ColumnsPanel
-			columns={columnOrder}
-			ontoggle={toggleColumn}
-			onmove={moveColumn}
-			onreorder={reorderColumns}
-		/>
-	{/if}
-
-	<div class="admin-collection-searchbar">
-		<form
-			class="admin-collection-search"
-			role="search"
-			onsubmit={(e) => {
-				e.preventDefault();
-				clearSearchTimer();
-				applySearch();
-			}}
-		>
-			<input
-				class="admin-collection-search-input"
-				type="search"
-				value={searchDraft}
-				oninput={(e) => {
-					searchDraft = (e.target as HTMLInputElement).value;
-					onSearchInput();
+	<div class="admin-collection-list-controls">
+		<div class="admin-collection-search-wrap">
+			<svg class="admin-collection-search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+			<form
+				class="admin-collection-search"
+				role="search"
+				onsubmit={(e) => {
+					e.preventDefault();
+					clearSearchTimer();
+					applySearch();
 				}}
-				placeholder="Buscar en {label}…"
-				aria-label="Buscar en {label}"
-			/>
-			<button class="admin-collection-search-submit" type="submit">Buscar</button>
-		</form>
+			>
+				<input
+					class="admin-collection-search-input"
+					type="search"
+					value={searchDraft}
+					oninput={(e) => {
+						searchDraft = (e.target as HTMLInputElement).value;
+						onSearchInput();
+					}}
+					placeholder="Buscar en {label}…"
+					aria-label="Buscar en {label}"
+				/>
+			</form>
+			<button
+				class="admin-collection-columns-button"
+				class:open={columnsPanelOpen}
+				type="button"
+				onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
+			>
+				Columns
+				<svg class="icon icon--chevron" height="12" viewBox="0 0 20 20" width="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square" fill="none" stroke="currentColor" stroke-width="2"></path></svg>
+			</button>
+		</div>
 		{#if searchTerm !== ''}
 			<span class="admin-collection-search-chip">
 				Filtrando por "{searchTerm}"
@@ -661,6 +665,15 @@
 					✕
 				</button>
 			</span>
+		{/if}
+
+		{#if columnsPanelOpen}
+			<ColumnsPanel
+				columns={columnOrder}
+				ontoggle={toggleColumn}
+				onmove={moveColumn}
+				onreorder={reorderColumns}
+			/>
 		{/if}
 	</div>
 
@@ -891,19 +904,65 @@
 
 <style>
 	.admin-collection {
-		padding-block: var(--admin-space-4);
+		padding-bottom: var(--admin-space-3);
 	}
 
 	.admin-collection-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: var(--admin-space-3);
+        margin-block-end: 20px;
+	}
+
+	.admin-collection-title-row {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-3);
+		align-items: flex-end;
+		gap: 10px;
 	}
 
 	.admin-collection-title {
 		margin: 0;
-		font-size: 1.5rem;
+		font-size: 2rem;
+		line-height: 36px;
+		font-weight: 500;
+	}
+
+	.admin-collection-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+	}
+
+	.admin-collection-header-action {
+		padding-inline: 12px;
+		padding-block: 4px;
+		border: none;
+		border-radius: var(--admin-radius-sm);
+		background: transparent;
+		color: #2f2f2f;
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 22px;
+		border: 1px solid transparent;
+		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.admin-collection-header-action:hover {
+		background: #ebebeb;
+		color: #2f2f2f;
+	}
+
+	.admin-collection-header-action.active,
+	.admin-collection-header-action:disabled {
+		color: #2f2f2f;
+		font-weight: 600;
+		background: #ebebeb;
+		cursor: default;
 	}
 
 	.admin-collection-actions {
@@ -914,18 +973,40 @@
 	}
 
 	.admin-collection-columns-button {
-		padding: var(--admin-space-1) var(--admin-space-3);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		font-size: 0.85rem;
-		cursor: pointer;
+    	padding: 0 8px;
+        border: none;
+        border-radius: var(--admin-radius-sm);
+        background: #ddd;
+        color: #2f2f2f;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+        line-height: 24px;
+        display: flex;
+        align-items: center;
 	}
 
 	.admin-collection-columns-button:hover {
-		border-color: var(--admin-accent);
-		color: var(--admin-accent);
+		background: #ebebeb;
+		color: #2f2f2f;
+	}
+
+	.admin-collection-columns-button .icon--chevron {
+        display: inline-block;
+        transition: transform 0.15s ease;
+        width: 18px;
+        height: 18px;
+
+        path {
+            fill: none;
+            stroke: #2f2f2f;
+            stroke-width: 1px;
+            vector-effect: non-scaling-stroke;
+        }
+	}
+
+	.admin-collection-columns-button.open .icon--chevron {
+		transform: rotate(180deg);
 	}
 
 	.admin-collection-view-switch {
@@ -954,19 +1035,25 @@
 	}
 
 	.admin-collection-create-button {
-		padding: var(--admin-space-2) var(--admin-space-3);
-		border: none;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-accent);
-		color: var(--admin-accent-fg);
+		padding-inline: 8px;
+		height: 24px;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		background: #ddd;
+		color: #2f2f2f;
 		font: inherit;
-		font-weight: 600;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 20px;
 		text-decoration: none;
 		cursor: pointer;
+		white-space: nowrap;
+		margin-bottom: 4px;
 	}
 
 	.admin-collection-create-button:hover:not(:disabled) {
-		filter: brightness(1.08);
+		background: #ebebeb;
+		color: #2f2f2f;
 	}
 
 	.admin-collection-create-button:disabled {
@@ -974,46 +1061,54 @@
 		cursor: wait;
 	}
 
-	.admin-collection-searchbar {
+	.admin-collection-list-controls {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-block-end: var(--admin-space-3);
+		flex-wrap: wrap;
+	}
+
+	.admin-collection-search-wrap {
 		display: flex;
 		align-items: center;
 		gap: var(--admin-space-2);
-		margin-block-end: var(--admin-space-3);
+		flex: 1 1 40rem;
+		height: 46px;
+		padding-left: 1rem;
+		padding-right: 10px;
+		background: #f5f5f5;
+		border-radius: 4px;
+	}
+
+	.admin-collection-search-icon {
+		color: var(--admin-fg-muted);
+		flex-shrink: 0;
 	}
 
 	.admin-collection-search {
 		display: flex;
 		gap: var(--admin-space-2);
-		max-width: 40rem;
+		flex: 1 1 auto;
 	}
 
 	.admin-collection-search-input {
 		flex: 1;
 		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
+		border: none;
 		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
+		background: transparent;
 		color: var(--admin-fg);
+	}
+
+	.admin-collection-search-wrap:focus-within {
+		box-shadow: none;
+		outline: none;
 	}
 
 	.admin-collection-search-input:focus {
 		outline: none;
 		border-color: var(--admin-accent);
-	}
-
-	.admin-collection-search-submit {
-		padding: var(--admin-space-2) var(--admin-space-3);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		font-size: 0.85rem;
-		cursor: pointer;
-	}
-
-	.admin-collection-search-submit:hover {
-		border-color: var(--admin-accent);
-		color: var(--admin-accent);
 	}
 
 	.admin-collection-search-chip {
@@ -1085,10 +1180,6 @@
 		width: 100%;
 		border-collapse: collapse;
 		font-size: 0.9rem;
-	}
-
-	.admin-collection-table thead {
-		background: var(--admin-bg-subtle);
 	}
 
 	.admin-collection-table th,
@@ -1251,12 +1342,7 @@
 	}
 
 	.admin-collection-cell-link {
-		color: var(--admin-accent);
-		text-decoration: none;
-	}
-
-	.admin-collection-cell-link:hover {
-		text-decoration: underline;
+		color: currentColor;
 	}
 
 	.admin-collection-action {
