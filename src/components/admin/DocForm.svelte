@@ -1163,7 +1163,7 @@
             class="admin-docform-fields-layout"
             class:has-sidebar={hasRenderableSidebarFields}
         >
-            <div class="admin-docform-main-fields" class:gutter--left={!embedded}>
+            <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
                 {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
                     {@render renderField(f)}
                 {/each}

@@ -387,7 +387,6 @@
 		padding: var(--admin-space-2) var(--admin-space-3);
 		text-align: left;
 		border: 1px solid #ebebeb;
-		vertical-align: top;
 	}
 
 	.jf-table thead th {

@@ -179,20 +179,21 @@
 	}
 
 	.admin-sidebar-toggle {
-		position: fixed;
-		z-index: 100;
-		top: var(--admin-space-3);
-		left: var(--admin-space-3);
-		display: grid;
-		place-items: center;
-		width: 1.75rem;
-		height: 1.75rem;
-		padding: 0;
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg-muted);
-		cursor: pointer;
+    	position: fixed;
+        z-index: 100;
+        top: var(--admin-space-3);
+        left: 18px;
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: none;
+        border-radius: 3px;
+        background: var(--admin-bg);
+        color: var(--admin-fg-muted);
+        cursor: pointer;
+        box-shadow: 0 0 0 1px #ddd;
 	}
 
 	.admin-sidebar-toggle:hover {
@@ -201,8 +202,8 @@
 	}
 
 	.admin-sidebar-toggle svg {
-		width: 1.125rem;
-		height: 1.125rem;
+		width: 16px;
+		height: 16px;
 	}
 
 	.admin-sidebar.collapsed {
