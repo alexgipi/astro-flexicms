@@ -6,6 +6,9 @@ const productCategories: Collection = {
   access: {
     read: () => true
   },
+  admin: {
+    useAsTitle: "title",
+  },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },
     { name: "slug", type: "slug", label: "Slug", required: true },
