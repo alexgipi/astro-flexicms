@@ -2,7 +2,7 @@
 
 - **Referencia:** List View de Payload (concepto; tabla de documentos con columnas configurables y acciones por fila).
 - **Ámbito:** refactor del listado de colección (hoy `<ul><li><pre>` en `CollectionView.svelte`) a una tabla con columnas configurables (mostrar/ocultar/reordenar), título de relación via `useAsTitle`, paginación con estado en la URL, y acciones de duplicar/eliminar por fila y en lote.
-- **Última actualización:** 2026-10-20
+- **Última actualización:** 2026-10-27
 - **Dependencias:** shell del Admin (`AdminLayout`, `src/styles/admin.css`) ya implementado; la ruta `/admin/c/[collection]` donde vive la vista. La vista de edición y el formulario de create siguen en specs posteriores.
 
 ## Contexto
@@ -77,12 +77,13 @@
 
 ### R8 — Paginación
 
-- **R8.1** Controles de paginación al pie de la tabla: barra con página actual, total de páginas, botones «Anterior»/«Siguiente» (deshabilitados en los extremos) y números de página. Muestra línea informativa tipo "Mostrando X–Y de Z".
-- **R8.2** El estado de la paginación se almacena en la URL como **query param `page`**: `/admin/c/[collection]?page=N`. Al montar la vista, se lee el valor de `window.location.search` (default: `1`). Al cambiar de página, se actualiza la URL con `history.replaceState` (sin recargar) preservando cualquier otro query param existente (search, filters, etc.).
-- **R8.3** **Decisión de diseño:** query param sobre segmento de ruta. Un segmento `/admin/c/[collection]/[page]` colisionaría con la ruta de edición `/admin/c/[collection]/[id]` (R6), no es consistente con la API (que usa query params), y requeriría recargar la página completa del Astro en cada cambio.
-- **R8.4** La vista consume los campos de paginación que ya devuelve la API: `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage`. La petición se hace con `?page=N&limit=10` (default de la API). **Fuera de scope:** selector de tamaño de página (page-size) y búsqueda/filtros (specs posteriores; la API ya soporta `where`).
+- **R8.1** Barra de paginación al pie de la tabla con navegación a la izquierda y metadatos a la derecha. La navegación solo aparece si `totalPages > 1`: iconos de página anterior/siguiente (deshabilitados en los extremos) y números de página. A la derecha se muestra el resumen `X-Y of Z` y el selector `Per Page`. Si no hay navegación, el bloque derecho permanece alineado a la derecha.
+- **R8.2** El estado de la paginación se almacena en la URL como **query params `page` y `limit`**: `/admin/c/[collection]?page=N&limit=M`. El SSR lee ambos valores de `Astro.url.searchParams` y los pasa como `initialPage`/`initialLimit` (defaults: página `1`, límite `10`). Al cambiar de página o de tamaño de página, se actualiza la URL con `history.replaceState` (sin recargar) preservando cualquier otro query param existente; `limit` se omite cuando vale el default.
+- **R8.3** **Decisión de diseño:** query params sobre segmentos de ruta. Un segmento `/admin/c/[collection]/[page]` colisionaría con la ruta de edición `/admin/c/[collection]/[id]` (R6), no es consistente con la API (que usa query params), y requeriría recargar la página completa del Astro en cada cambio.
+- **R8.4** La vista consume los campos de paginación que ya devuelve la API: `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage`. La petición se hace con `?page=N&limit=M` (default de la API: `10`). **Fuera de scope:** búsqueda/filtros de la API (specs posteriores; la API ya soporta `where`).
 - **R8.5** Tras acciones que reducen el total de documentos (eliminar individual o en lote), si la página actual queda vacía (`page > totalPages`), se retrocede a la última página válida (`Math.max(1, totalPages)`) antes de recargar.
-- **R8.6** La selección en lote (checkboxes) se mantiene solo dentro de la página visible. Al cambiar de página, se limpia la selección y se muestra un toast/info de "Selección limpiada".
+- **R8.6** La selección en lote (checkboxes) se mantiene solo dentro de la página visible. Al cambiar de página o de tamaño de página, se limpia la selección y se muestra un toast/info de "Selección limpiada".
+- **R8.7** El selector `Per Page` ofrece las opciones `5`, `10`, `25`, `50` y `100`, usa `@floating-ui/dom` (`computePosition`, `autoUpdate`, `offset`, `flip`, `shift`) para el panel flotante y, al cambiar el valor, vuelve a la página 1 y recarga con el nuevo `limit`. El SSR lee y valida `?limit=` para que el deep-link cargue directamente con el tamaño correcto.
 
 ## Criterios de aceptación (Definition of Done)
 
@@ -101,7 +102,7 @@
 
 - [x] R7: estilos coherentes y scroll horizontal en móvil.
 
-- [x] R8: paginación funcional con `?page=N`, clamp tras borrado, selección limpiada al cambiar de página, deep-linkable.
+- [x] R8: paginación funcional con `?page=N&limit=M`, navegación con iconos, resumen `X-Y of Z`, selector `Per Page` con `@floating-ui/dom`, clamp tras borrado, selección limpiada al cambiar de página/tamaño y deep-linkable.
 
 - [x] Sin regresión: el create y el resto del shell del admin siguen funcionando.
 

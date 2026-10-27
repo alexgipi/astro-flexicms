@@ -7,7 +7,7 @@ import { hiddenFieldNames, stripHiddenFields } from "../../../lib/auth/fields";
 import { addUploadURL, adminThumbnailURL } from "../../../lib/uploads/runtime";
 import { buildAccessRequest, resolveAccess } from "../../../lib/access";
 import { deniedFieldNames, stripFieldAccess } from "../../../lib/access/fields";
-import { DEFAULT_LIMIT } from "../../../lib/pagination";
+import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from "../../../lib/pagination";
 import {
     collectionViewKey,
     columnsKey,
@@ -35,6 +35,10 @@ if (coll && req) {
 
 const pageRaw = Number(Astro.url.searchParams.get("page"));
 const initialPage = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
+const limitRaw = Number(Astro.url.searchParams.get("limit"));
+const initialLimit = (PER_PAGE_OPTIONS as readonly number[]).includes(limitRaw)
+    ? limitRaw
+    : DEFAULT_LIMIT;
 const initialSearch = Astro.url.searchParams.get("search") ?? "";
 const sortRaw = Astro.url.searchParams.getAll("sort").map((value) => value.trim()).filter(Boolean);
 const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
@@ -44,7 +48,7 @@ const manualOrderActive = Boolean(coll?.orderable && !coll.defaultSort && sortRa
 const initial = coll
     ? await listCollection(coll, {
           page: initialPage,
-          limit: DEFAULT_LIMIT,
+          limit: initialLimit,
           search: initialSearch,
           ...(initialSort ? { sort: initialSort } : {}),
           draft: versionsConfig?.drafts.enabled ?? false,
@@ -143,6 +147,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             initialHasPrevPage={initial?.hasPrevPage ?? false}
             initialHasNextPage={initial?.hasNextPage ?? false}
             initialPage={initial?.page ?? 1}
+            initialLimit={initialLimit}
             initialSearch={initialSearch}
             initialColumns={initialColumns}
             initialView={initialView}

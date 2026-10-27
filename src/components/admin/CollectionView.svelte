@@ -2,9 +2,11 @@
 	import { onMount } from 'svelte';
 	import { Toaster, toast } from 'svelte-sonner';
 	import ColumnsPanel from './ColumnsPanel.svelte';
+	import PerPageSelect from './PerPageSelect.svelte';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '../../lib/preferences';
 	import { formatCollectionCellValue } from '../../lib/admin/collection-cell';
 	import { sortableList, type SortableEvent } from '../../lib/admin/sortable';
+	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '../../lib/pagination';
 	import type { FieldType } from '../../lib/flexi/types';
 
 	interface FieldMeta {
@@ -40,6 +42,7 @@
 		initialHasPrevPage = false,
 		initialHasNextPage = false,
 		initialPage = 1,
+		initialLimit = DEFAULT_LIMIT,
 		initialSearch = '',
 		initialColumns = null,
 		initialView = 'list',
@@ -61,6 +64,7 @@
 		initialHasPrevPage?: boolean;
 		initialHasNextPage?: boolean;
 		initialPage?: number;
+		initialLimit?: number;
 		initialSearch?: string;
 		initialColumns?: ColumnPrefs | null;
 		initialView?: CollectionViewMode;
@@ -68,8 +72,6 @@
 		orderable?: boolean;
 		manualOrderActive?: boolean;
 	} = $props();
-
-	const LIMIT = 10;
 
 	function buildAllColumns(): ColumnDef[] {
 		return [
@@ -114,6 +116,12 @@
 		return initialPage;
 	}
 
+	function initialLimitValue(): number {
+		return (PER_PAGE_OPTIONS as readonly number[]).includes(initialLimit)
+			? initialLimit
+			: DEFAULT_LIMIT;
+	}
+
 	function initialItemsValue(): Record<string, unknown>[] {
 		return initialDocs;
 	}
@@ -147,6 +155,7 @@
 	let viewMode = $state<CollectionViewMode>(initialViewValue());
 	let items = $state<Record<string, unknown>[]>(initialItemsValue());
 	let page = $state(initialPageValue());
+	let limit = $state(initialLimitValue());
 	let totalPages = $state(initialTotalPagesValue());
 	let totalDocs = $state(initialTotalDocsValue());
 	let hasPrevPage = $state(initialHasPrevPageValue());
@@ -161,8 +170,8 @@
 
 	const visibleColumns = $derived(columnOrder.filter((c) => c.visible));
 	const allSelected = $derived(items.length > 0 && selectedIds.length === items.length);
-	const pagingStart = $derived(totalDocs === 0 ? 0 : (page - 1) * LIMIT + 1);
-	const pagingEnd = $derived(Math.min(page * LIMIT, totalDocs));
+	const pagingStart = $derived(totalDocs === 0 ? 0 : (page - 1) * limit + 1);
+	const pagingEnd = $derived(Math.min(page * limit, totalDocs));
 
 	const pageNumbers = $derived(computePageNumbers());
 
@@ -242,6 +251,11 @@
 			} else {
 				url.searchParams.set('page', String(page));
 			}
+			if (limit === DEFAULT_LIMIT) {
+				url.searchParams.delete('limit');
+			} else {
+				url.searchParams.set('limit', String(limit));
+			}
 			if (searchTerm === '') {
 				url.searchParams.delete('search');
 			} else {
@@ -256,7 +270,7 @@
 	async function load() {
 		loading = true;
 		try {
-			const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+			const params = new URLSearchParams({ page: String(page), limit: String(limit) });
 			if (searchTerm !== '') params.set('search', searchTerm);
 			if (draftsEnabled) params.set('draft', 'true');
 			if (typeof window !== 'undefined') {
@@ -273,7 +287,7 @@
 			};
 			items = data.docs ?? [];
 			totalDocs = data.totalDocs ?? items.length;
-			totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / LIMIT));
+			totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / limit));
 			hasPrevPage = data.hasPrevPage ?? page > 1;
 			hasNextPage = data.hasNextPage ?? page < totalPages;
 
@@ -368,6 +382,17 @@
 		if (p < 1 || p === page) return;
 		const hadSelection = selectedIds.length > 0;
 		page = p;
+		updateUrl();
+		selectedIds = [];
+		await load();
+		if (hadSelection) toast.info('Selección limpiada al cambiar de página.');
+	}
+
+	async function changeLimit(next: number) {
+		if (next === limit) return;
+		const hadSelection = selectedIds.length > 0;
+		limit = next;
+		page = 1;
 		updateUrl();
 		selectedIds = [];
 		await load();
@@ -866,35 +891,51 @@
 
 	{#if totalDocs > 0}
 		<div class="admin-collection-pagination">
-			<span class="admin-collection-pagination-info">
-				Mostrando {pagingStart}–{pagingEnd} de {totalDocs}
-			</span>
-			<div class="admin-collection-pagination-controls">
-				<button
-					type="button"
-					disabled={!hasPrevPage}
-					onclick={() => goToPage(page - 1)}
-				>
-					« Anterior
-				</button>
-				{#each pageNumbers as n, idx (idx)}
+			{#if totalPages > 1}
+				<nav class="admin-collection-pagination-nav" aria-label="Paginación">
 					<button
 						type="button"
-						class="admin-collection-page-number"
-						class:active={typeof n === 'number' && n === page}
-						disabled={typeof n !== 'number'}
-						onclick={() => typeof n === 'number' && goToPage(n)}
+						class="admin-collection-page-nav"
+						disabled={!hasPrevPage}
+						aria-label="Página anterior"
+						onclick={() => goToPage(page - 1)}
 					>
-						{n}
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<path d="M10 3 5 8l5 5" />
+						</svg>
 					</button>
-				{/each}
-				<button
-					type="button"
-					disabled={!hasNextPage}
-					onclick={() => goToPage(page + 1)}
-				>
-					Siguiente »
-				</button>
+					<button
+						type="button"
+						class="admin-collection-page-nav"
+						disabled={!hasNextPage}
+						aria-label="Página siguiente"
+						onclick={() => goToPage(page + 1)}
+					>
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<path d="m6 3 5 5-5 5" />
+						</svg>
+					</button>
+					{#each pageNumbers as n, idx (idx)}
+						{#if typeof n === 'number'}
+							<button
+								type="button"
+								class="admin-collection-page-number"
+								class:active={n === page}
+								aria-current={n === page ? 'page' : undefined}
+								onclick={() => goToPage(n)}
+							>
+								{n}
+							</button>
+						{:else}
+							<span class="admin-collection-page-ellipsis" aria-hidden="true">{n}</span>
+						{/if}
+					{/each}
+				</nav>
+			{/if}
+
+			<div class="admin-collection-pagination-meta">
+				<span class="admin-collection-pagination-info">{pagingStart}-{pagingEnd} of {totalDocs}</span>
+				<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />
 			</div>
 		</div>
 	{/if}
@@ -1378,44 +1419,91 @@
 		justify-content: space-between;
 		gap: var(--admin-space-3);
 		flex-wrap: wrap;
+		margin-block-start: 12px;
 	}
 
-	.admin-collection-pagination-info {
-		font-size: 0.85rem;
-		color: var(--admin-fg-muted);
-	}
-
-	.admin-collection-pagination-controls {
+	.admin-collection-pagination-nav {
 		display: flex;
-		gap: var(--admin-space-1);
+		align-items: center;
+		gap: 2px;
 	}
 
-	.admin-collection-pagination-controls button {
-		min-width: 2rem;
-		padding: var(--admin-space-1) var(--admin-space-2);
-		border: 1px solid var(--admin-border);
+	.admin-collection-pagination-nav button,
+	.admin-collection-page-number {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.75rem;
+		height: 1.75rem;
+		padding: 0 0.375rem;
+		border: none;
 		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		font-size: 0.85rem;
+		background: transparent;
+		color: var(--admin-fg-muted);
+		font-size: 13px;
+		line-height: 1;
 		cursor: pointer;
 	}
 
-	.admin-collection-pagination-controls button:hover:not(:disabled) {
-		border-color: var(--admin-accent);
-		color: var(--admin-accent);
+	.admin-collection-page-nav svg {
+		width: 16px;
+		height: 16px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
-	.admin-collection-pagination-controls button:disabled {
-		opacity: 0.4;
+	.admin-collection-pagination-nav button:hover:not(:disabled),
+	.admin-collection-page-number:hover {
+		background: #f3f4f6;
+		color: var(--admin-fg);
+	}
+
+	.admin-collection-pagination-nav button:disabled {
+		color: #c9c9c9;
 		cursor: default;
 	}
 
+	.admin-collection-page-nav + .admin-collection-page-number,
+	.admin-collection-page-nav + .admin-collection-page-ellipsis {
+		margin-inline-start: 0.5rem;
+	}
+
+	.admin-collection-pagination-nav button:focus-visible,
+	.admin-collection-page-number:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 1px;
+	}
+
 	.admin-collection-page-number.active {
-		border-color: var(--admin-accent);
-		background: var(--admin-accent);
-		color: var(--admin-accent-fg);
+		background: #f3f4f6;
+		color: var(--admin-fg);
 		font-weight: 600;
+	}
+
+	.admin-collection-page-ellipsis {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.75rem;
+		height: 1.75rem;
+		color: var(--admin-fg-muted);
+		font-size: 13px;
+	}
+
+	.admin-collection-pagination-meta {
+		display: flex;
+		align-items: center;
+		gap: 1.25rem;
+		margin-left: auto;
+	}
+
+	.admin-collection-pagination-info {
+		font-size: 13px;
+		color: var(--admin-fg-muted);
+		white-space: nowrap;
 	}
 
 	@media (max-width: 720px) {

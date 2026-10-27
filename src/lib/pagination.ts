@@ -1,5 +1,8 @@
 export const DEFAULT_LIMIT = 10;
 
+/** Opciones de filas por página disponibles en el listado del Admin. */
+export const PER_PAGE_OPTIONS = [5, 10, 25, 50, 100] as const;
+
 export interface PaginationMeta {
 	totalDocs: number;
 	limit: number;

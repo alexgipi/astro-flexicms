@@ -74,6 +74,7 @@
     "@flexicms/email-nodemailer": "workspace:*",
     "@flexicms/email-resend": "workspace:*",
     "@flexicms/richtext": "workspace:*",
+    "@floating-ui/dom": "^1.8.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tiptap/core": "3.31.3",
     "@tiptap/extension-bubble-menu": "^3.31.3",

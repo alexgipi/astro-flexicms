@@ -33,7 +33,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 5 — Verificación (DoD)
 
-- [x] `/admin/c/posts` SSR con filas reales y "Mostrando 1–10 de 20"
+- [x] `/admin/c/posts` SSR con filas reales y "1-10 of 20"
 - [x] `/admin/c/posts?page=2` con filas de la página 2 y número activo correcto
 - [x] `/admin/c/posts?search=prueba` con filas filtradas y chip en SSR
 - [x] `/admin/c/posts?page=999` clampa a la última página (datos correctos + URL corregida)

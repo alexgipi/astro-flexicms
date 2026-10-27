@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-20
-- **Estado:** completado (Fases 1–8).
+- **Última actualización:** 2026-10-27
+- **Estado:** completado (Fases 1–9).
 
 ## Fase 1 — Config admin (R1) ✅
 
@@ -55,12 +55,13 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 7 — Paginación (R8) ✅
 
-- [x] `CollectionView.svelte` consume `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` de la API y la página Astro pasa `page` inicial desde `window.location.search`
-- [x] Barra de paginación al pie de la tabla: «Anterior»/«Siguiente» (deshabilitados en extremos), números de página y "Mostrando X–Y de Z"
-- [x] Cambio de página → fetch `?page=N&limit=10` + actualización de la URL con `history.replaceState` (preservando otros query params, sin recargar)
+- [x] `CollectionView.svelte` consume `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` de la API y la página Astro pasa `page`/`limit` iniciales desde la URL (SSR)
+- [x] Barra de paginación al pie de la tabla: navegación con iconos a la izquierda (solo con más de una página) y resumen `X-Y of Z` + selector `Per Page` a la derecha
+- [x] Cambio de página → fetch `?page=N&limit=M` + actualización de la URL con `history.replaceState` (preservando otros query params, sin recargar)
+- [x] Cambio de tamaño de página → vuelve a la página 1, limpia selección, actualiza `?limit=` y recarga
 - [x] Tras eliminar (individual/lote), clamp a última página válida (`Math.max(1, totalPages)`) si la página queda vacía
-- [x] Selección en lote se limpia al cambiar de página (con aviso)
-- [x] Deep-link `?page=2` restaura la página correcta al montar
+- [x] Selección en lote se limpia al cambiar de página o de tamaño de página (con aviso)
+- [x] Deep-link `?page=2&limit=25` restaura la página y el tamaño correctos al montar
 
 ## Fase 8 — Placeholders y snapshots draft ✅
 
@@ -70,8 +71,18 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Una colección con Versions sin Drafts sigue mostrando el documento principal
 - [x] SSR compile y resolución del snapshot autosaved verificados con `pnpm test:ssr` y `pnpm test:versions:drafts`
 
+## Fase 9 — Rediseño de paginación estilo Payload ✅
+
+- [x] `PerPageSelect.svelte` con panel flotante basado en `@floating-ui/dom` (`computePosition`, `autoUpdate`, `offset`, `flip`, `shift`)
+- [x] Opciones `5/10/25/50/100` compartidas desde `PER_PAGE_OPTIONS` en `src/lib/pagination.ts`
+- [x] Navegación con iconos anterior/siguiente y números a la izquierda, solo visible con `totalPages > 1`
+- [x] Resumen `X-Y of Z` y selector `Per Page` a la derecha; el bloque derecho sigue a la derecha si no hay navegación
+- [x] Estado `limit` + `initialLimit`, deep-link `?limit=` validado en SSR y actualización de URL al cambiar el tamaño
+- [x] Al cambiar `Per Page`, vuelve a página 1 y limpia la selección
+- [x] `pnpm typecheck`, `pnpm build` y `pnpm test:ssr` en verde; verificado el HTML SSR con `?limit=5` (2 páginas) y `?limit=100` (1 página); QA visual con Chrome headless (posiciones, panel flotante y cambio de tamaño)
+
 ## Notas de verificación
 
-- Rutas: `/admin/c/posts` (tabla), `/admin/c/posts/{id}` (placeholder), paginación en `/admin/c/posts?page=2`.
+- Rutas: `/admin/c/posts` (tabla), `/admin/c/posts/{id}` (placeholder), paginación en `/admin/c/posts?page=2&limit=25`.
 - Duplicar un post: el `slug` (y `title`) deben quedar como `… (Duplicated)` y el nuevo doc listarse con el slug modificado.
 - Editar columnas en `posts`, recargar, y comprobar que la configuración se mantiene.

@@ -2,14 +2,14 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-10-20
-- **Estado:** completado (Fases 1–8).
+- **Última actualización:** 2026-10-27
+- **Estado:** completado (Fases 1–9).
 
 ## Estado actual (implementado)
 
 - `CollectionView.svelte` renderiza una tabla con columnas configurables, celdas por tipo, acciones y paginación.
 - Las celdas sin valor muestran `<No {label}>`; con Drafts, el listado inicial SSR y las recargas muestran el snapshot más reciente, incluido Autosave.
-- La página Astro pasa fields, columnas, títulos relacionados y la página inicial desde la configuración y la URL.
+- La página Astro pasa fields, columnas, títulos relacionados, la página inicial y el límite desde la configuración y la URL.
 - El listado soporta selección y borrado individual/en lote, duplicado, deep-link de paginación y persistencia de columnas.
 - Endpoints de listado:
   - `GET /api/[col]` con `sort`/`limit`/`page`/`where`/`select`/`depth` y populate de relaciones (default depth). La respuesta incluye meta de paginación: `totalDocs`, `limit`, `totalPages`, `page`, `hasPrevPage`, `hasNextPage`, `prevPage`, `nextPage`.
@@ -21,7 +21,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 ## Estado frente al contrato
 
-Las brechas G1–G8 están resueltas. La vista de listado, configuración de columnas, acciones, responsive y paginación están implementadas y verificadas.
+Las brechas G1–G9 están resueltas. La vista de listado, configuración de columnas, acciones, responsive y paginación están implementadas y verificadas.
 
 ## Implementación realizada
 
@@ -32,12 +32,14 @@ Las brechas G1–G8 están resueltas. La vista de listado, configuración de col
 - **G5**: columna de acciones (Duplicar / Eliminar) y checkbox de selección (fila + cabecera select-all) + botón "Eliminar seleccionados" usando `DELETE /api/[col]?where[id][in]=…` con `confirm()` y recarga.
 - **G6**: placeholder `src/pages/admin/c/[collection]/[id].astro` dentro del `AdminLayout` ("edición no implementada").
 - **G7**: estilos scoped con `--admin-*`; `overflow-x` en `.admin-table-*` para móvil.
-- **G8**: `CollectionView.svelte` añade props `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` que la página Astro lee del query string y pasa al componente. El componente renderiza controles de paginación (prev/next + números + "Mostrando X–Y de Z") al pie de la tabla; al navegar, actualiza la URL con `history.replaceState` y vuelve a llamar a la API con `?page=N&limit=10`. Tras eliminar, si `page > totalPages` retrocede a la última página; al cambiar de página, limpia la selección en lote. Decisión: query param en vez de segmento de ruta para evitar colisión con `/admin/c/[collection]/[id]`.
+- **G8**: `CollectionView.svelte` añade props `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` que la página Astro lee del query string y pasa al componente. La versión inicial de la barra de paginación (prev/next + números + "Mostrando X–Y de Z") fue sustituida por el rediseño de G9; se mantiene la actualización de URL con `history.replaceState`, la recarga con `?page=N&limit=M`, el clamp a la última página tras eliminar y la limpieza de selección al paginar. Decisión: query param en vez de segmento de ruta para evitar colisión con `/admin/c/[collection]/[id]`.
 - **Ajuste R2.3/R2.5**: `formatCollectionCellValue()` representa los valores ausentes como `<No {label}>`, preservando `false`/`0`. `listCollection(..., { draft: true })` aplica `latestVersionSnapshot()` antes de poblar relaciones; Astro activa esa lectura solo con Drafts, y `CollectionView.load()` manda `draft=true` en refrescos.
+- **G9**: rediseño de la paginación al estilo Payload. La navegación (iconos anterior/siguiente + números) queda a la izquierda y solo se renderiza con `totalPages > 1`; el resumen `X-Y of Z` y el selector `Per Page` quedan a la derecha, alineados a la derecha aunque no haya navegación. `limit` pasa a ser estado (`initialLimit` desde SSR) y se refleja en `?limit=`; la página Astro valida el valor contra `PER_PAGE_OPTIONS` (`5/10/25/50/100`). El selector es `PerPageSelect.svelte`, basado en `@floating-ui/dom` (`computePosition` + `autoUpdate` + `offset`/`flip`/`shift`), accesible por teclado y cierre por click externo/Escape.
 
 ## Verificación
 
 - Tabla, columnas, acciones de borrado/duplicado y paginación verificadas.
+- Paginación estilo Payload verificada en SSR con `?limit=5` (navegación + `1-5 of 9`) y `?limit=100` (sin navegación, solo bloque derecho), además de `pnpm typecheck`, `pnpm build` y `pnpm test:ssr`. QA visual con Chrome headless a 1400×900: bloques alineados a izquierda/derecha, panel flotante bajo `Per Page` y cambio a 100 filas sin navegación.
 - Persistencia de columnas tras recargar.
 - Responsive y navegación a la vista de documento comprobados.
 
