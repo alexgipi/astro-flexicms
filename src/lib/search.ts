@@ -29,3 +29,13 @@ export function buildSearchWhere(collection: Collection, term: string): Where {
 	const fields = searchableFieldsFor(collection);
 	return { or: fields.map((name) => ({ [name]: { like: term } })) };
 }
+export function matchesSearch(collection: Collection, doc: Record<string, unknown>, term: string): boolean {
+	const fields = searchableFieldsFor(collection);
+	const words = term.trim().split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
+	if (words.length === 0) return true;
+	return fields.some((name) => {
+		const raw = doc[name];
+		const haystack = raw === null || raw === undefined ? '' : String(raw).toLowerCase();
+		return words.every((w) => haystack.includes(w));
+	});
+}

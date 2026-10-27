@@ -36,7 +36,7 @@ import { populate } from '../populate';
 import { resolveNestedWhere } from '../nested-where';
 import { resolveGeoWhere } from '../geo-where';
 import { isIncludeSelect, knownColumns, projectNestedDocs, resolveSelectColumns } from '../select';
-import { buildSearchWhere, SEARCH_TERM_MAX } from '../search';
+import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from '../search';
 import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
 import { injectSlugFields, applySlugAutogenerate } from '../slug';
 import { defaultSlugify } from '../slugify';
@@ -595,7 +595,13 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	if (readResolution !== true && !applyDraftReadAccess) where = mergeWhere(where, readResolution);
 
 	const searchRaw = options.search;
-	if (searchRaw !== undefined && searchRaw.trim() !== '') {
+	const draftMode = options.draft === true;
+	const draftSearchTerm = draftMode && searchRaw !== undefined && searchRaw.trim() !== ''
+		? searchRaw.trim().slice(0, SEARCH_TERM_MAX)
+		: null;
+	// Con drafts, la búsqueda se resuelve en memoria sobre los snapshots de versión,
+	// porque la fila base puede estar desactualizada. Sin drafts, se filtra en BD.
+	if (searchRaw !== undefined && searchRaw.trim() !== '' && !draftMode) {
 		const term = searchRaw.trim().slice(0, SEARCH_TERM_MAX);
 		const searchWhere = buildSearchWhere(collection, term);
 		where = where && Object.keys(where).length > 0 ? { and: [where, searchWhere] } : searchWhere;
@@ -687,7 +693,8 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	if (!pagination) {
 		const rows = await config.db.list(collection.slug, listOptions);
-		const visibleRows = await prepareReadRows(rows);
+		let visibleRows = await prepareReadRows(rows);
+		if (draftSearchTerm) visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
 		const docs = await readDocs(visibleRows);
 		await runCollectionEffect(
 			collection.hooks?.afterOperation,
@@ -702,7 +709,16 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		const allRowsOptions: ListOptions = { ...listOptions, limit: 0, offset: 0 };
 		delete allRowsOptions.select;
 		const allRows = await config.db.list(collection.slug, allRowsOptions);
-		const visibleRows = await prepareReadRows(allRows);
+		let visibleRows = await prepareReadRows(allRows);
+		if (draftSearchTerm) visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
+		totalDocs = visibleRows.length;
+		rows = visibleRows.slice(offset, offset + limit);
+	} else if (draftSearchTerm) {
+		const allRowsOptions: ListOptions = { ...listOptions, limit: 0, offset: 0 };
+		delete allRowsOptions.select;
+		const allRows = await config.db.list(collection.slug, allRowsOptions);
+		let visibleRows = await prepareReadRows(allRows);
+		visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
 		totalDocs = visibleRows.length;
 		rows = visibleRows.slice(offset, offset + limit);
 	} else {

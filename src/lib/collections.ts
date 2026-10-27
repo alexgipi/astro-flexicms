@@ -8,7 +8,7 @@ import {
 import type { DatabaseAdapter, SortKey, Where } from './db';
 import { emptyValue } from './casting';
 import { populate } from './populate';
-import { buildSearchWhere, SEARCH_TERM_MAX } from './search';
+import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from './search';
 import { DEFAULT_LIMIT, paginationMeta, type PaginationMeta } from './pagination';
 import { hasAuth, normalizeAuth } from './auth/fields';
 import { injectSlugFields, withEffectiveUnique } from './slug';
@@ -161,33 +161,55 @@ export async function listCollection(
 
 	await ensureSchema();
 
+	const readDrafts = options.draft === true && draftsEnabled(collection, 'collection');
 	let where = options.where;
 	const searchRaw = options.search;
-	if (searchRaw !== undefined && searchRaw.trim() !== '') {
+	const draftSearchTerm = readDrafts && searchRaw !== undefined && searchRaw.trim() !== ''
+		? searchRaw.trim().slice(0, SEARCH_TERM_MAX)
+		: null;
+	if (searchRaw !== undefined && searchRaw.trim() !== '' && !readDrafts) {
 		const term = searchRaw.trim().slice(0, SEARCH_TERM_MAX);
 		const searchWhere = buildSearchWhere(collection, term);
 		where = where && Object.keys(where).length > 0 ? { and: [where, searchWhere] } : searchWhere;
 	}
-
-	const totalDocs = await getDb().count(collection.slug, where);
-	const totalPages = totalDocs === 0 ? 0 : Math.ceil(totalDocs / limit);
-	const effectivePage = clampPage ? Math.min(page, Math.max(1, totalPages)) : page;
 
 	let defaultSort: SortKey[] | undefined;
 	if (collection.defaultSort) {
 		const parsed = parseSortParam(collection.defaultSort.split(','));
 		if (!('error' in parsed)) defaultSort = parsed.sort;
 	}
-	const rows = await getDb().list(collection.slug, {
-		sort: options.sort?.length ? options.sort : defaultSort ?? (collection.orderable
-			? [{ field: '_order', direction: 'asc' }, { field: 'id', direction: 'asc' }]
-			: [{ field: 'createdAt', direction: 'desc' }]),
-		where,
-		limit,
-		offset: (effectivePage - 1) * limit,
-	});
-	const readDrafts = options.draft === true && draftsEnabled(collection, 'collection');
-	const visibleRows = readDrafts
+	const sortSpec = options.sort?.length ? options.sort : defaultSort ?? (collection.orderable
+		? [{ field: '_order', direction: 'asc' }, { field: 'id', direction: 'asc' }]
+		: [{ field: 'createdAt', direction: 'desc' }]);
+
+	let totalDocs: number;
+	let totalPages: number;
+	let effectivePage: number;
+	let rows: Record<string, unknown>[];
+
+	if (readDrafts && draftSearchTerm) {
+		const allRows = await getDb().list(collection.slug, { where, sort: sortSpec, limit: 0, offset: 0 });
+		const overlaid = await Promise.all(allRows.map(async (row) =>
+			await latestVersionSnapshot(getDb(), collection, 'collection', row.id as string | number) ?? row,
+		));
+		const filtered = overlaid.filter((r) => matchesSearch(collection, r, draftSearchTerm));
+		totalDocs = filtered.length;
+		totalPages = totalDocs === 0 ? 0 : Math.ceil(totalDocs / limit);
+		effectivePage = clampPage ? Math.min(page, Math.max(1, totalPages)) : page;
+		rows = filtered.slice((effectivePage - 1) * limit, effectivePage * limit);
+	} else {
+		totalDocs = await getDb().count(collection.slug, where);
+		totalPages = totalDocs === 0 ? 0 : Math.ceil(totalDocs / limit);
+		effectivePage = clampPage ? Math.min(page, Math.max(1, totalPages)) : page;
+		rows = await getDb().list(collection.slug, {
+			sort: sortSpec,
+			where,
+			limit,
+			offset: (effectivePage - 1) * limit,
+		});
+	}
+
+	const visibleRows = readDrafts && !(readDrafts && draftSearchTerm)
 		? await Promise.all(rows.map(async (row) =>
 			await latestVersionSnapshot(getDb(), collection, 'collection', row.id as string | number) ?? row,
 		))
