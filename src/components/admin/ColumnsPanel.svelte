@@ -24,7 +24,7 @@
 </script>
 
 <div class="admin-columns-panel">
-	<p class="admin-columns-hint">Arrastra para reordenar o usa las flechas.</p>
+
 	<ul
 		class="admin-columns-list"
 		use:sortableList={{ handle: '.admin-columns-grip', onEnd: onSortEnd }}
@@ -36,24 +36,6 @@
 					<input type="checkbox" checked={col.visible} onchange={() => ontoggle(col.name)} />
 					<span class="admin-columns-label">{col.label}</span>
 				</label>
-				<span class="admin-columns-arrows">
-					<button
-						type="button"
-						disabled={index === 0}
-						onclick={() => onmove(index, -1)}
-						aria-label={`Subir ${col.label}`}
-					>
-						↑
-					</button>
-					<button
-						type="button"
-						disabled={index === columns.length - 1}
-						onclick={() => onmove(index, 1)}
-						aria-label={`Bajar ${col.label}`}
-					>
-						↓
-					</button>
-				</span>
 			</li>
 		{/each}
 	</ul>
@@ -61,37 +43,34 @@
 
 <style>
 	.admin-columns-panel {
-		max-width: 32rem;
-		margin-block-end: var(--admin-space-3);
-		padding: var(--admin-space-3);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-md);
-		background: var(--admin-bg-subtle);
-	}
-
-	.admin-columns-hint {
-		margin: 0 0 var(--admin-space-2);
-		font-size: 0.85rem;
-		color: var(--admin-fg-muted);
+		padding: 20px;
+		background: #f5f5f5;
 	}
 
 	.admin-columns-list {
-		display: grid;
-		gap: var(--admin-space-1);
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.admin-columns-item {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-		padding: var(--admin-space-1) var(--admin-space-2);
-		border: 1px solid transparent;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		cursor: grab;
+    	display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px 2px 6px;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        background: var(--admin-bg);
+        cursor: grab;
+        font-size: 13px;
+        box-shadow: 0 0 0 1px #ddd;
+
+        input {
+            accent-color: var(--admin-accent);
+        }
 	}
 
 	.admin-columns-grip {
@@ -104,7 +83,7 @@
 	.admin-columns-toggle {
 		display: flex;
 		align-items: center;
-		gap: var(--admin-space-2);
+		gap: 4px;
 		flex: 1;
 		min-width: 0;
 	}
@@ -113,30 +92,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.admin-columns-arrows {
-		display: inline-flex;
-		gap: var(--admin-space-1);
-	}
-
-	.admin-columns-arrows button {
-		min-width: 1.5rem;
-		padding: var(--admin-space-1);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		cursor: pointer;
-	}
-
-	.admin-columns-arrows button:hover:not(:disabled) {
-		border-color: var(--admin-accent);
-		color: var(--admin-accent);
-	}
-
-	.admin-columns-arrows button:disabled {
-		opacity: 0.4;
-		cursor: default;
+		line-height: 20px;
 	}
 </style>
