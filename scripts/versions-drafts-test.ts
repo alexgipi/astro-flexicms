@@ -3,6 +3,7 @@ import type { DatabaseAdapter, ListOptions, Where } from '../src/lib/db';
 import { createFlexicms } from '../src/lib/local-api/instance';
 import type { FlexiCmsConfig } from '../src/lib/flexi/types';
 import { latestVersionSnapshot } from '../src/lib/versions/store';
+import { matchesSearch } from '../src/lib/search';
 
 const tables = new Map<string, Record<string, unknown>[]>();
 let tick = 0;
@@ -129,10 +130,18 @@ assert.equal(created._status, 'draft');
 assert.equal((await adapter.get('articles', created.id as string))?._status, 'draft', 'first draft create exists in the main store');
 
 await flexicms.update({ collection: 'articles', id: created.id as string, data: { title: 'working copy' }, draft: true });
-assert.equal((await adapter.get('articles', created.id as string))?.title, 'initial', 'draft update does not mutate published/main data');
+assert.equal((await adapter.get('articles', created.id as string))?.title, 'working copy', 'never-published drafts mirror their latest edit in the main store');
 const draftRead = await flexicms.findByID({ collection: 'articles', id: created.id as string, draft: true });
 assert.equal(draftRead?.title, 'working copy');
-assert.equal((await flexicms.findByID({ collection: 'articles', id: created.id as string }))?.title, 'initial');
+assert.equal((await flexicms.findByID({ collection: 'articles', id: created.id as string }))?.title, 'working copy');
+const snapshotForSearch = draftRead as Record<string, unknown>;
+assert.equal(matchesSearch(config.collections[0], snapshotForSearch, 'working copy'), true, 'draft search matches the latest snapshot in memory');
+assert.equal(matchesSearch(config.collections[0], snapshotForSearch, 'working missing'), false, 'draft search requires every word in the same field');
+
+await flexicms.update({ collection: 'posts', id: 'public-1', data: { title: 'published edit as draft' }, draft: true });
+assert.equal((await adapter.get('posts', 'public-1'))?.title, 'public release', 'draft edits keep the published main row intact');
+assert.equal((await flexicms.findByID({ collection: 'posts', id: 'public-1', draft: true }))?.title, 'published edit as draft');
+assert.equal((await flexicms.findByID({ collection: 'posts', id: 'public-1' }))?.title, 'public release');
 
 await flexicms.update({ collection: 'articles', id: created.id as string, data: { title: 'autosave 1' }, autosave: true, autosaveRevision: 100 });
 await flexicms.update({ collection: 'articles', id: created.id as string, data: { title: 'autosave 2' }, autosave: true, autosaveRevision: 200 });

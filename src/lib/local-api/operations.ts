@@ -1686,6 +1686,13 @@ async function updateByIdOperation(
 			let updated: Record<string, unknown> | null;
 			if (saveDraftOnly) {
 				updated = { ...existing, ...data, id, updatedAt: new Date() };
+				// Los borradores nunca publicados viven en la fila base con _status 'draft'.
+				// Persistimos ahí también para que la búsqueda (que consulta la fila base)
+				// los encuentre. Los documentos publicados editados como borrador mantienen
+				// su fila base publicada intacta (solo snapshot de versión).
+				if (mainExisting._status !== 'published') {
+					await db.update(collection.slug, id, data);
+				}
 				if (orderOnlyField) {
 					const persistedRank = await db.update(collection.slug, id, { [orderOnlyField]: data[orderOnlyField] });
 					if (!persistedRank) throw notFoundError();
