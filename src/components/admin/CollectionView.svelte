@@ -1104,17 +1104,15 @@
 
 	.admin-collection-list-controls {
 		display: flex;
-		align-items: center;
+		flex-direction: column;
 		gap: 10px;
 		margin-block-end: var(--admin-space-3);
-		flex-wrap: wrap;
 	}
 
 	.admin-collection-search-wrap {
 		display: flex;
 		align-items: center;
 		gap: var(--admin-space-2);
-		flex: 1 1 40rem;
 		height: 46px;
 		padding-left: 1rem;
 		padding-right: 10px;
