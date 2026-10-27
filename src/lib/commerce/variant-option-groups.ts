@@ -62,16 +62,31 @@ export function composeVariantTitle(
 
 export async function loadVariantOptionGroups(args: LoadVariantOptionGroupsArgs): Promise<VariantOptionGroupsData> {
 	const { flexicms, productID, user = null, context, req } = args;
-	const product = await flexicms.findByID({
-		collection: 'products',
-		id: productID,
-		depth: 0,
-		joins: false,
-		overrideAccess: false,
-		user,
-		context,
-		req,
-	});
+	let product: Record<string, unknown> | null = null;
+	try {
+		product = await flexicms.findByID({
+			collection: 'products',
+			id: productID,
+			depth: 0,
+			joins: false,
+			overrideAccess: false,
+			draft: true,
+			user,
+			context,
+			req,
+		});
+	} catch {
+		product = await flexicms.findByID({
+			collection: 'products',
+			id: productID,
+			depth: 0,
+			joins: false,
+			overrideAccess: false,
+			user,
+			context,
+			req,
+		});
+	}
 	if (!product) return { productTitle: '', groups: [] };
 
 	const typeIDs = (Array.isArray(product.variantTypes) ? product.variantTypes : [])

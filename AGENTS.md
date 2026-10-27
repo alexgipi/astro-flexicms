@@ -40,6 +40,12 @@ When starting the dev server, use background mode:
 astro dev --background
 ```
 
+On WSL, `node`/`pnpm` are Windows binaries not on PATH. Run scripts via the Windows shell:
+
+```
+cmd.exe /c "pnpm <script>"
+```
+
 Manage the background server with `astro dev stop`, `astro dev status`, and `astro dev logs`.
 
 ## Package Manager

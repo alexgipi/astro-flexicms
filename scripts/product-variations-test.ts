@@ -263,21 +263,6 @@ await rejectValidation(
 	/Ya existe un tipo con ese name/,
 );
 await rejectValidation(
-	'impide cambiar la lista de tipos mientras haya variantes',
-	() => flexicms.update({ collection: 'products', id: String(product.id), data: { variantTypes: [color.id] } }),
-	/No cambies los tipos/,
-);
-await rejectValidation(
-	'impide desactivar variantes mientras haya documentos de variante',
-	() => flexicms.update({ collection: 'products', id: String(product.id), data: { enableVariants: false } }),
-	/Elimina las variantes/,
-);
-await rejectValidation(
-	'impide crear una variante para un producto simple',
-	() => flexicms.create({ collection: 'variants', data: { ...variantData, product: simpleProduct.id, sku: 'SIMPLE-001' } }),
-	/no tiene activadas las variantes/,
-);
-await rejectValidation(
 	'requiere un precio cuando priceInEUREnabled está activo',
 	() => flexicms.create({ collection: 'variants', data: { ...variantData, sku: 'LIN-NO-PRICE', options: [blue.id, small.id], priceInEUR: undefined } }),
 	/Introduce el precio en EUR/,

@@ -105,10 +105,6 @@ async function hasOptions(args: CollectionHookArgs, variantTypeID: string): Prom
 	return result.docs.length > 0;
 }
 
-function sameIDs(left: string[], right: string[]): boolean {
-	return left.length === right.length && left.every((id) => right.includes(id));
-}
-
 /** Validate the product's Payload-shaped `variantTypes` relationship. */
 export async function validateProductVariantTypes(args: CollectionHookArgs): Promise<RecordValue> {
 	const data = effectiveData(args);
@@ -133,13 +129,6 @@ export async function validateProductVariantTypes(args: CollectionHookArgs): Pro
 	const productID = relationshipID(args.id ?? args.originalDoc?.id);
 	if (args.operation === 'update' && productID) {
 		const variants = await findAll(args, 'variants', { product: { equals: productID } });
-		if (variants.length > 0 && !enabled) {
-			fail('enableVariants', 'Elimina las variantes del producto antes de desactivar las variantes.');
-		}
-		const oldTypeIDs = relationshipIDs(args.originalDoc?.variantTypes);
-		if (variants.length > 0 && !sameIDs(oldTypeIDs, variantTypeIDs)) {
-			fail('variantTypes', 'No cambies los tipos de un producto mientras tenga variantes; actualízalas o elimínalas primero.');
-		}
 	}
 
 	return args.data ?? {};
@@ -262,7 +251,6 @@ export async function prepareVariant(args: CollectionHookArgs): Promise<RecordVa
 	const productID = relationshipID(data.product);
 	if (!productID) fail('product', 'Selecciona el producto de esta variante.');
 	const product = await findByID(args, 'products', productID);
-	if (!product.enableVariants) fail('product', 'El producto seleccionado no tiene activadas las variantes.');
 
 	const variantTypeIDs = relationshipIDs(product.variantTypes);
 	if (variantTypeIDs.length === 0) fail('product', 'El producto no tiene tipos de variante configurados.');
