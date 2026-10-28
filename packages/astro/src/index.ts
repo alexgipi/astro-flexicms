@@ -6,7 +6,7 @@ export default function flexicmsIntegration(): AstroIntegration {
     hooks: {
       'astro:config:setup': ({ injectRoute }) => {
         injectRoute({
-          pattern: '/api/_flexicms/health',
+          pattern: '/_flexicms/health',
           entrypoint: new URL('./routes/health.ts', import.meta.url),
           prerender: false,
         });
