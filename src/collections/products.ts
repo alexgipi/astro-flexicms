@@ -94,7 +94,19 @@ const products: Collection = {
 		{
 			type: "row",
 			fields: [
-				{ name: "priceInEUREnabled", type: "checkbox", label: "Enable EUR price", defaultValue: false, admin: { width: 10 } },
+				{
+  				name: "priceInEUREnabled",
+  				type: "checkbox",
+  				label: "Enable EUR price",
+  				defaultValue: false,
+  				admin: {
+    			  components: {
+              beforeInput: ["/src/custom-fields/BeforeInput.svelte"],
+              Field: "/src/custom-fields/CustomCheckbox.svelte",
+              afterInput: ["/src/custom-fields/AfterInput.svelte"]
+    				},
+    			},
+				},
 				{
 					name: "priceInEUR",
 					type: "number",
@@ -104,7 +116,6 @@ const products: Collection = {
 					admin: {
 						description: "Importe en céntimos; 1890 representa 18,90 €.",
 						condition: (_data, siblingData) => Boolean(siblingData.priceInEUREnabled),
-						width: 70,
 					},
 				},
 			],

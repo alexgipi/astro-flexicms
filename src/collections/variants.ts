@@ -55,7 +55,7 @@ const variants: Collection = {
 			maxDepth: 1,
 			admin: {
 			  components: {
-					Field: "CustomField"
+					Field: "/src/custom-fields/CustomField.svelte"
 			  }
 			}
 		},
@@ -67,7 +67,16 @@ const variants: Collection = {
 			min: 0,
 			validate: validateInventory,
 		},
-		{ name: 'priceInEUREnabled', type: 'checkbox', label: 'Enable EUR price' },
+		{
+		  name: 'priceInEUREnabled',
+			type: 'checkbox',
+			label: 'Enable EUR price',
+			admin: {
+			  components: {
+					Field: "/src/custom-fields/CustomCheckbox.svelte"
+				}
+			}
+		},
 		{
 			name: 'priceInEUR',
 			type: 'number',
