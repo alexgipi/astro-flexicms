@@ -10,7 +10,7 @@ import { stripHiddenFields } from '../../../lib/auth/fields';
 import { getDb } from '../../../lib/collections';
 import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '../../../lib/flexi/config-helpers';
 import type { Collection, CollectionField } from '../../../lib/flexi/types';
-import type { Where } from '../../../lib/db';
+import type { Where } from '@flexicms/db';
 import { getFlexicms } from '../../../lib/local-api';
 import { handleLocalError } from '../../../lib/local-api/errors';
 import { resolveJoins } from '../../../lib/local-api/operations';

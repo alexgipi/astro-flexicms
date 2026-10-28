@@ -1,7 +1,7 @@
 import { MongoClient } from 'mongodb';
 
 import { flattenContainerFields } from '../src/lib/layout';
-import { pointValidatorSpec } from '../src/lib/db/mongo';
+import { pointValidatorSpec } from '@flexicms/db/mongo';
 
 import config from '../flexicms.config';
 

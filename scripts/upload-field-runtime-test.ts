@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Collection, CollectionField } from '../src/lib/flexi';
-import type { DatabaseAdapter, Where } from '../src/lib/db';
+import type { DatabaseAdapter, Where } from '@flexicms/db';
 import { buildRecord } from '../src/lib/casting';
 import { populate } from '../src/lib/populate';
 import { defaultValidateType, validateFieldValue } from '../src/lib/validation';

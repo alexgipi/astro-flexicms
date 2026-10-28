@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { DatabaseAdapter, ListOptions, Where } from '../src/lib/db';
+import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import type { FlexiCmsConfig } from '../src/lib/flexi/types';
 import { saveVersionSnapshot } from '../src/lib/versions/store';
 

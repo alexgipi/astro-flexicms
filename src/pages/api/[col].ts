@@ -1,6 +1,6 @@
 import flexicmsConfig from '../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import type { ListOptions } from '../../lib/db';
+import type { ListOptions } from '@flexicms/db';
 import { getCollection } from '../../lib/collections';
 import { getFlexicms } from '../../lib/local-api';
 import { handleLocalError } from '../../lib/local-api/errors';

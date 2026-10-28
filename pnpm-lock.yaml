@@ -90,6 +90,9 @@ importers:
         specifier: ^4.3.3
         version: 4.3.3
     devDependencies:
+      '@flexicms/db':
+        specifier: workspace:*
+        version: link:packages/db
       '@flexicms/plugin-messages':
         specifier: workspace:*
         version: link:packages/plugin-messages
@@ -118,6 +121,8 @@ importers:
       sharp:
         specifier: ^0.35.4
         version: 0.35.4(@types/node@26.4.1)
+
+  packages/db: {}
 
   packages/email-nodemailer:
     dependencies:
