@@ -53,6 +53,11 @@ const variants: Collection = {
 			hasMany: true,
 			required: true,
 			maxDepth: 1,
+			admin: {
+			  components: {
+					Field: "CustomField"
+			  }
+			}
 		},
 		{
 			name: 'inventory',
