@@ -129,7 +129,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			context.request,
 			userCollection,
 			flexicmsConfig,
-			getDb(),
+			getDb(flexicmsConfig),
 		);
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
@@ -167,14 +167,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	}
 
 	if (isAdminPath(pathname)) {
-		const adminCol = getAdminUserCollection();
+		const adminCol = getAdminUserCollection(flexicmsConfig);
 		if (!adminCol) return next();
 
 		const resolution = await resolveRequestUser(
 			context.request,
 			adminCol,
 			flexicmsConfig,
-			getDb(),
+			getDb(flexicmsConfig),
 		);
 
 		context.locals.user = resolution.user;
@@ -247,7 +247,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// access/RBAC disponga del usuario. Sin token es una comprobación barata.
 	const resolutionCollection = collection?.auth
 		? collection
-		: getAdminUserCollection();
+		: getAdminUserCollection(flexicmsConfig);
 
 	let response: Response;
 
@@ -256,7 +256,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			context.request,
 			resolutionCollection,
 			flexicmsConfig,
-			getDb(),
+			getDb(flexicmsConfig),
 		);
 
 		if (resolution.blocked) {

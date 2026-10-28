@@ -135,16 +135,16 @@ export const getGlobal = (slug: string): Global | undefined => {
  * Colección con `auth` que autentica el Admin Panel (R1):
  * `admin.user` si está definido, si no la primera colección con `auth`.
  */
-export const getAdminUserCollection = (): Collection | undefined => {
+export const getAdminUserCollection = (config: FlexiCmsConfig = flexicmsConfig): Collection | undefined => {
 	const slug =
-		flexicmsConfig.admin?.user ?? flexicmsConfig.collections.find((c) => c.auth)?.slug;
+		config.admin?.user ?? config.collections?.find((c) => c.auth)?.slug;
 	return slug ? getCollection(slug) : undefined;
 };
 
 export const validateConfig = (): string[] => validateConfigFromConfig(flexicmsConfig);
 
-export function getDb(): DatabaseAdapter {
-	return flexicmsConfig.db;
+export function getDb(config: FlexiCmsConfig = flexicmsConfig): DatabaseAdapter {
+	return config.db;
 }
 
 export interface ListCollectionResult extends PaginationMeta {
