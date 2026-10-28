@@ -140,7 +140,11 @@ export interface AdminField {
 	/** Oculta el campo en el Admin (R2: `admin.hidden`). */
 	hidden?: boolean;
 	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
-	components?: { Field?: string };
+	components?: {
+		Field?: string;
+		beforeInput?: string | string[];
+		afterInput?: string | string[];
+	};
 	/** Deshabilitado en el Admin (R2). */
 	disabled?: boolean;
 	/** Ancho del campo en la fila (R2). */

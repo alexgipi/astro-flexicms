@@ -57,8 +57,12 @@ export interface ClientAdminField {
 	link?: UIFieldLink;
 	/** Serializada con `serializeFieldFunction` (R3.3). */
 	condition?: SerializedFieldFunction | null;
-	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
-	components?: { Field?: string };
+	/** Componentes custom del Admin referenciados por path (`"/src/.../X.svelte"` o `"pkg/mod#Export"`). */
+	components?: {
+		Field?: string;
+		beforeInput?: string | string[];
+		afterInput?: string | string[];
+	};
 }
 
 /**
