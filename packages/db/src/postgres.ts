@@ -4,7 +4,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { Pool, type PoolConfig } from 'pg';
 import type { DatabaseAdapter, DistinctOptions, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
 import type { CollectionField } from '../../../src/lib/flexi/types';
-import { flattenContainerFields } from '../../../src/lib/layout';
+import { flattenContainerFields } from '@flexicms/core/layout';
 
 export interface PostgresAdapterOptions {
 	pool: PoolConfig;

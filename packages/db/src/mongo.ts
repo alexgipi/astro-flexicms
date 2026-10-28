@@ -1,8 +1,8 @@
 import { MongoClient, type Sort } from 'mongodb';
 import type { DatabaseAdapter, DistinctOptions, ListOptions, Where } from './types';
 import type { FieldType, CollectionField } from '../../../src/lib/flexi/types';
-import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '../../../src/lib/layout';
-import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '../../../src/lib/geo';
+import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '@flexicms/core/layout';
+import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '@flexicms/core/geo';
 
 const fieldBsonType = (type: FieldType): string => {
 	switch (type) {

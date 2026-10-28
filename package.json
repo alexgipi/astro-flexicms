@@ -105,6 +105,7 @@
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/storage-s3": "workspace:*",
     "@flexicms/db": "workspace:*",
+    "@flexicms/core": "workspace:*",
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",

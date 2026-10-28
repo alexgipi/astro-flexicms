@@ -1,4 +1,4 @@
-import { errorResponse, jsonError } from '../../../src/lib/api/errors';
+import { errorResponse, jsonError } from '@flexicms/core/api/errors';
 
 interface DbErrorInfo {
 	status: number;
