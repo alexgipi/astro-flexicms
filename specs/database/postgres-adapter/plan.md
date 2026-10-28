@@ -21,9 +21,9 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
     └─ ensureSchema() — auto-migración primitiva al startup
   ```
 - **Problema arquitectónico clave**: `DatabaseAdapter` es una interface genérica compartida con MongoDB. Las opciones Postgres-específicas permanecen en `postgresAdapter()`, no en `DatabaseAdapter`.
-- `PostgresAdapterOptions` (`src/lib/db/postgres.ts`): `pool`, `idType` (default `uuid`), `push` (default en dev), `transactionOptions`, `versionsSuffix` (default `_versions`).
+- `PostgresAdapterOptions` (`packages/db/src/postgres.ts`): `pool`, `idType` (default `uuid`), `push` (default en dev), `transactionOptions`, `versionsSuffix` (default `_versions`).
 - `push`: `ensureSchema()` en `src/lib/collections.ts` crea tablas + columnas + índices y dropea columnas obsoletas (vía `listColumns`/`dropColumn`).
-- Migraciones: `src/lib/db/migrate.ts` — `runMigrations()` y `listApplied()` con tracking en tabla `_flexicms_migrations`. `migrationDir` solo en `MigrationOptions`.
+- Migraciones: `packages/db/src/migrate.ts` — `runMigrations()` y `listApplied()` con tracking en tabla `_flexicms_migrations`. `migrationDir` solo en `MigrationOptions`.
 
 ## Brechas frente al contrato
 

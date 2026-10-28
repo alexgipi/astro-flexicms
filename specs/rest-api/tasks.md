@@ -23,8 +23,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - `src/pages/api/[col].ts`
 - `src/pages/api/[col]/[id].ts`
 - `src/pages/api/[col]/count.ts`
-- `src/lib/db/types.ts` (interfaz `DatabaseAdapter`)
-- `src/lib/db/postgres.ts`, `src/lib/db/mongo.ts` (adaptadores)
+- `packages/db/src/types.ts` (interfaz `DatabaseAdapter`)
+- `packages/db/src/postgres.ts`, `packages/db/src/mongo.ts` (adaptadores)
 
 ## Fase 2 — Parámetros de consulta REST (R9–R16)
 
@@ -45,7 +45,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - `parseQuery` en `src/pages/api/[col].ts`
 - `src/lib/select.ts` (`parseSelect`, `parsePopulate`, `knownColumns`, `resolveSelectColumns`)
 - `src/lib/populate.ts` (depth / populate de relaciones)
-- `src/lib/db/types.ts` (`ListOptions`)
+- `packages/db/src/types.ts` (`ListOptions`)
 
 ## Fase 3 — Auth Operations (R20–R27)
 

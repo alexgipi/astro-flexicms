@@ -9,7 +9,7 @@
 
 ### Tipos `Where` / `Operators`
 
-- **R1** Definir tipo `Operator` y `Where` en `src/lib/db/types.ts` — junto a `ListOptions`, no en archivo separado.
+- **R1** Definir tipo `Operator` y `Where` en `packages/db/src/types.ts` — junto a `ListOptions`, no en archivo separado.
 - **R2** Tipar `ListOptions.where?: Where` — acepta operadores y shorthand (`FieldValue` / `FieldValue[]`).
 - **R3** Re-exportar `Where` y `Operator` desde `src/lib/flexi/index.ts` — como ya hace con `DatabaseAdapter` y `ListOptions`.
 

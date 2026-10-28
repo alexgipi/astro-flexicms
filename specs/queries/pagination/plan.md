@@ -10,7 +10,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - `parseQuery` en `src/pages/api/[col].ts` parsea `limit` (default `10`, entero `>= 0`, `Math.min(n, MAX_LIMIT)`), `page` (default `1`, entero `>= 1`), `offset` (extensión), y `pagination` (`pagination=false` → `pagination` off; si no hay `limit`, se fuerza `0`; `limit === 0` → `pagination = false`).
 - `paginationMeta(totalDocs, page, limit)` en `src/pages/api/[col].ts` construye la meta completa (totalDocs, limit, totalPages, page, pagingCounter, hasPrevPage, hasNextPage, prevPage, nextPage).
 - En `GET`: si `parsed.pagination` es false → `list` sin count y respuesta `{ docs }`; si no → `count` + `list` + `{ ...paginationMeta, docs }`.
-- Los adaptadores respetan `limit`/`offset`: postgres `LIMIT`/`OFFSET` (`src/lib/db/postgres.ts`), mongo `cursor.limit`/`cursor.skip` (`src/lib/db/mongo.ts`).
+- Los adaptadores respetan `limit`/`offset`: postgres `LIMIT`/`OFFSET` (`packages/db/src/postgres.ts`), mongo `cursor.limit`/`cursor.skip` (`packages/db/src/mongo.ts`).
 - `count()` en postgres (`SELECT COUNT(*)`) y mongo (`countDocuments`).
 - Local API (R16/R17): `find({ collection, limit, page, pagination })` reutiliza `paginationMeta`; `pagination: false` → solo `{ docs }` sin count (`src/lib/local-api/operations.ts`).
 

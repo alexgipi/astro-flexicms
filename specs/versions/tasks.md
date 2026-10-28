@@ -9,7 +9,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 
 - [x] Tipar y validar `versions` en Collection/Global (`true` u objeto), retención y `drafts` (`src/lib/flexi/types.ts`, `config-helpers.ts`).
 - [x] Tipar opciones `validate`, `localizeStatus`, `schedulePublish` y `autosave` con sus defaults documentados (`src/lib/versions/config.ts`).
-- [x] Definir almacenes separados collection/global y persistir snapshots completos (UUID, `parent`, `autosave`, timestamps) en `src/lib/db/{postgres,mongo}.ts`.
+- [x] Definir almacenes separados collection/global y persistir snapshots completos (UUID, `parent`, `autosave`, timestamps) en `packages/db/src/{postgres,mongo}.ts`.
 - [x] Persistir metadata de atribución user/system en `src/lib/versions/store.ts`.
 - [x] Implementar `maxPerDoc` (default 100, 0 ilimitado) y `max` global sin default (`src/lib/versions/store.ts`).
 - [x] Integrar schemas/stores en PostgreSQL y Mongo (`ensureVersionStore`); PostgreSQL agrupa document+snapshot+retención en la transacción cuando existe, Mongo usa escrituras secuenciales.
@@ -30,7 +30,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Aplicar primer create, updates draft, writes normales, publish y lecturas `draft: true` en colecciones/globals.
 - [x] Permitir documentos parciales sin saltar el pipeline; `drafts.validate` controla checks required (`src/lib/validation.ts`).
 - [x] Aplicar el pipeline Local API a colecciones y globals (`scripts/versions-drafts-test.ts`).
-- [x] Un campo string `unique` vacío no bloquea otros drafts incompletos; PostgreSQL/Mongo conservan unicidad para valores no vacíos y migran el índice anterior (`src/lib/db/postgres.ts`, `src/lib/db/mongo.ts`, `scripts/versions-adapter-test.ts`).
+- [x] Un campo string `unique` vacío no bloquea otros drafts incompletos; PostgreSQL/Mongo conservan unicidad para valores no vacíos y migran el índice anterior (`packages/db/src/postgres.ts`, `packages/db/src/mongo.ts`, `scripts/versions-adapter-test.ts`).
 - [x] Soportar documentos legados sin `_status`; documentar los ejemplos de Access Control en `specs/versions/spec.md`.
 - [x] Implementar revert-to-published conservando snapshots anteriores (restore de la publicación vigente).
 - [x] El badge Draft/Changed/Published y la acción Revert reflejan el estado activo tras Publish, sin quedarse con los props SSR iniciales (`scripts/versions-admin-test.ts`).

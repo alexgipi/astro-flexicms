@@ -74,7 +74,7 @@
 
 - `flexicms.sendEmail(...)` (acceso programático global vía Local API) ya está implementado en `../local-api/`; su contrato pertenece a esa spec, no a esta.
 - Múltiples transportes simultáneos / envío masivo vía hook — se documenta como posible pero no se implementa (ver `docs/email/overview.md` § Using multiple mail providers).
-- Migración de los db adapters (`src/lib/db/postgres.ts`, `mongo.ts`) a packages — queda para un spec futuro de `@flexicms/db-*`.
+- Migración de los db adapters (`packages/db/src/postgres.ts`, `mongo.ts`) a packages — queda para un spec futuro de `@flexicms/db-*`.
 - Publicación real a npm (dist, `publishConfig`, changesets) — solo la estructura workspace local.
 - GraphQL.
 

@@ -108,7 +108,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 12 — `findDistinct` (L18) ✔
 
-- [x] Capacidad opcional `distinct?(name, field, options)` en `DatabaseAdapter` (`src/lib/db/types.ts`) con `DistinctOptions`/`DistinctResult`.
+- [x] Capacidad opcional `distinct?(name, field, options)` en `DatabaseAdapter` (`packages/db/src/types.ts`) con `DistinctOptions`/`DistinctResult`.
 - [x] Postgres: `SELECT DISTINCT` + `COUNT(DISTINCT)` reutilizando `buildGroup`, con `IS NOT NULL`, `ORDER BY` por la propia columna (ASC por defecto) y `LIMIT`/`OFFSET`.
 - [x] Mongo: `distinct` nativo + orden/paginación en memoria con `compareDistinct`, replicando el `ORDER BY`/nulos de postgres.
 - [x] `findDistinctOperation` con el mismo access control de lectura que `find`: `where` + access de colección, field access del campo (403 si no es legible), `field` inexistente 400, y error 500 explícito si el adaptador no expone `distinct`.

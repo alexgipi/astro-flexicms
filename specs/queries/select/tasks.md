@@ -19,7 +19,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts`, `src/pages/api/globals/[global].ts`
 - `src/lib/select.ts` (`parseSelect`, `knownColumns`, `resolveSelectColumns`)
-- `src/lib/db/types.ts` (`ListOptions.select`), `src/lib/db/postgres.ts`, `src/lib/db/mongo.ts`
+- `packages/db/src/types.ts` (`ListOptions.select`), `packages/db/src/postgres.ts`, `packages/db/src/mongo.ts`
 
 ## Fase 2 — `select` anidado (R8) ✔
 
@@ -35,7 +35,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ### Archivos implicados
 
 - `src/lib/select.ts` (`coerceSelect`, `isIncludeSelect`, `projectNested`, `projectNestedDocs`)
-- `src/lib/db/types.ts` (`SelectType` recursivo)
+- `packages/db/src/types.ts` (`SelectType` recursivo)
 - `src/lib/local-api/operations.ts`, `src/lib/populate.ts`
 - `scripts/select-nested-check.ts` (27 checks puros), `scripts/local-api-test.ts` (Local API + REST)
 

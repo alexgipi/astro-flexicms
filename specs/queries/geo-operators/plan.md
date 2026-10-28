@@ -16,7 +16,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 | # | Brecha | Requisito | Resolución |
 | --- | --- | --- | --- |
-| G1 | `Operator`/`FieldFilter` sin geo | R1 | Tipos geo añadidos (`src/lib/db/types.ts`) + re-export |
+| G1 | `Operator`/`FieldFilter` sin geo | R1 | Tipos geo añadidos (`packages/db/src/types.ts`) + re-export |
 | G2 | Sin validación de operandos GeoJSON | R2 | `validateGeoOperand` (puro) en `src/lib/geo-where.ts` + `src/lib/geo.ts` |
 | G3 | Mongo guarda `[lng, lat]`, no GeoJSON; sin `2dsphere` | R5/R6 | Storage migrado a GeoJSON + `2dsphere` + operadores nativos (`mongo.ts`) + script de migración |
 | G4 | Sort por distancia (near) no cabe en `SortKey` | R4 | `ListOptions.near` con ids ordenados por distancia; postgres `ORDER BY array_position` |

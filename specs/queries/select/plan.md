@@ -12,7 +12,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `resolveSelectColumns(known, raw, force)` en `src/lib/select.ts`: `undefined` → sin proyección; `{}` → `['id']`; include/exclude (una hoja `true` anidada también trae su columna); fuerza `id` y `forceSelect`.
 - `projectNested` / `projectNestedDocs` en `src/lib/select.ts`: proyección de las sub-claves de `group`/`array`/`blocks` (una sola columna JSONB) antes de `beforeRead`.
 - Aplicado en list (`src/pages/api/[col].ts`), find-by-id (`src/pages/api/[col]/[id].ts`) y globals (`src/pages/api/globals/[global].ts`) vía `parseSelect`/`parsePopulate`/`resolveSelectColumns`, y en la Local API (`src/lib/local-api/operations.ts`) que es la ruta real de REST.
-- Proyección en BD: postgres lista de columnas en `SELECT` (`src/lib/db/postgres.ts`), mongo `cursor.project` (`src/lib/db/mongo.ts`).
+- Proyección en BD: postgres lista de columnas en `SELECT` (`packages/db/src/postgres.ts`), mongo `cursor.project` (`packages/db/src/mongo.ts`).
 - `defaultPopulate` en `Collection`/`Global` (`src/lib/flexi/types.ts`); resolución al poblar vía `getCollection` en `src/lib/populate.ts`.
 - Al poblar, si `select` excluye un campo relación, no se procesa (`src/lib/populate.ts`).
 - `finalizeRelated` en `src/lib/populate.ts`: proyección anidada + `addUploadURL` en los docs relacionados; `relateForceSelect` añade `filename` a las colecciones `upload`.

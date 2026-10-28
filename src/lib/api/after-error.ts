@@ -1,5 +1,5 @@
 import { errorBody, APIError, type ApiErrorBody } from './errors';
-import { dbErrorInfo } from '../db/errors';
+import { dbErrorInfo } from '@flexicms/db/errors';
 import type {
 	AfterErrorHookArgs,
 	Collection,

@@ -114,7 +114,7 @@ GET /api/posts?where={"layout.point":{"within":{"type":"Polygon","coordinates":[
 - [x] Anidación de contenedores (p. ej. `address.branches.location` = `group > array`).
 - [x] Path a campo **no point** dentro de contenedor → 400 claro.
 - [x] `count` == `find` (sin paginación) para cada caso.
-- [~] Mongo: storage anidado GeoJSON round-trip (`[lng, lat]` en lectura/API), `2dsphere` dotted creado — implementado en `src/lib/db/mongo.ts`, **sin asserts por adapter** (desviación).
+- [~] Mongo: storage anidado GeoJSON round-trip (`[lng, lat]` en lectura/API), `2dsphere` dotted creado — implementado en `packages/db/src/mongo.ts`, **sin asserts por adapter** (desviación).
 - [x] Verificación histórica: `tsc --noEmit`, oleadas (point/group/array/blocks), `astro build` y test de integración Postgres (12/12; script retirado posteriormente junto con el fixture `places`).
 - [x] Documentación: nota en `docs/querying-documents.md` y referencias cruzadas en specs.
 

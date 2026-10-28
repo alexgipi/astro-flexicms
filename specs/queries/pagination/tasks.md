@@ -16,7 +16,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ### Archivos implicados
 
 - `src/pages/api/[col].ts` (`parseQuery`, `paginationMeta`, GET)
-- `src/lib/db/postgres.ts`, `src/lib/db/mongo.ts` (`list` respeta `limit`/`offset`)
+- `packages/db/src/postgres.ts`, `packages/db/src/mongo.ts` (`list` respeta `limit`/`offset`)
 
 ## Fase 2 — Respuesta paginada (R6–R13)
 

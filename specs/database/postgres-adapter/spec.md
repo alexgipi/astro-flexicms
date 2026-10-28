@@ -10,7 +10,7 @@
 
 - **R1** `pool` — configuración del pool (`PoolConfig`). Requerido en Payload; implementado en FlexiCMS.
 - **R2** `push` — auto-sync en dev: crear tablas + columnas + índices y dropear columnas obsoletas (`ensureSchema`). Implementado.
-- **R3** `migrationDir` — directorio de migraciones. **Parcial:** existe en `MigrationOptions` (`src/lib/db/migrate.ts`) pero no está cableado en `PostgresAdapterOptions`.
+- **R3** `migrationDir` — directorio de migraciones. **Parcial:** existe en `MigrationOptions` (`packages/db/src/migrate.ts`) pero no está cableado en `PostgresAdapterOptions`.
 - **R4** `idType` — `'serial' | 'uuid'` (default `uuid`). Implementado.
 - **R5** `transactionOptions` — `transaction()` en el adapter con `isolationLevel`; `false` lo deshabilita. Implementado.
 
@@ -52,5 +52,5 @@
 - `DatabaseAdapter` ahora soporta `id: string | number`.
 - Métodos opcionales añadidos al interface: `listColumns`, `dropColumn`, `dropTable`, `transaction`, `distinct`.
 - `distinct(name, field, options)` (`SELECT DISTINCT` + `COUNT(DISTINCT)` con `IS NOT NULL`, orden por la propia columna y `LIMIT`/`OFFSET`) cierra la capacidad que necesita `../local-api/` L18 `findDistinct`; ambos adaptadores (`postgres`, `mongo`) lo implementan.
-- Nuevo módulo `src/lib/db/migrate.ts` con `runMigrations()` y `listApplied()`, con tracking en tabla `_flexicms_migrations` (Payload usa su propio `migrations`).
+- Nuevo módulo `packages/db/src/migrate.ts` con `runMigrations()` y `listApplied()`, con tracking en tabla `_flexicms_migrations` (Payload usa su propio `migrations`).
 - `push` se implementa con la `ensureSchema()` propia (crea tablas/columnas/índices, dropea columnas obsoletas), no con `drizzle-kit push` como variante de Payload.

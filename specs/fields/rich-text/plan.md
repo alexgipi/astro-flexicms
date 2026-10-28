@@ -10,7 +10,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 - **Formato (R2)**: `RichTextDoc` en `packages/richtext/src/doc.ts` (exportado por `@flexicms/richtext/server`), con `isRichTextDoc`, `isEmptyDoc`, `docToPlainText` y `plainTextToDoc`. El vacío se persiste como `null`.
 - **Vocabulario (R2.3)**: verificado contra el schema real que monta el editor: `StarterKit` con `heading: false` + los nodos `h1`…`h6` del paquete. Los títulos son nodos, no `heading` + `attrs.level`.
-- **Persistencia (R3)**: JSONB en `src/lib/db/postgres.ts`; `castValue` pasa el valor tal cual y `emptyValue` es `null` (`src/lib/casting.ts`). Ninguna capa intermedia lo transforma.
+- **Persistencia (R3)**: JSONB en `packages/db/src/postgres.ts`; `castValue` pasa el valor tal cual y `emptyValue` es `null` (`src/lib/casting.ts`). Ninguna capa intermedia lo transforma.
 - **Editor (R5)**: `RichTextEditor.svelte` (Tiptap sobre Svelte 5) con toolbar configurable, menú flotante y `DragHandle`; `RichTextField.svelte` normaliza a `null` y avisa por `oninput`; `FieldRenderer` monta el campo y conecta el draft de `DocForm`, de donde sale el PATCH.
 - **Pruebas**: `packages/richtext/src/doc.test.ts` (16) + toolbar, `scripts/richtext-field-check.ts` (cableado del campo) y `scripts/richtext-field-local-api-test.ts` (ida y vuelta por la Local API). `pnpm test:richtext` encadena los checks de la app y la suite del paquete.
 
@@ -29,7 +29,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 ## Enfoque de implementación
 
 - **G4**: validar en servidor la forma mínima del documento (`type: 'doc'` y nodos conocidos) antes de persistir, y aplicar `required` sobre el `null` normalizado de R2.2. El cliente ya normaliza; la validación evita que un cliente arbitrario (API, import) cuele una string.
-- **G5**: replicar el caso de `array`/`blocks` en `src/lib/db/mongo.ts` (objeto nativo, sin transformación) y cubrirlo con el mismo script de la Local API.
+- **G5**: replicar el caso de `array`/`blocks` en `packages/db/src/mongo.ts` (objeto nativo, sin transformación) y cubrirlo con el mismo script de la Local API.
 - **G6**: nodo de bloque embebido que reutiliza el shape y el editor de `blocks` del Admin, en lugar de duplicar el render.
 - **G7**: `editor.features` decide qué extensiones entran en el schema; como el schema *es* el formato (R2.4), solo puede añadir nodos, nunca renombrar los de R2.3 sin migración.
 

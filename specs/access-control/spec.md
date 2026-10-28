@@ -12,7 +12,7 @@
 ### 1. Contrato de tipos — `access` en config (A)
 
 - **A1** Tipos nuevos en `src/lib/flexi/types.ts`:
-  - `AccessReturn = boolean | Where` (el `Where` de `src/lib/db/types.ts`), con soporte `Promise`.
+  - `AccessReturn = boolean | Where` (el `Where` de `packages/db/src/types.ts`), con soporte `Promise`.
   - `AccessRequest = { user: Record<string, unknown> | null; collection: Collection | Global; config: FlexiCmsConfig }`.
   - `CollectionAccess = { create?, read?, update?, delete?, admin?, unlock? }` — `AccessFunction = (args) => AccessReturn`.
   - `GlobalAccess = { read?, update? }`.

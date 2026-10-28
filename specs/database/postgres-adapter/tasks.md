@@ -7,18 +7,18 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 1 — Prioridad Alta (R1–R5)
 
-- [x] `pool` — `PoolConfig` en `postgresAdapter({ pool })` (`src/lib/db/postgres.ts`)
+- [x] `pool` — `PoolConfig` en `postgresAdapter({ pool })` (`packages/db/src/postgres.ts`)
 - [x] `idType` — `'serial' | 'uuid'` (default `uuid`) — columna ID generada según el tipo (`createTable`)
 - [x] `transactionOptions` — `transaction()` en el adapter con `isolationLevel`; `false` deshabilita (`postgresAdapter`)
 - [x] `push` — auto-sync en dev: `ensureSchema()` crea tablas + columnas + índices, dropea columnas obsoletas (`src/lib/collections.ts` + `listColumns`/`dropColumn`)
-- [x] Sistema de migraciones — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations` (`src/lib/db/migrate.ts`)
+- [x] Sistema de migraciones — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations` (`packages/db/src/migrate.ts`)
 - [ ] **G1** Cablear `migrationDir: string` en `PostgresAdapterOptions` y pasarlo a `runMigrations` (hoy solo en `MigrationOptions`)
 
 ### Archivos implicados
 
-- `src/lib/db/types.ts` (`idType` en `IDType`; interface `DatabaseAdapter`)
-- `src/lib/db/postgres.ts` (`PostgresAdapterOptions`, `createTable`, `transaction`)
-- `src/lib/db/migrate.ts` (`runMigrations`, `listApplied`)
+- `packages/db/src/types.ts` (`idType` en `IDType`; interface `DatabaseAdapter`)
+- `packages/db/src/postgres.ts` (`PostgresAdapterOptions`, `createTable`, `transaction`)
+- `packages/db/src/migrate.ts` (`runMigrations`, `listApplied`)
 - `src/lib/collections.ts` (`ensureSchema`)
 
 ## Fase 2 — Prioridad Media (futuro) (R6–R13 / prioridad media)
@@ -47,4 +47,4 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Notas de verificación
 
 - `flexicms.config.ts` usa `postgresAdapter({ pool, idType: 'uuid' })` y arranca con `ensureSchema`.
-- `postgresAdapter` en `src/lib/db/index.ts` re-exporta los adaptadores.
+- `postgresAdapter` en `packages/db/src/index.ts` re-exporta los adaptadores.

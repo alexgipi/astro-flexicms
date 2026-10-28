@@ -17,7 +17,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 2 — Persistencia (R3)
 
-- [x] Columna `JSONB` en postgres (`src/lib/db/postgres.ts`)
+- [x] Columna `JSONB` en postgres (`packages/db/src/postgres.ts`)
 - [x] Casting/serialización: el documento pasa sin transformar; `emptyValue` es `null`
 - [x] Ida y vuelta por la Local API (`scripts/richtext-field-local-api-test.ts`)
 - [ ] Objeto nativo en el adapter de MongoDB

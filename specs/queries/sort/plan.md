@@ -13,9 +13,9 @@ El sort de campo único ya funciona en REST:
   - lee `?sort=field` (asc) y `?sort=-field` (desc) vía `params.get('sort')`
   - `sort=-` → 400 `sort inválido`
   - sin `sort` → `{ field: 'createdAt', direction: 'desc' }`
-- Tipo: `ListOptions.sort?: { field: string; direction: 'asc' | 'desc' }[]` (`src/lib/db/types.ts`) — admite varias claves.
-- Postgres: `ORDER BY ${field} ASC|DESC` (`src/lib/db/postgres.ts:179-183`).
-- Mongo: `cursor.sort({ [field]: 1|-1 })` (`src/lib/db/mongo.ts:168-171`).
+- Tipo: `ListOptions.sort?: { field: string; direction: 'asc' | 'desc' }[]` (`packages/db/src/types.ts`) — admite varias claves.
+- Postgres: `ORDER BY ${field} ASC|DESC` (`packages/db/src/postgres.ts:179-183`).
+- Mongo: `cursor.sort({ [field]: 1|-1 })` (`packages/db/src/mongo.ts:168-171`).
 - Ambas BD tienen el default `createdAt DESC` también como fallback propio (además del de `parseQuery`).
 
 Confirma R1–R5. El parseo y la ordenación multi-clave confirman R6–R7; la validación de campos e índices confirman R8–R9.
@@ -30,7 +30,7 @@ Confirma R1–R5. El parseo y la ordenación multi-clave confirman R6–R7; la v
 
 ### B1 — `ListOptions.sort` como lista (G1)
 
-Cambiar el tipo en `src/lib/db/types.ts:47`:
+Cambiar el tipo en `packages/db/src/types.ts:47`:
 
 ```ts
 sort?: { field: string; direction: 'asc' | 'desc' }[];
@@ -38,9 +38,9 @@ sort?: { field: string; direction: 'asc' | 'desc' }[];
 
 Ajustar consumidores:
 - `src/pages/api/[col].ts` (`parseQuery` y default)
-- `src/lib/db/postgres.ts` (construir `ORDER BY a ASC, b DESC`)
-- `src/lib/db/mongo.ts` (construir objeto `{ a: 1, b: -1 }`)
-- `src/lib/db/migrate.ts:47` (actualizar su `sort` al array `[{ field: 'createdAt', direction: 'asc' }]`)
+- `packages/db/src/postgres.ts` (construir `ORDER BY a ASC, b DESC`)
+- `packages/db/src/mongo.ts` (construir objeto `{ a: 1, b: -1 }`)
+- `packages/db/src/migrate.ts:47` (actualizar su `sort` al array `[{ field: 'createdAt', direction: 'asc' }]`)
 
 ### B2 — Parseo multi-campo en `parseQuery` (G2)
 

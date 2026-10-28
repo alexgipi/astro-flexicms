@@ -7,14 +7,14 @@ Checklist de ejecución. **Implementado (Fase B).** Ver `plan.md` para el enfoqu
 
 ## Fase 1 — Tipos y validación
 
-- [x] `Operator` += `near`/`within`/`intersects` (`src/lib/db/types.ts`)
+- [x] `Operator` += `near`/`within`/`intersects` (`packages/db/src/types.ts`)
 - [x] `FieldFilter` += `near`/`within`/`intersects` + tipo `GeoJsonGeometry`
 - [x] Validación de operandos en `src/lib/geo-where.ts` (campo `point`, forma GeoJSON, rangos `lat`/`lng`, `maxDistance >= 0`, anillo de Polygon cerrado) → 400 claro
 - [x] Re-export de los nuevos tipos desde `src/lib/flexi/index.ts`
 
 ### Archivos implicados
 
-- `src/lib/db/types.ts`
+- `packages/db/src/types.ts`
 - `src/lib/geo-where.ts`
 - `src/lib/flexi/index.ts`
 
@@ -27,7 +27,7 @@ Checklist de ejecución. **Implementado (Fase B).** Ver `plan.md` para el enfoqu
 
 ### Archivos implicados
 
-- `src/lib/db/mongo.ts`
+- `packages/db/src/mongo.ts`
 - Migración de documentos existentes (script `scripts/migrate-point-geojson.ts`)
 
 ## Fase 3 — Postgres (haversine + bbox + JS)
@@ -39,7 +39,7 @@ Checklist de ejecución. **Implementado (Fase B).** Ver `plan.md` para el enfoqu
 
 ### Archivos implicados
 
-- `src/lib/db/postgres.ts`
+- `packages/db/src/postgres.ts`
 - `src/lib/geo-where.ts`
 
 ## Fase 4 — Integración API

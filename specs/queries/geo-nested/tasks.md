@@ -50,7 +50,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - `src/lib/geo-where.ts`
 - `src/lib/layout.ts` (fetch de candidatos usa `getAtPath`)
 
-## Fase 4 — Mongo storage GeoJSON anidado + índices (`src/lib/db/mongo.ts`)
+## Fase 4 — Mongo storage GeoJSON anidado + índices (`packages/db/src/mongo.ts`)
 
 - [x] `storedPoints`/`normalizePoint` recorren paths (por path del `flattenFieldPaths` con names) → convierten cada ocurrencia a GeoJSON (escritura) y a `[lng,lat]` (lectura).
 - [x] `ensureIndexes`: `2dsphere` sobre cada path dotted (respetando `field.index !== false`).
@@ -59,7 +59,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ### Archivos implicados
 
-- `src/lib/db/mongo.ts`
+- `packages/db/src/mongo.ts`
 
 ## Fase 5 — Verificación
 

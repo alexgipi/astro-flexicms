@@ -20,7 +20,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `defaultSlugify` documentado (NFD, diacríticos, `-`)
 - [x] Comprobación PATCH: flag ausente + `existing` no sobreescribe slug manual
 - [x] PATCH legacy con flag `null`/ausente mantiene autogeneración por default.
-- [x] `disableUnique`: sin índice `unique` (`schemaFields`) ni hint Admin (`toClientField`); al sincronizar se eliminan índices únicos simples legados (`src/lib/db/{postgres,mongo}.ts`, `scripts/versions-adapter-test.ts`)
+- [x] `disableUnique`: sin índice `unique` (`schemaFields`) ni hint Admin (`toClientField`); al sincronizar se eliminan índices únicos simples legados (`packages/db/src/{postgres,mongo}.ts`, `scripts/versions-adapter-test.ts`)
 
 ## Fase 3 — UI (requiere Fase UI de common)
 

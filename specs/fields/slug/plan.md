@@ -16,7 +16,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `slugify` configurable (`defaultSlugify` por defecto, `src/lib/slugify.ts`), con `data` y `req` opcional en args.
 - `slugify` serializado al Admin (`toClientField`) y rehidratado (`rehydrateFieldFunction`) → la regeneración del cliente usa la misma función.
 - `validateConfig`: `useAsSlug` existe y es string, `checkboxName` válido y sin colisión, `useAsSlug`/`slugify` solo en `type: 'slug'`.
-- Choque `unique` → error legible vía `src/lib/db/errors.ts`.
+- Choque `unique` → error legible vía `packages/db/src/errors.ts`.
 - `SlugField.svelte`: input (readonly con autogeneración activa) + checkbox + botón Regenerar.
 - `slugAutogenDefaults` inicializa el checkbox desde el flag de la fila raw antes del populate/strip de hidden fields; `false` se conserva y null/ausente se interpreta como default true.
 - `applySlugAutogenerate` en PATCH conserva sólo un `false` explícitamente persistido; un flag null/ausente de filas legacy aplica el default automático.

@@ -19,7 +19,7 @@ Hoy la Local API resuelve estos operadores: mongo los traduce a `$nearSphere`/`$
 
 ## Requisitos
 
-### R1 — Tipos (`src/lib/db/types.ts`)
+### R1 — Tipos (`packages/db/src/types.ts`)
 
 - Añadir a `Operator`: `'near' | 'within' | 'intersects'`.
 - Añadir a `FieldFilter`:
@@ -107,7 +107,7 @@ GET /api/posts?where={"location":{"intersects":{"type":"LineString","coordinates
 
 ## Criterios de aceptación (Definition of Done)
 
-- [x] `near`/`within`/`intersects` en `Operator` y `FieldFilter` (`src/lib/db/types.ts`).
+- [x] `near`/`within`/`intersects` en `Operator` y `FieldFilter` (`packages/db/src/types.ts`).
 - [x] Validación de operandos (forma GeoJSON, rangos, `maxDistance`, campo `point`) → 400 claro.
 - [x] Mongo: storage `point` a GeoJSON + índice `2dsphere` + `$nearSphere`/`$geoWithin`/`$geoIntersects`; API sigue en `[lng, lat]`.
 - [x] Postgres: `near` ordenado por distancia (ids ordenados + `array_position`); `within`/`intersects` con prefilter bbox + test JS y reescritura a `in`; paginación/count coherentes.

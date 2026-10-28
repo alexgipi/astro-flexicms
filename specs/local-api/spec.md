@@ -24,7 +24,7 @@
 - **L8** `showHiddenFields` — default `false`. `true` incluye los campos ocultos en el resultado (hoy `stripHiddenFields` en `src/lib/auth/fields.ts`).
 - **L9** `pagination: false` — en `find`, desactiva el cálculo de `totalDocs`/páginas (todavía aplica `limit`). Ver `../queries/pagination/spec.md`.
 - **L10** `disableErrors` — default `false`. Con `true`, no lanza: `findByID` devuelve `null`, `find` devuelve array de docs vacío.
-- **L11** `disableTransaction` — default `false`. Con `true` no inicializa transacción (el adapter la expone de forma opcional; `src/lib/db/types.ts`).
+- **L11** `disableTransaction` — default `false`. Con `true` no inicializa transacción (el adapter la expone de forma opcional; `packages/db/src/types.ts`).
 - **L12** `locale` / `fallbackLocale` — **Pendiente** (requiere i18n).
 - **L13** `overrideLock` — **Pendiente** (no existen document locks).
 
@@ -70,7 +70,7 @@
 ### 6. Pipeline y parity con REST
 
 - **L31** La Local API ejecuta **el mismo pipeline** que las rutas REST actuales (access, hooks de colección/global/campo, defaults, slug autogenerado, validación, casting, `parseWhere`, `populate`, `select`, paginación, auth fields).
-- **L32** Reutiliza los mismos componentes, sin duplicarlos: `buildAccessRequest`/`resolveAccess` (`src/lib/access/resolve-access.ts`), `createHookContext`/`buildHookRequest` (`src/lib/hooks/context.ts`), `runFieldHooks` (`src/lib/hooks/fields.ts`), `parseWhere`/`resolveNestedWhere`, `parseSelect`/`parsePopulate`/`resolveSelectColumns` (`src/lib/select.ts`), `paginationMeta` (`src/lib/pagination.ts`), `buildRecord`/`buildPatch` (`src/lib/casting.ts`), DB adapter (`src/lib/db/types.ts`).
+- **L32** Reutiliza los mismos componentes, sin duplicarlos: `buildAccessRequest`/`resolveAccess` (`src/lib/access/resolve-access.ts`), `createHookContext`/`buildHookRequest` (`src/lib/hooks/context.ts`), `runFieldHooks` (`src/lib/hooks/fields.ts`), `parseWhere`/`resolveNestedWhere`, `parseSelect`/`parsePopulate`/`resolveSelectColumns` (`src/lib/select.ts`), `paginationMeta` (`src/lib/pagination.ts`), `buildRecord`/`buildPatch` (`src/lib/casting.ts`), DB adapter (`packages/db/src/types.ts`).
 - **L33** Las rutas REST se refactorizan para delegar en la Local API y conservar exactamente el contrato HTTP actual (`../rest-api/spec.md`): envolturas `{ message, doc }`, `{ docs, errors }`, errores `{ errors: [...] }`. La Local API es la capa subyacente; REST es el adaptador HTTP sobre ella.
 - **L34** Esta capa desbloquea `../fields/join/plan.md` (G2: "capa de queries/read reutilizable") y las operaciones internas de `../queries/*`.
 - **L34.1** Opción común `joins` en `find`/`findByID`/`findGlobal` (fields/join R5): `JoinsOptions = false | Record<field, {limit?, where?, sort?, count?}>`; cada join devuelve `{docs, hasNextPage}` (+`totalDocs` con `count`). `skipJoins` interno corta la recursión entre joins.

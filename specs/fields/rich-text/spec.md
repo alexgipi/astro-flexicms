@@ -50,7 +50,7 @@ interface RichTextField extends FieldBase {
 
 ### R3 — Persistencia
 
-- **R3.1** PostgreSQL mapea el campo a **JSONB** (`src/lib/db/postgres.ts`).
+- **R3.1** PostgreSQL mapea el campo a **JSONB** (`packages/db/src/postgres.ts`).
 - **R3.2** Casting: `castValue` devuelve el valor tal cual y `emptyValue` es `null` (`src/lib/casting.ts`). Ninguna capa intermedia (Local API, `buildRecord`/`buildPatch`, `JSON.stringify` del body del PATCH) transforma el documento.
 - **R3.3** Ida y vuelta: lo que sale de `find`/`findByID` es el mismo objeto que se guardó, listo para volver a montarse en el editor. Un documento que no se envía no aparece en la fila.
 - **R3.4** **Pendiente**: MongoDB no tiene caso `richText` en su adapter, a diferencia de `array`/`blocks`.

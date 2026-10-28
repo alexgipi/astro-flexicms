@@ -9,13 +9,13 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 
 ### Bloque A — Tipos `Where` / `Operators`
 
-- `Operator`, `FieldValue`, `FieldFilter` y `Where` recursivo con `and`/`or` en `src/lib/db/types.ts`, junto a `ListOptions` (no en archivo separado). `ListOptions.where` acepta operadores y shorthand (`FieldValue` / `FieldValue[]`).
+- `Operator`, `FieldValue`, `FieldFilter` y `Where` recursivo con `and`/`or` en `packages/db/src/types.ts`, junto a `ListOptions` (no en archivo separado). `ListOptions.where` acepta operadores y shorthand (`FieldValue` / `FieldValue[]`).
 - Re-export de `Where`/`Operator` desde `src/lib/flexi/index.ts` (como `DatabaseAdapter` y `ListOptions`).
 
 ### Bloque B — Operadores en los adaptadores
 
-- Postgres: `buildWhere`, `buildOperator`, `buildGroup` en `src/lib/db/postgres.ts`.
-- Mongo: `buildFilter`, `mongoOperator`, `toFilterCondition` en `src/lib/db/mongo.ts`.
+- Postgres: `buildWhere`, `buildOperator`, `buildGroup` en `packages/db/src/postgres.ts`.
+- Mongo: `buildFilter`, `mongoOperator`, `toFilterCondition` en `packages/db/src/mongo.ts`.
 - `all` solo Mongo (Postgres lanza error explícito). `null` → `IS NULL` en Postgres, igualdad con `null` en Mongo.
 - Shorthand retrocompat mapea a `equals`/`in`.
 

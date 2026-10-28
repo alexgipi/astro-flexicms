@@ -13,7 +13,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - La configuración demo declara explícitamente el acceso público de lectura donde corresponde.
 - Ya existe la infraestructura que el access reutiliza:
   - `locals.user`/`locals.strategy`/`locals.sid` resueltos por `src/middleware.ts` (`resolveRequestUser`, `src/lib/auth/strategies.ts`).
-  - `Where`/`FieldFilter`/`Operator` (`src/lib/db/types.ts`), `parseWhere` (`src/lib/parse-where.ts`), `resolveNestedWhere` (`src/lib/nested-where.ts`).
+  - `Where`/`FieldFilter`/`Operator` (`packages/db/src/types.ts`), `parseWhere` (`src/lib/parse-where.ts`), `resolveNestedWhere` (`src/lib/nested-where.ts`).
   - `stripHiddenFields`/`hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts:248`) para el pipeline de campos.
   - Rutas a instrumentar: `src/pages/api/[col].ts`, `api/[col]/[id].ts`, `api/[col]/count.ts`, `api/[col]/[id]/duplicate.ts`, `api/globals/[global].ts`, `api/[col]/unlock.ts` (vía `unlockOperation` en `src/lib/auth/operations.ts`).
 - `flexicms.config.ts` no define `access` → aplicar el default `Boolean(user)` (B1) volvería todo login-required (breaking).

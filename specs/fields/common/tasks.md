@@ -14,7 +14,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `src/lib/flexi/index.ts` (re-export, si aplica)
 - [x] `src/lib/casting.ts` (casos `upload`/`checkbox`/`date`/`relationship`)
 - [x] `src/lib/populate.ts`, `src/lib/nested-where.ts`, `src/lib/collections.ts` (`type === 'relationship'`)
-- [x] `src/lib/db/postgres.ts` y `src/lib/db/mongo.ts` (mapping `upload`, `checkbox`, `date`, `relationship`)
+- [x] `packages/db/src/postgres.ts` y `packages/db/src/mongo.ts` (mapping `upload`, `checkbox`, `date`, `relationship`)
 - [x] `src/lib/search.ts`, `src/lib/slug.ts` (flag), `src/lib/auth/{fields,sessions}.ts`, `src/components/admin/{GlobalView,DocForm,CollectionView}.svelte`
 - [x] `flexicms.config.ts` (ejemplos `checkbox`, `relationship`, `upload`)
 - [x] `specs/queries/depth/spec.md` (ejemplo `type: 'relation'` → `'relationship'`)

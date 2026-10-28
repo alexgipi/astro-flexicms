@@ -7,7 +7,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Bloque A — Tipos `Where` / `Operators` (R1–R3)
 
-- [x] Definir tipo `Operator` y `Where` en `src/lib/db/types.ts` — junto a `ListOptions`, no en archivo separado
+- [x] Definir tipo `Operator` y `Where` en `packages/db/src/types.ts` — junto a `ListOptions`, no en archivo separado
 - [x] Tipar `ListOptions.where?: Where` — acepta operadores y shorthand (`FieldValue` / `FieldValue[]`)
 - [x] Re-exportar `Where` y `Operator` desde `src/lib/flexi/index.ts` — como ya hace con `DatabaseAdapter` y `ListOptions`
 
@@ -30,9 +30,9 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ### Archivos implicados
 
-- `src/lib/db/postgres.ts` (`buildWhere`, `buildOperator`, `buildGroup`)
-- `src/lib/db/mongo.ts` (`buildFilter`, `mongoOperator`, `toFilterCondition`)
-- `src/lib/db/types.ts` (`Operator`, `FieldFilter`, `Where`; `DatabaseAdapter.list` / `count` aceptan `Where`)
+- `packages/db/src/postgres.ts` (`buildWhere`, `buildOperator`, `buildGroup`)
+- `packages/db/src/mongo.ts` (`buildFilter`, `mongoOperator`, `toFilterCondition`)
+- `packages/db/src/types.ts` (`Operator`, `FieldFilter`, `Where`; `DatabaseAdapter.list` / `count` aceptan `Where`)
 
 ## Bloque C — Parser REST de entrada (R18–R20)
 

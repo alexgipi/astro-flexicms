@@ -10,7 +10,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `src/lib/local-api/` expone `getFlexicms()`/`createFlexicms()` y la instancia `flexicms`; `req.flexicms` está disponible en hooks/access.
 - `create`, `update`, `delete`, `duplicate`, lecturas, globals y auth están implementados en la Local API; las rutas REST delegan en sus operaciones y conservan su contrato HTTP.
 - Uploads implementados: `CreateOptions`/`UpdateOptions` aceptan `file`/`filePath`, hay storage local, serving protegido y `removeUploadFile`. Ver `../upload/spec.md`.
-- `src/lib/db/types.ts` expone `distinct?` (L18) como capacidad opcional del adapter; ambos adaptadores lo implementan. Locale/i18n y locks siguen fuera del baseline.
+- `packages/db/src/types.ts` expone `distinct?` (L18) como capacidad opcional del adapter; ambos adaptadores lo implementan. Locale/i18n y locks siguen fuera del baseline.
 - Verificación implementada según `tasks.md`: `scripts/local-api-test.ts` 127/127; suites Versions separadas en `scripts/versions-api-test.ts`/`versions-drafts-test.ts`, más joins/uploads/REST HTTP y typecheck/build.
 
 ## Brechas frente al contrato
