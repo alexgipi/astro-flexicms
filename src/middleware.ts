@@ -1,10 +1,12 @@
 import { defineMiddleware } from 'astro/middleware';
 import flexicmsConfig from '../flexicms.config';
-import { getAdminUserCollection, getCollection, getDb } from '@flexicms/core/collections';
+import { getAdminUserCollection, getCollection, getDb, setFlexicmsConfig } from '@flexicms/core/collections';
 import { resolveRequestUser } from '@flexicms/core/auth/strategies';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
+
+setFlexicmsConfig(flexicmsConfig);
 
 function applyCors(response: Response, request: Request): Response {
 	const origin = request.headers.get('origin');

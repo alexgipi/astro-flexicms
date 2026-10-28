@@ -1,4 +1,6 @@
-import flexicmsConfig from './flexicms.config';
+import defaultConfig from './flexicms.config';
+let flexicmsConfig: FlexiCmsConfig = defaultConfig;
+export function setFlexicmsConfig(cfg: FlexiCmsConfig) { flexicmsConfig = cfg; }
 import type { Collection, CollectionField, FlexiCmsConfig, Global } from './flexi';
 import {
 	getCollection as getCollectionFromConfig,

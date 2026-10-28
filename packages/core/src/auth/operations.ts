@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { APIContext } from 'astro';
-import flexicmsConfig from '../flexicms.config';
+import { flexicmsConfig } from '../collections';
 import type { Collection, CollectionAuthHookArgs, HookContext } from '../flexi/types';
 import { getDb } from '../collections';
 import { normalizeAuth, stripHiddenFields } from './fields';

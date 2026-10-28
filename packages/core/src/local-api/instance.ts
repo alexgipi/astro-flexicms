@@ -1,4 +1,4 @@
-import flexicmsConfig from '../flexicms.config';
+import { flexicmsConfig } from '../collections';
 import type { FlexiCmsConfig } from '../flexi/types';
 import { ensureSchema as ensureSchemaFor } from '../collections';
 import { sendEmail as sendEmailWithConfig } from '../auth/email';
