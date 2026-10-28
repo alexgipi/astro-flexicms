@@ -90,6 +90,9 @@ importers:
         specifier: ^4.3.3
         version: 4.3.3
     devDependencies:
+      '@flexicms/astro':
+        specifier: workspace:*
+        version: link:packages/astro
       '@flexicms/core':
         specifier: workspace:*
         version: link:packages/core
@@ -124,6 +127,12 @@ importers:
       sharp:
         specifier: ^0.35.4
         version: 0.35.4(@types/node@26.4.1)
+
+  packages/astro:
+    dependencies:
+      astro:
+        specifier: ^7.3.1
+        version: 7.3.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)(@types/node@26.4.1)(jiti@2.7.0)(tsx@4.23.13)
 
   packages/core: {}
 
