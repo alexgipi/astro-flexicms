@@ -11,7 +11,7 @@ export default function flexicmsIntegration(): AstroIntegration {
           prerender: false,
         });
         injectRoute({
-          pattern: '/hello',
+          pattern: '/admin/hello',
           entrypoint: new URL('./routes/hello.astro', import.meta.url),
           prerender: false,
         });
