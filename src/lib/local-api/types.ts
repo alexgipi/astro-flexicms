@@ -1,5 +1,5 @@
 import type { EmailMessage, FlexiCmsConfig, HookContext, UploadFileInput } from '../flexi/types';
-import type { PopulateType, SelectType, SortKey, Where } from '../db';
+import type { PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
 
 /** Documento plano devuelto por la Local API (id + campos persistidos). */

@@ -1,4 +1,4 @@
-import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, SortKey, Where } from '../db';
+import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { FlexiCms } from '../local-api/types';
 import type {
 	BaseOperationArgs,

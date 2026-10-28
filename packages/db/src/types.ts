@@ -1,3 +1,4 @@
+import type { GeoPoint, GeoJsonPoint, GeoJsonLineString, GeoJsonPolygon, GeoJsonGeometry, GeoCenter, GeoBounds } from '@flexicms/core/geo';
 import type { CollectionField } from '../../../src/lib/flexi/types';
 
 export type IDType = 'serial' | 'uuid';
@@ -22,15 +23,7 @@ export type Operator =
 export type FieldValue = string | number | boolean | Date | null;
 
 /** `[lng, lat]` — índice 0 = longitud (constante del campo `point`, punto/spec R4). */
-export type GeoPoint = [number, number];
-
-export type GeoJsonPoint = { type: 'Point'; coordinates: GeoPoint };
-export type GeoJsonLineString = { type: 'LineString'; coordinates: GeoPoint[] };
-export type GeoJsonPolygon = { type: 'Polygon'; coordinates: GeoPoint[][] };
-export type GeoJsonGeometry = GeoJsonPoint | GeoJsonLineString | GeoJsonPolygon;
-
-/** Centro de `near`: `[lng, lat]`, `{lon,lat}`/`{lng,lat}` o GeoJSON `Point`. */
-export type GeoCenter = GeoPoint | { lon: number; lat: number } | { lng: number; lat: number } | GeoJsonPoint;
+export type { GeoPoint, GeoJsonPoint, GeoJsonLineString, GeoJsonPolygon, GeoJsonGeometry, GeoCenter } from '@flexicms/core/geo';
 
 export interface NearOperand {
 	point: GeoCenter;
@@ -88,12 +81,7 @@ export interface NearSort {
 	ids?: (string | number)[];
 }
 
-export interface GeoBounds {
-	minLng: number;
-	maxLng: number;
-	minLat: number;
-	maxLat: number;
-}
+export type { GeoBounds } from '@flexicms/core/geo';
 
 export interface GeoCandidate {
 	id: string | number;

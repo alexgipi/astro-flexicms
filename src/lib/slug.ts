@@ -82,7 +82,7 @@ export interface SlugGenerateOptions {
  * - flag `true` → `data[slug] = slugify(data[useAsSlug] ?? existing[useAsSlug])`;
  * - flag `false` → respeta el valor aportado o el almacenado (no toca).
  * Sin dedupe: si choca con un `unique`, la violación de constraint se traduce
- * a un error legible vía `src/lib/db/errors.ts` (respondDbError).
+ * a un error legible vía `packages/db/src/errors.ts` (respondDbError).
  */
 export function applySlugAutogenerate(
 	collection: Collection,

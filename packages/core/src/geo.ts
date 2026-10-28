@@ -1,4 +1,11 @@
-import type { GeoBounds, GeoJsonGeometry, GeoPoint } from '../../../src/lib/db';
+export type GeoPoint = [number, number];
+export type GeoJsonPoint = { type: 'Point'; coordinates: GeoPoint };
+export type GeoJsonLineString = { type: 'LineString'; coordinates: GeoPoint[] };
+export type GeoJsonPolygon = { type: 'Polygon'; coordinates: GeoPoint[][] };
+export type GeoJsonGeometry = GeoJsonPoint | GeoJsonLineString | GeoJsonPolygon;
+export type GeoCenter = GeoPoint | { lon: number; lat: number } | { lng: number; lat: number } | GeoJsonPoint;
+export interface GeoBounds { minLng: number; maxLng: number; minLat: number; maxLat: number; }
+
 
 /**
  * Algoritmos geo puros para los operadores `near`/`within`/`intersects`
