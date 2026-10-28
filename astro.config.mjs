@@ -4,6 +4,7 @@ import node from '@astrojs/node';
 import svelte from '@astrojs/svelte';
 
 import tailwindcss from '@tailwindcss/vite';
+import { flexicmsImportMapPlugin } from './src/lib/import-map/vite-plugin';
 
 // https://astro.build/config
 export default defineConfig({
@@ -17,6 +18,6 @@ export default defineConfig({
   security: { checkOrigin: false },
 
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), flexicmsImportMapPlugin(process.cwd())],
   },
 });

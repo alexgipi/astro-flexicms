@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "tsx scripts/generate-import-map.ts && astro build",
     "preview": "astro preview",
     "astro": "astro",
     "db:migrate-timestamps": "tsx scripts/migrate-timestamps.ts",
