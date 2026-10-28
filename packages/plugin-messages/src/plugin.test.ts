@@ -59,6 +59,47 @@ test('la validación normal informa si la colección users no está configurada'
 	assert.ok(errors.some((error) => error.includes("'relationTo' apunta a la colección inexistente 'users'")));
 });
 
+test('permite renombrar la colección creada con slugMap.messages', () => {
+	const input = makeConfig();
+	const effective = defineConfig({ ...input, plugins: [messagesPlugin({ slugMap: { messages: 'mensajes' } })] });
+	const messages = effective.collections.find((collection) => collection.slug === 'mensajes');
+
+	assert.ok(messages);
+	assert.equal(messages.label, 'Messages');
+	assert.deepEqual(messages.fields, [
+		{ name: 'sender', type: 'relationship', relationTo: 'users' },
+		{ name: 'receiver', type: 'relationship', relationTo: 'users' },
+		{ name: 'content', type: 'textarea' },
+	]);
+	assert.deepEqual(effective.collections.map(({ slug }) => slug), ['users', 'pages', 'mensajes']);
+});
+
+test('permite apuntar sender/receiver a otra colección existente con usersSlug', () => {
+	const input = makeConfig();
+	const effective = defineConfig({ ...input, plugins: [messagesPlugin({ usersSlug: 'staff' })] });
+	const messages = effective.collections.find((collection) => collection.slug === 'messages');
+
+	assert.ok(messages);
+	assert.deepEqual(messages.fields, [
+		{ name: 'sender', type: 'relationship', relationTo: 'staff' },
+		{ name: 'receiver', type: 'relationship', relationTo: 'staff' },
+		{ name: 'content', type: 'textarea' },
+	]);
+});
+
+test('falla explícitamente si ya existe el slug mapeado', () => {
+	const input: FlexiCmsConfig = {
+		...makeConfig(),
+		collections: [...makeConfig().collections, { slug: 'mensajes', label: 'Custom messages', fields: [] }],
+	};
+
+	assert.throws(
+		() => defineConfig({ ...input, plugins: [messagesPlugin({ slugMap: { messages: 'mensajes' } })] }),
+		/\[flexicms:plugin-messages\] La colección 'mensajes' ya existe/,
+	);
+	assert.equal(input.collections.filter((collection) => collection.slug === 'mensajes').length, 1);
+});
+
 test('falla explícitamente si ya existe el slug messages', () => {
 	const input: FlexiCmsConfig = {
 		...makeConfig(),
