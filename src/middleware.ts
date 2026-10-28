@@ -55,7 +55,7 @@ function isPublicAdminPath(pathname: string): boolean {
 }
 
 function isApiPath(pathname: string): boolean {
-	return pathname === '/api' || pathname.startsWith('/api/') || pathname === '/api2' || pathname.startsWith('/api2/');
+	return pathname === '/api' || pathname.startsWith('/api/');
 }
 
 function isWebsiteInternalPath(pathname: string): boolean {
