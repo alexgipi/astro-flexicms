@@ -10,6 +10,11 @@ export default function flexicmsIntegration(): AstroIntegration {
           entrypoint: new URL('./routes/health.ts', import.meta.url),
           prerender: false,
         });
+        injectRoute({
+          pattern: '/hello',
+          entrypoint: new URL('./routes/hello.astro', import.meta.url),
+          prerender: false,
+        });
       },
     },
   };
