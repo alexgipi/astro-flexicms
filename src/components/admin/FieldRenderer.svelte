@@ -23,7 +23,7 @@
 	import VariantOptionsField from './VariantOptionsField.svelte';
 	import UIField from './UIField.svelte';
 	import SlugField from './SlugField.svelte';
-	import { fieldComponentRegistry } from '../../fieldComponentRegistry'
+	import { importMap } from '../../../importMap.js'
 
 	interface Props {
 		field: FormFieldMeta;
@@ -114,7 +114,7 @@
 
 	let CustomComponent = $derived(
       field?.components?.Field
-        ? fieldComponentRegistry[field.components.Field]
+        ? (importMap as Record<string, any>)[field.components.Field]
         : undefined
     );
 
@@ -200,6 +200,24 @@
 		{/if}
 	{:else if field.type === 'ui'}
 		<UIField {field} {data} />
+	{:else}
+	{#each (Array.isArray(field?.components?.beforeInput) ? field.components.beforeInput : field?.components?.beforeInput ? [field.components.beforeInput] : []) as ref}
+		<svelte:component this={(importMap as Record<string, any>)[ref]} {field} {path} {value} {initialValue} {data} {sibling} {errors} {mode} {id} {disabled} oninput={(p, v) => emit(v)} />
+	{/each}
+	{#if CustomComponent}
+		<CustomComponent
+			{field}
+			{path}
+			{value}
+			{initialValue}
+			{data}
+			{sibling}
+			{errors}
+			{mode}
+			{id}
+			{disabled}
+			oninput={(p, v) => emit(v)}
+		/>
 	{:else}
 	<div class="fr">
 		<FieldWrapper
@@ -512,6 +530,10 @@
 			{/if}
 		</FieldWrapper>
 	</div>
+	{/if}
+	{#each (Array.isArray(field?.components?.afterInput) ? field.components.afterInput : field?.components?.afterInput ? [field.components.afterInput] : []) as ref}
+		<svelte:component this={(importMap as Record<string, any>)[ref]} {field} {path} {value} {initialValue} {data} {sibling} {errors} {mode} {id} {disabled} oninput={(p, v) => emit(v)} />
+	{/each}
 	{/if}
 {/if}
 

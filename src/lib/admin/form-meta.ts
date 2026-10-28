@@ -50,7 +50,11 @@ export interface FormFieldMeta {
 	/** Link HTTPS dinámico definido por el UI field. */
 	link?: UIFieldLink;
 	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
-	components?: { Field?: string };
+	components?: {
+		Field?: string;
+		beforeInput?: string | string[];
+		afterInput?: string | string[];
+	};
 	/** R5 (text/textarea). */
 	minLength?: number;
 	maxLength?: number;
