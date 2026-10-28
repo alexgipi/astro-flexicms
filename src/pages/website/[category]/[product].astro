@@ -4,7 +4,7 @@ import Header from "../../../components/website/Header.svelte";
 import AnnouncementBar from "../../../components/website/AnnouncementBar.svelte";
 import Footer from "../../../components/website/Footer.svelte";
 import flexicmsConfig from "../../../../flexicms.config";
-import { categories, products } from "@flexicms/core/website/catalog";
+import { categories, products } from "../../../lib/website/catalog";
 
 const { category: categorySlug, product: productSlug } = Astro.params;
 const category = categories.find(({ slug }) => slug === categorySlug);
