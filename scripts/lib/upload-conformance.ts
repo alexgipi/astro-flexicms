@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 
-import type { Collection, FlexiCmsConfig, UploadFileInput } from '../../src/lib/flexi';
-import type { FlexiCms } from '../../src/lib/local-api';
-import type { Document, UpdateResult } from '../../src/lib/local-api';
-import { serveUploadFile } from '../../src/lib/uploads/endpoint';
-import { externalURLAdapter, readUpload, removeUpload } from '../../src/lib/uploads/runtime';
+import type { Collection, FlexiCmsConfig, UploadFileInput } from '@flexicms/core/flexi';
+import type { FlexiCms } from '@flexicms/core/local-api';
+import type { Document, UpdateResult } from '@flexicms/core/local-api';
+import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
+import { externalURLAdapter, readUpload, removeUpload } from '@flexicms/core/uploads/runtime';
 
 export interface UploadConformanceFixture {
 	label: string;

@@ -3,8 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import type { FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '../src/lib/flexi';
-import { createFlexicms } from '../src/lib/local-api';
+import type { FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '@flexicms/core/flexi';
+import { createFlexicms } from '@flexicms/core/local-api';
 import { MemoryDatabase } from './lib/memory-db';
 import { runUploadConformance, type UploadConformanceResult } from './lib/upload-conformance';
 

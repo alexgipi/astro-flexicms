@@ -1,5 +1,5 @@
-import type { Collection, CollectionField, FieldHookArgs, FlexiCmsConfig } from '../src/lib/flexi/types';
-import { runFieldHooks } from '../src/lib/hooks/fields';
+import type { Collection, CollectionField, FieldHookArgs, FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { runFieldHooks } from '@flexicms/core/hooks/fields';
 
 let passed = 0;
 let failed = 0;

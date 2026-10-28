@@ -24,4 +24,4 @@ pnpm-debug.log*
 .idea/
 
 # upload folder
-uploads/
+/uploads/

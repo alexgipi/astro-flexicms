@@ -1,5 +1,5 @@
-import type { Collection } from '../lib/flexi/types';
-import { prepareVariant } from '../lib/commerce/product-variations';
+import type { Collection } from '@flexicms/core/flexi/types';
+import { prepareVariant } from '@flexicms/core/commerce/product-variations';
 
 const validateEuroCents = (value: unknown): true | string => {
 	if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return true;

@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { APIRoute } from 'astro';
-import { jsonError } from '../../../lib/api/errors';
-import { ensureSchema, getDb } from '../../../lib/collections';
-import { getFlexicms } from '../../../lib/local-api';
+import { jsonError } from '@flexicms/core/api/errors';
+import { ensureSchema, getDb } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
 
 export const prerender = false;
 

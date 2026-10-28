@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '../../lib/admin/field-form';
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
-	import type { VariantOptionGroupsBootstrap } from '../../lib/commerce/variant-option-groups';
+	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '@flexicms/core/admin/field-form';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
+	import type { VariantOptionGroupsBootstrap } from '@flexicms/core/commerce/variant-option-groups';
 	import FieldWrapper from './FieldWrapper.svelte';
 	import TextField from './TextField.svelte';
 	import SelectField from './SelectField.svelte';

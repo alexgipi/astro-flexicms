@@ -2,7 +2,7 @@ import {
   defineConfig,
   addLocalesToRequestFromData,
   headersWithCors,
-} from "./src/lib/flexi";
+} from "@flexicms/core/flexi";
 import { postgresAdapter } from "@flexicms/db";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";

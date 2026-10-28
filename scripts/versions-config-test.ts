@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import config from '../flexicms.config';
 import type { DatabaseAdapter } from '@flexicms/db';
-import { ensureSchema } from '../src/lib/collections';
+import { ensureSchema } from '@flexicms/core/collections';
 import { mongoAdapter } from '@flexicms/db/mongo';
 import { postgresAdapter } from '@flexicms/db/postgres';
-import { validateConfig } from '../src/lib/flexi/config-helpers';
-import type { FlexiCmsConfig } from '../src/lib/flexi/types';
-import { normalizeVersionsConfig } from '../src/lib/versions/config';
-import { injectDraftStatusField } from '../src/lib/versions/status';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
+import { injectDraftStatusField } from '@flexicms/core/versions/status';
 
 const base = {
 	name: 'Versions test',

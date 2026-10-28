@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 
-import type { FlexiCmsConfig } from '../src/lib/flexi';
-import { buildJoinCreatePrefill } from '../src/lib/admin/join-create-prefill';
-import { formatDraftValue, serializeDraftValue } from '../src/lib/admin/field-form';
-import { getCollection as getRawCollection, validateConfig } from '../src/lib/flexi/config-helpers';
-import { createFlexicms } from '../src/lib/local-api';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi';
+import { buildJoinCreatePrefill } from '@flexicms/core/admin/join-create-prefill';
+import { formatDraftValue, serializeDraftValue } from '@flexicms/core/admin/field-form';
+import { getCollection as getRawCollection, validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { createFlexicms } from '@flexicms/core/local-api';
 import { MemoryDatabase } from './lib/memory-db';
 import media from '../src/collections/media';
 import products from '../src/collections/products';

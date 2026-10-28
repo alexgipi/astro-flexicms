@@ -10,8 +10,8 @@ import {
 	defaultVersionComparisonID,
 	isUnchangedPublished,
 	shouldScheduleAutosave,
-} from '../src/lib/versions/admin-state';
-import { validationFieldErrorsFromResponse } from '../src/lib/admin/field-form';
+} from '@flexicms/core/versions/admin-state';
+import { validationFieldErrorsFromResponse } from '@flexicms/core/admin/field-form';
 
 const component = readFileSync('./src/components/admin/VersionDiff.svelte', 'utf8');
 const serverOutput = compile(component, { filename: 'VersionDiff.svelte', generate: 'server' }).js.code;

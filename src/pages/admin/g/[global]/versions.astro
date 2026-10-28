@@ -1,11 +1,11 @@
 ---
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import { getGlobal, getDb, ensureSchema } from '../../../../lib/collections';
+import { getGlobal, getDb, ensureSchema } from '@flexicms/core/collections';
 import flexicmsConfig from '../../../../../flexicms.config';
-import { getFlexicms } from '../../../../lib/local-api';
-import { buildAccessRequest, resolveAccess } from '../../../../lib/access';
-import type { VersionDocument } from '../../../../lib/local-api/types';
-import { adminVersionStatusLabels, currentDraftVersionID } from '../../../../lib/versions/admin-state';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import type { VersionDocument } from '@flexicms/core/local-api/types';
+import { adminVersionStatusLabels, currentDraftVersionID } from '@flexicms/core/versions/admin-state';
 
 const { global: slug = '' } = Astro.params;
 const global = getGlobal(slug);

@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { rowKey } from '../../lib/admin/path';
-	import { effectiveFields, formatDraftValue } from '../../lib/admin/field-form';
-	import { rehydrateFieldFunction } from '../../lib/flexi/field-functions';
-	import type { SerializedFieldFunction } from '../../lib/flexi/field-functions';
-	import type { FormFieldMeta, FormBlocksMeta } from '../../lib/admin/form-meta';
-	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
-	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
+	import { rowKey } from '@flexicms/core/admin/path';
+	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
+	import { rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
+	import type { SerializedFieldFunction } from '@flexicms/core/flexi/field-functions';
+	import type { FormFieldMeta, FormBlocksMeta } from '@flexicms/core/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {

@@ -1,15 +1,15 @@
 import flexicmsConfig from '../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import { getGlobal } from '../../../lib/collections';
-import { getFlexicms } from '../../../lib/local-api';
-import { handleLocalError } from '../../../lib/local-api/errors';
-import { parsePopulate, parseSelect } from '../../../lib/select';
-import { parseJoins } from '../../../lib/parse-joins';
-import { jsonError } from '../../../lib/api/errors';
-import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
-import { isJsonBody, overrideSearchParams, wantsGetOverride } from '../../../lib/api/method-override';
-import { createHookContext } from '../../../lib/hooks/context';
-import { parseAutosaveRevision, parseBooleanQueryParam } from '../../../lib/versions/rest';
+import { getGlobal } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { parsePopulate, parseSelect } from '@flexicms/core/select';
+import { parseJoins } from '@flexicms/core/parse-joins';
+import { jsonError } from '@flexicms/core/api/errors';
+import { tryDispatchCustom } from '@flexicms/core/api/custom-endpoints';
+import { isJsonBody, overrideSearchParams, wantsGetOverride } from '@flexicms/core/api/method-override';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 
 export const prerender = false;
 

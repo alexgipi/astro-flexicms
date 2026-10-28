@@ -5,19 +5,19 @@
 		compareJSON,
 		projectModifiedJSON,
 		type JsonValue,
-	} from '../../lib/versions/compare';
+	} from '@flexicms/core/versions/compare';
 	import {
 		buildVersionLineDiff,
 		modifiedOnlyRows,
 		type VersionDiffRow,
-	} from '../../lib/versions/line-diff';
+	} from '@flexicms/core/versions/line-diff';
 	import {
 		adminVersionStatusLabels,
 		buildVersionComparisonOptions,
 		currentDraftVersionID,
 		sortAdminVersions,
 		type AdminVersionComparisonRecord,
-	} from '../../lib/versions/admin-state';
+	} from '@flexicms/core/versions/admin-state';
 
 	type VersionItem = {
 		id: string;

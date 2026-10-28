@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
 import flexicmsConfig from '../../../../flexicms.config';
-import { createHookContext } from '../../../lib/hooks/context';
-import { getFlexicms } from '../../../lib/local-api';
-import { handleLocalError } from '../../../lib/local-api/errors';
-import { jsonError } from '../../../lib/api/errors';
-import { loadVariantOptionGroups } from '../../../lib/commerce/variant-option-groups';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { jsonError } from '@flexicms/core/api/errors';
+import { loadVariantOptionGroups } from '@flexicms/core/commerce/variant-option-groups';
 
 export const prerender = false;
 

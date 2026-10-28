@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import UploadRequiredField from './UploadRequiredField.svelte';
-	import { serializeRequiredCreateFields, requiredFieldBlockReason } from '../../lib/admin/upload-required-fields';
+	import { serializeRequiredCreateFields, requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
 
 	interface Target {
 		slug: string;

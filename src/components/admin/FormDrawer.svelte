@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import DocForm from './DocForm.svelte';
-	import type { FormDrawerOpenRequest, FormDrawerRequest, RelatedFormResponse } from '../../lib/admin/form-drawer';
+	import type { FormDrawerOpenRequest, FormDrawerRequest, RelatedFormResponse } from '@flexicms/core/admin/form-drawer';
 
 	let { request, onClose }: { request: FormDrawerOpenRequest | null; onClose: () => void } = $props();
 

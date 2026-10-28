@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
-import { buildSortableOptions } from '../src/lib/admin/sortable';
+import { buildSortableOptions } from '@flexicms/core/admin/sortable';
 
 const source = readFileSync('./src/components/admin/RelationshipField.svelte', 'utf8');
 compile(source, { filename: 'RelationshipField.svelte', generate: 'server' });

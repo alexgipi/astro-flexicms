@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import type Stripe from 'stripe';
 
-import type { Collection, CollectionField, CollectionHookArgs } from '../../../src/lib/flexi/types';
-import { resolveAuthFields } from '../../../src/lib/auth/fields';
-import { flattenContainerFields } from '../../../src/lib/layout';
+import type { Collection, CollectionField, CollectionHookArgs } from '@flexicms/core/flexi/types';
+import { resolveAuthFields } from '@flexicms/core/auth/fields';
+import { flattenContainerFields } from '@flexicms/core/layout';
 import { resolveStripeMethod } from './stripe-api';
 
 export type StripeSyncResourceType = 'customers' | 'products';

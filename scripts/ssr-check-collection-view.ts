@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
-import { formatCollectionCellValue } from '../src/lib/admin/collection-cell';
+import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 
 const source = readFileSync('./src/components/admin/CollectionView.svelte', 'utf8');
 compile(source, { filename: 'CollectionView.svelte', generate: 'server' });

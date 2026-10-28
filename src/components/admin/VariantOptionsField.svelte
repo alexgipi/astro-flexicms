@@ -1,10 +1,10 @@
 <script lang="ts">
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import {
 		composeVariantTitle,
 		type VariantOptionGroup,
 		type VariantOptionGroupsBootstrap,
-	} from '../../lib/commerce/variant-option-groups';
+	} from '@flexicms/core/commerce/variant-option-groups';
 
 	interface Props {
 		field: FormFieldMeta;

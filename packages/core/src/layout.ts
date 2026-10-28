@@ -1,5 +1,5 @@
-import type { CollectionField } from '../../../src/lib/flexi/types';
-import { resolveBlocks } from '../../../src/lib/flexi/blocks';
+import type { CollectionField } from '@flexicms/core/flexi/types';
+import { resolveBlocks } from '@flexicms/core/flexi/blocks';
 
 /**
  * Campo de datos efectivo devuelto por `flattenContainerFields`: garantiza

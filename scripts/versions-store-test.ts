@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
-import type { FlexiCmsConfig } from '../src/lib/flexi/types';
-import { saveVersionSnapshot } from '../src/lib/versions/store';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { saveVersionSnapshot } from '@flexicms/core/versions/store';
 
 const stores = new Map<string, Record<string, unknown>[]>();
 let clock = 0;

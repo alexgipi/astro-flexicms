@@ -3,7 +3,7 @@ import {
 	applyProductVariationsMigration,
 	planProductVariationsMigration,
 	type LegacyVariationRows,
-} from '../src/lib/commerce/product-variations-migration';
+} from '@flexicms/core/commerce/product-variations-migration';
 
 const sourceCollections = [
 	'products',

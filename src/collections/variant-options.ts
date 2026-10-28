@@ -1,8 +1,8 @@
-import type { Collection } from '../lib/flexi/types';
+import type { Collection } from '@flexicms/core/flexi/types';
 import {
 	prepareVariantOption,
 	preventDeleteVariantOption,
-} from '../lib/commerce/product-variations';
+} from '@flexicms/core/commerce/product-variations';
 
 const variantOptions: Collection = {
 	slug: 'variantOptions',

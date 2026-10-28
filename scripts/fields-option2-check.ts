@@ -9,16 +9,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import config from '../flexicms.config';
-import { validateConfig } from '../src/lib/flexi/config-helpers';
-import { toClientField } from '../src/lib/flexi/client-field';
-import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFields, slugAutogenDefaults, withEffectiveUnique } from '../src/lib/slug';
-import { defaultSlugify } from '../src/lib/slugify';
-import { effectiveFields } from '../src/lib/admin/field-form';
-import { sanitizeUiHtml } from '../src/lib/admin/ui-html';
-import { resolveUiFieldLink } from '../src/lib/admin/ui-link';
-import { isSerializedFieldFunction, rehydrateFieldFunction } from '../src/lib/flexi/field-functions';
-import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
-import type { FormFieldMeta } from '../src/lib/admin/form-meta';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { toClientField } from '@flexicms/core/flexi/client-field';
+import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFields, slugAutogenDefaults, withEffectiveUnique } from '@flexicms/core/slug';
+import { defaultSlugify } from '@flexicms/core/slugify';
+import { effectiveFields } from '@flexicms/core/admin/field-form';
+import { sanitizeUiHtml } from '@flexicms/core/admin/ui-html';
+import { resolveUiFieldLink } from '@flexicms/core/admin/ui-link';
+import { isSerializedFieldFunction, rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
+import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 const checks: string[] = [];
 function check(name: string, fn: () => void): void {

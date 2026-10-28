@@ -3,13 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import type { Collection, FlexiCmsConfig, UploadFileInput } from '../src/lib/flexi';
-import { APIError, createFlexicms } from '../src/lib/local-api';
-import { flattenContainerFields } from '../src/lib/layout';
-import { injectUploadFields } from '../src/lib/uploads/runtime';
-import { createUploadKey, normalizeUploadPrefix, readLocalUpload, resolveUploadPrefix } from '../src/lib/uploads/storage';
+import type { Collection, FlexiCmsConfig, UploadFileInput } from '@flexicms/core/flexi';
+import { APIError, createFlexicms } from '@flexicms/core/local-api';
+import { flattenContainerFields } from '@flexicms/core/layout';
+import { injectUploadFields } from '@flexicms/core/uploads/runtime';
+import { createUploadKey, normalizeUploadPrefix, readLocalUpload, resolveUploadPrefix } from '@flexicms/core/uploads/storage';
 import { MemoryDatabase } from './lib/memory-db';
-import type { Document, UpdateResult } from '../src/lib/local-api';
+import type { Document, UpdateResult } from '@flexicms/core/local-api';
 
 let passed = 0;
 let failed = 0;

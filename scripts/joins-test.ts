@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { createFlexicms, getFlexicms } from '../src/lib/local-api';
+import { createFlexicms, getFlexicms } from '@flexicms/core/local-api';
 
 import config from '../flexicms.config';
 

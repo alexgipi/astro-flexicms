@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
-import { createFlexicms } from '../src/lib/local-api/instance';
-import type { FlexiCmsConfig } from '../src/lib/flexi/types';
-import { latestVersionSnapshot } from '../src/lib/versions/store';
-import { matchesSearch } from '../src/lib/search';
+import { createFlexicms } from '@flexicms/core/local-api/instance';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { latestVersionSnapshot } from '@flexicms/core/versions/store';
+import { matchesSearch } from '@flexicms/core/search';
 
 const tables = new Map<string, Record<string, unknown>[]>();
 let tick = 0;

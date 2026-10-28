@@ -1,16 +1,16 @@
 import flexicmsConfig from '../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import type { CollectionField, FlexiCmsRequest } from '../../../../lib/flexi/types';
+import type { CollectionField, FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import type { Where } from '@flexicms/db';
-import { getCollection } from '../../../../lib/collections';
-import { findFieldByPath, getCollection as getRawCollection } from '../../../../lib/flexi/config-helpers';
-import { buildAccessRequest, resolveAccess } from '../../../../lib/access';
-import { createHookContext } from '../../../../lib/hooks/context';
-import { getFlexicms } from '../../../../lib/local-api';
-import { addUploadURL, adminThumbnailURL } from '../../../../lib/uploads/runtime';
-import { jsonError } from '../../../../lib/api/errors';
-import { handleLocalError } from '../../../../lib/local-api/errors';
-import { buildFormMeta, requiredCreateFields } from '../../../../lib/admin/form-meta';
+import { getCollection } from '@flexicms/core/collections';
+import { findFieldByPath, getCollection as getRawCollection } from '@flexicms/core/flexi/config-helpers';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { addUploadURL, adminThumbnailURL } from '@flexicms/core/uploads/runtime';
+import { jsonError } from '@flexicms/core/api/errors';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { buildFormMeta, requiredCreateFields } from '@flexicms/core/admin/form-meta';
 
 export const prerender = false;
 

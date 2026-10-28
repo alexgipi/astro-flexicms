@@ -1,13 +1,13 @@
-import { handleRestError } from '../src/lib/api/after-error';
-import { APIError } from '../src/lib/api/errors';
-import { buildHookRequest, createHookContext, runHooks, runTransformHooks } from '../src/lib/hooks/context';
+import { handleRestError } from '@flexicms/core/api/after-error';
+import { APIError } from '@flexicms/core/api/errors';
+import { buildHookRequest, createHookContext, runHooks, runTransformHooks } from '@flexicms/core/hooks/context';
 import type {
 	AfterErrorHookArgs,
 	BaseOperationArgs,
 	Collection,
 	FlexiCmsConfig,
 	HookContext,
-} from '../src/lib/flexi/types';
+} from '@flexicms/core/flexi/types';
 
 let passed = 0;
 let failed = 0;

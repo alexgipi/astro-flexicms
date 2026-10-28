@@ -1,8 +1,8 @@
 import flexicmsConfig from '../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import { getFlexicms } from '../../lib/local-api';
-import { tryDispatchCustom } from '../../lib/api/custom-endpoints';
-import { jsonError } from '../../lib/api/errors';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { tryDispatchCustom } from '@flexicms/core/api/custom-endpoints';
+import { jsonError } from '@flexicms/core/api/errors';
 
 export const prerender = false;
 

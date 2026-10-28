@@ -1,6 +1,6 @@
 import { MongoClient, type Sort } from 'mongodb';
 import type { DatabaseAdapter, DistinctOptions, ListOptions, Where } from './types';
-import type { FieldType, CollectionField } from '../../../src/lib/flexi/types';
+import type { FieldType, CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '@flexicms/core/layout';
 import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '@flexicms/core/geo';
 

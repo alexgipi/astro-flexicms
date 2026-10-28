@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import flexicmsConfig from '../flexicms.config';
-import type { CollectionField } from '../src/lib/flexi';
-import { flattenContainerFields } from '../src/lib/layout';
+import type { CollectionField } from '@flexicms/core/flexi';
+import { flattenContainerFields } from '@flexicms/core/layout';
 import { legacyTextArray } from './migrate-hasmany-arrays-utils';
 
 const URI = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';

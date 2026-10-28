@@ -1,10 +1,12 @@
 import { defineMiddleware } from 'astro/middleware';
 import flexicmsConfig from '../flexicms.config';
-import { getAdminUserCollection, getCollection, getDb } from './lib/collections';
-import { resolveRequestUser } from './lib/auth/strategies';
-import { buildAccessRequest, resolveAccess } from './lib/access';
-import { createHookContext } from './lib/hooks/context';
-import { forbiddenResponse, jsonError } from './lib/api/errors';
+import { getAdminUserCollection, getCollection, getDb, setFlexicmsConfig } from '@flexicms/core/collections';
+import { resolveRequestUser } from '@flexicms/core/auth/strategies';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
+
+setFlexicmsConfig(flexicmsConfig);
 
 function applyCors(response: Response, request: Request): Response {
 	const origin = request.headers.get('origin');
@@ -129,7 +131,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			context.request,
 			userCollection,
 			flexicmsConfig,
-			getDb(),
+			getDb(flexicmsConfig),
 		);
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
@@ -167,14 +169,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	}
 
 	if (isAdminPath(pathname)) {
-		const adminCol = getAdminUserCollection();
+		const adminCol = getAdminUserCollection(flexicmsConfig);
 		if (!adminCol) return next();
 
 		const resolution = await resolveRequestUser(
 			context.request,
 			adminCol,
 			flexicmsConfig,
-			getDb(),
+			getDb(flexicmsConfig),
 		);
 
 		context.locals.user = resolution.user;
@@ -247,7 +249,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// access/RBAC disponga del usuario. Sin token es una comprobación barata.
 	const resolutionCollection = collection?.auth
 		? collection
-		: getAdminUserCollection();
+		: getAdminUserCollection(flexicmsConfig);
 
 	let response: Response;
 
@@ -256,7 +258,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			context.request,
 			resolutionCollection,
 			flexicmsConfig,
-			getDb(),
+			getDb(flexicmsConfig),
 		);
 
 		if (resolution.blocked) {

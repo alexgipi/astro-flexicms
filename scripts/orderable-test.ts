@@ -4,11 +4,11 @@ import { MongoClient } from 'mongodb';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import { mongoAdapter } from '@flexicms/db/mongo';
 import { postgresAdapter } from '@flexicms/db/postgres';
-import type { Collection, FlexiCmsConfig } from '../src/lib/flexi';
-import { createFlexicms } from '../src/lib/local-api';
-import { updateOrderOperation } from '../src/lib/local-api/operations';
-import { validateConfig } from '../src/lib/flexi/config-helpers';
-import { latestVersionSnapshot } from '../src/lib/versions/store';
+import type { Collection, FlexiCmsConfig } from '@flexicms/core/flexi';
+import { createFlexicms } from '@flexicms/core/local-api';
+import { updateOrderOperation } from '@flexicms/core/local-api/operations';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { latestVersionSnapshot } from '@flexicms/core/versions/store';
 import {
 	ensureOrderBackfill,
 	generateKeyBetween,
@@ -16,7 +16,7 @@ import {
 	getJoinOrderFieldName,
 	injectOrderFields,
 	isValidOrderKey,
-} from '../src/lib/orderable';
+} from '@flexicms/core/orderable';
 
 class MemoryAdapter implements DatabaseAdapter {
 	readonly rows = new Map<string, Record<string, unknown>[]>();

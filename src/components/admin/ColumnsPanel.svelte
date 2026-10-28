@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
+	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 
 	interface ColumnDef {
 		name: string;

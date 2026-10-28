@@ -1,4 +1,4 @@
-import type { Collection, CollectionHooks } from "../lib/flexi/types";
+import type { Collection, CollectionHooks } from "@flexicms/core/flexi/types";
 
 const emailBase = (req?: Request): string => {
   if (req) return new URL(req.url).origin;

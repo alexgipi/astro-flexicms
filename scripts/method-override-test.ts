@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { getFlexicms } from '../src/lib/local-api';
-import { METHOD_OVERRIDE_HEADER } from '../src/lib/api/method-override';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { METHOD_OVERRIDE_HEADER } from '@flexicms/core/api/method-override';
 
 const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
 

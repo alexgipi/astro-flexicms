@@ -5,7 +5,7 @@ import svelte from '@astrojs/svelte';
 import flexicms from '@flexicms/astro';
 
 import tailwindcss from '@tailwindcss/vite';
-import { flexicmsImportMapPlugin } from './src/lib/import-map/vite-plugin';
+import { flexicmsImportMapPlugin } from '@flexicms/core/import-map/vite-plugin';
 
 // https://astro.build/config
 export default defineConfig({

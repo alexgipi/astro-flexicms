@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-import { defineConfig, type FlexiCmsConfig, type FlexiCmsPlugin } from '../src/lib/flexi';
-import { getRegisteredGlobalBlocks } from '../src/lib/flexi/blocks-registry';
+import { defineConfig, type FlexiCmsConfig, type FlexiCmsPlugin } from '@flexicms/core/flexi';
+import { getRegisteredGlobalBlocks } from '@flexicms/core/flexi/blocks-registry';
 
 const baseEndpoint = { path: '/existing', method: 'get' as const, handler: () => new Response('existing') };
 const baseHooks = { afterError: [] };

@@ -1,13 +1,13 @@
 import flexicmsConfig from '../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import { getCollection } from '../../../lib/collections';
-import { getFlexicms } from '../../../lib/local-api';
-import { handleLocalError } from '../../../lib/local-api/errors';
-import { jsonError } from '../../../lib/api/errors';
-import { parseSortParam } from '../../../lib/parse-sort';
-import { parseWhere } from '../../../lib/parse-where';
-import { createHookContext } from '../../../lib/hooks/context';
-import { DEFAULT_LIMIT } from '../../../lib/pagination';
+import { getCollection } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { jsonError } from '@flexicms/core/api/errors';
+import { parseSortParam } from '@flexicms/core/parse-sort';
+import { parseWhere } from '@flexicms/core/parse-where';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { DEFAULT_LIMIT } from '@flexicms/core/pagination';
 
 export const prerender = false;
 

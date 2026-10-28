@@ -2,13 +2,13 @@
 import AdminLayout from '../../../../../../layouts/AdminLayout.astro';
 import VersionDiff from '../../../../../../components/admin/VersionDiff.svelte';
 import flexicmsConfig from '../../../../../../../flexicms.config';
-import { getCollection, getDb, ensureSchema } from '../../../../../../lib/collections';
-import { getFlexicms } from '../../../../../../lib/local-api';
-import { buildAccessRequest, resolveAccess } from '../../../../../../lib/access';
-import { createHookContext } from '../../../../../../lib/hooks/context';
-import type { VersionDocument } from '../../../../../../lib/local-api/types';
-import { defaultVersionComparisonID, formatVersionTimestamp } from '../../../../../../lib/versions/admin-state';
-import { documentTitle as computeDocumentTitle } from '../../../../../../lib/admin/document-title';
+import { getCollection, getDb, ensureSchema } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import type { VersionDocument } from '@flexicms/core/local-api/types';
+import { defaultVersionComparisonID, formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
+import { documentTitle as computeDocumentTitle } from '@flexicms/core/admin/document-title';
 
 const { collection: slug = '', id = '', versionId = '' } = Astro.params;
 const collection = getCollection(slug);

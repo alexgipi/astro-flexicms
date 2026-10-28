@@ -1,11 +1,11 @@
-import type { Collection, CollectionHookArgs, FlexiCmsConfig, HookContext } from '../src/lib/flexi/types';
+import type { Collection, CollectionHookArgs, FlexiCmsConfig, HookContext } from '@flexicms/core/flexi/types';
 import {
 	collectionHookArgs,
 	createCollectionOpCtx,
 	runCollectionEffect,
 	runCollectionReadTransform,
 	runCollectionTransform,
-} from '../src/lib/hooks/collections';
+} from '@flexicms/core/hooks/collections';
 
 let passed = 0;
 let failed = 0;

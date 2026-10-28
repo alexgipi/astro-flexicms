@@ -1,5 +1,5 @@
-import { addDataAndFileToRequest } from "../lib/api/custom-endpoints";
-import type { Collection, CollectionHooks } from "../lib/flexi/types";
+import { addDataAndFileToRequest } from "@flexicms/core/api/custom-endpoints";
+import type { Collection, CollectionHooks } from "@flexicms/core/flexi/types";
 
 const postsHooks: CollectionHooks = {
   beforeOperation: [

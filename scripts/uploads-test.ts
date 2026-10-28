@@ -3,13 +3,13 @@ import sharp from 'sharp';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import type { CollectionField, FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '../src/lib/flexi';
+import type { CollectionField, FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '@flexicms/core/flexi';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
-import { createFlexicms } from '../src/lib/local-api';
-import { normalizeUploadFile, readLocalUpload } from '../src/lib/uploads/storage';
-import { parseUploadMultipart } from '../src/lib/uploads/multipart';
-import { serveUploadFile } from '../src/lib/uploads/endpoint';
-import { adminThumbnailURL, removeUpload } from '../src/lib/uploads/runtime';
+import { createFlexicms } from '@flexicms/core/local-api';
+import { normalizeUploadFile, readLocalUpload } from '@flexicms/core/uploads/storage';
+import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
+import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
+import { adminThumbnailURL, removeUpload } from '@flexicms/core/uploads/runtime';
 
 class MemoryDatabase implements DatabaseAdapter {
 	private tables = new Map<string, Map<string, Record<string, unknown>>>();

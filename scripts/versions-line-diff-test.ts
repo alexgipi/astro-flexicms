@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { compareJSON, projectModifiedJSON, type JsonValue } from '../src/lib/versions/compare';
-import { buildVersionLineDiff, modifiedOnlyRows } from '../src/lib/versions/line-diff';
+import { compareJSON, projectModifiedJSON, type JsonValue } from '@flexicms/core/versions/compare';
+import { buildVersionLineDiff, modifiedOnlyRows } from '@flexicms/core/versions/line-diff';
 
 const before: JsonValue = { unchanged: true, nested: { old: 'remove', text: 'before' }, list: [1, 2] };
 const after: JsonValue = { list: [1, 3], nested: { fresh: 'insert', text: 'after' }, unchanged: true };

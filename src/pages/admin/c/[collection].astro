@@ -2,21 +2,21 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import CollectionView from "../../../components/admin/CollectionView.svelte";
 import flexicmsConfig from "../../../../flexicms.config";
-import { getCollection, listCollection } from "../../../lib/collections";
-import { hiddenFieldNames, stripHiddenFields } from "../../../lib/auth/fields";
-import { addUploadURL, adminThumbnailURL } from "../../../lib/uploads/runtime";
-import { buildAccessRequest, resolveAccess } from "../../../lib/access";
-import { deniedFieldNames, stripFieldAccess } from "../../../lib/access/fields";
-import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from "../../../lib/pagination";
+import { getCollection, listCollection } from "@flexicms/core/collections";
+import { hiddenFieldNames, stripHiddenFields } from "@flexicms/core/auth/fields";
+import { addUploadURL, adminThumbnailURL } from "@flexicms/core/uploads/runtime";
+import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
+import { deniedFieldNames, stripFieldAccess } from "@flexicms/core/access/fields";
+import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from "@flexicms/core/pagination";
 import {
     collectionViewKey,
     columnsKey,
     sanitizeCollectionView,
     sanitizeColumns,
-} from "../../../lib/preferences";
-import { flattenContainerFields } from "../../../lib/layout";
-import { normalizeVersionsConfig } from "../../../lib/versions/config";
-import { parseSortParam } from "../../../lib/parse-sort";
+} from "@flexicms/core/preferences";
+import { flattenContainerFields } from "@flexicms/core/layout";
+import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import { parseSortParam } from "@flexicms/core/parse-sort";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;

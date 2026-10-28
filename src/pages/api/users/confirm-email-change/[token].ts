@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { APIRoute } from 'astro';
-import { jsonError } from '../../../../lib/api/errors';
-import { ensureSchema, getCollection, getDb } from '../../../../lib/collections';
-import { clearTokenCookie } from '../../../../lib/auth/cookies';
-import { normalizeAuth } from '../../../../lib/auth/fields';
-import { deleteSessionsForUser } from '../../../../lib/auth/sessions';
-import { getFlexicms } from '../../../../lib/local-api';
+import { jsonError } from '@flexicms/core/api/errors';
+import { ensureSchema, getCollection, getDb } from '@flexicms/core/collections';
+import { clearTokenCookie } from '@flexicms/core/auth/cookies';
+import { normalizeAuth } from '@flexicms/core/auth/fields';
+import { deleteSessionsForUser } from '@flexicms/core/auth/sessions';
+import { getFlexicms } from '@flexicms/core/local-api';
 
 export const prerender = false;
 

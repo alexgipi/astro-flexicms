@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import PointField from './PointField.svelte';
-	import { requiredFieldBlockReason, requiredFieldJsonHint, usesJsonRequiredFieldEditor } from '../../lib/admin/upload-required-fields';
+	import { requiredFieldBlockReason, requiredFieldJsonHint, usesJsonRequiredFieldEditor } from '@flexicms/core/admin/upload-required-fields';
 
 	interface Props {
 		field: FormFieldMeta;

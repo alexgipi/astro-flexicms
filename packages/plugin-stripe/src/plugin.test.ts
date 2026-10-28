@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import { stripePlugin, stripeProxy } from '@flexicms/plugin-stripe';
 
-import { defineConfig, type FlexiCmsConfig, type FlexiCmsRequest } from '../../../src/lib/flexi';
-import { matchCustomPath } from '../../../src/lib/api/custom-endpoints';
+import { defineConfig, type FlexiCmsConfig, type FlexiCmsRequest } from '@flexicms/core/flexi';
+import { matchCustomPath } from '@flexicms/core/api/custom-endpoints';
 import flexicmsConfig from '../../../flexicms.config';
 import { createStripePlugin } from './plugin';
 import { createStripeProxy } from './stripe-api';

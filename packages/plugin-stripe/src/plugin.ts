@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 
-import type { FlexiCmsPlugin } from '../../../src/lib/flexi/types';
-import type { Endpoint, FlexiCmsRequest } from '../../../src/lib/flexi/types';
+import type { FlexiCmsPlugin } from '@flexicms/core/flexi/types';
+import type { Endpoint, FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import { resolveStripeMethod } from './stripe-api';
 import {
 	createStripeSyncHooks,

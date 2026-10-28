@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { s3StorageAdapter } from '@flexicms/storage-s3';
-import type { FlexiCmsConfig } from '../src/lib/flexi';
-import { createFlexicms } from '../src/lib/local-api';
-import { serveUploadFile } from '../src/lib/uploads/endpoint';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi';
+import { createFlexicms } from '@flexicms/core/local-api';
+import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
 import { MemoryDatabase } from './lib/memory-db';
 import { runUploadConformance } from './lib/upload-conformance';
 

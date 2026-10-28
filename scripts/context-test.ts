@@ -1,13 +1,13 @@
-import { buildAccessRequest } from '../src/lib/access/index';
-import { createHookContext, buildHookRequest, runHooks } from '../src/lib/hooks/context';
-import { toClientField } from '../src/lib/flexi/client-field';
+import { buildAccessRequest } from '@flexicms/core/access/index';
+import { createHookContext, buildHookRequest, runHooks } from '@flexicms/core/hooks/context';
+import { toClientField } from '@flexicms/core/flexi/client-field';
 import type {
 	BaseOperationArgs,
 	Collection,
 	CollectionField,
 	FlexiCmsConfig,
 	HookContext,
-} from '../src/lib/flexi/types';
+} from '@flexicms/core/flexi/types';
 
 let passed = 0;
 let failed = 0;
