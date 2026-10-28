@@ -1,5 +1,5 @@
-import { getFlexicms } from '../src/lib/local-api';
-import { seedJewelryProducts } from '../src/lib/commerce/seed-jewelry-products';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { seedJewelryProducts } from '@flexicms/core/commerce/seed-jewelry-products';
 
 seedJewelryProducts(getFlexicms())
 	.then((summary) => {

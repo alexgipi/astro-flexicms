@@ -7,7 +7,7 @@ import {
 	type S3ClientConfig,
 } from '@aws-sdk/client-s3';
 
-import type { UploadStorageAdapter } from '../../../src/lib/flexi/types';
+import type { UploadStorageAdapter } from '@flexicms/core/flexi/types';
 
 export interface S3StorageAdapterOptions {
 	/** Nombre del bucket requerido. */

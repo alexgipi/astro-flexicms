@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
-import { getCollection } from '../../../lib/collections';
-import { jsonError } from '../../../lib/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, sanitizeCollectionView } from '../../../lib/preferences';
+import { getCollection } from '@flexicms/core/collections';
+import { jsonError } from '@flexicms/core/api/errors';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
 
 export const prerender = false;
 

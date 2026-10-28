@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SIDEBAR_KEY } from '../../lib/preferences';
+	import { SIDEBAR_KEY } from '@flexicms/core/preferences';
 
 	type Item = {
 		slug: string;

@@ -1,11 +1,11 @@
 import flexicmsConfig from '../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import { getFlexicms } from '../../../../lib/local-api';
-import { getCollection } from '../../../../lib/collections';
-import { serveUploadFile } from '../../../../lib/uploads/endpoint';
-import { jsonError } from '../../../../lib/api/errors';
-import { handleLocalError } from '../../../../lib/local-api/errors';
-import { createHookContext } from '../../../../lib/hooks/context';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { getCollection } from '@flexicms/core/collections';
+import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
+import { jsonError } from '@flexicms/core/api/errors';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { createHookContext } from '@flexicms/core/hooks/context';
 
 export const prerender = false;
 

@@ -1,13 +1,13 @@
 import flexicmsConfig from '../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import type { CollectionField, FlexiCmsRequest } from '../../../../lib/flexi/types';
+import type { CollectionField, FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import type { SortKey, Where } from '@flexicms/db';
-import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '../../../../lib/flexi/config-helpers';
-import { createHookContext } from '../../../../lib/hooks/context';
-import { getFlexicms } from '../../../../lib/local-api';
-import { jsonError } from '../../../../lib/api/errors';
-import { handleLocalError } from '../../../../lib/local-api/errors';
-import { buildAccessRequest, resolveAccess } from '../../../../lib/access';
+import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '@flexicms/core/flexi/config-helpers';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { jsonError } from '@flexicms/core/api/errors';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 
 export const prerender = false;
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { AUTOSAVE_REVISION_HEADER, parseAutosaveRevision, parseBooleanQueryParam } from '../src/lib/versions/rest';
+import { AUTOSAVE_REVISION_HEADER, parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 
 assert.deepEqual(parseBooleanQueryParam(new URLSearchParams(), 'draft'), { value: undefined });
 assert.deepEqual(parseBooleanQueryParam(new URLSearchParams('draft=true'), 'draft'), { value: true });

@@ -1,5 +1,5 @@
 import type { GeoPoint, GeoJsonPoint, GeoJsonLineString, GeoJsonPolygon, GeoJsonGeometry, GeoCenter, GeoBounds } from '@flexicms/core/geo';
-import type { CollectionField } from '../../../src/lib/flexi/types';
+import type { CollectionField } from '@flexicms/core/flexi/types';
 
 export type IDType = 'serial' | 'uuid';
 

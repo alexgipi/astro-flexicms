@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
-	import { sortableList, type SortableEvent } from '../../lib/admin/sortable';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
+	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 
 	interface JoinValue {
 		docs?: unknown[];

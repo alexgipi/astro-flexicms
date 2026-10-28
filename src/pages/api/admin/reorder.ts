@@ -1,17 +1,17 @@
 import type { APIRoute } from 'astro';
 import flexicmsConfig from '../../../../flexicms.config';
-import { buildAccessRequest, resolveAccess } from '../../../lib/access';
-import { jsonError } from '../../../lib/api/errors';
-import { createHookContext } from '../../../lib/hooks/context';
-import { getCollection as getRawCollection, findFieldByPath } from '../../../lib/flexi/config-helpers';
-import type { Collection, JoinFieldType } from '../../../lib/flexi/types';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { jsonError } from '@flexicms/core/api/errors';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { getCollection as getRawCollection, findFieldByPath } from '@flexicms/core/flexi/config-helpers';
+import type { Collection, JoinFieldType } from '@flexicms/core/flexi/types';
 import type { Where } from '@flexicms/db';
-import { getFlexicms } from '../../../lib/local-api';
-import { updateOrderOperation } from '../../../lib/local-api/operations';
-import { handleLocalError } from '../../../lib/local-api/errors';
-import { ensureOrderBackfill, generateKeyBetween, getJoinOrderFieldName } from '../../../lib/orderable';
-import { normalizeVersionsConfig } from '../../../lib/versions/config';
-import { matchesAccessWhere } from '../../../lib/versions/access';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { updateOrderOperation } from '@flexicms/core/local-api/operations';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { ensureOrderBackfill, generateKeyBetween, getJoinOrderFieldName } from '@flexicms/core/orderable';
+import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
+import { matchesAccessWhere } from '@flexicms/core/versions/access';
 
 export const prerender = false;
 

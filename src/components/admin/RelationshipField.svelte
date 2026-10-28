@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { sortableIndexes, sortableList, type SortableEvent } from '../../lib/admin/sortable';
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import type { OpenFormDrawer } from '../../lib/admin/form-drawer';
+	import { sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 
 	interface Target {
 		slug: string;

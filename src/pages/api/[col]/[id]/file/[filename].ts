@@ -1,9 +1,9 @@
 import flexicmsConfig from '../../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import { getFlexicms } from '../../../../../lib/local-api';
-import { getCollection } from '../../../../../lib/collections';
-import { serveUploadFile } from '../../../../../lib/uploads/endpoint';
-import { jsonError } from '../../../../../lib/api/errors';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { getCollection } from '@flexicms/core/collections';
+import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
+import { jsonError } from '@flexicms/core/api/errors';
 
 export const prerender = false;
 

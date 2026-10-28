@@ -7,12 +7,496 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": { "types": "./src/index.ts", "import": "./src/index.ts", "default": "./src/index.ts" },
-    "./flexi/types": { "types": "./src/flexi/types.ts", "import": "./src/flexi/types.ts", "default": "./src/flexi/types.ts" },
-    "./layout": { "types": "./src/layout.ts", "import": "./src/layout.ts", "default": "./src/layout.ts" },
-    "./geo": { "types": "./src/geo.ts", "import": "./src/geo.ts", "default": "./src/geo.ts" },
-    "./api/errors": { "types": "./src/api/errors.ts", "import": "./src/api/errors.ts", "default": "./src/api/errors.ts" }
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./casting": {
+      "types": "./src/casting.ts",
+      "import": "./src/casting.ts",
+      "default": "./src/casting.ts"
+    },
+    "./collections": {
+      "types": "./src/collections.ts",
+      "import": "./src/collections.ts",
+      "default": "./src/collections.ts"
+    },
+    "./flexicms.config": {
+      "types": "./src/flexicms.config.ts",
+      "import": "./src/flexicms.config.ts",
+      "default": "./src/flexicms.config.ts"
+    },
+    "./geo-where": {
+      "types": "./src/geo-where.ts",
+      "import": "./src/geo-where.ts",
+      "default": "./src/geo-where.ts"
+    },
+    "./geo": {
+      "types": "./src/geo.ts",
+      "import": "./src/geo.ts",
+      "default": "./src/geo.ts"
+    },
+    "./index": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./layout": {
+      "types": "./src/layout.ts",
+      "import": "./src/layout.ts",
+      "default": "./src/layout.ts"
+    },
+    "./nested-where": {
+      "types": "./src/nested-where.ts",
+      "import": "./src/nested-where.ts",
+      "default": "./src/nested-where.ts"
+    },
+    "./orderable": {
+      "types": "./src/orderable.ts",
+      "import": "./src/orderable.ts",
+      "default": "./src/orderable.ts"
+    },
+    "./pagination": {
+      "types": "./src/pagination.ts",
+      "import": "./src/pagination.ts",
+      "default": "./src/pagination.ts"
+    },
+    "./parse-joins": {
+      "types": "./src/parse-joins.ts",
+      "import": "./src/parse-joins.ts",
+      "default": "./src/parse-joins.ts"
+    },
+    "./parse-sort": {
+      "types": "./src/parse-sort.ts",
+      "import": "./src/parse-sort.ts",
+      "default": "./src/parse-sort.ts"
+    },
+    "./parse-where": {
+      "types": "./src/parse-where.ts",
+      "import": "./src/parse-where.ts",
+      "default": "./src/parse-where.ts"
+    },
+    "./populate": {
+      "types": "./src/populate.ts",
+      "import": "./src/populate.ts",
+      "default": "./src/populate.ts"
+    },
+    "./preferences": {
+      "types": "./src/preferences.ts",
+      "import": "./src/preferences.ts",
+      "default": "./src/preferences.ts"
+    },
+    "./search": {
+      "types": "./src/search.ts",
+      "import": "./src/search.ts",
+      "default": "./src/search.ts"
+    },
+    "./select": {
+      "types": "./src/select.ts",
+      "import": "./src/select.ts",
+      "default": "./src/select.ts"
+    },
+    "./slug": {
+      "types": "./src/slug.ts",
+      "import": "./src/slug.ts",
+      "default": "./src/slug.ts"
+    },
+    "./slugify": {
+      "types": "./src/slugify.ts",
+      "import": "./src/slugify.ts",
+      "default": "./src/slugify.ts"
+    },
+    "./validation": {
+      "types": "./src/validation.ts",
+      "import": "./src/validation.ts",
+      "default": "./src/validation.ts"
+    },
+    "./access": {
+      "types": "./src/access/index.ts",
+      "import": "./src/access/index.ts",
+      "default": "./src/access/index.ts"
+    },
+    "./flexi": {
+      "types": "./src/flexi/index.ts",
+      "import": "./src/flexi/index.ts",
+      "default": "./src/flexi/index.ts"
+    },
+    "./local-api": {
+      "types": "./src/local-api/index.ts",
+      "import": "./src/local-api/index.ts",
+      "default": "./src/local-api/index.ts"
+    },
+    "./access/fields": {
+      "types": "./src/access/fields.ts",
+      "import": "./src/access/fields.ts",
+      "default": "./src/access/fields.ts"
+    },
+    "./access/index": {
+      "types": "./src/access/index.ts",
+      "import": "./src/access/index.ts",
+      "default": "./src/access/index.ts"
+    },
+    "./access/resolve-access": {
+      "types": "./src/access/resolve-access.ts",
+      "import": "./src/access/resolve-access.ts",
+      "default": "./src/access/resolve-access.ts"
+    },
+    "./access/responses": {
+      "types": "./src/access/responses.ts",
+      "import": "./src/access/responses.ts",
+      "default": "./src/access/responses.ts"
+    },
+    "./admin/collection-cell": {
+      "types": "./src/admin/collection-cell.ts",
+      "import": "./src/admin/collection-cell.ts",
+      "default": "./src/admin/collection-cell.ts"
+    },
+    "./admin/document-title": {
+      "types": "./src/admin/document-title.ts",
+      "import": "./src/admin/document-title.ts",
+      "default": "./src/admin/document-title.ts"
+    },
+    "./admin/field-access": {
+      "types": "./src/admin/field-access.ts",
+      "import": "./src/admin/field-access.ts",
+      "default": "./src/admin/field-access.ts"
+    },
+    "./admin/field-form": {
+      "types": "./src/admin/field-form.ts",
+      "import": "./src/admin/field-form.ts",
+      "default": "./src/admin/field-form.ts"
+    },
+    "./admin/form-drawer": {
+      "types": "./src/admin/form-drawer.ts",
+      "import": "./src/admin/form-drawer.ts",
+      "default": "./src/admin/form-drawer.ts"
+    },
+    "./admin/form-meta": {
+      "types": "./src/admin/form-meta.ts",
+      "import": "./src/admin/form-meta.ts",
+      "default": "./src/admin/form-meta.ts"
+    },
+    "./admin/join-create-prefill": {
+      "types": "./src/admin/join-create-prefill.ts",
+      "import": "./src/admin/join-create-prefill.ts",
+      "default": "./src/admin/join-create-prefill.ts"
+    },
+    "./admin/path": {
+      "types": "./src/admin/path.ts",
+      "import": "./src/admin/path.ts",
+      "default": "./src/admin/path.ts"
+    },
+    "./admin/sortable": {
+      "types": "./src/admin/sortable.ts",
+      "import": "./src/admin/sortable.ts",
+      "default": "./src/admin/sortable.ts"
+    },
+    "./admin/ui-html": {
+      "types": "./src/admin/ui-html.ts",
+      "import": "./src/admin/ui-html.ts",
+      "default": "./src/admin/ui-html.ts"
+    },
+    "./admin/ui-link": {
+      "types": "./src/admin/ui-link.ts",
+      "import": "./src/admin/ui-link.ts",
+      "default": "./src/admin/ui-link.ts"
+    },
+    "./admin/upload-required-fields": {
+      "types": "./src/admin/upload-required-fields.ts",
+      "import": "./src/admin/upload-required-fields.ts",
+      "default": "./src/admin/upload-required-fields.ts"
+    },
+    "./api/after-error": {
+      "types": "./src/api/after-error.ts",
+      "import": "./src/api/after-error.ts",
+      "default": "./src/api/after-error.ts"
+    },
+    "./api/custom-endpoints": {
+      "types": "./src/api/custom-endpoints.ts",
+      "import": "./src/api/custom-endpoints.ts",
+      "default": "./src/api/custom-endpoints.ts"
+    },
+    "./api/errors": {
+      "types": "./src/api/errors.ts",
+      "import": "./src/api/errors.ts",
+      "default": "./src/api/errors.ts"
+    },
+    "./api/method-override": {
+      "types": "./src/api/method-override.ts",
+      "import": "./src/api/method-override.ts",
+      "default": "./src/api/method-override.ts"
+    },
+    "./auth/api-keys": {
+      "types": "./src/auth/api-keys.ts",
+      "import": "./src/auth/api-keys.ts",
+      "default": "./src/auth/api-keys.ts"
+    },
+    "./auth/cookies": {
+      "types": "./src/auth/cookies.ts",
+      "import": "./src/auth/cookies.ts",
+      "default": "./src/auth/cookies.ts"
+    },
+    "./auth/email": {
+      "types": "./src/auth/email.ts",
+      "import": "./src/auth/email.ts",
+      "default": "./src/auth/email.ts"
+    },
+    "./auth/fields": {
+      "types": "./src/auth/fields.ts",
+      "import": "./src/auth/fields.ts",
+      "default": "./src/auth/fields.ts"
+    },
+    "./auth/jwt": {
+      "types": "./src/auth/jwt.ts",
+      "import": "./src/auth/jwt.ts",
+      "default": "./src/auth/jwt.ts"
+    },
+    "./auth/operations": {
+      "types": "./src/auth/operations.ts",
+      "import": "./src/auth/operations.ts",
+      "default": "./src/auth/operations.ts"
+    },
+    "./auth/password": {
+      "types": "./src/auth/password.ts",
+      "import": "./src/auth/password.ts",
+      "default": "./src/auth/password.ts"
+    },
+    "./auth/sessions": {
+      "types": "./src/auth/sessions.ts",
+      "import": "./src/auth/sessions.ts",
+      "default": "./src/auth/sessions.ts"
+    },
+    "./auth/strategies": {
+      "types": "./src/auth/strategies.ts",
+      "import": "./src/auth/strategies.ts",
+      "default": "./src/auth/strategies.ts"
+    },
+    "./auth/token-data": {
+      "types": "./src/auth/token-data.ts",
+      "import": "./src/auth/token-data.ts",
+      "default": "./src/auth/token-data.ts"
+    },
+    "./auth/usernames": {
+      "types": "./src/auth/usernames.ts",
+      "import": "./src/auth/usernames.ts",
+      "default": "./src/auth/usernames.ts"
+    },
+    "./commerce/product-variations-migration": {
+      "types": "./src/commerce/product-variations-migration.ts",
+      "import": "./src/commerce/product-variations-migration.ts",
+      "default": "./src/commerce/product-variations-migration.ts"
+    },
+    "./commerce/product-variations": {
+      "types": "./src/commerce/product-variations.ts",
+      "import": "./src/commerce/product-variations.ts",
+      "default": "./src/commerce/product-variations.ts"
+    },
+    "./commerce/seed-jewelry-products": {
+      "types": "./src/commerce/seed-jewelry-products.ts",
+      "import": "./src/commerce/seed-jewelry-products.ts",
+      "default": "./src/commerce/seed-jewelry-products.ts"
+    },
+    "./commerce/variant-option-groups": {
+      "types": "./src/commerce/variant-option-groups.ts",
+      "import": "./src/commerce/variant-option-groups.ts",
+      "default": "./src/commerce/variant-option-groups.ts"
+    },
+    "./flexi/blocks-registry": {
+      "types": "./src/flexi/blocks-registry.ts",
+      "import": "./src/flexi/blocks-registry.ts",
+      "default": "./src/flexi/blocks-registry.ts"
+    },
+    "./flexi/blocks": {
+      "types": "./src/flexi/blocks.ts",
+      "import": "./src/flexi/blocks.ts",
+      "default": "./src/flexi/blocks.ts"
+    },
+    "./flexi/client-field": {
+      "types": "./src/flexi/client-field.ts",
+      "import": "./src/flexi/client-field.ts",
+      "default": "./src/flexi/client-field.ts"
+    },
+    "./flexi/config-helpers": {
+      "types": "./src/flexi/config-helpers.ts",
+      "import": "./src/flexi/config-helpers.ts",
+      "default": "./src/flexi/config-helpers.ts"
+    },
+    "./flexi/context": {
+      "types": "./src/flexi/context.ts",
+      "import": "./src/flexi/context.ts",
+      "default": "./src/flexi/context.ts"
+    },
+    "./flexi/field-functions": {
+      "types": "./src/flexi/field-functions.ts",
+      "import": "./src/flexi/field-functions.ts",
+      "default": "./src/flexi/field-functions.ts"
+    },
+    "./flexi/index": {
+      "types": "./src/flexi/index.ts",
+      "import": "./src/flexi/index.ts",
+      "default": "./src/flexi/index.ts"
+    },
+    "./flexi/types": {
+      "types": "./src/flexi/types.ts",
+      "import": "./src/flexi/types.ts",
+      "default": "./src/flexi/types.ts"
+    },
+    "./hooks/collections": {
+      "types": "./src/hooks/collections.ts",
+      "import": "./src/hooks/collections.ts",
+      "default": "./src/hooks/collections.ts"
+    },
+    "./hooks/context": {
+      "types": "./src/hooks/context.ts",
+      "import": "./src/hooks/context.ts",
+      "default": "./src/hooks/context.ts"
+    },
+    "./hooks/fields": {
+      "types": "./src/hooks/fields.ts",
+      "import": "./src/hooks/fields.ts",
+      "default": "./src/hooks/fields.ts"
+    },
+    "./hooks/globals": {
+      "types": "./src/hooks/globals.ts",
+      "import": "./src/hooks/globals.ts",
+      "default": "./src/hooks/globals.ts"
+    },
+    "./import-map/discover": {
+      "types": "./src/import-map/discover.ts",
+      "import": "./src/import-map/discover.ts",
+      "default": "./src/import-map/discover.ts"
+    },
+    "./import-map/generate": {
+      "types": "./src/import-map/generate.ts",
+      "import": "./src/import-map/generate.ts",
+      "default": "./src/import-map/generate.ts"
+    },
+    "./import-map/normalize": {
+      "types": "./src/import-map/normalize.ts",
+      "import": "./src/import-map/normalize.ts",
+      "default": "./src/import-map/normalize.ts"
+    },
+    "./import-map/types": {
+      "types": "./src/import-map/types.ts",
+      "import": "./src/import-map/types.ts",
+      "default": "./src/import-map/types.ts"
+    },
+    "./import-map/vite-plugin": {
+      "types": "./src/import-map/vite-plugin.ts",
+      "import": "./src/import-map/vite-plugin.ts",
+      "default": "./src/import-map/vite-plugin.ts"
+    },
+    "./local-api/auth": {
+      "types": "./src/local-api/auth.ts",
+      "import": "./src/local-api/auth.ts",
+      "default": "./src/local-api/auth.ts"
+    },
+    "./local-api/errors": {
+      "types": "./src/local-api/errors.ts",
+      "import": "./src/local-api/errors.ts",
+      "default": "./src/local-api/errors.ts"
+    },
+    "./local-api/index": {
+      "types": "./src/local-api/index.ts",
+      "import": "./src/local-api/index.ts",
+      "default": "./src/local-api/index.ts"
+    },
+    "./local-api/instance": {
+      "types": "./src/local-api/instance.ts",
+      "import": "./src/local-api/instance.ts",
+      "default": "./src/local-api/instance.ts"
+    },
+    "./local-api/operations": {
+      "types": "./src/local-api/operations.ts",
+      "import": "./src/local-api/operations.ts",
+      "default": "./src/local-api/operations.ts"
+    },
+    "./local-api/types": {
+      "types": "./src/local-api/types.ts",
+      "import": "./src/local-api/types.ts",
+      "default": "./src/local-api/types.ts"
+    },
+    "./uploads/endpoint": {
+      "types": "./src/uploads/endpoint.ts",
+      "import": "./src/uploads/endpoint.ts",
+      "default": "./src/uploads/endpoint.ts"
+    },
+    "./uploads/image-processing": {
+      "types": "./src/uploads/image-processing.ts",
+      "import": "./src/uploads/image-processing.ts",
+      "default": "./src/uploads/image-processing.ts"
+    },
+    "./uploads/multipart": {
+      "types": "./src/uploads/multipart.ts",
+      "import": "./src/uploads/multipart.ts",
+      "default": "./src/uploads/multipart.ts"
+    },
+    "./uploads/runtime": {
+      "types": "./src/uploads/runtime.ts",
+      "import": "./src/uploads/runtime.ts",
+      "default": "./src/uploads/runtime.ts"
+    },
+    "./uploads/storage": {
+      "types": "./src/uploads/storage.ts",
+      "import": "./src/uploads/storage.ts",
+      "default": "./src/uploads/storage.ts"
+    },
+    "./versions/access": {
+      "types": "./src/versions/access.ts",
+      "import": "./src/versions/access.ts",
+      "default": "./src/versions/access.ts"
+    },
+    "./versions/admin-state": {
+      "types": "./src/versions/admin-state.ts",
+      "import": "./src/versions/admin-state.ts",
+      "default": "./src/versions/admin-state.ts"
+    },
+    "./versions/compare": {
+      "types": "./src/versions/compare.ts",
+      "import": "./src/versions/compare.ts",
+      "default": "./src/versions/compare.ts"
+    },
+    "./versions/config": {
+      "types": "./src/versions/config.ts",
+      "import": "./src/versions/config.ts",
+      "default": "./src/versions/config.ts"
+    },
+    "./versions/line-diff": {
+      "types": "./src/versions/line-diff.ts",
+      "import": "./src/versions/line-diff.ts",
+      "default": "./src/versions/line-diff.ts"
+    },
+    "./versions/operations": {
+      "types": "./src/versions/operations.ts",
+      "import": "./src/versions/operations.ts",
+      "default": "./src/versions/operations.ts"
+    },
+    "./versions/rest": {
+      "types": "./src/versions/rest.ts",
+      "import": "./src/versions/rest.ts",
+      "default": "./src/versions/rest.ts"
+    },
+    "./versions/status": {
+      "types": "./src/versions/status.ts",
+      "import": "./src/versions/status.ts",
+      "default": "./src/versions/status.ts"
+    },
+    "./versions/store": {
+      "types": "./src/versions/store.ts",
+      "import": "./src/versions/store.ts",
+      "default": "./src/versions/store.ts"
+    },
+    "./website/catalog": {
+      "types": "./src/website/catalog.ts",
+      "import": "./src/website/catalog.ts",
+      "default": "./src/website/catalog.ts"
+    }
   },
-  "scripts": { "typecheck": "tsc --noEmit" },
-  "dependencies": {}
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@flexicms/db": "workspace:*"
+  }
 }

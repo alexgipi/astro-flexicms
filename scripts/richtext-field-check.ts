@@ -13,9 +13,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { isEmptyDoc, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
-import { formatDraftValue, serializeDraftValue } from '../src/lib/admin/field-form';
-import type { FormFieldMeta } from '../src/lib/admin/form-meta';
-import type { CollectionField } from '../src/lib/flexi';
+import { formatDraftValue, serializeDraftValue } from '@flexicms/core/admin/field-form';
+import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+import type { CollectionField } from '@flexicms/core/flexi';
 
 const adminDir = resolve('src/components/admin');
 const fieldPath = resolve(adminDir, 'RichText/field/RichTextField.svelte');

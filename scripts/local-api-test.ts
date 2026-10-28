@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { createFlexicms, getFlexicms, APIError, ValidationError } from '../src/lib/local-api';
-import { signResetToken } from '../src/lib/auth/jwt';
-import { normalizeAuth } from '../src/lib/auth/fields';
-import { getCollection } from '../src/lib/flexi/config-helpers';
+import { createFlexicms, getFlexicms, APIError, ValidationError } from '@flexicms/core/local-api';
+import { signResetToken } from '@flexicms/core/auth/jwt';
+import { normalizeAuth } from '@flexicms/core/auth/fields';
+import { getCollection } from '@flexicms/core/flexi/config-helpers';
 
 import config from '../flexicms.config';
 

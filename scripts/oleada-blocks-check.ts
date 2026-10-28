@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import config from "../flexicms.config";
-import { validateConfig } from "../src/lib/flexi/config-helpers";
-import { sanitizeFields } from "../src/lib/flexi/client-field";
-import { buildPatch } from "../src/lib/casting";
-import { defaultValidateType, validateFieldsData } from "../src/lib/validation";
-import { toNestedFieldMeta } from "../src/lib/admin/form-meta";
-import { resolveBlocks, globalBlocks } from "../src/lib/flexi/blocks";
-import { flattenContainerFields } from "../src/lib/layout";
+import { validateConfig } from "@flexicms/core/flexi/config-helpers";
+import { sanitizeFields } from "@flexicms/core/flexi/client-field";
+import { buildPatch } from "@flexicms/core/casting";
+import { defaultValidateType, validateFieldsData } from "@flexicms/core/validation";
+import { toNestedFieldMeta } from "@flexicms/core/admin/form-meta";
+import { resolveBlocks, globalBlocks } from "@flexicms/core/flexi/blocks";
+import { flattenContainerFields } from "@flexicms/core/layout";
 import {
   collectErrors,
   formatDraftValue,
   serializeDraftValue,
-} from "../src/lib/admin/field-form";
+} from "@flexicms/core/admin/field-form";
 
 const posts = config.collections.find((c) => c.slug === "posts");
 assert.ok(posts, "colección posts existe");

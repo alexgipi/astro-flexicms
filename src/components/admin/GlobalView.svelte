@@ -8,15 +8,15 @@
 		serializeDraftValue,
 		validationFieldErrorsFromResponse,
 		type DraftFmt,
-	} from '../../lib/admin/field-form';
-	import { isSerializedFieldFunction, rehydrateFieldFunction } from '../../lib/flexi/field-functions';
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
+	} from '@flexicms/core/admin/field-form';
+	import { isSerializedFieldFunction, rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 	import FormDrawer from './FormDrawer.svelte';
-	import type { FormDrawerOpenRequest, OpenFormDrawer } from '../../lib/admin/form-drawer';
-	import { AUTOSAVE_REVISION_HEADER } from '../../lib/versions/rest';
-	import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '../../lib/versions/admin-state';
+	import type { FormDrawerOpenRequest, OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
+	import { AUTOSAVE_REVISION_HEADER } from '@flexicms/core/versions/rest';
+	import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '@flexicms/core/versions/admin-state';
 
 	let {
 		slug,

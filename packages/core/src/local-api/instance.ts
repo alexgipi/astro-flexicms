@@ -1,0 +1,136 @@
+import flexicmsConfig from '../flexicms.config';
+import type { FlexiCmsConfig } from '../flexi/types';
+import { ensureSchema as ensureSchemaFor } from '../collections';
+import { sendEmail as sendEmailWithConfig } from '../auth/email';
+import {
+	findOperation,
+	findByIDOperation,
+	countOperation,
+	findDistinctOperation,
+	createOperation,
+	updateOperation,
+	deleteOperation,
+	duplicateOperation,
+	removeUploadFileOperation,
+	findGlobalOperation,
+	updateGlobalOperation,
+} from './operations';
+import {
+	findVersionsOperation,
+	findVersionByIDOperation,
+	restoreVersionOperation,
+	findGlobalVersionsOperation,
+	findGlobalVersionByIDOperation,
+	restoreGlobalVersionOperation,
+} from '../versions/operations';
+import {
+	localLogin,
+	localForgotPassword,
+	localResetPassword,
+	localUnlock,
+	localVerifyEmail,
+	localAuth,
+} from './auth';
+import type { FlexiCms } from './types';
+
+/**
+ * Crea una instancia de la Local API (AGENTS.md: el nombre canónico es
+ * `flexicms`). `ensureSchema` corre perezosamente y se memoiza por instancia
+ * (spec local-api L1).
+ */
+export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms {
+	let schemaReady = eager;
+	const ensure = async (): Promise<void> => {
+		if (schemaReady) return;
+		await ensureSchemaFor(config);
+		schemaReady = true;
+	};
+
+	/**
+	 * L10 — `disableErrors: true` convierte los errores de las operaciones de
+	 * lectura en un valor vacío en lugar de lanzar (find → `{docs: []}`,
+	 * findByID/findGlobal → `null`, count → `{totalDocs: 0}`). El resto de
+	 * operaciones lanza el error tal cual.
+	 */
+	const read = <A extends { disableErrors?: boolean }, R>(
+		fn: (flexicms: FlexiCms, args: A) => Promise<R>,
+		empty: R,
+	): ((args: A) => Promise<R>) => {
+		return async (args: A): Promise<R> => {
+			await ensure();
+			if (args?.disableErrors === true) {
+				try {
+					return await fn(flexicms, args);
+				} catch (error) {
+					void error;
+					return empty;
+				}
+			}
+			return fn(flexicms, args);
+		};
+	};
+
+	const run = <A, R>(fn: (flexicms: FlexiCms, args: A) => Promise<R>): ((args: A) => Promise<R>) => {
+		return async (args: A): Promise<R> => {
+			await ensure();
+			return fn(flexicms, args);
+		};
+	};
+
+	const flexicms: FlexiCms = {
+		config,
+		find: read(findOperation, { docs: [] } as never),
+		findByID: read(findByIDOperation, null as never),
+		count: read(countOperation, { totalDocs: 0 } as never),
+		findDistinct: read(findDistinctOperation, {
+			values: [],
+			field: '',
+			totalDocs: 0,
+			limit: 0,
+			perPage: 0,
+			totalPages: 0,
+			page: 1,
+			pagingCounter: 0,
+			hasPrevPage: false,
+			hasNextPage: false,
+			prevPage: null,
+			nextPage: null,
+		} as never),
+		create: run(createOperation),
+		update: run(updateOperation),
+		delete: run(deleteOperation),
+		duplicate: run(duplicateOperation),
+		removeUploadFile: run(removeUploadFileOperation),
+		findGlobal: read(findGlobalOperation, null as never),
+		updateGlobal: run(updateGlobalOperation),
+		findVersions: read(findVersionsOperation, { docs: [] } as never),
+		findVersionByID: read(findVersionByIDOperation, null as never),
+		restoreVersion: run(restoreVersionOperation),
+		findGlobalVersions: read(findGlobalVersionsOperation, { docs: [] } as never),
+		findGlobalVersionByID: read(findGlobalVersionByIDOperation, null as never),
+		restoreGlobalVersion: run(restoreGlobalVersionOperation),
+		auth: run(localAuth),
+		login: run(localLogin),
+		forgotPassword: run(localForgotPassword),
+		resetPassword: run(localResetPassword),
+		unlock: run(localUnlock),
+		verifyEmail: run(localVerifyEmail),
+		sendEmail: (args) => sendEmailWithConfig(config, args.message),
+	};
+
+	return flexicms;
+}
+
+let singleton: FlexiCms | null = null;
+
+/**
+ * Devuelve la instancia global de FlexiCMS, creándola si es la primera llamada
+ * (spec local-api L1–L2). Sin argumentos carga `flexicms.config.ts`; con
+ * `{ config }` usa la configuración dada.
+ */
+export function getFlexicms(options: { config?: FlexiCmsConfig } = {}): FlexiCms {
+	if (!singleton) {
+		singleton = createFlexicms(options.config ?? flexicmsConfig);
+	}
+	return singleton;
+}

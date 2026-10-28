@@ -1,5 +1,5 @@
 import flexicmsConfig from '../flexicms.config';
-import { generateImportMapContent } from '../src/lib/import-map/generate';
+import { generateImportMapContent } from '@flexicms/core/import-map/generate';
 import fs from 'node:fs';
 import path from 'node:path';
 

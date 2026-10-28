@@ -6,30 +6,30 @@ import {
     getCollection,
     getDb,
     ensureSchema,
-} from "../../../../lib/collections";
-import { buildFormMeta } from "../../../../lib/admin/form-meta";
-import { documentTitle } from "../../../../lib/admin/document-title";
+} from "@flexicms/core/collections";
+import { buildFormMeta } from "@flexicms/core/admin/form-meta";
+import { documentTitle } from "@flexicms/core/admin/document-title";
 import {
     buildAccessRequest,
     resolveAccess,
     mergeWhere,
-} from "../../../../lib/access";
-import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
-import { stripHiddenFields } from "../../../../lib/auth/fields";
-import { slugAutogenDefaults } from "../../../../lib/slug";
-import type { FormMeta } from "../../../../lib/admin/form-meta";
-import { getFlexicms } from "../../../../lib/local-api";
-import { resolveJoins } from "../../../../lib/local-api/operations";
-import { populate } from "../../../../lib/populate";
-import { createHookContext } from "../../../../lib/hooks/context";
+} from "@flexicms/core/access";
+import { getCollection as getRawCollection } from "@flexicms/core/flexi/config-helpers";
+import { stripHiddenFields } from "@flexicms/core/auth/fields";
+import { slugAutogenDefaults } from "@flexicms/core/slug";
+import type { FormMeta } from "@flexicms/core/admin/form-meta";
+import { getFlexicms } from "@flexicms/core/local-api";
+import { resolveJoins } from "@flexicms/core/local-api/operations";
+import { populate } from "@flexicms/core/populate";
+import { createHookContext } from "@flexicms/core/hooks/context";
 import {
     addUploadURL,
     adminThumbnailURL,
-} from "../../../../lib/uploads/runtime";
-import { relationshipID, relationshipIDs } from "../../../../lib/commerce/product-variations";
-import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "../../../../lib/commerce/variant-option-groups";
-import { injectDraftStatusField } from "../../../../lib/versions/status";
-import { normalizeVersionsConfig } from "../../../../lib/versions/config";
+} from "@flexicms/core/uploads/runtime";
+import { relationshipID, relationshipIDs } from "@flexicms/core/commerce/product-variations";
+import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
+import { injectDraftStatusField } from "@flexicms/core/versions/status";
+import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;

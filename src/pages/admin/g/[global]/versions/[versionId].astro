@@ -2,11 +2,11 @@
 import AdminLayout from '../../../../../layouts/AdminLayout.astro';
 import VersionDiff from '../../../../../components/admin/VersionDiff.svelte';
 import flexicmsConfig from '../../../../../../flexicms.config';
-import { getGlobal, getDb, ensureSchema } from '../../../../../lib/collections';
-import { getFlexicms } from '../../../../../lib/local-api';
-import { buildAccessRequest, resolveAccess } from '../../../../../lib/access';
-import type { VersionDocument } from '../../../../../lib/local-api/types';
-import { defaultVersionComparisonID } from '../../../../../lib/versions/admin-state';
+import { getGlobal, getDb, ensureSchema } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import type { VersionDocument } from '@flexicms/core/local-api/types';
+import { defaultVersionComparisonID } from '@flexicms/core/versions/admin-state';
 
 const { global: slug = '', versionId = '' } = Astro.params;
 const global = getGlobal(slug);

@@ -1,7 +1,7 @@
 ---
 import AuthLayout from "../../../layouts/AuthLayout.astro";
 import VerifyPanel from "../../../components/admin/VerifyPanel.svelte";
-import { getAdminUserCollection } from "../../../lib/collections";
+import { getAdminUserCollection } from "@flexicms/core/collections";
 
 const adminCollection = getAdminUserCollection();
 const token = Astro.params.token ?? "";

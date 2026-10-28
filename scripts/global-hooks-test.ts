@@ -1,11 +1,11 @@
-import type { FlexiCmsConfig, Global, GlobalHookArgs, HookContext } from '../src/lib/flexi/types';
+import type { FlexiCmsConfig, Global, GlobalHookArgs, HookContext } from '@flexicms/core/flexi/types';
 import {
 	createGlobalOpCtx,
 	globalHookArgs,
 	runGlobalEffect,
 	runGlobalReadTransform,
 	runGlobalTransform,
-} from '../src/lib/hooks/globals';
+} from '@flexicms/core/hooks/globals';
 
 let passed = 0;
 let failed = 0;

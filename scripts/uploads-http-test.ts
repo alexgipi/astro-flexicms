@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { getFlexicms } from '../src/lib/local-api';
+import { getFlexicms } from '@flexicms/core/local-api';
 import config from '../flexicms.config';
 
 const BASE = (process.env.TEST_BASE ?? 'http://localhost:4321').replace(/\/$/, '');

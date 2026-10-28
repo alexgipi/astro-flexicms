@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { CollectionField } from '../../src/lib/flexi';
+import type { CollectionField } from '@flexicms/core/flexi';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 
 export function matchesWhere(row: Record<string, unknown>, where?: Where): boolean {

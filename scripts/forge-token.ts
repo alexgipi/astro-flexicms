@@ -1,8 +1,8 @@
 import config from "../flexicms.config";
-import { getCollection, getDb, ensureSchema } from "../src/lib/collections";
-import { signToken } from "../src/lib/auth/jwt";
-import { normalizeAuth } from "../src/lib/auth/fields";
-import { ensureSessionsTable, createSession } from "../src/lib/auth/sessions";
+import { getCollection, getDb, ensureSchema } from "@flexicms/core/collections";
+import { signToken } from "@flexicms/core/auth/jwt";
+import { normalizeAuth } from "@flexicms/core/auth/fields";
+import { ensureSessionsTable, createSession } from "@flexicms/core/auth/sessions";
 import { randomUUID } from "node:crypto";
 
 await ensureSchema();

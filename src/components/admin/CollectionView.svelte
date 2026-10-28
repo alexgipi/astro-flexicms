@@ -3,11 +3,11 @@
 	import { Toaster, toast } from 'svelte-sonner';
 	import ColumnsPanel from './ColumnsPanel.svelte';
 	import PerPageSelect from './PerPageSelect.svelte';
-	import { collectionViewKey, columnsKey, type CollectionViewMode } from '../../lib/preferences';
-	import { formatCollectionCellValue } from '../../lib/admin/collection-cell';
-	import { sortableList, type SortableEvent } from '../../lib/admin/sortable';
-	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '../../lib/pagination';
-	import type { FieldType } from '../../lib/flexi/types';
+	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
+	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
+	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '@flexicms/core/pagination';
+	import type { FieldType } from '@flexicms/core/flexi/types';
 
 	interface FieldMeta {
 		name: string;

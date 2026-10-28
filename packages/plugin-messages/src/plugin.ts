@@ -1,4 +1,4 @@
-import type { Collection, FlexiCmsPlugin } from '../../../src/lib/flexi/types';
+import type { Collection, FlexiCmsPlugin } from '@flexicms/core/flexi/types';
 
 export interface MessagesPluginOptions {
 	/** Renombra la colección que el plugin crea. */

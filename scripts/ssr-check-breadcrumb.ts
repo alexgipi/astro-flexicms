@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { documentTitle } from '../src/lib/admin/document-title';
-import { formatVersionTimestamp } from '../src/lib/versions/admin-state';
+import { documentTitle } from '@flexicms/core/admin/document-title';
+import { formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
 
 const layout = readFileSync('./src/layouts/AdminLayout.astro', 'utf8');
 assert.ok(layout.includes('aria-label="Breadcrumb"'), 'AdminLayout must render breadcrumb nav');

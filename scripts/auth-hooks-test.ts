@@ -1,6 +1,6 @@
 import type { APIContext } from 'astro';
-import { meOperation, refreshOperation } from '../src/lib/auth/operations';
-import type { Collection, CollectionAuthHookArgs } from '../src/lib/flexi/types';
+import { meOperation, refreshOperation } from '@flexicms/core/auth/operations';
+import type { Collection, CollectionAuthHookArgs } from '@flexicms/core/flexi/types';
 
 let passed = 0;
 let failed = 0;

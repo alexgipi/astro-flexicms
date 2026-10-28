@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MISSING, changePathKey, compareJSON, projectModifiedJSON, serializeCanonicalJSON, type JsonValue } from '../src/lib/versions/compare';
+import { MISSING, changePathKey, compareJSON, projectModifiedJSON, serializeCanonicalJSON, type JsonValue } from '@flexicms/core/versions/compare';
 
 const before: JsonValue = {
 	unchanged: 'same',

@@ -4,8 +4,8 @@ import { MongoClient } from 'mongodb';
 import { Pool } from 'pg';
 import { mongoAdapter } from '@flexicms/db/mongo';
 import { postgresAdapter } from '@flexicms/db/postgres';
-import { latestVersionSnapshot, saveVersionSnapshot } from '../src/lib/versions/store';
-import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
+import { latestVersionSnapshot, saveVersionSnapshot } from '@flexicms/core/versions/store';
+import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 const databaseURL = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
 const adapter = postgresAdapter({

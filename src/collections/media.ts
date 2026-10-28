@@ -1,4 +1,4 @@
-import type { Collection } from "../lib/flexi/types";
+import type { Collection } from "@flexicms/core/flexi/types";
 
 const media: Collection = {
   slug: "media",

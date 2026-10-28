@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import { sanitizeUiHtml } from '../../lib/admin/ui-html';
-	import { resolveUiFieldLink } from '../../lib/admin/ui-link';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { sanitizeUiHtml } from '@flexicms/core/admin/ui-html';
+	import { resolveUiFieldLink } from '@flexicms/core/admin/ui-link';
 
 	interface Props {
 		field: FormFieldMeta;

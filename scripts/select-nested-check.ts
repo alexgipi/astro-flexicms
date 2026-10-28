@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 
-import type { CollectionField } from "../src/lib/flexi";
+import type { CollectionField } from "@flexicms/core/flexi";
 import {
   isIncludeSelect,
   knownColumns,
@@ -16,7 +16,7 @@ import {
   projectNested,
   projectNestedDocs,
   resolveSelectColumns,
-} from "../src/lib/select";
+} from "@flexicms/core/select";
 
 const fields: CollectionField[] = [
   { name: "title", type: "text" },

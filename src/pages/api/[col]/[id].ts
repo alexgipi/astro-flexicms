@@ -1,17 +1,17 @@
 import flexicmsConfig from '../../../../flexicms.config';
 import type { APIRoute } from 'astro';
-import type { Document } from '../../../lib/local-api/types';
-import { getCollection } from '../../../lib/collections';
-import { getFlexicms } from '../../../lib/local-api';
-import { handleLocalError } from '../../../lib/local-api/errors';
-import { parsePopulate, parseSelect } from '../../../lib/select';
-import { parseJoins } from '../../../lib/parse-joins';
-import { jsonError } from '../../../lib/api/errors';
-import { tryDispatchCustom } from '../../../lib/api/custom-endpoints';
-import { isJsonBody, overrideJsonOptions, overrideSearchParams, wantsGetOverride } from '../../../lib/api/method-override';
-import { createHookContext } from '../../../lib/hooks/context';
-import { parseUploadMultipart } from '../../../lib/uploads/multipart';
-import { parseAutosaveRevision, parseBooleanQueryParam } from '../../../lib/versions/rest';
+import type { Document } from '@flexicms/core/local-api/types';
+import { getCollection } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { handleLocalError } from '@flexicms/core/local-api/errors';
+import { parsePopulate, parseSelect } from '@flexicms/core/select';
+import { parseJoins } from '@flexicms/core/parse-joins';
+import { jsonError } from '@flexicms/core/api/errors';
+import { tryDispatchCustom } from '@flexicms/core/api/custom-endpoints';
+import { isJsonBody, overrideJsonOptions, overrideSearchParams, wantsGetOverride } from '@flexicms/core/api/method-override';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
+import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 
 export const prerender = false;
 
@@ -158,7 +158,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	if ('error' in autosaveRevision) return jsonError(autosaveRevision.error, 400);
 
 	let body: Record<string, unknown>;
-	let file: import('../../../lib/flexi/types').UploadFileInput | undefined;
+	let file: import('@flexicms/core/flexi/types').UploadFileInput | undefined;
 	if ((request.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
 		try {
 			({ data: body, file } = await parseUploadMultipart(request, flexicmsConfig));

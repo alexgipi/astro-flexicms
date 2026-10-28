@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 
 import { messagesPlugin } from '@flexicms/plugin-messages';
 
-import { defineConfig, type FlexiCmsConfig } from '../../../src/lib/flexi';
-import { validateConfig } from '../../../src/lib/flexi/config-helpers';
+import { defineConfig, type FlexiCmsConfig } from '@flexicms/core/flexi';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 
 function makeConfig(includeUsers = true): FlexiCmsConfig {
 	return {

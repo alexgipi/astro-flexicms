@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 
-import type { FlexiCmsConfig } from '../src/lib/flexi';
-import type { ValidateContext } from '../src/lib/flexi/types';
-import { validateConfig } from '../src/lib/flexi/config-helpers';
-import { rehydrateFieldFunction, serializeFieldFunction } from '../src/lib/flexi/field-functions';
-import { createFlexicms, ValidationError } from '../src/lib/local-api';
-import { composeVariantTitle, loadVariantOptionGroups } from '../src/lib/commerce/variant-option-groups';
-import { seedJewelryProducts } from '../src/lib/commerce/seed-jewelry-products';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi';
+import type { ValidateContext } from '@flexicms/core/flexi/types';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { rehydrateFieldFunction, serializeFieldFunction } from '@flexicms/core/flexi/field-functions';
+import { createFlexicms, ValidationError } from '@flexicms/core/local-api';
+import { composeVariantTitle, loadVariantOptionGroups } from '@flexicms/core/commerce/variant-option-groups';
+import { seedJewelryProducts } from '@flexicms/core/commerce/seed-jewelry-products';
 import { MemoryDatabase } from './lib/memory-db';
 import media from '../src/collections/media';
 import products from '../src/collections/products';

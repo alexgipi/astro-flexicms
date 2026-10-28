@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import { getCollection } from '../../../lib/collections';
-import { forgotPasswordOperation, missingAuthResponse } from '../../../lib/auth/operations';
+import { getCollection } from '@flexicms/core/collections';
+import { forgotPasswordOperation, missingAuthResponse } from '@flexicms/core/auth/operations';
 
 export const prerender = false;
 

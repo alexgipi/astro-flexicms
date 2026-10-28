@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi';
+import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi';
 import type { DatabaseAdapter, Where } from '@flexicms/db';
-import { buildRecord } from '../src/lib/casting';
-import { findInvalidRelations } from '../src/lib/collections';
+import { buildRecord } from '@flexicms/core/casting';
+import { findInvalidRelations } from '@flexicms/core/collections';
 import { postgresColumnType } from '@flexicms/db/postgres';
-import { populate } from '../src/lib/populate';
-import { validateConfig } from '../src/lib/flexi/config-helpers';
-import { toNestedFieldMeta } from '../src/lib/admin/form-meta';
+import { populate } from '@flexicms/core/populate';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { toNestedFieldMeta } from '@flexicms/core/admin/form-meta';
 import { legacyTextArray } from './migrate-hasmany-arrays-utils';
 
-import { APIError, ValidationError, createFlexicms } from '../src/lib/local-api';
+import { APIError, ValidationError, createFlexicms } from '@flexicms/core/local-api';
 import projectConfig from '../flexicms.config';
 
 const firstTarget = projectConfig.collections[0]?.slug;

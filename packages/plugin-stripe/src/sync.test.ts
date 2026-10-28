@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import { stripePlugin } from '@flexicms/plugin-stripe';
 
-import { defineConfig, type Collection, type FlexiCmsConfig, type FlexiCmsRequest } from '../../../src/lib/flexi';
-import type { FlexiCms } from '../../../src/lib/local-api/types';
-import type { CollectionHookArgs } from '../../../src/lib/flexi/types';
+import { defineConfig, type Collection, type FlexiCmsConfig, type FlexiCmsRequest } from '@flexicms/core/flexi';
+import type { FlexiCms } from '@flexicms/core/local-api/types';
+import type { CollectionHookArgs } from '@flexicms/core/flexi/types';
 import { createStripePlugin, type StripePluginOptions } from './plugin';
 import { handleStripeSyncWebhook, type StripeSyncConfig } from './sync';
 

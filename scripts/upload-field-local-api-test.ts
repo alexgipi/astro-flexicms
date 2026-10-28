@@ -11,9 +11,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import type { CollectionField, FlexiCmsConfig, UploadFileInput } from '../src/lib/flexi';
+import type { CollectionField, FlexiCmsConfig, UploadFileInput } from '@flexicms/core/flexi';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
-import { APIError, ValidationError, createFlexicms } from '../src/lib/local-api';
+import { APIError, ValidationError, createFlexicms } from '@flexicms/core/local-api';
 
 const PNG_1X1 = Uint8Array.from(
 	Buffer.from(

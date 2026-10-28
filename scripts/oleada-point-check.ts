@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import config from "../flexicms.config";
-import { validateConfig } from "../src/lib/flexi/config-helpers";
-import { sanitizeFields } from "../src/lib/flexi/client-field";
-import { buildPatch, castValue, emptyValue } from "../src/lib/casting";
-import { defaultValidateType, validateFieldsData } from "../src/lib/validation";
-import { toNestedFieldMeta } from "../src/lib/admin/form-meta";
-import { flattenContainerFields } from "../src/lib/layout";
+import { validateConfig } from "@flexicms/core/flexi/config-helpers";
+import { sanitizeFields } from "@flexicms/core/flexi/client-field";
+import { buildPatch, castValue, emptyValue } from "@flexicms/core/casting";
+import { defaultValidateType, validateFieldsData } from "@flexicms/core/validation";
+import { toNestedFieldMeta } from "@flexicms/core/admin/form-meta";
+import { flattenContainerFields } from "@flexicms/core/layout";
 import {
   collectErrors,
   formatDraftValue,
   serializeDraftValue,
-} from "../src/lib/admin/field-form";
-import { validateGeoOperand } from "../src/lib/geo-where";
-import { centerBounds, geometryContains, greatCircleDeg, geometryBounds, toGeoPoint } from "../src/lib/geo";
+} from "@flexicms/core/admin/field-form";
+import { validateGeoOperand } from "@flexicms/core/geo-where";
+import { centerBounds, geometryContains, greatCircleDeg, geometryBounds, toGeoPoint } from "@flexicms/core/geo";
 
 const posts = config.collections.find((c) => c.slug === "posts");
 assert.ok(posts, "colección posts existe");

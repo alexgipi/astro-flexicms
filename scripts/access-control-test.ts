@@ -4,10 +4,10 @@ import {
 	mergeWhere,
 	resolveAccess,
 	stripFieldAccess,
-} from '../src/lib/access/index';
-import type { Collection, CollectionField, Global } from '../src/lib/flexi/types';
-import { runFieldHooks } from '../src/lib/hooks/fields';
-import { buildFormMeta, type FormFieldMeta } from '../src/lib/admin/form-meta';
+} from '@flexicms/core/access/index';
+import type { Collection, CollectionField, Global } from '@flexicms/core/flexi/types';
+import { runFieldHooks } from '@flexicms/core/hooks/fields';
+import { buildFormMeta, type FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
 const EMAIL = process.env.TEST_EMAIL ?? 'alexgp895@gmail.com';

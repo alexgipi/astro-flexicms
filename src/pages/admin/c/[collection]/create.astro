@@ -2,15 +2,15 @@
 import AdminLayout from "../../../../layouts/AdminLayout.astro";
 import DocForm from "../../../../components/admin/DocForm.svelte";
 import flexicmsConfig from "../../../../../flexicms.config";
-import { getCollection } from "../../../../lib/collections";
-import { buildFormMeta } from "../../../../lib/admin/form-meta";
-import { buildAccessRequest, resolveAccess } from "../../../../lib/access";
-import { getCollection as getRawCollection } from "../../../../lib/flexi/config-helpers";
-import { getFlexicms } from "../../../../lib/local-api";
-import { buildJoinCreatePrefill } from "../../../../lib/admin/join-create-prefill";
-import { relationshipID } from "../../../../lib/commerce/product-variations";
-import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "../../../../lib/commerce/variant-option-groups";
-import { normalizeVersionsConfig } from "../../../../lib/versions/config";
+import { getCollection } from "@flexicms/core/collections";
+import { buildFormMeta } from "@flexicms/core/admin/form-meta";
+import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
+import { getCollection as getRawCollection } from "@flexicms/core/flexi/config-helpers";
+import { getFlexicms } from "@flexicms/core/local-api";
+import { buildJoinCreatePrefill } from "@flexicms/core/admin/join-create-prefill";
+import { relationshipID } from "@flexicms/core/commerce/product-variations";
+import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
+import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;

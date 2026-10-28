@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
-import { getFlexicms } from '../src/lib/local-api';
-import { matchCustomPath, headersWithCors } from '../src/lib/api/custom-endpoints';
-import type { FlexiCmsRequest } from '../src/lib/flexi';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { matchCustomPath, headersWithCors } from '@flexicms/core/api/custom-endpoints';
+import type { FlexiCmsRequest } from '@flexicms/core/flexi';
 
 import config from '../flexicms.config';
 

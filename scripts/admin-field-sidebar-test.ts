@@ -7,11 +7,11 @@ import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
 import config from '../flexicms.config';
-import { toNestedFieldMeta } from '../src/lib/admin/form-meta';
-import { partitionFormFieldsByPosition } from '../src/lib/admin/field-form';
-import { validateConfig } from '../src/lib/flexi/config-helpers';
-import { toClientField } from '../src/lib/flexi/client-field';
-import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
+import { toNestedFieldMeta } from '@flexicms/core/admin/form-meta';
+import { partitionFormFieldsByPosition } from '@flexicms/core/admin/field-form';
+import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { toClientField } from '@flexicms/core/flexi/client-field';
+import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 const slug = 'admin-sidebar-test';
 const withFields = (fields: CollectionField[]): FlexiCmsConfig => ({

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import type { Collection, CollectionField } from '../src/lib/flexi';
+import type { Collection, CollectionField } from '@flexicms/core/flexi';
 import type { DatabaseAdapter, Where } from '@flexicms/db';
-import { buildRecord } from '../src/lib/casting';
-import { populate } from '../src/lib/populate';
-import { defaultValidateType, validateFieldValue } from '../src/lib/validation';
-import { APIError, ValidationError, createFlexicms } from '../src/lib/local-api';
-import type { FlexiCmsConfig } from '../src/lib/flexi';
-import { requiredFieldBlockReason, serializeRequiredCreateFields, usesJsonRequiredFieldEditor } from '../src/lib/admin/upload-required-fields';
-import type { FormFieldMeta } from '../src/lib/admin/form-meta';
+import { buildRecord } from '@flexicms/core/casting';
+import { populate } from '@flexicms/core/populate';
+import { defaultValidateType, validateFieldValue } from '@flexicms/core/validation';
+import { APIError, ValidationError, createFlexicms } from '@flexicms/core/local-api';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi';
+import { requiredFieldBlockReason, serializeRequiredCreateFields, usesJsonRequiredFieldEditor } from '@flexicms/core/admin/upload-required-fields';
+import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 const id = '4d6efb92-d30a-4b52-bb30-b3444aca6b34';
 const mediaDoc = { id, alt: 'Test image', filename: 'test.png' };

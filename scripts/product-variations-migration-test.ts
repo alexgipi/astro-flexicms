@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-import type { FlexiCmsConfig } from '../src/lib/flexi/types';
-import { applyProductVariationsMigration, planProductVariationsMigration } from '../src/lib/commerce/product-variations-migration';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { applyProductVariationsMigration, planProductVariationsMigration } from '@flexicms/core/commerce/product-variations-migration';
 import products from '../src/collections/products';
 import variantTypes from '../src/collections/variant-types';
 import variantOptions from '../src/collections/variant-options';

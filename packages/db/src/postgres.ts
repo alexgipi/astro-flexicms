@@ -3,7 +3,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql, type SQL } from 'drizzle-orm';
 import { Pool, type PoolConfig } from 'pg';
 import type { DatabaseAdapter, DistinctOptions, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
-import type { CollectionField } from '../../../src/lib/flexi/types';
+import type { CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields } from '@flexicms/core/layout';
 
 export interface PostgresAdapterOptions {

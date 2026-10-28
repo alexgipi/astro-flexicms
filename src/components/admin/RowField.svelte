@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { FormFieldMeta } from '../../lib/admin/form-meta';
-	import { isFieldDisabled, isFieldRenderable } from '../../lib/admin/field-access';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
 
 	interface Props {

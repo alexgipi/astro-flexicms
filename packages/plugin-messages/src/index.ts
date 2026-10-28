@@ -1,4 +1,4 @@
-import type { FlexiCmsPlugin } from '../../../src/lib/flexi/types';
+import type { FlexiCmsPlugin } from '@flexicms/core/flexi/types';
 import { createMessagesPlugin, type MessagesPluginOptions } from './plugin';
 
 export type { MessagesPluginOptions } from './plugin';

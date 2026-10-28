@@ -3,10 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import type { Collection, FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '../src/lib/flexi';
-import { createFlexicms } from '../src/lib/local-api';
-import { addUploadURL, adminThumbnailURL, externalURLAdapter } from '../src/lib/uploads/runtime';
-import { serveUploadFile } from '../src/lib/uploads/endpoint';
+import type { Collection, FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '@flexicms/core/flexi';
+import { createFlexicms } from '@flexicms/core/local-api';
+import { addUploadURL, adminThumbnailURL, externalURLAdapter } from '@flexicms/core/uploads/runtime';
+import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
 import { MemoryDatabase } from './lib/memory-db';
 
 const file = (name: string, value: string): UploadFileInput => {

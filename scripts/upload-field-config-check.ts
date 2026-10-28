@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import config from '../flexicms.config';
-import { toClientField } from '../src/lib/flexi/client-field';
-import { validateConfig, validateFieldConfig } from '../src/lib/flexi/config-helpers';
+import { toClientField } from '@flexicms/core/flexi/client-field';
+import { validateConfig, validateFieldConfig } from '@flexicms/core/flexi/config-helpers';
 import { postgresColumnType } from '@flexicms/db/postgres';
-import { requiredCreateFields, type FormFieldMeta } from '../src/lib/admin/form-meta';
+import { requiredCreateFields, type FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 const posts = config.collections.find((collection) => collection.slug === 'posts');
 assert.ok(posts, 'posts collection exists');

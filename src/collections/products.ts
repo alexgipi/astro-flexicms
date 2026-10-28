@@ -1,11 +1,11 @@
-import type { Collection } from "../lib/flexi/types";
+import type { Collection } from "@flexicms/core/flexi/types";
 import {
 	validateProductPricing,
 	preventDeleteProductWithVariants,
 	validateProductVariantTypes,
 	validateEuroCents,
 	validateInventoryValue,
-} from "../lib/commerce/product-variations";
+} from "@flexicms/core/commerce/product-variations";
 
 const products: Collection = {
   slug: "products",

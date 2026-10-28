@@ -1,6 +1,6 @@
 import flexicmsConfig from '../flexicms.config';
-import { SESSIONS_TABLE } from '../src/lib/auth/sessions';
-import { hasAuth, normalizeAuth } from '../src/lib/auth/fields';
+import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
+import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 
 const MIGRATIONS_TABLE = '_flexicms_migrations';
 

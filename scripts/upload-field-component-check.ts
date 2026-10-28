@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { compile } from 'svelte/compiler';
-import { requiredFieldBlockReason } from '../src/lib/admin/upload-required-fields';
-import type { FormFieldMeta } from '../src/lib/admin/form-meta';
+import { requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
+import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 const adminDir = resolve('src/components/admin');
 const requiredFieldPath = resolve(adminDir, 'UploadRequiredField.svelte');

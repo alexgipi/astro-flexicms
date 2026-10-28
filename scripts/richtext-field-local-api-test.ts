@@ -10,9 +10,9 @@
  */
 import assert from 'node:assert/strict';
 
-import { createFlexicms } from '../src/lib/local-api';
-import type { Document } from '../src/lib/local-api/types';
-import type { FlexiCmsConfig } from '../src/lib/flexi';
+import { createFlexicms } from '@flexicms/core/local-api';
+import type { Document } from '@flexicms/core/local-api/types';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi';
 import type { RichTextDoc } from '@flexicms/richtext/server';
 import { MemoryDatabase } from './lib/memory-db';
 
