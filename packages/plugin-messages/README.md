@@ -12,7 +12,16 @@ export default defineConfig({
 });
 ```
 
-La aplicación debe configurar previamente una colección con slug `users`. El plugin no crea ni modifica esa colección. Si falta, la validación normal de FlexiCMS informa que las relaciones apuntan a una colección inexistente.
+La aplicación debe configurar previamente una colección de participantes (por defecto slug `users`). El plugin no crea ni modifica esa colección. Si falta, la validación normal de FlexiCMS informa que las relaciones apuntan a una colección inexistente.
+
+El plugin acepta opciones para renombrar la colección creada y para apuntar a otra colección de participantes:
+
+```ts
+messagesPlugin({
+  slugMap: { messages: "mensajes" },
+  usersSlug: "staff",
+})
+```
 
 La colección añadida contiene:
 

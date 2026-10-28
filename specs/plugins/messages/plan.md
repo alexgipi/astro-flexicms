@@ -1,7 +1,7 @@
 # Plan Plugin Messages — FlexiCMS
 
-- **Última actualización:** 2026-10-01
-- **Estado:** completado y verificado; `@flexicms/plugin-messages` compone `messages` y sus campos mediante el pipeline existente.
+- **Última actualización:** 2026-10-28
+- **Estado:** completado y verificado; `@flexicms/plugin-messages` compone la colección (slug configurable) y sus campos mediante el pipeline existente.
 - **Referencia:** `spec.md`.
 - **Depende de:** `../spec.md`, `../../fields/relationship/spec.md` y `../../fields/text/spec.md`.
 

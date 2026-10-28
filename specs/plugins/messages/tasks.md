@@ -1,6 +1,6 @@
 # Tasks Plugin Messages — FlexiCMS
 
-- **Estado:** completado y verificado; `@flexicms/plugin-messages` compone `messages` y sus campos mediante el pipeline existente.
+- **Estado:** completado y verificado; `@flexicms/plugin-messages` compone la colección (slug configurable) y sus campos mediante el pipeline existente.
 
 ## Fase 1 — Paquete y transformación de configuración
 
