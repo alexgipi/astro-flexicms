@@ -23,6 +23,7 @@
 	import VariantOptionsField from './VariantOptionsField.svelte';
 	import UIField from './UIField.svelte';
 	import SlugField from './SlugField.svelte';
+	import { fieldComponentRegistry } from '../../fieldComponentRegistry'
 
 	interface Props {
 		field: FormFieldMeta;
@@ -110,6 +111,12 @@
 
 	/** Path base de un contenedor de layout: su `path` llega con sufijo '.' (por no tener nombre). */
 	const containerBase = $derived(path.endsWith('.') ? path.slice(0, -1) : path);
+
+	let CustomComponent = $derived(
+      field?.components?.Field
+        ? fieldComponentRegistry[field.components.Field]
+        : undefined
+    );
 
 	function emit(newValue: unknown) {
 		oninput(path, newValue);
@@ -329,6 +336,9 @@
 					/>
 				{:else if field.type === 'relationship'}
 					{#if ownerCollection === 'variants' && field.name === 'options'}
+						{#if CustomComponent}
+							<CustomComponent />
+						{/if}
 						<VariantOptionsField
 							{field}
 							{path}
@@ -353,11 +363,11 @@
 							{sibling}
 							{mode}
 							{id}
-								{disabled}
-								{ownerCollection}
-								{ownerGlobal}
-								{openFormDrawer}
-								oninput={(p, next) => emit(next)}
+							{disabled}
+							{ownerCollection}
+							{ownerGlobal}
+							{openFormDrawer}
+							oninput={(p, next) => emit(next)}
 						/>
 					{/if}
 				{:else}

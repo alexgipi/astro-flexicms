@@ -57,6 +57,8 @@ export interface ClientAdminField {
 	link?: UIFieldLink;
 	/** Serializada con `serializeFieldFunction` (R3.3). */
 	condition?: SerializedFieldFunction | null;
+	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
+	components?: { Field?: string };
 }
 
 /**
@@ -153,6 +155,7 @@ const ADMIN_WHITELIST = [
 	'allowCreate',
 	'disableRowTypes',
 	'link',
+	'components',
 ] as const;
 
 /**

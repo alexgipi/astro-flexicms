@@ -49,6 +49,8 @@ export interface FormFieldMeta {
 	description?: string;
 	/** Link HTTPS dinámico definido por el UI field. */
 	link?: UIFieldLink;
+	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
+	components?: { Field?: string };
 	/** R5 (text/textarea). */
 	minLength?: number;
 	maxLength?: number;
@@ -272,6 +274,7 @@ export async function toNestedFieldMeta(
 		position: client.admin?.position,
 		description: client.admin?.description,
 		link: client.admin?.link,
+		components: client.admin?.components,
 		style: client.admin?.style,
 		className: client.admin?.className,
 		minLength: client.minLength,
