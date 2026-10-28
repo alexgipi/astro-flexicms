@@ -12,7 +12,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { CollectionField, FlexiCmsConfig, UploadFileInput } from '../src/lib/flexi';
-import type { DatabaseAdapter, ListOptions, Where } from '../src/lib/db';
+import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import { APIError, ValidationError, createFlexicms } from '../src/lib/local-api';
 
 const PNG_1X1 = Uint8Array.from(

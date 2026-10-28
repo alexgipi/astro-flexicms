@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
-import type { DatabaseAdapter, ListOptions, Where } from '../src/lib/db';
-import { mongoAdapter } from '../src/lib/db/mongo';
-import { postgresAdapter } from '../src/lib/db/postgres';
+import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
+import { mongoAdapter } from '@flexicms/db/mongo';
+import { postgresAdapter } from '@flexicms/db/postgres';
 import type { Collection, FlexiCmsConfig } from '../src/lib/flexi';
 import { createFlexicms } from '../src/lib/local-api';
 import { updateOrderOperation } from '../src/lib/local-api/operations';

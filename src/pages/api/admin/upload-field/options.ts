@@ -1,7 +1,7 @@
 import flexicmsConfig from '../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
 import type { CollectionField, FlexiCmsRequest } from '../../../../lib/flexi/types';
-import type { Where } from '../../../../lib/db';
+import type { Where } from '@flexicms/db';
 import { getCollection } from '../../../../lib/collections';
 import { findFieldByPath, getCollection as getRawCollection } from '../../../../lib/flexi/config-helpers';
 import { buildAccessRequest, resolveAccess } from '../../../../lib/access';

@@ -1,7 +1,7 @@
 import flexicmsConfig from '../../../../../flexicms.config';
 import type { APIRoute } from 'astro';
 import type { CollectionField, FlexiCmsRequest } from '../../../../lib/flexi/types';
-import type { SortKey, Where } from '../../../../lib/db';
+import type { SortKey, Where } from '@flexicms/db';
 import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '../../../../lib/flexi/config-helpers';
 import { createHookContext } from '../../../../lib/hooks/context';
 import { getFlexicms } from '../../../../lib/local-api';

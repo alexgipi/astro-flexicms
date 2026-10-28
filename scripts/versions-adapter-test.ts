@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { Pool } from 'pg';
-import { mongoAdapter } from '../src/lib/db/mongo';
-import { postgresAdapter } from '../src/lib/db/postgres';
+import { mongoAdapter } from '@flexicms/db/mongo';
+import { postgresAdapter } from '@flexicms/db/postgres';
 import { latestVersionSnapshot, saveVersionSnapshot } from '../src/lib/versions/store';
 import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi/types';
 

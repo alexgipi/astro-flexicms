@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { createFlexicms } from '../src/lib/local-api';
-import type { Where } from '../src/lib/db';
+import type { Where } from '@flexicms/db';
 
 import config from '../flexicms.config';
 

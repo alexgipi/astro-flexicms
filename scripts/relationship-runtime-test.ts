@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import type { Collection, CollectionField, FlexiCmsConfig } from '../src/lib/flexi';
-import type { DatabaseAdapter, Where } from '../src/lib/db';
+import type { DatabaseAdapter, Where } from '@flexicms/db';
 import { buildRecord } from '../src/lib/casting';
 import { findInvalidRelations } from '../src/lib/collections';
-import { postgresColumnType } from '../src/lib/db/postgres';
+import { postgresColumnType } from '@flexicms/db/postgres';
 import { populate } from '../src/lib/populate';
 import { validateConfig } from '../src/lib/flexi/config-helpers';
 import { toNestedFieldMeta } from '../src/lib/admin/form-meta';

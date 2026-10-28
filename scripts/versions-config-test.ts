@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import config from '../flexicms.config';
-import type { DatabaseAdapter } from '../src/lib/db';
+import type { DatabaseAdapter } from '@flexicms/db';
 import { ensureSchema } from '../src/lib/collections';
-import { mongoAdapter } from '../src/lib/db/mongo';
-import { postgresAdapter } from '../src/lib/db/postgres';
+import { mongoAdapter } from '@flexicms/db/mongo';
+import { postgresAdapter } from '@flexicms/db/postgres';
 import { validateConfig } from '../src/lib/flexi/config-helpers';
 import type { FlexiCmsConfig } from '../src/lib/flexi/types';
 import { normalizeVersionsConfig } from '../src/lib/versions/config';

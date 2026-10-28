@@ -5,7 +5,7 @@ import { jsonError } from '../../../lib/api/errors';
 import { createHookContext } from '../../../lib/hooks/context';
 import { getCollection as getRawCollection, findFieldByPath } from '../../../lib/flexi/config-helpers';
 import type { Collection, JoinFieldType } from '../../../lib/flexi/types';
-import type { Where } from '../../../lib/db';
+import type { Where } from '@flexicms/db';
 import { getFlexicms } from '../../../lib/local-api';
 import { updateOrderOperation } from '../../../lib/local-api/operations';
 import { handleLocalError } from '../../../lib/local-api/errors';

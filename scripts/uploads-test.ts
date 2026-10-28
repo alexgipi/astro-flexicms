@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { CollectionField, FlexiCmsConfig, UploadFileInput, UploadStorageAdapter } from '../src/lib/flexi';
-import type { DatabaseAdapter, ListOptions, Where } from '../src/lib/db';
+import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import { createFlexicms } from '../src/lib/local-api';
 import { normalizeUploadFile, readLocalUpload } from '../src/lib/uploads/storage';
 import { parseUploadMultipart } from '../src/lib/uploads/multipart';

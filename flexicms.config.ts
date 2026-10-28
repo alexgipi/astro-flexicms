@@ -3,7 +3,7 @@ import {
   addLocalesToRequestFromData,
   headersWithCors,
 } from "./src/lib/flexi";
-import { postgresAdapter } from "./src/lib/db";
+import { postgresAdapter } from "@flexicms/db";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";

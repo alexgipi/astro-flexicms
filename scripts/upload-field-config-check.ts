@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import config from '../flexicms.config';
 import { toClientField } from '../src/lib/flexi/client-field';
 import { validateConfig, validateFieldConfig } from '../src/lib/flexi/config-helpers';
-import { postgresColumnType } from '../src/lib/db/postgres';
+import { postgresColumnType } from '@flexicms/db/postgres';
 import { requiredCreateFields, type FormFieldMeta } from '../src/lib/admin/form-meta';
 
 const posts = config.collections.find((collection) => collection.slug === 'posts');
