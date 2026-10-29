@@ -52,7 +52,7 @@ const pageTitle = title
     ? `${title} · ${flexicmsConfig.name}`
     : flexicmsConfig.name;
 
-const adminCollection = getAdminUserCollection();
+const adminCollection = getAdminUserCollection(flexicmsConfig);
 const currentUser = Astro.locals.user ?? null;
 const useAsTitle = adminCollection?.admin?.useAsTitle;
 let userLabel: string | null = null;

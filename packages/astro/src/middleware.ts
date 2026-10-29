@@ -31,6 +31,7 @@ function isApiPath(pathname: string): boolean {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
+	console.log("[mw] path=", context.url.pathname, "adminCol=", !!getAdminUserCollection(cfg()), "user=", !!context.locals.user);
 	const config = cfg();
 	if (config) setFlexicmsConfig(config);
 	const { pathname } = context.url;
