@@ -16,7 +16,7 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
 
         try {
           const importMapUrl = pathToFileURL(process.cwd() + '/importMap.js');
-          const mod: any = await import(importMapUrl.href);
+          const mod: any = await import(/* @vite-ignore */ importMapUrl.href);
           (globalThis as any).__flexicmsImportMap = mod?.default ?? mod?.importMap ?? mod ?? {};
         } catch (e) {
           (globalThis as any).__flexicmsImportMap = {};
