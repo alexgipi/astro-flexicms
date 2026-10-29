@@ -95,8 +95,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		return applyCors(new Response(null, { status: 204 }), context.request);
 	}
 
-	if (collection) {
-		const resolution = await resolveRequestUser(context.request, collection, config, getDb(config));
+	const adminCol = getAdminUserCollection(config);
+	const resolutionCollection = collection?.auth ? collection : (collection ? adminCol : adminCol);
+	if (resolutionCollection) {
+		const resolution = await resolveRequestUser(context.request, resolutionCollection, config, getDb(config));
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
