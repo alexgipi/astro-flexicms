@@ -189,6 +189,10 @@
 	}
 </script>
 
+<pre>
+    HOLAAAA
+</pre>
+
 {#if visible}
 	{#if field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs'}
 		{#if field.type === 'row'}

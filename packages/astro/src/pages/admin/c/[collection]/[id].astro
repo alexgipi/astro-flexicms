@@ -1,0 +1,291 @@
+---
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import DocForm from '../../../../components/admin/DocForm.svelte';
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import {
+    getCollection,
+    getDb,
+    ensureSchema,
+} from "@flexicms/core/collections";
+import { buildFormMeta } from "@flexicms/core/admin/form-meta";
+import { documentTitle } from "@flexicms/core/admin/document-title";
+import {
+    buildAccessRequest,
+    resolveAccess,
+    mergeWhere,
+} from "@flexicms/core/access";
+import { getCollection as getRawCollection } from "@flexicms/core/flexi/config-helpers";
+import { stripHiddenFields } from "@flexicms/core/auth/fields";
+import { slugAutogenDefaults } from "@flexicms/core/slug";
+import type { FormMeta } from "@flexicms/core/admin/form-meta";
+import { getFlexicms } from "@flexicms/core/local-api";
+import { resolveJoins } from "@flexicms/core/local-api/operations";
+import { populate } from "@flexicms/core/populate";
+import { createHookContext } from "@flexicms/core/hooks/context";
+import {
+    addUploadURL,
+    adminThumbnailURL,
+} from "@flexicms/core/uploads/runtime";
+import { relationshipID, relationshipIDs } from "@flexicms/core/commerce/product-variations";
+import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
+import { injectDraftStatusField } from "@flexicms/core/versions/status";
+import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+
+const { collection, id } = Astro.params as { collection?: string; id?: string };
+const coll = collection ? getCollection(collection) : undefined;
+const user = Astro.locals.user ?? null;
+
+let doc: Record<string, unknown> | null = null;
+let meta: FormMeta | null = null;
+let canUpdate = false;
+let canDelete = false;
+let canDuplicate = false;
+let notFound = false;
+let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
+let variantProductInitial: Record<string, unknown> | null = null;
+let variantTitleInitial: string | null = null;
+let generateDefaults: Record<string, boolean> = {};
+let versionsHref: string | null = null;
+let versionsCount = 0;
+let revertVersionId: string | null = null;
+let draftsEnabled = false;
+let draftsValidate = false;
+let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
+
+if (coll && id) {
+    const versionsConfig = normalizeVersionsConfig(coll, "collection");
+    draftsEnabled = versionsConfig.drafts.enabled;
+    draftsValidate = versionsConfig.drafts.validate;
+    autosaveOptions = {
+        ...versionsConfig.drafts.autosave,
+        enabled: versionsConfig.drafts.autosave.enabled && !coll.upload,
+    };
+    await ensureSchema();
+    const req = buildAccessRequest(coll, user, flexicmsConfig);
+    const readRes = await resolveAccess({
+        owner: coll,
+        operation: "read",
+        req,
+        id,
+    });
+    doc = await getDb().get(coll.slug, String(id));
+    if (doc) generateDefaults = slugAutogenDefaults(coll, doc);
+    if (!doc || readRes === false) {
+        notFound = true;
+    } else if (typeof readRes === "object") {
+        // Read restringido: el doc debe cumplir el `Where` de la colección.
+        const rows = await getDb().list(coll.slug, {
+            where: mergeWhere({ id: { equals: String(id) } }, readRes),
+            limit: 1,
+        });
+        if (rows.length === 0) notFound = true;
+    }
+
+    if (!notFound && doc) {
+        const persistedDocForAccess = doc;
+        if (draftsEnabled) {
+            const draftDoc = await getFlexicms().findByID({
+                collection: coll.slug,
+                id,
+                draft: true,
+                depth: 0,
+                user,
+                overrideAccess: false,
+                showHiddenFields: true,
+            });
+            if (draftDoc) doc = draftDoc;
+        }
+        // fields/join admin R5: el form viaja por vida server-side (no REST), así
+        // que los joins se resuelven aquí con el user del admin (acceso `read` del
+        // target revalidado; 403 → join `[]`).
+        const context = createHookContext();
+        const flexicms = getFlexicms();
+        const [populatedDoc] = await populate(
+            coll,
+            [doc],
+            flexicmsConfig.defaultDepth ?? 2,
+            {
+                canRead: async (target, targetId) => {
+                    const targetReq = buildAccessRequest(
+                        target,
+                        user,
+                        flexicmsConfig,
+                        context,
+                        flexicms,
+                    );
+                    const access = await resolveAccess({
+                        owner: target,
+                        operation: "read",
+                        req: targetReq,
+                        id: targetId,
+                    });
+                    return access === true ? {} : access;
+                },
+            },
+            getDb(),
+        );
+        doc = populatedDoc ?? doc;
+        const [resolvedDoc] = await resolveJoins(flexicms, coll, [doc], {
+            user,
+            context,
+            overrideAccess: false,
+            // Las filas del join pueblan las columnas relación para renderizar el
+            // `useAsTitle` del target en la tabla (join/admin R6).
+            depth: 1,
+        });
+        doc = resolvedDoc;
+		if (coll.slug === "variants") {
+			const productID = relationshipID(doc.product);
+			if (productID) {
+				const loaded = await loadVariantOptionGroups({
+					flexicms,
+					productID,
+					user,
+					context,
+					req: Astro.request,
+				});
+				if (loaded.productTitle) {
+					variantOptionsInitial = { productID, ...loaded };
+					variantProductInitial = { id: productID, title: loaded.productTitle };
+					variantTitleInitial = composeVariantTitle(loaded.productTitle, loaded.groups, relationshipIDs(doc.options));
+				}
+			}
+		}
+        // El meta conserva los contenedores de layout (row/collapsible/tabs) como
+        // nodos de presentación; `getCollection` los aplana (no vale para el form).
+        const rawColl = getRawCollection(flexicmsConfig, coll.slug);
+        if (rawColl)
+            meta = await buildFormMeta({
+                collection: injectDraftStatusField(rawColl, "collection"),
+                user,
+                config: flexicmsConfig,
+                mode: "edit",
+                // El doc permite evaluar el access anidado con el `siblingData` real.
+                doc,
+            });
+        const [updateRes, deleteRes, createRes] = await Promise.all([
+            resolveAccess({ owner: coll, operation: "update", req, id, doc: persistedDocForAccess }),
+            resolveAccess({ owner: coll, operation: "delete", req, id, doc: persistedDocForAccess }),
+            resolveAccess({ owner: coll, operation: "create", req }),
+        ]);
+        canUpdate = updateRes === true;
+        canDelete = deleteRes === true;
+        canDuplicate = createRes === true;
+        if (versionsConfig.enabled) {
+            const versionsAccess = await resolveAccess({ owner: coll, operation: "readVersions", req });
+            if (versionsAccess !== false) {
+                try {
+                    const history = await getFlexicms().findVersions({
+                        collection: coll.slug,
+                        where: { parent: { equals: String(id) } },
+                        limit: 1000,
+                        sort: [{ field: "updatedAt", direction: "desc" }, { field: "createdAt", direction: "desc" }],
+                        user,
+                        overrideAccess: false,
+                    });
+                    versionsHref = `/admin/c/${coll.slug}/${id}/versions`;
+                    versionsCount = history.totalDocs;
+                    if (canUpdate && draftsEnabled && persistedDocForAccess._status === "published") {
+                        revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === "published")?.id ?? null;
+                    }
+                } catch {
+                    // No exponer enlace ni contador cuando readVersions deniega.
+                }
+            }
+        }
+    }
+}
+
+const created = !notFound && Astro.url.searchParams.get("created") !== null;
+const announce =
+    created && meta
+        ? meta.verifyEnabled
+            ? "Documento creado. Pendiente de verificación de email."
+            : "Documento creado."
+        : "";
+
+const title =
+    coll && !notFound
+        ? `${coll.label} · ${String(doc?.id ?? id)}`
+        : coll
+          ? coll.label
+          : "No encontrado";
+
+let safeDoc: Record<string, unknown> = {};
+if (coll && doc) {
+    safeDoc =
+        stripHiddenFields([await addUploadURL(coll, doc, flexicmsConfig)], coll)[0] ??
+        {};
+    const thumbnailURL = await adminThumbnailURL(coll, doc, flexicmsConfig);
+    if (thumbnailURL) safeDoc.thumbnailURL = thumbnailURL;
+    if (variantProductInitial) safeDoc.product = variantProductInitial;
+    if (variantTitleInitial) safeDoc.title = variantTitleInitial;
+}
+
+---
+
+<AdminLayout title={title} breadcrumbs={coll ? [
+    { label: coll.label ?? (collection ?? "No encontrado"), href: `/admin/c/${encodeURIComponent(collection ?? "")}` },
+    { label: documentTitle(coll.admin?.useAsTitle, doc, String(id ?? "")) },
+] : [{ label: "No encontrado" }]}>
+    {coll && meta && doc && !notFound ? (
+        <DocForm
+            slug={coll.slug}
+            label={coll.label}
+            mode="edit"
+            useAsTitle={coll.admin?.useAsTitle}
+            fields={meta.fields}
+            upload={meta.upload}
+            initial={safeDoc}
+            variantOptionsInitial={variantOptionsInitial}
+            isAuth={meta.isAuth}
+            verifyEnabled={meta.verifyEnabled}
+            canSave={canUpdate}
+            canDelete={canDelete}
+            canDuplicate={canDuplicate}
+            versionsHref={versionsHref}
+            versionsCount={versionsCount}
+            draftsEnabled={draftsEnabled}
+            draftsValidate={draftsValidate}
+            autosaveOptions={autosaveOptions}
+            revertVersionId={revertVersionId}
+            announce={announce}
+            generate={generateDefaults}
+            client:load
+        />
+    ) : (
+        <section class="admin-notfound gutter--left gutter--right">
+            <h1>No encontrado</h1>
+            <p>
+                No existe el documento <code>{id}</code> en{" "}
+                <code>{collection}</code>, o no tienes permiso para verlo.
+            </p>
+            <a href={coll ? `/admin/c/${coll.slug}` : "/admin"}>← Volver</a>
+        </section>
+    )}
+</AdminLayout>
+
+<style>
+    .admin-notfound {
+        padding-block: var(--admin-space-4);
+    }
+
+    .admin-notfound h1 {
+        margin: 0 0 var(--admin-space-2);
+        font-size: 1.5rem;
+    }
+
+    .admin-notfound p {
+        color: var(--admin-fg-muted);
+    }
+
+    .admin-notfound code {
+        padding: 0 0.25rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle);
+    }
+
+    .admin-notfound a {
+        color: var(--admin-accent);
+    }
+</style>

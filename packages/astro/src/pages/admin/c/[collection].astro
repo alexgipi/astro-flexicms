@@ -1,0 +1,191 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import CollectionView from '../../../components/admin/CollectionView.svelte';
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import { getCollection, listCollection } from "@flexicms/core/collections";
+import { hiddenFieldNames, stripHiddenFields } from "@flexicms/core/auth/fields";
+import { addUploadURL, adminThumbnailURL } from "@flexicms/core/uploads/runtime";
+import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
+import { deniedFieldNames, stripFieldAccess } from "@flexicms/core/access/fields";
+import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from "@flexicms/core/pagination";
+import {
+    collectionViewKey,
+    columnsKey,
+    sanitizeCollectionView,
+    sanitizeColumns,
+} from "@flexicms/core/preferences";
+import { flattenContainerFields } from "@flexicms/core/layout";
+import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import { parseSortParam } from "@flexicms/core/parse-sort";
+
+const { collection } = Astro.params as { collection?: string };
+const coll = collection ? getCollection(collection) : undefined;
+const versionsConfig = coll ? normalizeVersionsConfig(coll, "collection") : null;
+const title = coll?.label ?? (collection ? collection : "No encontrado");
+
+const user = Astro.locals.user ?? null;
+let canCreate = false;
+// `req` se comparte entre el access de la colección y el field access del listado.
+const req = coll ? buildAccessRequest(coll, user, flexicmsConfig) : null;
+if (coll && req) {
+    canCreate =
+        (await resolveAccess({ owner: coll, operation: "create", req })) ===
+        true;
+}
+
+const pageRaw = Number(Astro.url.searchParams.get("page"));
+const initialPage = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
+const limitRaw = Number(Astro.url.searchParams.get("limit"));
+const initialLimit = (PER_PAGE_OPTIONS as readonly number[]).includes(limitRaw)
+    ? limitRaw
+    : DEFAULT_LIMIT;
+const initialSearch = Astro.url.searchParams.get("search") ?? "";
+const sortRaw = Astro.url.searchParams.getAll("sort").map((value) => value.trim()).filter(Boolean);
+const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
+const initialSort = parsedSort && !("error" in parsedSort) ? parsedSort.sort : undefined;
+const manualOrderActive = Boolean(coll?.orderable && !coll.defaultSort && sortRaw.length === 0);
+
+const initial = coll
+    ? await listCollection(coll, {
+          page: initialPage,
+          limit: initialLimit,
+          search: initialSearch,
+          ...(initialSort ? { sort: initialSort } : {}),
+          draft: versionsConfig?.drafts.enabled ?? false,
+      })
+    : null;
+const initialDocs = coll && initial
+    ? await Promise.all(initial.docs.map(async (doc) => {
+          const withURLs = coll.upload ? await addUploadURL(coll, doc, flexicmsConfig) : doc;
+          const [safeDoc] = stripHiddenFields([withURLs], coll);
+          if (!coll.upload) return safeDoc;
+          const thumbnailURL = await adminThumbnailURL(coll, doc, flexicmsConfig);
+          return { ...safeDoc, ...(thumbnailURL ? { thumbnailURL } : {}) };
+      }))
+    : [];
+
+let initialColumns: { visible: string[] } | null = null;
+if (coll) {
+    const saved = (await Astro.session?.get(columnsKey(coll.slug))) as
+        { visible?: unknown } | undefined;
+    const visible = sanitizeColumns(saved?.visible, coll.fields);
+    initialColumns = visible.length > 0 ? { visible } : null;
+}
+const initialView = coll?.upload
+    ? sanitizeCollectionView(
+          await Astro.session?.get(collectionViewKey(coll.slug)),
+      )
+    : "list";
+
+// El listado es una vista de la colección: se aplica el mismo field access que
+// en la API (E1) para no exponer campos denegados ni en las filas ni en las
+// columnas. `deniedFieldNames` solo mira el nivel raíz, que es el de las columnas.
+const deniedRead =
+    coll && req
+        ? await deniedFieldNames({ owner: coll, operation: "read", req })
+        : new Set<string>();
+const listedDocs =
+    coll && req
+        ? await stripFieldAccess({ owner: coll, req, docs: initialDocs })
+        : initialDocs;
+
+const hidden = new Set(coll ? hiddenFieldNames(coll) : []);
+const fields = flattenContainerFields(coll?.fields ?? [])
+    .filter((f) => !hidden.has(f.name) && !deniedRead.has(f.name))
+    .map((f) => ({
+        name: f.name,
+        type: f.type,
+        label: f.label ?? f.name,
+        relationTo: f.relationTo,
+        hasMany: f.hasMany ?? false,
+    }));
+
+const relatedUseAsTitle: Record<string, string> = {};
+for (const c of flexicmsConfig.collections) {
+    if (c.admin?.useAsTitle) relatedUseAsTitle[c.slug] = c.admin.useAsTitle;
+}
+
+const defaultColumns = coll?.admin?.defaultColumns?.length
+    ? coll.admin.defaultColumns
+    : coll
+      ? coll.auth
+          ? [
+                "id",
+                "email",
+                "username",
+                ...fields
+                    .filter((f) => f.name !== "email" && f.name !== "username")
+                    .slice(0, 2)
+                    .map((f) => f.name),
+            ]
+          : ["id", ...fields.slice(0, 3).map((f) => f.name)]
+      : [];
+---
+
+<AdminLayout title={title} breadcrumbs={coll ? [{ label: coll.label ?? collection ?? "No encontrado" }] : [{ label: "No encontrado" }]}>
+    {coll ? (
+        <CollectionView
+            slug={coll.slug}
+            label={coll.label}
+            uploadEnabled={Boolean(coll.upload)}
+            draftsEnabled={versionsConfig?.drafts.enabled ?? false}
+            orderable={Boolean(coll.orderable)}
+            manualOrderActive={manualOrderActive}
+
+            uploadThumbnailSize={
+                typeof coll.upload === "object" &&
+                typeof coll.upload.adminThumbnail === "string"
+                    ? coll.upload.adminThumbnail
+                    : undefined
+            }
+            fields={fields}
+            defaultColumns={defaultColumns}
+            relatedUseAsTitle={relatedUseAsTitle}
+            initialDocs={listedDocs}
+            initialTotalDocs={initial?.totalDocs ?? 0}
+            initialTotalPages={initial?.totalPages ?? 1}
+            initialHasPrevPage={initial?.hasPrevPage ?? false}
+            initialHasNextPage={initial?.hasNextPage ?? false}
+            initialPage={initial?.page ?? 1}
+            initialLimit={initialLimit}
+            initialSearch={initialSearch}
+            initialColumns={initialColumns}
+            initialView={initialView}
+            canCreate={canCreate}
+            client:load
+        />
+    ) : (
+        <section class="admin-notfound gutter--left gutter--right">
+            <h1>No encontrado</h1>
+            <p>
+                No existe la colección <code>{collection}</code>.
+            </p>
+            <a href="/admin">← Volver al dashboard</a>
+        </section>
+    )}
+</AdminLayout>
+
+<style>
+    .admin-notfound {
+        padding-block: var(--admin-space-4);
+    }
+
+    .admin-notfound h1 {
+        margin: 0 0 var(--admin-space-2);
+        font-size: 1.5rem;
+    }
+
+    .admin-notfound p {
+        color: var(--admin-fg-muted);
+    }
+
+    .admin-notfound code {
+        padding: 0 0.25rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle);
+    }
+
+    .admin-notfound a {
+        color: var(--admin-accent);
+    }
+</style>

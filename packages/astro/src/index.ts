@@ -1,5 +1,4 @@
 import type { AstroIntegration } from 'astro';
-import { pathToFileURL } from 'node:url';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { injectAdminRoutes } from './injector/admin';
 import { injectApiRoutes } from './injector/api';
@@ -15,10 +14,11 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         }
 
         try {
-          const importMapUrl = pathToFileURL(process.cwd() + '/importMap.js');
-          const mod: any = await import(/* @vite-ignore */ importMapUrl.href);
-          (globalThis as any).__flexicmsImportMap = mod?.default ?? mod?.importMap ?? mod ?? {};
+          const { pathToFileURL } = await import('node:url');
+          const mod: any = await import(/* @vite-ignore */ pathToFileURL(process.cwd() + '/importMap.js').href);
+          (globalThis as any).__flexicmsImportMap = mod?.importMap ?? mod?.default ?? {};
         } catch (e) {
+          console.error('[flexicms] Failed to load importMap.js:', e);
           (globalThis as any).__flexicmsImportMap = {};
         }
         injectAdminRoutes(injectRoute);

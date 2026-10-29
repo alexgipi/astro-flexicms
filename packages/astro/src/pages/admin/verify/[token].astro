@@ -1,0 +1,24 @@
+---
+import AuthLayout from '../../../layouts/AuthLayout.astro';
+import VerifyPanel from '../../../components/admin/VerifyPanel.svelte';
+import { getAdminUserCollection } from "@flexicms/core/collections";
+
+const adminCollection = getAdminUserCollection();
+const token = Astro.params.token ?? "";
+const canVerify = Boolean(adminCollection && token);
+---
+
+<AuthLayout title="Verificar email">
+	{canVerify ? (
+		<VerifyPanel client:load collection={adminCollection!.slug} token={token} />
+	) : (
+		<Fragment>
+			<p class="admin-auth-error" role="alert">
+				El enlace de verificación no es válido.
+			</p>
+			<p class="admin-auth-link">
+				<a href="/admin/login">Volver a iniciar sesión</a>
+			</p>
+		</Fragment>
+	)}
+</AuthLayout>
