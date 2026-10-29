@@ -7,12 +7,19 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
   return {
     name: '@flexicms/astro',
     hooks: {
-      'astro:config:setup': ({ injectRoute, addMiddleware }) => {
+      'astro:config:setup': async ({ injectRoute, addMiddleware }) => {
         if (options?.config) {
           (globalThis as any).__flexicmsConfig = options.config;
           getFlexicms({ config: options.config });
         }
 
+        try {
+          const importMapUrl = new URL('file://' + process.cwd().replace(/\\/g, '/') + '/importMap.js');
+          const mod: any = await import(importMapUrl.href);
+          (globalThis as any).__flexicmsImportMap = mod?.default ?? mod?.importMap ?? mod ?? {};
+        } catch (e) {
+          (globalThis as any).__flexicmsImportMap = {};
+        }
         injectAdminRoutes(injectRoute);
         injectApiRoutes(injectRoute);
 

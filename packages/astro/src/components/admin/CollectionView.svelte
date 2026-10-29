@@ -1,0 +1,1512 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { Toaster, toast } from 'svelte-sonner';
+	import ColumnsPanel from './ColumnsPanel.svelte';
+	import PerPageSelect from './PerPageSelect.svelte';
+	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
+	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
+	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '@flexicms/core/pagination';
+	import type { FieldType } from '@flexicms/core/flexi/types';
+
+	interface FieldMeta {
+		name: string;
+		label: string;
+		type: FieldType;
+		relationTo?: string | string[];
+		hasMany?: boolean;
+	}
+
+	interface ColumnDef {
+		name: string;
+		label: string;
+		visible: boolean;
+	}
+
+	interface ColumnPrefs {
+		visible: string[];
+	}
+
+	let {
+		slug,
+		label,
+		uploadEnabled = false,
+		draftsEnabled = false,
+		uploadThumbnailSize,
+		fields = [],
+		defaultColumns = [],
+		relatedUseAsTitle = {},
+		initialDocs = [],
+		initialTotalDocs = 0,
+		initialTotalPages = 1,
+		initialHasPrevPage = false,
+		initialHasNextPage = false,
+		initialPage = 1,
+		initialLimit = DEFAULT_LIMIT,
+		initialSearch = '',
+		initialColumns = null,
+		initialView = 'list',
+		canCreate = true,
+		orderable = false,
+		manualOrderActive = false,
+	}: {
+		slug: string;
+		label: string;
+		uploadEnabled?: boolean;
+		draftsEnabled?: boolean;
+		uploadThumbnailSize?: string;
+		fields: FieldMeta[];
+		defaultColumns: string[];
+		relatedUseAsTitle?: Record<string, string>;
+		initialDocs?: Record<string, unknown>[];
+		initialTotalDocs?: number;
+		initialTotalPages?: number;
+		initialHasPrevPage?: boolean;
+		initialHasNextPage?: boolean;
+		initialPage?: number;
+		initialLimit?: number;
+		initialSearch?: string;
+		initialColumns?: ColumnPrefs | null;
+		initialView?: CollectionViewMode;
+		canCreate?: boolean;
+		orderable?: boolean;
+		manualOrderActive?: boolean;
+	} = $props();
+
+	function buildAllColumns(): ColumnDef[] {
+		return [
+			{ name: 'id', label: 'ID', visible: false },
+			...fields.map((f) => ({ name: f.name, label: f.label, visible: false })),
+			{ name: 'createdAt', label: 'Creado', visible: false },
+			{ name: 'updatedAt', label: 'Actualizado', visible: false },
+		];
+	}
+
+	function defaultColumnsFromConfig(): ColumnDef[] {
+		const all = buildAllColumns();
+		const names = defaultColumns.filter((n) => all.some((c) => c.name === n));
+		const byName = new Map(all.map((c) => [c.name, c]));
+		const visible = names
+			.map((n) => byName.get(n))
+			.filter((c): c is ColumnDef => c !== undefined)
+			.map((c) => ({ ...c, visible: true }));
+		const hidden = all.filter((c) => !names.includes(c.name)).map((c) => ({ ...c, visible: false }));
+		return [...visible, ...hidden];
+	}
+
+	function initialColumnsValue(): ColumnPrefs | null {
+		return initialColumns;
+	}
+
+	function columnsFromPrefs(prefs: ColumnPrefs | null): ColumnDef[] {
+		if (!prefs || prefs.visible.length === 0) return defaultColumnsFromConfig();
+		const all = buildAllColumns();
+		const names = prefs.visible.filter((n) => all.some((c) => c.name === n));
+		if (names.length === 0) return defaultColumnsFromConfig();
+		const byName = new Map(all.map((c) => [c.name, c]));
+		const visible = names
+			.map((n) => byName.get(n))
+			.filter((c): c is ColumnDef => c !== undefined)
+			.map((c) => ({ ...c, visible: true }));
+		const hidden = all.filter((c) => !names.includes(c.name)).map((c) => ({ ...c, visible: false }));
+		return [...visible, ...hidden];
+	}
+
+	function initialPageValue(): number {
+		return initialPage;
+	}
+
+	function initialLimitValue(): number {
+		return (PER_PAGE_OPTIONS as readonly number[]).includes(initialLimit)
+			? initialLimit
+			: DEFAULT_LIMIT;
+	}
+
+	function initialItemsValue(): Record<string, unknown>[] {
+		return initialDocs;
+	}
+
+	function initialTotalDocsValue(): number {
+		return initialTotalDocs;
+	}
+
+	function initialTotalPagesValue(): number {
+		return initialTotalPages;
+	}
+
+	function initialHasPrevPageValue(): boolean {
+		return initialHasPrevPage;
+	}
+
+	function initialHasNextPageValue(): boolean {
+		return initialHasNextPage;
+	}
+
+	function initialSearchValue(): string {
+		return initialSearch;
+	}
+
+	function initialViewValue(): CollectionViewMode {
+		return initialView;
+	}
+
+	let columnOrder = $state<ColumnDef[]>(columnsFromPrefs(initialColumnsValue()));
+	let columnsPanelOpen = $state(false);
+	let viewMode = $state<CollectionViewMode>(initialViewValue());
+	let items = $state<Record<string, unknown>[]>(initialItemsValue());
+	let page = $state(initialPageValue());
+	let limit = $state(initialLimitValue());
+	let totalPages = $state(initialTotalPagesValue());
+	let totalDocs = $state(initialTotalDocsValue());
+	let hasPrevPage = $state(initialHasPrevPageValue());
+	let hasNextPage = $state(initialHasNextPageValue());
+	let loading = $state(false);
+	let creatingDraft = $state(false);
+	let selectedIds = $state<string[]>([]);
+	let searchDraft = $state(initialSearchValue());
+	let searchTerm = $state(initialSearchValue());
+	let searchTimer: ReturnType<typeof setTimeout> | null = null;
+	let reordering = $state(false);
+
+	const visibleColumns = $derived(columnOrder.filter((c) => c.visible));
+	const allSelected = $derived(items.length > 0 && selectedIds.length === items.length);
+	const pagingStart = $derived(totalDocs === 0 ? 0 : (page - 1) * limit + 1);
+	const pagingEnd = $derived(Math.min(page * limit, totalDocs));
+
+	const pageNumbers = $derived(computePageNumbers());
+
+	function computePageNumbers(): (number | string)[] {
+		const total = totalPages;
+		const current = page;
+		if (total <= 10) {
+			return Array.from({ length: total }, (_, i) => i + 1);
+		}
+		const out: (number | string)[] = [];
+		const push = (n: number | string) => {
+			if (out[out.length - 1] !== n) out.push(n);
+		};
+		push(1);
+		const start = Math.max(2, current - 2);
+		const end = Math.min(total - 1, current + 2);
+		if (start > 2) push('…');
+		for (let i = start; i <= end; i++) push(i);
+		if (end < total - 1) push('…');
+		push(total);
+		return out;
+	}
+
+	function persistColumns() {
+		const visible = columnOrder.filter((c) => c.visible).map((c) => c.name);
+		fetch('/api/admin/preferences', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ key: columnsKey(slug), value: { visible } }),
+		}).catch(() => {
+			toast.error('No se pudieron guardar las columnas.');
+		});
+	}
+
+	function setViewMode(next: CollectionViewMode) {
+		if (viewMode === next) return;
+		viewMode = next;
+		fetch('/api/admin/preferences', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ key: collectionViewKey(slug), value: next }),
+		}).catch(() => {
+			toast.error('No se pudo guardar la preferencia de vista.');
+		});
+	}
+
+	function toggleColumn(name: string) {
+		const col = columnOrder.find((c) => c.name === name);
+		if (!col) return;
+		if (col.visible && !uploadEnabled && columnOrder.filter((c) => c.visible).length === 1) {
+			toast.error('Debe quedar al menos una columna visible.');
+			return;
+		}
+		col.visible = !col.visible;
+		persistColumns();
+	}
+
+	function moveColumn(index: number, delta: number) {
+		const target = index + delta;
+		if (target < 0 || target >= columnOrder.length) return;
+		const next = [...columnOrder];
+		[next[index], next[target]] = [next[target], next[index]];
+		columnOrder = next;
+		persistColumns();
+	}
+
+	function reorderColumns(next: ColumnDef[]) {
+		columnOrder = next;
+		persistColumns();
+	}
+
+	function updateUrl() {
+		try {
+			const url = new URL(window.location.href);
+			if (page <= 1) {
+				url.searchParams.delete('page');
+			} else {
+				url.searchParams.set('page', String(page));
+			}
+			if (limit === DEFAULT_LIMIT) {
+				url.searchParams.delete('limit');
+			} else {
+				url.searchParams.set('limit', String(limit));
+			}
+			if (searchTerm === '') {
+				url.searchParams.delete('search');
+			} else {
+				url.searchParams.set('search', searchTerm);
+			}
+			history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+		} catch {
+			// noop
+		}
+	}
+
+	async function load() {
+		loading = true;
+		try {
+			const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+			if (searchTerm !== '') params.set('search', searchTerm);
+			if (draftsEnabled) params.set('draft', 'true');
+			if (typeof window !== 'undefined') {
+				for (const sort of new URL(window.location.href).searchParams.getAll('sort')) params.append('sort', sort);
+			}
+			const res = await fetch(`/api/${slug}?${params.toString()}`);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const data = (await res.json()) as {
+				docs: Record<string, unknown>[];
+				totalDocs?: number;
+				totalPages?: number;
+				hasPrevPage?: boolean;
+				hasNextPage?: boolean;
+			};
+			items = data.docs ?? [];
+			totalDocs = data.totalDocs ?? items.length;
+			totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / limit));
+			hasPrevPage = data.hasPrevPage ?? page > 1;
+			hasNextPage = data.hasNextPage ?? page < totalPages;
+
+			const maxPage = Math.max(1, totalPages);
+			if (page > maxPage) {
+				page = maxPage;
+				updateUrl();
+				loading = false;
+				await load();
+				return;
+			}
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function reorderRow(id: string, anchorId: string, position: 'before' | 'after') {
+		if (!orderable || !manualOrderActive || reordering || id === anchorId) return;
+		const previous = [...items];
+		const moving = items.find((item) => String(item.id) === id);
+		const withoutMoving = items.filter((item) => String(item.id) !== id);
+		const anchorIndex = withoutMoving.findIndex((item) => String(item.id) === anchorId);
+		if (!moving || anchorIndex < 0) return;
+		const insertAt = anchorIndex + (position === 'after' ? 1 : 0);
+		items = [...withoutMoving.slice(0, insertAt), moving, ...withoutMoving.slice(insertAt)];
+		reordering = true;
+		try {
+			const response = await fetch('/api/admin/reorder', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ kind: 'collection', collection: slug, id, anchorId, position }),
+			});
+			if (!response.ok) {
+				const data = await response.json().catch(() => null);
+				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${response.status}`);
+			}
+			await load();
+			const newPosition = items.findIndex((item) => String(item.id) === id) + 1;
+			toast.success(`Orden actualizado. Nueva posición: ${newPosition}.`);
+		} catch (e) {
+			items = previous;
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			reordering = false;
+		}
+	}
+
+	function onCollectionSortEnd(event: SortableEvent) {
+		const { oldIndex, newIndex } = event;
+		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+		const moving = items[oldIndex];
+		const anchor = items[newIndex];
+		if (!moving || !anchor) return;
+		void reorderRow(
+			String(moving.id),
+			String(anchor.id),
+			oldIndex < newIndex ? 'after' : 'before',
+		);
+	}
+
+	async function createDraft() {
+		if (creatingDraft) return;
+		creatingDraft = true;
+		try {
+			const response = await fetch(`/api/${encodeURIComponent(slug)}?draft=true`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({}),
+			});
+			if (!response.ok) {
+				// Required/custom validation may need the full form before a draft can be created.
+				window.location.assign(`/admin/c/${encodeURIComponent(slug)}/create`);
+				return;
+			}
+			const result = (await response.json()) as { doc?: { id?: unknown } };
+			if (result.doc?.id === undefined || result.doc.id === null) {
+				throw new Error('La respuesta no incluyó el ID del documento creado.');
+			}
+			window.location.assign(
+				`/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(String(result.doc.id))}?created=1`,
+			);
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			creatingDraft = false;
+		}
+	}
+
+	async function goToPage(p: number) {
+		if (p < 1 || p === page) return;
+		const hadSelection = selectedIds.length > 0;
+		page = p;
+		updateUrl();
+		selectedIds = [];
+		await load();
+		if (hadSelection) toast.info('Selección limpiada al cambiar de página.');
+	}
+
+	async function changeLimit(next: number) {
+		if (next === limit) return;
+		const hadSelection = selectedIds.length > 0;
+		limit = next;
+		page = 1;
+		updateUrl();
+		selectedIds = [];
+		await load();
+		if (hadSelection) toast.info('Selección limpiada al cambiar de página.');
+	}
+
+	function clearSearchTimer() {
+		if (searchTimer !== null) {
+			clearTimeout(searchTimer);
+			searchTimer = null;
+		}
+	}
+
+	async function applySearch() {
+		const term = searchDraft.trim();
+		if (term === searchTerm) return;
+		searchTerm = term;
+		page = 1;
+		updateUrl();
+		selectedIds = [];
+		await load();
+	}
+
+	function onSearchInput() {
+		clearSearchTimer();
+		searchTimer = setTimeout(() => applySearch(), 300);
+	}
+
+	async function clearSearch() {
+		clearSearchTimer();
+		searchDraft = '';
+		await applySearch();
+	}
+
+	async function duplicate(id: unknown) {
+		try {
+			const res = await fetch(`/api/${slug}/${String(id)}/duplicate`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
+			}
+			toast.success('Documento duplicado.');
+			await load();
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	async function removeOne(id: unknown) {
+		if (!confirm('¿Eliminar este documento?')) return;
+		try {
+			const res = await fetch(`/api/${slug}/${String(id)}`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
+			}
+			toast.success('Documento eliminado.');
+			await load();
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	async function deleteSelected() {
+		const ids = selectedIds;
+		if (ids.length === 0) return;
+		if (!confirm(`¿Eliminar ${ids.length} documento(s)?`)) return;
+		try {
+			const qs = ids.map((id) => `where[id][in]=${encodeURIComponent(id)}`).join('&');
+			const res = await fetch(`/api/${slug}?${qs}`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
+			}
+			const data = await res.json() as { docs?: unknown[]; errors?: string[] };
+			selectedIds = [];
+			const deletedCount = data.docs?.length ?? ids.length;
+			if (deletedCount > 0) {
+				toast.success(deletedCount === 1 ? 'Documento eliminado.' : `${deletedCount} documentos eliminados.`);
+			}
+			if (data.errors?.length) toast.error(data.errors.join('; '));
+			else if (deletedCount === 0) toast.info('No se encontraron documentos para eliminar.');
+			await load();
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	function isSelected(id: unknown): boolean {
+		return id !== undefined && selectedIds.includes(String(id));
+	}
+
+	function toggleRow(id: unknown) {
+		const key = String(id);
+		selectedIds = selectedIds.includes(key)
+			? selectedIds.filter((x) => x !== key)
+			: [...selectedIds, key];
+	}
+
+	function toggleAll() {
+		if (allSelected) {
+			selectedIds = [];
+		} else {
+			selectedIds = items.map((i) => String(i.id));
+		}
+	}
+
+	function cellField(name: string): FieldMeta | undefined {
+		return fields.find((f) => f.name === name);
+	}
+
+	function formatDate(value: unknown): string {
+		const d = value instanceof Date ? value : new Date(String(value));
+		if (Number.isNaN(d.getTime())) return '';
+		return d.toLocaleString();
+	}
+
+	function renderRelation(field: FieldMeta, raw: unknown): string {
+		const describe = (ref: unknown): string => {
+			if (ref !== null && typeof ref === 'object') {
+				const obj = ref as Record<string, unknown>;
+				const relationTo = typeof obj.relationTo === 'string'
+					? obj.relationTo
+					: typeof field.relationTo === 'string'
+						? field.relationTo
+						: undefined;
+				const relatedDoc = obj.value !== null && typeof obj.value === 'object'
+					? obj.value as Record<string, unknown>
+					: obj;
+				const useAsTitle = relationTo ? relatedUseAsTitle[relationTo] : undefined;
+				if (useAsTitle) {
+					const title = relatedDoc[useAsTitle];
+					if (title !== undefined && title !== null && title !== '') return String(title);
+				}
+				if (relatedDoc.id !== undefined) return String(relatedDoc.id);
+				if (obj.value !== undefined) return String(obj.value);
+				if (obj.id !== undefined) return String(obj.id);
+			}
+			if (ref === null || ref === undefined) return '';
+			return String(ref);
+		};
+		if (Array.isArray(raw)) return raw.map(describe).filter(Boolean).join(', ');
+		return describe(raw);
+	}
+
+	function thumbnailURL(item: Record<string, unknown>): string | undefined {
+		if (typeof item.thumbnailURL === 'string' && item.thumbnailURL) return item.thumbnailURL;
+		if (typeof item.mimeType !== 'string' || !item.mimeType.startsWith('image/')) return undefined;
+
+		const sizes = item.sizes && typeof item.sizes === 'object' && !Array.isArray(item.sizes)
+			? item.sizes as Record<string, unknown>
+			: undefined;
+		const selected = uploadThumbnailSize ? sizes?.[uploadThumbnailSize] : undefined;
+		const firstSize = !uploadThumbnailSize && sizes ? Object.values(sizes)[0] : undefined;
+		const variant = selected ?? firstSize;
+		if (variant && typeof variant === 'object' && typeof (variant as Record<string, unknown>).url === 'string') {
+			return (variant as Record<string, unknown>).url as string;
+		}
+		return typeof item.url === 'string' ? item.url : undefined;
+	}
+
+	function renderCell(name: string, item: Record<string, unknown>): string {
+		const field = cellField(name);
+		const label = columnOrder.find((column) => column.name === name)?.label ?? field?.label ?? name;
+		if (name === 'id') return formatCollectionCellValue(item.id, label);
+		if (name === 'createdAt' || name === 'updatedAt') {
+			return formatCollectionCellValue(formatDate(item[name]), label);
+		}
+		if (!field) return formatCollectionCellValue(undefined, label);
+		const raw = item[name];
+		if (raw === null || raw === undefined || raw === '') return formatCollectionCellValue(raw, label);
+		switch (field.type) {
+			case 'checkbox':
+				return formatCollectionCellValue(raw ? '✓' : '✗', label);
+			case 'date':
+				return formatCollectionCellValue(formatDate(raw), label);
+			case 'relationship':
+				return formatCollectionCellValue(renderRelation(field, raw), label);
+			case 'point':
+				return formatCollectionCellValue(
+					Array.isArray(raw) && raw.length === 2 ? `${raw[0]}, ${raw[1]} (lon, lat)` : raw,
+					label,
+				);
+			default:
+				return formatCollectionCellValue(raw, label);
+		}
+	}
+
+	function refreshAfterHistoryRestore(event: PageTransitionEvent) {
+		if (!event.persisted) return;
+		selectedIds = [];
+		window.location.reload();
+	}
+
+	onMount(() => {
+		updateUrl();
+		window.addEventListener('pageshow', refreshAfterHistoryRestore);
+		return () => window.removeEventListener('pageshow', refreshAfterHistoryRestore);
+	});
+</script>
+
+<section class="admin-collection gutter--left gutter--right">
+	<div class="admin-collection-header">
+		<div class="admin-collection-title-row">
+			<h1 class="admin-collection-title">{label}</h1>
+			{#if canCreate && draftsEnabled && !uploadEnabled}
+				<button
+					class="admin-collection-create-button"
+					type="button"
+					disabled={creatingDraft}
+					onclick={createDraft}
+				>
+					{creatingDraft ? 'Creating…' : 'Create New'}
+				</button>
+			{:else if canCreate}
+				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
+					Create New
+				</a>
+			{/if}
+		</div>
+		<div class="admin-collection-header-actions">
+			{#if uploadEnabled}
+				<div class="admin-collection-view-switch" role="group" aria-label="Vista de la colección">
+					<button
+						type="button"
+						class:active={viewMode === 'list'}
+						aria-pressed={viewMode === 'list'}
+						onclick={() => setViewMode('list')}
+					>Lista</button>
+					<button
+						type="button"
+						class:active={viewMode === 'grid'}
+						aria-pressed={viewMode === 'grid'}
+						onclick={() => setViewMode('grid')}
+					>Cuadrícula</button>
+				</div>
+			{/if}
+			<button
+				class="admin-collection-header-action active"
+				type="button"
+				disabled
+				aria-current="page"
+			>All {label}</button>
+			<a class="admin-collection-header-action" href="#">Trash</a>
+		</div>
+	</div>
+
+	<div class="admin-collection-list-controls">
+		<div class="admin-collection-search-wrap">
+			<svg class="admin-collection-search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+			<form
+				class="admin-collection-search"
+				role="search"
+				onsubmit={(e) => {
+					e.preventDefault();
+					clearSearchTimer();
+					applySearch();
+				}}
+			>
+				<input
+					class="admin-collection-search-input"
+					type="search"
+					value={searchDraft}
+					oninput={(e) => {
+						searchDraft = (e.target as HTMLInputElement).value;
+						onSearchInput();
+					}}
+					placeholder="Buscar en {label}…"
+					aria-label="Buscar en {label}"
+				/>
+			</form>
+			<button
+				class="admin-collection-columns-button"
+				class:open={columnsPanelOpen}
+				type="button"
+				onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
+			>
+				Columns
+				<svg class="icon icon--chevron" height="12" viewBox="0 0 20 20" width="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square" fill="none" stroke="currentColor" stroke-width="2"></path></svg>
+			</button>
+		</div>
+		{#if searchTerm !== ''}
+			<span class="admin-collection-search-chip">
+				Filtrando por "{searchTerm}"
+				<button type="button" onclick={() => clearSearch()} aria-label="Limpiar búsqueda">
+					✕
+				</button>
+			</span>
+		{/if}
+
+		{#if columnsPanelOpen}
+			<ColumnsPanel
+				columns={columnOrder}
+				ontoggle={toggleColumn}
+				onmove={moveColumn}
+				onreorder={reorderColumns}
+			/>
+		{/if}
+	</div>
+
+	{#if selectedIds.length > 0}
+		<div class="admin-collection-toolbar">
+			<button class="admin-collection-delete-batch" type="button" onclick={deleteSelected}>
+				Eliminar seleccionados ({selectedIds.length})
+			</button>
+		</div>
+	{/if}
+
+	{#if !uploadEnabled || viewMode === 'list'}
+	<div class="admin-collection-table-wrap">
+		<table class="admin-collection-table">
+			<thead>
+				<tr>
+					<th class="admin-collection-th-check">
+						<input
+							type="checkbox"
+							checked={allSelected}
+							onchange={() => toggleAll()}
+							aria-label="Seleccionar todas las filas visibles"
+						/>
+					</th>
+					{#if orderable && manualOrderActive}
+						<th class="admin-collection-th-order" scope="col" aria-label="Orden manual" title="Orden manual">
+							<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+						</th>
+					{/if}
+					{#if uploadEnabled}
+						<th class="admin-collection-th admin-collection-th-thumbnail">Archivo</th>
+					{/if}
+					{#each visibleColumns as col (col.name)}
+						<th class="admin-collection-th">{col.label}</th>
+					{/each}
+					<th class="admin-collection-th-actions">Acciones</th>
+				</tr>
+			</thead>
+			<tbody
+				use:sortableList={{
+					disabled: !orderable || !manualOrderActive || reordering || loading,
+					draggable: '.admin-collection-sortable',
+					handle: '.admin-collection-drag-handle',
+					onEnd: onCollectionSortEnd,
+				}}
+			>
+				{#each items as item (item.id)}
+					<tr
+						class="admin-collection-row"
+						class:admin-collection-sortable={orderable && manualOrderActive}
+					>
+						<td class="admin-collection-td-check">
+							<input
+								type="checkbox"
+								checked={isSelected(item.id)}
+								onchange={() => toggleRow(item.id)}
+								aria-label="Seleccionar fila"
+							/>
+						</td>
+						{#if orderable && manualOrderActive}
+							<td class="admin-collection-td-order">
+								<span class="admin-collection-drag-handle" aria-hidden="true" title="Arrastra para reordenar">⠿</span>
+							</td>
+						{/if}
+						{#if uploadEnabled}
+							<td class="admin-collection-td-thumbnail">
+								<a href={`/admin/c/${slug}/${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
+									{#if thumbnailURL(item)}
+										<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+									{:else}
+										<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? 'Archivo').split('.').pop()?.toUpperCase()}</span>
+									{/if}
+								</a>
+							</td>
+						{/if}
+						{#each visibleColumns as col, idx (col.name)}
+							<td class="admin-collection-td">
+								{#if idx === 0}
+									<a class="admin-collection-cell-link" href={`/admin/c/${slug}/${item.id}`}>
+										{renderCell(col.name, item)}
+									</a>
+								{:else}
+									{renderCell(col.name, item)}
+								{/if}
+							</td>
+						{/each}
+						<td class="admin-collection-td-actions">
+							<button
+								class="admin-collection-action"
+								type="button"
+								onclick={() => duplicate(item.id)}
+							>
+								Duplicar
+							</button>
+							<button
+								class="admin-collection-action admin-collection-action-danger"
+								type="button"
+								onclick={() => removeOne(item.id)}
+							>
+								Eliminar
+							</button>
+						</td>
+					</tr>
+{:else}
+				{#if !loading}
+					<tr>
+						<td
+							class="admin-collection-empty"
+							colspan={visibleColumns.length + 2 + (uploadEnabled ? 1 : 0) + (orderable && manualOrderActive ? 1 : 0)}
+						>
+							{#if searchTerm !== ''}
+								Sin resultados para "{searchTerm}".
+								<button
+									class="admin-collection-clear-search"
+									type="button"
+									onclick={() => clearSearch()}
+								>
+									Limpiar búsqueda
+								</button>
+							{:else}
+								No hay documentos todavía.
+							{/if}
+						</td>
+					</tr>
+				{/if}
+			{/each}
+			</tbody>
+		</table>
+	</div>
+	{:else}
+		<div class="admin-collection-grid" role="list">
+			{#each items as item (item.id)}
+				<article class="admin-collection-card" role="listitem">
+					<a
+						class="admin-collection-card-preview"
+						href={`/admin/c/${slug}/${item.id}`}
+						aria-label={`Editar ${String(item.filename ?? 'archivo')}`}
+					>
+						{#if thumbnailURL(item)}
+							<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+						{:else}
+							<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? 'Archivo').split('.').pop()?.toUpperCase()}</span>
+						{/if}
+					</a>
+					<div class="admin-collection-card-body">
+						<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${item.id}`}>
+							{String(item.filename ?? item.alt ?? 'Archivo')}
+						</a>
+						{#if typeof item.caption === 'string' && item.caption}
+							<p>{item.caption}</p>
+						{/if}
+					</div>
+					<div class="admin-collection-card-actions">
+						<label class="admin-collection-card-select">
+							<input
+								type="checkbox"
+								checked={isSelected(item.id)}
+								onchange={() => toggleRow(item.id)}
+								aria-label={`Seleccionar ${String(item.filename ?? 'archivo')}`}
+							/>
+							Seleccionar
+						</label>
+						<button class="admin-collection-action" type="button" onclick={() => duplicate(item.id)}>
+							Duplicar
+						</button>
+						<button
+							class="admin-collection-action admin-collection-action-danger"
+							type="button"
+							onclick={() => removeOne(item.id)}
+						>
+							Eliminar
+						</button>
+					</div>
+				</article>
+			{/each}
+			{#if items.length === 0 && !loading}
+				<p class="admin-collection-grid-empty">
+					{#if searchTerm !== ''}
+						Sin resultados para "{searchTerm}".
+						<button class="admin-collection-clear-search" type="button" onclick={() => clearSearch()}>
+							Limpiar búsqueda
+						</button>
+					{:else}
+						No hay documentos todavía.
+					{/if}
+				</p>
+			{/if}
+		</div>
+	{/if}
+
+	{#if totalDocs > 0}
+		<div class="admin-collection-pagination">
+			{#if totalPages > 1}
+				<nav class="admin-collection-pagination-nav" aria-label="Paginación">
+					<button
+						type="button"
+						class="admin-collection-page-nav"
+						disabled={!hasPrevPage}
+						aria-label="Página anterior"
+						onclick={() => goToPage(page - 1)}
+					>
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<path d="M10 3 5 8l5 5" />
+						</svg>
+					</button>
+					<button
+						type="button"
+						class="admin-collection-page-nav"
+						disabled={!hasNextPage}
+						aria-label="Página siguiente"
+						onclick={() => goToPage(page + 1)}
+					>
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<path d="m6 3 5 5-5 5" />
+						</svg>
+					</button>
+					{#each pageNumbers as n, idx (idx)}
+						{#if typeof n === 'number'}
+							<button
+								type="button"
+								class="admin-collection-page-number"
+								class:active={n === page}
+								aria-current={n === page ? 'page' : undefined}
+								onclick={() => goToPage(n)}
+							>
+								{n}
+							</button>
+						{:else}
+							<span class="admin-collection-page-ellipsis" aria-hidden="true">{n}</span>
+						{/if}
+					{/each}
+				</nav>
+			{/if}
+
+			<div class="admin-collection-pagination-meta">
+				<span class="admin-collection-pagination-info">{pagingStart}-{pagingEnd} of {totalDocs}</span>
+				<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />
+			</div>
+		</div>
+	{/if}
+</section>
+
+<Toaster position="bottom-right" richColors />
+
+<style>
+	.admin-collection {
+		padding-bottom: var(--admin-space-3);
+	}
+
+	.admin-collection-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: var(--admin-space-3);
+        margin-block-end: 20px;
+	}
+
+	.admin-collection-title-row {
+		display: flex;
+		align-items: flex-end;
+		gap: 10px;
+	}
+
+	.admin-collection-title {
+		margin: 0;
+		font-size: 2rem;
+		line-height: 36px;
+		font-weight: 500;
+	}
+
+	.admin-collection-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+	}
+
+	.admin-collection-header-action {
+		padding-inline: 12px;
+		padding-block: 4px;
+		border: none;
+		border-radius: var(--admin-radius-sm);
+		background: transparent;
+		color: #2f2f2f;
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 22px;
+		border: 1px solid transparent;
+		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.admin-collection-header-action:hover {
+		background: #ebebeb;
+		color: #2f2f2f;
+	}
+
+	.admin-collection-header-action.active,
+	.admin-collection-header-action:disabled {
+		color: #2f2f2f;
+		font-weight: 600;
+		background: #ebebeb;
+		cursor: default;
+	}
+
+	.admin-collection-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		flex-wrap: wrap;
+	}
+
+	.admin-collection-columns-button {
+    	padding: 0 8px;
+        border: none;
+        border-radius: var(--admin-radius-sm);
+        background: #ddd;
+        color: #2f2f2f;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+        line-height: 24px;
+        display: flex;
+        align-items: center;
+	}
+
+	.admin-collection-columns-button:hover {
+		background: #ebebeb;
+		color: #2f2f2f;
+	}
+
+	.admin-collection-columns-button .icon--chevron {
+        display: inline-block;
+        transition: transform 0.15s ease;
+        width: 18px;
+        height: 18px;
+
+        path {
+            fill: none;
+            stroke: #2f2f2f;
+            stroke-width: 1px;
+            vector-effect: non-scaling-stroke;
+        }
+	}
+
+	.admin-collection-columns-button.open .icon--chevron {
+		transform: rotate(180deg);
+	}
+
+	.admin-collection-view-switch {
+		display: inline-flex;
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		overflow: hidden;
+	}
+
+	.admin-collection-view-switch button {
+		padding: var(--admin-space-1) var(--admin-space-2);
+		border: 0;
+		background: var(--admin-bg);
+		color: var(--admin-fg-muted);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	.admin-collection-view-switch button + button {
+		border-inline-start: 1px solid var(--admin-border);
+	}
+
+	.admin-collection-view-switch button.active {
+		background: var(--admin-accent);
+		color: var(--admin-accent-fg);
+	}
+
+	.admin-collection-create-button {
+		padding-inline: 8px;
+		height: 24px;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		background: #ddd;
+		color: #2f2f2f;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 20px;
+		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+		margin-bottom: 4px;
+	}
+
+	.admin-collection-create-button:hover:not(:disabled) {
+		background: #ebebeb;
+		color: #2f2f2f;
+	}
+
+	.admin-collection-create-button:disabled {
+		opacity: 0.65;
+		cursor: wait;
+	}
+
+	.admin-collection-list-controls {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-block-end: var(--admin-space-3);
+	}
+
+	.admin-collection-search-wrap {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		height: 46px;
+		padding-left: 1rem;
+		padding-right: 10px;
+		background: #f5f5f5;
+		border-radius: 4px;
+	}
+
+	.admin-collection-search-icon {
+		color: var(--admin-fg-muted);
+		flex-shrink: 0;
+	}
+
+	.admin-collection-search {
+		display: flex;
+		gap: var(--admin-space-2);
+		flex: 1 1 auto;
+	}
+
+	.admin-collection-search-input {
+		flex: 1;
+		padding: var(--admin-space-2);
+		border: none;
+		border-radius: var(--admin-radius-sm);
+		background: transparent;
+		color: var(--admin-fg);
+	}
+
+	.admin-collection-search-wrap:focus-within {
+		box-shadow: none;
+		outline: none;
+	}
+
+	.admin-collection-search-input:focus {
+		outline: none;
+		border-color: var(--admin-accent);
+	}
+
+	.admin-collection-search-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+		padding: var(--admin-space-1) var(--admin-space-2);
+		border: 1px solid var(--admin-accent);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg-subtle);
+		color: var(--admin-accent);
+		font-size: 0.85rem;
+		white-space: nowrap;
+	}
+
+	.admin-collection-search-chip button {
+		border: none;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font-size: 0.85rem;
+		padding: 0;
+	}
+
+	.admin-collection-clear-search {
+		margin-inline-start: var(--admin-space-2);
+		padding: var(--admin-space-1) var(--admin-space-2);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-accent);
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+
+	.admin-collection-clear-search:hover {
+		border-color: var(--admin-accent);
+	}
+
+	.admin-collection-toolbar {
+		display: flex;
+		gap: var(--admin-space-2);
+		margin-block-end: var(--admin-space-2);
+	}
+
+	.admin-collection-delete-batch {
+		padding: var(--admin-space-1) var(--admin-space-3);
+		border: 1px solid #cf222e;
+		border-radius: var(--admin-radius-sm);
+		background: #fff;
+		color: #cf222e;
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	.admin-collection-delete-batch:hover {
+		background: #cf222e;
+		color: #fff;
+	}
+
+	.admin-collection-table-wrap {
+		overflow-x: auto;
+		margin-block-end: var(--admin-space-3);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-md);
+	}
+
+	.admin-collection-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.9rem;
+	}
+
+	.admin-collection-table th,
+	.admin-collection-table td {
+		padding: var(--admin-space-2) var(--admin-space-3);
+		text-align: left;
+		border-bottom: 1px solid var(--admin-border);
+		white-space: nowrap;
+	}
+
+	.admin-collection-th-check,
+	.admin-collection-td-check {
+		width: 2.5rem;
+		text-align: center;
+	}
+
+	.admin-collection-th-order,
+	.admin-collection-td-order {
+		width: 2.75rem;
+		min-width: 2.75rem;
+		max-width: 2.75rem;
+		padding-inline: 0.25rem !important;
+		text-align: center !important;
+	}
+
+	.admin-collection-sortable .admin-collection-drag-handle { cursor: grab; touch-action: none; }
+	.admin-collection-th-order svg { display: block; width: 1.25rem; height: 1.25rem; margin-inline: auto; }
+	.admin-collection-th-actions,
+	.admin-collection-td-actions {
+		white-space: nowrap;
+	}
+
+	.admin-collection-th-thumbnail,
+	.admin-collection-td-thumbnail {
+		width: 4.5rem;
+		min-width: 4.5rem;
+		padding-inline: var(--admin-space-2) !important;
+		text-align: center !important;
+	}
+
+	.admin-collection-td-thumbnail a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 3rem;
+		height: 3rem;
+		border-radius: var(--admin-radius-sm);
+		overflow: hidden;
+		background: var(--admin-bg-subtle);
+	}
+
+	.admin-collection-td-thumbnail img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.admin-collection-file-placeholder {
+		max-width: 100%;
+		padding: 0.2rem;
+		font-size: 0.65rem;
+		font-weight: 700;
+		color: var(--admin-fg-muted);
+		text-overflow: ellipsis;
+		overflow: hidden;
+	}
+
+	.admin-collection-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+		gap: var(--admin-space-3);
+		margin-block-end: var(--admin-space-3);
+	}
+
+	.admin-collection-card {
+		min-width: 0;
+		overflow: hidden;
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-md);
+		background: var(--admin-bg);
+	}
+
+	.admin-collection-card-preview {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		background: var(--admin-bg-subtle);
+		text-decoration: none;
+	}
+
+	.admin-collection-card-preview img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.admin-collection-card-preview .admin-collection-file-placeholder {
+		font-size: 1rem;
+	}
+
+	.admin-collection-card-body {
+		padding: var(--admin-space-2) var(--admin-space-3);
+	}
+
+	.admin-collection-card-filename {
+		display: block;
+		overflow: hidden;
+		color: var(--admin-fg);
+		font-weight: 600;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-decoration: none;
+	}
+
+	.admin-collection-card-filename:hover {
+		color: var(--admin-accent);
+	}
+
+	.admin-collection-card-body p {
+		margin: var(--admin-space-1) 0 0;
+		color: var(--admin-fg-muted);
+		font-size: 0.85rem;
+	}
+
+	.admin-collection-card-actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--admin-space-1);
+		padding: 0 var(--admin-space-3) var(--admin-space-2);
+	}
+
+	.admin-collection-card-select {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-1);
+		margin-inline-end: auto;
+		font-size: 0.8rem;
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-collection-grid-empty {
+		grid-column: 1 / -1;
+		padding: var(--admin-space-4);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-md);
+		color: var(--admin-fg-muted);
+		text-align: center;
+	}
+
+	.admin-collection-td {
+		max-width: 24rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.admin-collection-cell-link {
+		color: currentColor;
+	}
+
+	.admin-collection-action {
+		padding: var(--admin-space-1) var(--admin-space-2);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+
+	.admin-collection-action:hover {
+		border-color: var(--admin-accent);
+		color: var(--admin-accent);
+	}
+
+	.admin-collection-action-danger:hover {
+		border-color: #cf222e;
+		color: #cf222e;
+	}
+
+	.admin-collection-empty {
+		padding-block: var(--admin-space-4);
+		text-align: center;
+		color: var(--admin-fg-muted);
+	}
+
+	/* paginación */
+	.admin-collection-pagination {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-3);
+		flex-wrap: wrap;
+		margin-block-start: 12px;
+	}
+
+	.admin-collection-pagination-nav {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+
+	.admin-collection-pagination-nav button,
+	.admin-collection-page-number {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.75rem;
+		height: 1.75rem;
+		padding: 0 0.375rem;
+		border: none;
+		border-radius: var(--admin-radius-sm);
+		background: transparent;
+		color: var(--admin-fg-muted);
+		font-size: 13px;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.admin-collection-page-nav svg {
+		width: 16px;
+		height: 16px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.admin-collection-pagination-nav button:hover:not(:disabled),
+	.admin-collection-page-number:hover {
+		background: #f3f4f6;
+		color: var(--admin-fg);
+	}
+
+	.admin-collection-pagination-nav button:disabled {
+		color: #c9c9c9;
+		cursor: default;
+	}
+
+	.admin-collection-page-nav + .admin-collection-page-number,
+	.admin-collection-page-nav + .admin-collection-page-ellipsis {
+		margin-inline-start: 0.5rem;
+	}
+
+	.admin-collection-pagination-nav button:focus-visible,
+	.admin-collection-page-number:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 1px;
+	}
+
+	.admin-collection-page-number.active {
+		background: #f3f4f6;
+		color: var(--admin-fg);
+		font-weight: 600;
+	}
+
+	.admin-collection-page-ellipsis {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.75rem;
+		height: 1.75rem;
+		color: var(--admin-fg-muted);
+		font-size: 13px;
+	}
+
+	.admin-collection-pagination-meta {
+		display: flex;
+		align-items: center;
+		gap: 1.25rem;
+		margin-left: auto;
+	}
+
+	.admin-collection-pagination-info {
+		font-size: 13px;
+		color: var(--admin-fg-muted);
+		white-space: nowrap;
+	}
+
+	@media (max-width: 720px) {
+		.admin-collection {
+			padding: var(--admin-space-3);
+		}
+	}
+</style>
