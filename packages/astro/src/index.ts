@@ -20,6 +20,14 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         injectRoute({ pattern: '/api/[col]/versions/[id]', entrypoint: new URL('./routes/api/[col]/versions/[id].ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/globals/[global]/versions', entrypoint: new URL('./routes/api/globals/[global]/versions.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/globals/[global]/versions/[id]', entrypoint: new URL('./routes/api/globals/[global]/versions/[id].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/forgot-password', entrypoint: new URL('./routes/api/[col]/forgot-password.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/login', entrypoint: new URL('./routes/api/[col]/login.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/logout', entrypoint: new URL('./routes/api/[col]/logout.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/me', entrypoint: new URL('./routes/api/[col]/me.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/refresh-token', entrypoint: new URL('./routes/api/[col]/refresh-token.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/reset-password', entrypoint: new URL('./routes/api/[col]/reset-password.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/unlock', entrypoint: new URL('./routes/api/[col]/unlock.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/verify/[token]', entrypoint: new URL('./routes/api/[col]/verify/[token].ts', import.meta.url), prerender: false });
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
     },
