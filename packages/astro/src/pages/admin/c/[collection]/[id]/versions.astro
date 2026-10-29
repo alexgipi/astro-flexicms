@@ -1,0 +1,149 @@
+---
+import AdminLayout from '../../../../../layouts/AdminLayout.astro';
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import { getCollection, getDb, ensureSchema } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import type { VersionDocument } from '@flexicms/core/local-api/types';
+import { adminVersionStatusLabels, currentDraftVersionID } from '@flexicms/core/versions/admin-state';
+import { documentTitle } from '@flexicms/core/admin/document-title';
+
+const { collection: slug = '', id = '' } = Astro.params;
+const collection = getCollection(slug);
+const user = Astro.locals.user ?? null;
+const requestedPage = Number(Astro.url.searchParams.get('page') ?? 1);
+const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+const sortDirection = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
+let versions: VersionDocument[] = [];
+let totalDocs = 0;
+let allowed = false;
+let canRestore = false;
+let currentDoc: Record<string, unknown> | null = null;
+let latestNonAutosave: VersionDocument | null = null;
+let latestAutosave: VersionDocument | null = null;
+let latestPublished: VersionDocument | null = null;
+
+if (collection && id && collection.versions !== undefined) {
+	await ensureSchema();
+	const flexicms = getFlexicms();
+	const req = buildAccessRequest(collection, user, flexicmsConfig);
+	const readVersions = await resolveAccess({ owner: collection, operation: 'readVersions', req });
+	allowed = readVersions !== false;
+	const updateAccess = await resolveAccess({ owner: collection, operation: 'update', req, id });
+	canRestore = updateAccess === true;
+	if (allowed) {
+		try {
+			const [history, doc, nonAutosaveHistory, autosaveHistory] = await Promise.all([
+				flexicms.findVersions({
+					collection: slug,
+					where: { parent: { equals: id } },
+					page,
+					limit: 10,
+					sort: [{ field: 'updatedAt', direction: sortDirection }],
+					user,
+					overrideAccess: false,
+				}),
+				getDb().get(collection.slug, id),
+				flexicms.findVersions({
+					collection: slug,
+					where: { parent: { equals: id }, autosave: { equals: false } },
+					limit: 1000,
+					sort: [{ field: 'updatedAt', direction: 'desc' }, { field: 'createdAt', direction: 'desc' }],
+					user,
+					overrideAccess: false,
+				}),
+				flexicms.findVersions({
+					collection: slug,
+					where: { parent: { equals: id }, autosave: { equals: true } },
+					limit: 1,
+					sort: [{ field: 'updatedAt', direction: 'desc' }, { field: 'createdAt', direction: 'desc' }],
+					user,
+					overrideAccess: false,
+				}),
+			]);
+			versions = history.docs;
+			totalDocs = history.totalDocs;
+			currentDoc = doc;
+			latestNonAutosave = nonAutosaveHistory.docs[0] ?? null;
+			latestAutosave = autosaveHistory.docs[0] ?? null;
+			latestPublished = nonAutosaveHistory.docs.find((version) => version.version._status === 'published') ?? null;
+		} catch {
+			allowed = false;
+		}
+	}
+}
+
+const currentDraftId = currentDraftVersionID(latestNonAutosave, latestAutosave);
+const currentlyPublishedId = currentDoc?._status === 'published' ? latestPublished?.id ?? null : null;
+const documentState = currentDoc?._status === 'published'
+	? currentDraftId ? 'Changed' : 'Published'
+	: currentDraftId ? 'Draft' : 'Draft';
+const totalPages = Math.ceil(totalDocs / 10);
+const title = collection ? `${collection.label} · Versions` : 'Versions';
+const docTitle = collection ? documentTitle(collection.admin?.useAsTitle, currentDoc, id) : (id ?? "");
+
+function statusFor(version: VersionDocument): string[] {
+	return adminVersionStatusLabels(version, currentDraftId, currentlyPublishedId);
+}
+---
+
+<AdminLayout title={title} breadcrumbs={collection ? [
+    { label: collection.label ?? (collection.slug ?? ""), href: `/admin/c/${encodeURIComponent(collection.slug)}` },
+    { label: docTitle, href: `/admin/c/${encodeURIComponent(collection.slug)}/${encodeURIComponent(id)}` },
+    { label: "Versions" },
+] : [{ label: "No encontrado" }]}>
+	{collection && allowed ? (
+		<section class="versions-page gutter--left gutter--right">
+			<header>
+				<div>
+					<a href={`/admin/c/${collection.slug}/${id}`}>← Volver al documento</a>
+					<h1>Versions</h1>
+					<p>{totalDocs} versions · Estado del documento: <strong>{documentState}</strong></p>
+				</div>
+			</header>
+			{versions.length > 0 ? (
+				<div class="table-wrap">
+					<table>
+					<thead><tr><th><a href={`?page=1&sort=${sortDirection === 'desc' ? 'asc' : 'desc'}`}>Updated {sortDirection === 'desc' ? '↓' : '↑'}</a></th><th>Version ID</th><th>Status</th><th>Updated by</th><th></th></tr></thead>
+						<tbody>
+							{versions.map((version) => (
+								<tr>
+									<td>{new Date(String(version.updatedAt ?? version.createdAt)).toLocaleString()}</td>
+									<td><code>{version.id}</code></td>
+									<td>{statusFor(version).map((status) => (
+										<span class={`badge ${status === 'Currently Published' ? 'badge--currently-published' : ''}`}>{status}</span>
+									))}</td>
+									<td>{version.createdBy?.type === 'user' ? `${version.createdBy.id}${version.createdBy.collection ? ` · ${version.createdBy.collection}` : ''}` : 'Sistema'}</td>
+									<td><a href={`/admin/c/${collection.slug}/${id}/versions/${version.id}`}>Compare</a></td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			) : <p>No versions are available.</p>}
+			<nav aria-label="Versions pages">
+				{page > 1 && <a href={`?page=${page - 1}&sort=${sortDirection}`}>← Previous</a>}
+				<span>Page {page} of {Math.max(1, totalPages)}</span>
+				{page < totalPages && <a href={`?page=${page + 1}&sort=${sortDirection}`}>Next →</a>}
+			</nav>
+			{canRestore && <p class="muted">You can restore any version from its comparison page.</p>}
+		</section>
+	) : (
+		<section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No existe el documento o no tienes permiso para ver sus versiones.</p><a href={collection ? `/admin/c/${collection.slug}` : '/admin'}>← Volver</a></section>
+	)}
+</AdminLayout>
+
+<style>
+	.versions-page { display: grid; gap: 1rem; padding-block: var(--admin-space-4); }
+	.versions-page header { display: flex; justify-content: space-between; }
+	.versions-page h1 { margin: .5rem 0; }
+	.table-wrap { overflow-x: auto; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md); }
+	table { width: 100%; border-collapse: collapse; text-align: left; }
+	th, td { padding: .75rem; border-bottom: 1px solid var(--admin-border); white-space: nowrap; }
+	.badge { display: inline-flex; padding: .2rem .5rem; border-radius: 999px; background: #dddddd; font-size: .8rem; }
+	.badge + .badge { margin-left: .35rem; }
+	.badge--currently-published { background: #bce1f8; }
+	nav { display: flex; gap: 1rem; align-items: center; }
+	.muted { color: var(--admin-fg-muted); }
+</style>

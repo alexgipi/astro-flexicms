@@ -5,15 +5,25 @@ type InjectRoute = Parameters<
 >[0]['injectRoute'];
 
 export function injectAdminRoutes(injectRoute: InjectRoute) {
-  injectRoute({
-    pattern: '/admin/hello',
-    entrypoint: new URL('../pages/hello.astro', import.meta.url),
-    prerender: false,
-  });
+  const r = (pattern: string, entrypoint: string) =>
+    injectRoute({ pattern, entrypoint: new URL(entrypoint, import.meta.url), prerender: false });
 
-  injectRoute({
-    pattern: '/admin/spike',
-    entrypoint: new URL('../pages/admin/index.astro', import.meta.url),
-    prerender: false,
-  });
+  r('/admin', '../pages/admin/index.astro');
+  r('/admin/login', '../pages/admin/login.astro');
+  r('/admin/forgot-password', '../pages/admin/forgot-password.astro');
+  r('/admin/reset/[token]', '../pages/admin/reset/[token].astro');
+  r('/admin/verify/[token]', '../pages/admin/verify/[token].astro');
+
+  r('/admin/c/[collection]', '../pages/admin/c/[collection].astro');
+  r('/admin/c/[collection]/create', '../pages/admin/c/[collection]/create.astro');
+  r('/admin/c/[collection]/[id]', '../pages/admin/c/[collection]/[id].astro');
+  r('/admin/c/[collection]/[id]/versions', '../pages/admin/c/[collection]/[id]/versions.astro');
+  r('/admin/c/[collection]/[id]/versions/[versionId]', '../pages/admin/c/[collection]/[id]/versions/[versionId].astro');
+
+  r('/admin/g/[global]', '../pages/admin/g/[global].astro');
+  r('/admin/g/[global]/versions', '../pages/admin/g/[global]/versions.astro');
+  r('/admin/g/[global]/versions/[versionId]', '../pages/admin/g/[global]/versions/[versionId].astro');
+
+  r('/admin/hello', '../pages/hello.astro');
+  r('/admin/spike', '../pages/admin/index.astro');
 }

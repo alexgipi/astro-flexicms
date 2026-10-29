@@ -1,5 +1,5 @@
 import type { AstroIntegration } from 'astro';
-import { pathToFileURL } from 'node:url';
+import { existsSync, writeFileSync } from 'node:fs';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { injectAdminRoutes } from './injector/admin';
 import { injectApiRoutes } from './injector/api';
@@ -8,19 +8,29 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
   return {
     name: '@flexicms/astro',
     hooks: {
-      'astro:config:setup': async ({ injectRoute, addMiddleware }) => {
+      'astro:config:setup': ({ injectRoute, addMiddleware, updateConfig }) => {
         if (options?.config) {
           (globalThis as any).__flexicmsConfig = options.config;
           getFlexicms({ config: options.config });
         }
 
-        try {
-          const importMapUrl = pathToFileURL(process.cwd() + '/importMap.js');
-          const mod: any = await import(/* @vite-ignore */ importMapUrl.href);
-          (globalThis as any).__flexicmsImportMap = mod?.default ?? mod?.importMap ?? mod ?? {};
-        } catch (e) {
-          (globalThis as any).__flexicmsImportMap = {};
+        // Ensure importMap.js exists (empty if no custom components)
+        const importMapPath = process.cwd() + '/importMap.js';
+        if (!existsSync(importMapPath)) {
+          writeFileSync(importMapPath, 'export const importMap = {};\n');
         }
+
+        // Alias so Vite resolves importMap.js as a normal module
+        updateConfig({
+          vite: {
+            resolve: {
+              alias: {
+                '@flexicms/import-map': importMapPath,
+              },
+            },
+          },
+        });
+
         injectAdminRoutes(injectRoute);
         injectApiRoutes(injectRoute);
 
