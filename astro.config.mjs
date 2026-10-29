@@ -6,12 +6,13 @@ import flexicms from '@flexicms/astro';
 
 import tailwindcss from '@tailwindcss/vite';
 import { flexicmsImportMapPlugin } from '@flexicms/core/import-map/vite-plugin';
+import flexicmsConfig from './flexicms.config';
 
 // https://astro.build/config
 export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
-  integrations: [svelte(), flexicms()],
+  integrations: [svelte(), flexicms({ config: flexicmsConfig })],
 
   // El CSRF propio de FlexiCMS (csrf[] + Origin check en `src/middleware.ts`)
   // sustituye al `checkOrigin` de Astro, que bloquea peticiones indeseadas
