@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import flexicmsConfig from '../../../../flexicms.config';
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { buildFormMeta } from '@flexicms/core/admin/form-meta';
 import { buildJoinCreatePrefill } from '@flexicms/core/admin/join-create-prefill';

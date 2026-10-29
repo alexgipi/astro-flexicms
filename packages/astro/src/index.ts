@@ -28,6 +28,12 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         injectRoute({ pattern: '/api/[col]/reset-password', entrypoint: new URL('./routes/api/[col]/reset-password.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/[col]/unlock', entrypoint: new URL('./routes/api/[col]/unlock.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/[col]/verify/[token]', entrypoint: new URL('./routes/api/[col]/verify/[token].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/admin/preferences', entrypoint: new URL('./routes/api/admin/preferences.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/admin/related-form', entrypoint: new URL('./routes/api/admin/related-form.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/admin/relationship-field/options', entrypoint: new URL('./routes/api/admin/relationship-field/options.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/admin/reorder', entrypoint: new URL('./routes/api/admin/reorder.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/admin/upload-field/options', entrypoint: new URL('./routes/api/admin/upload-field/options.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/admin/variant-options', entrypoint: new URL('./routes/api/admin/variant-options.ts', import.meta.url), prerender: false });
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
     },

@@ -1,4 +1,4 @@
-import flexicmsConfig from '../../../../../flexicms.config';
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import type { APIRoute } from 'astro';
 import type { CollectionField, FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import type { SortKey, Where } from '@flexicms/db';
@@ -53,7 +53,7 @@ function refs(value: unknown): RelationshipRef[] {
 }
 
 function titleFor(slug: string, doc: Record<string, unknown>): Record<string, unknown> {
-	const titleField = flexicmsConfig.collections.find((collection) => collection.slug === slug)?.admin?.useAsTitle;
+	const titleField = flexicmsConfig.collections.find((collection: any) => collection.slug === slug)?.admin?.useAsTitle;
 	const titleValue = titleField ? doc[titleField] : undefined;
 	const title = typeof titleValue === 'string' || typeof titleValue === 'number'
 		? String(titleValue)
@@ -160,7 +160,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
 	try {
 		const targetResults = await Promise.all(targetSlugs.map(async (slug) => {
-			const targetCollection = flexicmsConfig.collections.find((collection) => collection.slug === slug);
+			const targetCollection = flexicmsConfig.collections.find((collection: any) => collection.slug === slug);
 			if (!targetCollection) return null;
 			const targetReq = buildAccessRequest(targetCollection, user, flexicmsConfig, context, flexicms);
 			const createAccess = await resolveAccess({ owner: targetCollection, operation: 'create', req: targetReq });
