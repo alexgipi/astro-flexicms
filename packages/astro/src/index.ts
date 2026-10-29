@@ -8,25 +8,14 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         if (options?.config) {
           (globalThis as any).__flexicmsConfig = options.config;
         }
-        injectRoute({
-          pattern: '/api/flexicms/health',
-          entrypoint: new URL('./routes/health.ts', import.meta.url),
-          prerender: false,
-        });
-        injectRoute({
-          pattern: '/admin/hello',
-          entrypoint: new URL('./routes/hello.astro', import.meta.url),
-          prerender: false,
-        });
-        injectRoute({
-          pattern: '/api/[col]/count',
-          entrypoint: new URL('./routes/api/[col]/count.ts', import.meta.url),
-          prerender: false,
-        });
-        addMiddleware({
-          entrypoint: new URL('./middleware.ts', import.meta.url),
-          order: 'pre',
-        });
+        injectRoute({ pattern: '/api/flexicms/health', entrypoint: new URL('./routes/health.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/admin/hello', entrypoint: new URL('./routes/hello.astro', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]', entrypoint: new URL('./routes/api/[col].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/[id]', entrypoint: new URL('./routes/api/[col]/[id].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/count', entrypoint: new URL('./routes/api/[col]/count.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/[id]/file', entrypoint: new URL('./routes/api/[col]/[id]/file.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/[id]/file/[filename]', entrypoint: new URL('./routes/api/[col]/[id]/file/[filename].ts', import.meta.url), prerender: false });
+        addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
     },
   };
