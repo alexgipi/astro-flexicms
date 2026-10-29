@@ -92,21 +92,21 @@ const users: Collection = {
     admin: ({ req }) => isAdminUser(req.user),
   },
   auth: {
-    verify: {
-      generateEmailHTML: ({ req, token, user }) =>
-        emailLayout({
-          title: `¡Bienvenido${userName(user) ? `, ${userName(user)}` : ""}!`,
-          content: `<p>Confirma tu dirección de email para activar tu cuenta:</p>
-               <p style="text-align:center;margin:24px 0;">
-                 <a href="${emailBase(req)}/auth/verify/${token}" style="background:#18181b;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold;">Confirmar email</a>
-               </p>
-               <p style="font-size:13px;color:#71717a;">Si el botón no funciona, copia y pega este enlace: ${emailBase(req)}/auth/verify/${token}</p>`,
-        }),
-      generateEmailSubject: ({ user }) =>
-        userName(user)
-          ? `Bienvenido a FlexiCMS, ${userName(user)}`
-          : "Bienvenido a FlexiCMS",
-    },
+    // verify: {
+    //   generateEmailHTML: ({ req, token, user }) =>
+    //     emailLayout({
+    //       title: `¡Bienvenido${userName(user) ? `, ${userName(user)}` : ""}!`,
+    //       content: `<p>Confirma tu dirección de email para activar tu cuenta:</p>
+    //            <p style="text-align:center;margin:24px 0;">
+    //              <a href="${emailBase(req)}/auth/verify/${token}" style="background:#18181b;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold;">Confirmar email</a>
+    //            </p>
+    //            <p style="font-size:13px;color:#71717a;">Si el botón no funciona, copia y pega este enlace: ${emailBase(req)}/auth/verify/${token}</p>`,
+    //     }),
+    //   generateEmailSubject: ({ user }) =>
+    //     userName(user)
+    //       ? `Bienvenido a FlexiCMS, ${userName(user)}`
+    //       : "Bienvenido a FlexiCMS",
+    // },
     forgotPassword: {
       generateEmailHTML: ({ req, token, user }) =>
         emailLayout({

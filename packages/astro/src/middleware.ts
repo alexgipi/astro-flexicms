@@ -32,7 +32,7 @@ function isApiPath(pathname: string): boolean {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-	if (!(globalThis as any).__flexicmsConfig?.collections) console.error("[mw] NO CONFIG - collections undefined");
+	const __cfg = (globalThis as any).__flexicmsConfig;
 	const config = cfg();
 	if (config) { setFlexicmsConfig(config); getFlexicms({ config }); }
 	const { pathname } = context.url;
@@ -101,10 +101,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
 		if (resolution.blocked) return applyCors(jsonError(resolution.blocked.message, resolution.blocked.status), context.request);
-
-		const accessReq = buildAccessRequest(collection, resolution.user, config, undefined, (globalThis as any).__flexicms);
-		const access = await resolveAccess({ owner: collection, operation: 'read', req: accessReq });
-		if (access !== true) return applyCors(forbiddenResponse(), context.request);
 	}
 
 	const response = await next();
