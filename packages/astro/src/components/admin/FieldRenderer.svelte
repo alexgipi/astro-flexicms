@@ -23,7 +23,7 @@
 	import VariantOptionsField from './VariantOptionsField.svelte';
 	import UIField from './UIField.svelte';
 	import SlugField from './SlugField.svelte';
-	const importMap = (globalThis as any).__flexicmsImportMap ?? {}
+	import { importMap } from '@flexicms/import-map';
 
 	interface Props {
 		field: FormFieldMeta;
@@ -188,10 +188,6 @@
 		}
 	}
 </script>
-
-<pre>
-    HOLAAAA
-</pre>
 
 {#if visible}
 	{#if field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs'}
