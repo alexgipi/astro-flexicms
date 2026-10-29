@@ -1,6 +1,5 @@
 import { defineMiddleware } from 'astro/middleware';
 import { getAdminUserCollection, getCollection, getDb, setFlexicmsConfig } from '@flexicms/core/collections';
-import { getFlexicms } from '@flexicms/core/local-api';
 import { resolveRequestUser } from '@flexicms/core/auth/strategies';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
@@ -34,7 +33,7 @@ function isApiPath(pathname: string): boolean {
 export const onRequest = defineMiddleware(async (context, next) => {
 	const __cfg = (globalThis as any).__flexicmsConfig;
 	const config = cfg();
-	if (config) { setFlexicmsConfig(config); getFlexicms({ config }); }
+	if (config) setFlexicmsConfig(config);
 	const { pathname } = context.url;
 
 	// Admin paths: resolve admin user

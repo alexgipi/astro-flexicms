@@ -1,4 +1,5 @@
 import type { AstroIntegration } from 'astro';
+import { getFlexicms } from '@flexicms/core/local-api';
 
 export default function flexicmsIntegration(options?: { config?: any }): AstroIntegration {
   return {
@@ -7,6 +8,7 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
       'astro:config:setup': ({ injectRoute, addMiddleware }) => {
         if (options?.config) {
           (globalThis as any).__flexicmsConfig = options.config;
+          getFlexicms({ config: options.config });
         }
         injectRoute({ pattern: '/api/flexicms/health', entrypoint: new URL('./routes/health.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/admin/hello', entrypoint: new URL('./routes/hello.astro', import.meta.url), prerender: false });
