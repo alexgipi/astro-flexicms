@@ -129,8 +129,12 @@ let singleton: FlexiCms | null = null;
  * `{ config }` usa la configuración dada.
  */
 export function getFlexicms(options: { config?: FlexiCmsConfig } = {}): FlexiCms {
+	if (options.config) {
+		singleton = createFlexicms(options.config);
+		return singleton;
+	}
 	if (!singleton) {
-		singleton = createFlexicms(options.config ?? flexicmsConfig);
+		singleton = createFlexicms(flexicmsConfig);
 	}
 	return singleton;
 }

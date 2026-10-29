@@ -2,46 +2,18 @@ import { defineMiddleware } from 'astro/middleware';
 import flexicmsConfig from '../flexicms.config';
 import { getCollection, getDb } from '@flexicms/core/collections';
 import { resolveRequestUser } from '@flexicms/core/auth/strategies';
-import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
-import { createHookContext } from '@flexicms/core/hooks/context';
-import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
-
-function applyCors(response: Response, request: Request): Response {
-	const origin = request.headers.get('origin');
-	const allowed = flexicmsConfig.cors && flexicmsConfig.cors.includes(origin ?? '');
-	if (!allowed) return response;
-	const headers = new Headers(response.headers);
-	headers.set('Access-Control-Allow-Origin', origin!);
-	headers.set('Vary', 'Origin');
-	if (request.headers.get('access-control-request-method') || request.headers.get('access-control-request-headers')) {
-		headers.set('Access-Control-Allow-Methods', 'DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT');
-		headers.set('Access-Control-Allow-Headers', request.headers.get('access-control-request-headers') ?? 'Content-Type');
-	}
-	headers.set('Access-Control-Allow-Credentials', 'true');
-	return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-}
-
-const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/forgot-password']);
-const PUBLIC_ADMIN_PREFIXES = ['/admin/reset/', '/admin/verify/'];
-
-function isAdminPath(pathname: string): boolean {
-	return pathname === '/admin' || pathname.startsWith('/admin/');
-}
-
-function isApiPath(pathname: string): boolean {
-	return pathname === '/api' || pathname.startsWith('/api/');
-}
+import { jsonError } from '@flexicms/core/api/errors';
 
 function isWebsiteInternalPath(pathname: string): boolean {
 	return pathname === '/website' || pathname.startsWith('/website/');
 }
 
 function isWebsitePath(pathname: string): boolean {
-	return (
-		!isAdminPath(pathname) &&
-		!isApiPath(pathname) &&
-		!isWebsiteInternalPath(pathname)
-	);
+	// Storefront-only: everything that is not /admin, /api, or /website-internal.
+	if (pathname === '/admin' || pathname.startsWith('/admin/')) return false;
+	if (pathname === '/api' || pathname.startsWith('/api/')) return false;
+	if (isWebsiteInternalPath(pathname)) return false;
+	return true;
 }
 
 function publicWebsitePath(pathname: string): string {
@@ -49,20 +21,38 @@ function publicWebsitePath(pathname: string): string {
 	return pathname.startsWith('/website/') ? pathname.slice('/website'.length) : pathname;
 }
 
-// Storefront-only middleware. API/admin handling lives in @flexicms/astro.
 export const onRequest = defineMiddleware(async (context, next) => {
 	const { pathname } = context.url;
+	const websitePath = publicWebsitePath(pathname).replace(/\/+$/, '') || '/';
+	const isAccountRoute =
+		websitePath === '/account' ||
+		websitePath === '/account/profile' ||
+		websitePath === '/account/orders';
+	const isStoreAuthPage =
+		websitePath === '/auth/login' || websitePath === '/auth/register';
 
-	// Las páginas de cuenta/autenticación del storefront usan la colección de
-	// usuarios; se resuelven en las rutas correspondientes.
+	if (isAccountRoute || isStoreAuthPage) {
+		const userCollection = getCollection('users');
+		if (userCollection?.auth) {
+			const resolution = await resolveRequestUser(
+				context.request,
+				userCollection,
+				flexicmsConfig,
+				getDb(flexicmsConfig),
+			);
+			context.locals.user = resolution.user;
+			context.locals.strategy = resolution.strategy;
+			context.locals.sid = resolution.sid ?? null;
+			if (resolution.blocked) {
+				return jsonError(resolution.blocked.message, resolution.blocked.status);
+			}
+		}
+	}
 
-	// Las páginas públicas del sitio se resuelven internamente
-	// contra src/pages/website/* sin exponer /website en la URL.
 	if (isWebsitePath(pathname)) {
 		return context.rewrite(`/website${pathname}${context.url.search}`);
 	}
 
-	// El namespace /website es interno y solo se alcanza mediante rewrite().
 	if (isWebsiteInternalPath(pathname)) {
 		return next();
 	}

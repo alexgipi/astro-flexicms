@@ -119,8 +119,8 @@ export async function findInvalidRelations(
 	return problems;
 }
 
-export const getCollection = (slug: string): Collection | undefined => {
-	const collection = getCollectionFromConfig(flexicmsConfig, slug);
+export const getCollection = (slug: string, config: FlexiCmsConfig = flexicmsConfig): Collection | undefined => {
+	const collection = getCollectionFromConfig(config, slug);
 	if (!collection) return undefined;
 	return injectOrderFields(injectDraftStatusField(
 		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
@@ -139,8 +139,8 @@ export const getGlobal = (slug: string): Global | undefined => {
  */
 export const getAdminUserCollection = (config: FlexiCmsConfig = flexicmsConfig): Collection | undefined => {
 	const slug =
-		config.admin?.user ?? config.collections?.find((c) => c.auth)?.slug;
-	return slug ? getCollection(slug) : undefined;
+		config?.admin?.user ?? config?.collections?.find((c: any) => c?.auth)?.slug;
+	return slug ? getCollection(slug, config) : undefined;
 };
 
 export const validateConfig = (): string[] => validateConfigFromConfig(flexicmsConfig);
