@@ -198,7 +198,7 @@
 		>
 			<button bind:this={closeButton} type="button" class="fd-close" aria-label="Cerrar drawer" onclick={close}>×</button>
 			{#if loading}
-				<div class="fd-status" role="status" aria-live="polite">Cargando formulario…</div>
+				<!-- loading indicator removed: form renders once data arrives -->
 			{:else if error}
 				<div class="fd-error" role="alert">
 					<p>{error}</p>
