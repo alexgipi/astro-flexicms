@@ -34,6 +34,10 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         injectRoute({ pattern: '/api/admin/reorder', entrypoint: new URL('./routes/api/admin/reorder.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/admin/upload-field/options', entrypoint: new URL('./routes/api/admin/upload-field/options.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/admin/variant-options', entrypoint: new URL('./routes/api/admin/variant-options.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/globals/[global]', entrypoint: new URL('./routes/api/globals/[global].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/users/confirm-email-change/[token]', entrypoint: new URL('./routes/api/users/confirm-email-change/[token].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/users/request-email-change', entrypoint: new URL('./routes/api/users/request-email-change.ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[...custom]', entrypoint: new URL('./routes/api/[...custom].ts', import.meta.url), prerender: false });
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
     },
