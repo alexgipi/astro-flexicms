@@ -15,6 +15,7 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         injectRoute({ pattern: '/api/[col]/count', entrypoint: new URL('./routes/api/[col]/count.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/[col]/[id]/file', entrypoint: new URL('./routes/api/[col]/[id]/file.ts', import.meta.url), prerender: false });
         injectRoute({ pattern: '/api/[col]/[id]/file/[filename]', entrypoint: new URL('./routes/api/[col]/[id]/file/[filename].ts', import.meta.url), prerender: false });
+        injectRoute({ pattern: '/api/[col]/[id]/duplicate', entrypoint: new URL('./routes/api/[col]/[id]/duplicate.ts', import.meta.url), prerender: false });
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
     },
