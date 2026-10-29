@@ -18,6 +18,10 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
           entrypoint: new URL('./routes/hello.astro', import.meta.url),
           prerender: false,
         });
+        addMiddleware({
+          entrypoint: new URL('./middleware.ts', import.meta.url),
+          order: 'pre',
+        });
       },
     },
   };
