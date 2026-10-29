@@ -1,4 +1,4 @@
-import flexicmsConfig from '../../../../../flexicms.config';
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import type { APIRoute } from 'astro';
 import type { CollectionField, FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import type { Where } from '@flexicms/db';
