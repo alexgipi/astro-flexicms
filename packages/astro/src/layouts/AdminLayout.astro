@@ -2,7 +2,11 @@
 const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import Sidebar from "../components/admin/Sidebar.svelte";
 import LogoutButton from "../components/admin/LogoutButton.svelte";
-import { getAdminUserCollection } from "@flexicms/core/collections";
+import {
+    getAdminUserCollection,
+    type Collection,
+    type Global,
+} from "@flexicms/core/collections";
 import { SIDEBAR_KEY } from "@flexicms/core/preferences";
 import "../styles/admin.css";
 
@@ -13,11 +17,11 @@ interface Props {
 
 const { title, breadcrumbs = [] } = Astro.props;
 
-const collections = flexicmsConfig.collections.map((c) => ({
+const collections = flexicmsConfig.collections.map((c: Collection) => ({
     slug: c.slug,
     label: c.label,
 }));
-const globals = (flexicmsConfig.globals ?? []).map((g) => ({
+const globals = (flexicmsConfig.globals ?? []).map((g: Global) => ({
     slug: g.slug,
     label: g.label,
 }));
@@ -91,19 +95,37 @@ if (currentUser) {
                         <a class="admin-header-brand" href="/admin">
                             {flexicmsConfig.name}
                         </a>
-                        <span class="admin-breadcrumb-sep" aria-hidden="true">/</span>
+                        <span class="admin-breadcrumb-sep" aria-hidden="true">
+                            /
+                        </span>
                         {breadcrumbs.map((crumb, i) => {
                             const isLast = i === breadcrumbs.length - 1;
                             return (
                                 <>
                                     {crumb.href && !isLast ? (
-                                        <a class="admin-breadcrumb-link" href={crumb.href}>{crumb.label}</a>
+                                        <a
+                                            class="admin-breadcrumb-link"
+                                            href={crumb.href}
+                                        >
+                                            {crumb.label}
+                                        </a>
                                     ) : (
-                                        <span class="admin-breadcrumb-current" aria-current="page" title={crumb.label}>
+                                        <span
+                                            class="admin-breadcrumb-current"
+                                            aria-current="page"
+                                            title={crumb.label}
+                                        >
                                             {crumb.label}
                                         </span>
                                     )}
-                                    {!isLast && <span class="admin-breadcrumb-sep" aria-hidden="true">/</span>}
+                                    {!isLast && (
+                                        <span
+                                            class="admin-breadcrumb-sep"
+                                            aria-hidden="true"
+                                        >
+                                            /
+                                        </span>
+                                    )}
                                 </>
                             );
                         })}
