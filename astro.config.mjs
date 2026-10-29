@@ -10,6 +10,9 @@ import flexicmsConfig from './flexicms.config';
 
 // https://astro.build/config
 export default defineConfig({
+  prefetch: {
+      prefetchAll: true
+  },
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   integrations: [svelte(), flexicms({ config: flexicmsConfig })],
