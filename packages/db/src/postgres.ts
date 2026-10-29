@@ -370,7 +370,7 @@ function createAdapter(
 			const limit = options.limit !== undefined && options.limit > 0 ? sql` LIMIT ${sql.param(options.limit)}` : sql``;
 			const offset = options.offset ? sql` OFFSET ${sql.param(options.offset)}` : sql``;
 			const columns = options.select?.length
-				? sql.join(options.select.map((c) => sql.identifier(c)), sql`, `)
+				? sql.join(options.select.map((c: string) => sql.identifier(c)), sql`, `)
 				: sql`*`;
 			const res = await db.execute(
 				sql`SELECT ${columns} FROM ${sql.identifier(name)}${buildWhere(options.where)}${orderBy}${limit}${offset}`,
@@ -403,9 +403,9 @@ function createAdapter(
 			};
 		},
 
-		async get(name, id, options) {
+		async get(name: string, id: any, options: any) {
 			const columns = options?.select?.length
-				? sql.join(options.select.map((c) => sql.identifier(c)), sql`, `)
+				? sql.join(options.select.map((c: string) => sql.identifier(c)), sql`, `)
 				: sql`*`;
 			const res = await db.execute(
 				sql`SELECT ${columns} FROM ${sql.identifier(name)} WHERE ${sql.identifier('id')} = ${sql.param(id)} LIMIT 1`,
@@ -413,14 +413,14 @@ function createAdapter(
 			return (res.rows[0] as Record<string, unknown>) ?? null;
 		},
 
-		async count(name, where) {
+		async count(name: string, where: any) {
 			const res = await db.execute<{ count: string }>(
 				sql`SELECT COUNT(*) AS count FROM ${sql.identifier(name)}${buildWhere(where)}`,
 			);
 			return Number(res.rows[0]?.count ?? 0);
 		},
 
-		async create(name, data) {
+		async create(name: string, data: Record<string, unknown>) {
 			const entries = Object.entries(data);
 
 			const filtered = idType === 'serial' && !('id' in data)
@@ -445,7 +445,7 @@ function createAdapter(
 			return res.rows[0] as Record<string, unknown>;
 		},
 
-		async update(name, id, data) {
+		async update(name: string, id: any, data: Record<string, unknown>) {
 			const updates = Object.entries(data).map(
 				([key, value]) => sql`${sql.identifier(key)} = ${sql.param(toDataParam(name, key, value, jsonbColumns))}`,
 			);
@@ -456,7 +456,7 @@ function createAdapter(
 			return (res.rows[0] as Record<string, unknown>) ?? null;
 		},
 
-		async delete(name, id) {
+		async delete(name: string, id: any) {
 			const res = await db.execute(
 				sql`DELETE FROM ${sql.identifier(name)} WHERE ${sql.identifier('id')} = ${sql.param(id)} RETURNING *`,
 			);
@@ -465,7 +465,7 @@ function createAdapter(
 
 		// geo-operators R7: prefilter bbox SQL para near/within/intersects (col[1]=lng,
 		// col[2]=lat en PostgreSQL por el subscript 1-based de las arrays).
-		async geoCandidates(name, field, bounds) {
+		async geoCandidates(name: string, field: string, bounds: any) {
 			const col = sql.identifier(field);
 			const res = await db.execute(
 				sql`SELECT ${sql.identifier('id')}, ${col} AS coords FROM ${sql.identifier(name)}
@@ -478,13 +478,13 @@ function createAdapter(
 	};
 
 	if (pushEnabled) {
-		adapter.listColumns = async (name) => {
+		adapter.listColumns = async (name: string) => {
 			const res = await db.execute<{ column_name: string }>(
 				sql`SELECT column_name FROM information_schema.columns WHERE table_name = ${name} ORDER BY ordinal_position`,
 			);
 			return res.rows.map((r) => r.column_name);
 		};
-		adapter.dropColumn = async (name, column) => {
+		adapter.dropColumn = async (name: string, column: string) => {
 			await db.execute(
 				sql`ALTER TABLE ${sql.identifier(name)} DROP COLUMN IF EXISTS ${sql.identifier(column)}`,
 			);
