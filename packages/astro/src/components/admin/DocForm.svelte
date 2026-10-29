@@ -1,0 +1,1556 @@
+<script lang="ts">
+    import { onMount, setContext, untrack } from "svelte";
+    import { Toaster, toast } from "svelte-sonner";
+    import { defaultSlugify } from "@flexicms/core/slugify";
+    import {
+        collectErrors,
+        effectiveFields,
+        evalFieldCondition,
+        formatDraftValue,
+        partitionFormFieldsByPosition,
+        serializeDraftValue,
+        validateFieldMeta,
+        validationFieldErrorsFromResponse,
+        type DraftFmt,
+    } from "@flexicms/core/admin/field-form";
+    import {
+        isSerializedFieldFunction,
+        rehydrateFieldFunction,
+    } from "@flexicms/core/flexi/field-functions";
+    import type {
+        FormFieldMeta,
+        FormTabsMeta,
+        FormUploadMeta,
+    } from "@flexicms/core/admin/form-meta";
+    import type { VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
+    import {
+        isFieldDisabled,
+        isFieldRenderable,
+    } from "@flexicms/core/admin/field-access";
+    import FieldRenderer from "./FieldRenderer.svelte";
+    import FormDrawer from "./FormDrawer.svelte";
+    import type { FormDrawerOpenRequest, OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
+    import { AUTOSAVE_REVISION_HEADER } from "@flexicms/core/versions/rest";
+    import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from "@flexicms/core/versions/admin-state";
+
+    let {
+        slug,
+        label,
+        mode,
+        fields = [],
+        useAsTitle,
+        upload = null,
+        initial = null,
+        isAuth = false,
+        verifyEnabled = false,
+        canSave = true,
+        canDelete = false,
+        canDuplicate = false,
+        announce = "",
+        generate = {},
+        variantOptionsInitial = null,
+        versionsHref = null,
+        versionsCount = 0,
+        draftsEnabled = false,
+        draftsValidate = false,
+        autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
+        revertVersionId = null,
+        embedded = false,
+        onClose = undefined,
+        onCreated = undefined,
+        onSaved = undefined,
+        onDeleted = undefined,
+        onDuplicated = undefined,
+    }: {
+        slug: string;
+        label: string;
+        mode: "create" | "edit";
+        fields: FormFieldMeta[];
+        useAsTitle?: string;
+        upload?: FormUploadMeta | null;
+        initial?: Record<string, unknown> | null;
+        isAuth?: boolean;
+        verifyEnabled?: boolean;
+        canSave?: boolean;
+        canDelete?: boolean;
+        canDuplicate?: boolean;
+        announce?: string;
+        generate?: Record<string, boolean>;
+        variantOptionsInitial?: VariantOptionGroupsBootstrap | null;
+        versionsHref?: string | null;
+        versionsCount?: number;
+        draftsEnabled?: boolean;
+        draftsValidate?: boolean;
+        autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
+        revertVersionId?: string | null;
+        embedded?: boolean;
+        onClose?: () => void;
+        onCreated?: (doc: Record<string, unknown>, action: string) => void;
+        onSaved?: (doc: Record<string, unknown>, action: string) => void;
+        onDeleted?: (id: string) => void;
+        onDuplicated?: (doc: Record<string, unknown>) => void;
+    } = $props();
+
+    setContext("flexicms:ownerCollection", () => slug);
+    setContext("flexicms:ownerGlobal", () => "");
+    let relatedDrawer = $state<FormDrawerOpenRequest | null>(null);
+    const openFormDrawer: OpenFormDrawer = (next) => {
+        relatedDrawer = {
+            ...next,
+            returnFocus: next.returnFocus ?? (typeof document !== "undefined" ? document.activeElement as HTMLElement : undefined),
+        };
+    };
+    setContext("flexicms:openFormDrawer", openFormDrawer);
+
+    let current = $state<Record<string, unknown> | null>(
+        untrack(() => initial),
+    );
+    let currentVersionsCount = $state(versionsCount);
+    let selectedFiles = $state<File[]>([]);
+    let selectedPreviewUrl = $state<string | null>(null);
+    let filenameEdited = $state(false);
+    let fileInput = $state<HTMLInputElement>();
+    const currentFileUrl = $derived(
+        typeof current?.url === "string" ? current.url : null,
+    );
+    const hasCurrentUpload = $derived(
+        typeof current?.filename === "string" && current.filename.length > 0,
+    );
+    const canSelectUpload = $derived(
+        !(mode === "edit" && upload?.hideRemoveFile && hasCurrentUpload),
+    );
+    const currentPreviewUrl = $derived.by(() => {
+        if (typeof current?.thumbnailURL === "string")
+            return current.thumbnailURL;
+        const sizeName = upload?.adminThumbnail;
+        const sizes = current?.sizes;
+        if (
+            sizeName &&
+            sizes &&
+            typeof sizes === "object" &&
+            !Array.isArray(sizes)
+        ) {
+            const variant = (sizes as Record<string, unknown>)[sizeName];
+            if (
+                variant &&
+                typeof variant === "object" &&
+                typeof (variant as Record<string, unknown>).url === "string"
+            ) {
+                return (variant as Record<string, unknown>).url as string;
+            }
+        }
+        return currentFileUrl;
+    });
+
+    function formatBytes(value: unknown): string {
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+            return "";
+        if (value < 1024) return `${value} B`;
+        const units = ["KB", "MB", "GB"];
+        let size = value / 1024;
+        let unit = units[0];
+        for (let index = 1; size >= 1024 && index < units.length; index++) {
+            size /= 1024;
+            unit = units[index];
+        }
+        return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${unit}`;
+    }
+
+    function clearSelectedFiles() {
+        selectedFiles = [];
+        if (fileInput) fileInput.value = "";
+    }
+
+    $effect(() => {
+        const selectedFile = selectedFiles[0];
+        if (!upload?.displayPreview || !selectedFile) {
+            selectedPreviewUrl = null;
+            return;
+        }
+        const previewUrl = URL.createObjectURL(selectedFile);
+        selectedPreviewUrl = previewUrl;
+        return () => URL.revokeObjectURL(previewUrl);
+    });
+
+    // Nota: `fmt` debe declararse antes de `draft`/`initDraft()` (TDZ).
+    const fmt: DraftFmt = {
+        stringify: stringifyDefault,
+        resolveDefault: resolveDefaultValue,
+    };
+
+    let draft = $state<Record<string, unknown>>(initDraft());
+    let autogen = $state<Record<string, boolean>>(initAutogen());
+    let fieldErrors = $state<Record<string, string>>({});
+    let autosaveReady = $state(false);
+    let autosaveStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
+    let lastSavedAt = $state<string | null>(
+        typeof current?.updatedAt === "string" ? current.updatedAt : null,
+    );
+    let lastAutosaveFingerprint = $state("");
+    let lastFailedAutosaveFingerprint = $state("");
+    let lastPersistedFingerprint = $state("");
+    let lastAutosaveRevision = 0;
+    let activeSave = $state(false);
+    let creatingInitialDraft = $state(false);
+    const publishUnchanged = $derived(
+        draftsEnabled && isUnchangedPublished(current?._status, toBody(), lastPersistedFingerprint),
+    );
+    const documentTitle = $derived.by(() => {
+        const value = useAsTitle ? draft[useAsTitle] : undefined;
+        if (typeof value === "string" && value.trim() !== "") return value;
+        if (typeof value === "number" && Number.isFinite(value))
+            return String(value);
+        if (typeof value === "boolean") return String(value);
+        return mode === "edit" ? String(initial?.id ?? "") : "[Untitled]";
+    });
+
+    function nextAutosaveRevision(): number {
+        lastAutosaveRevision = Math.max(Date.now() * 1000, lastAutosaveRevision + 1);
+        return lastAutosaveRevision;
+    }
+
+    async function refreshVersionsCount() {
+        if (!versionsHref || mode !== "edit" || initial?.id === undefined || initial?.id === null) return;
+        const params = new URLSearchParams({
+            where: JSON.stringify({ parent: { equals: String(initial.id) } }),
+            limit: "1",
+        });
+        try {
+            const response = await fetch(`/api/${encodeURIComponent(slug)}/versions?${params}`);
+            if (!response.ok) return;
+            const result: unknown = await response.json();
+            if (result && typeof result === "object" && "totalDocs" in result &&
+                typeof result.totalDocs === "number") {
+                currentVersionsCount = result.totalDocs;
+            }
+        } catch {
+            // A failed count refresh must not turn a successful document save into an error.
+        }
+    }
+
+    async function refreshEmbeddedDoc(): Promise<Record<string, unknown> | null> {
+        if (!embedded || initial?.id === undefined || initial?.id === null) return null;
+        try {
+            const response = await fetch(`/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${draftsEnabled ? "?draft=true" : ""}`);
+            if (!response.ok) return null;
+            const refreshed = await response.json() as Record<string, unknown> | null;
+            if (!refreshed || typeof refreshed !== "object") return null;
+            current = refreshed;
+            draft = initDraft();
+            return refreshed;
+        } catch {
+            return null;
+        }
+    }
+
+    onMount(() => {
+        if (announce) toast.success(announce);
+        lastAutosaveFingerprint = autosaveFingerprint(toBody());
+        lastPersistedFingerprint = autosaveFingerprint(toBody());
+        if (typeof current?.updatedAt === "string") lastSavedAt = current.updatedAt;
+        autosaveReady = true;
+        if (mode === "create" && draftsEnabled && !upload) {
+            creatingInitialDraft = true;
+            void (async () => {
+                try {
+                    await save("draft");
+                } catch (error) {
+                    toast.error(error instanceof Error ? error.message : String(error));
+                } finally {
+                    creatingInitialDraft = false;
+                }
+            })();
+        }
+        return () => { autosaveReady = false; };
+    });
+
+    $effect(() => {
+        const enabled = mode === "edit" && draftsEnabled && autosaveOptions.enabled && !upload;
+        const fingerprint = autosaveFingerprint(toBody());
+        if (!shouldScheduleAutosave({
+            enabled,
+            ready: autosaveReady,
+            saving: activeSave,
+            fingerprint,
+            lastSavedFingerprint: lastAutosaveFingerprint,
+            lastFailedFingerprint: lastFailedAutosaveFingerprint,
+        })) return;
+        const timer = window.setTimeout(() => {
+            void save("autosave");
+        }, autosaveOptions.interval);
+        return () => window.clearTimeout(timer);
+    });
+
+    /** Contenedores de layout expandidos a nivel de raíz respetando `condition`
+     *  (row/collapsible transparentes; tab con `name` → `group` sintético), con
+     *  los hijos de `hidden`/contenedores ocultos ya excluidos a nivel de meta.
+     *  Es la vista de DATOS (initDraft, toBody, validate); la UI conserva los contenedores. */
+    const operationRoot = $derived(mode === "create" ? "create" : "update");
+
+    const effectiveRoot = $derived.by(() => {
+        const out: FormFieldMeta[] = [];
+        const walk = (list: readonly FormFieldMeta[]): void => {
+            for (const f of list) {
+                if (!evalFieldCondition(f, draft, draft, operationRoot, f.name))
+                    continue;
+                if (f.type === "row" || f.type === "collapsible") {
+                    walk(f.fields ?? []);
+                    continue;
+                }
+                if (f.type === "tabs") {
+                    for (const tab of f.tabs ?? []) {
+                        if (
+                            tab.condition &&
+                            !evalFieldCondition(
+                                { condition: tab.condition },
+                                draft,
+                                draft,
+                                operationRoot,
+                                f.name,
+                            )
+                        ) {
+                            continue;
+                        }
+                        if (tab.name) out.push(groupFromTab(tab));
+                        else walk(tab.fields ?? []);
+                    }
+                    continue;
+                }
+                // `ui` es solo-presentación: no aporta valor ni entra en el body.
+                if (f.type === "ui") continue;
+                out.push(f);
+            }
+        };
+        walk(fields);
+        return out;
+    });
+
+    function groupFromTab(tab: FormTabsMeta): FormFieldMeta {
+        return {
+            name: tab.name as string,
+            type: "group",
+            label: tab.label,
+            fields: tab.fields ?? [],
+            required: false,
+            allowedCreate: true,
+            allowedUpdate: true,
+            allowedRead: true,
+        };
+    }
+
+    function stringifyDefault(def: unknown): string {
+        if (def === null || def === undefined) return "";
+        if (typeof def === "string") return def;
+        try {
+            return JSON.stringify(def, null, 2);
+        } catch {
+            return String(def);
+        }
+    }
+
+    /** R6.3: prefill del defaultValue (estático o función serializada) en create. */
+    function resolveDefaultValue(def: unknown): string {
+        const value = isSerializedFieldFunction(def)
+            ? (rehydrateFieldFunction<() => unknown>(def)?.() ?? null)
+            : def;
+        return stringifyDefault(value);
+    }
+
+    function initAutogen(): Record<string, boolean> {
+        const g: Record<string, boolean> = {};
+        for (const f of effectiveFields(fields)) {
+            if (f.autogenName) g[f.name] = generate[f.name] ?? true;
+        }
+        return g;
+    }
+
+    const slugBySource = $derived.by(() => {
+        const m: Record<string, FormFieldMeta[]> = {};
+        for (const f of effectiveFields(fields)) {
+            if (f.autogenName && f.useAsSlug) (m[f.useAsSlug] ??= []).push(f);
+        }
+        return m;
+    });
+
+    function isAutoSlug(f: FormFieldMeta): boolean {
+        return Boolean(f.autogenName && (autogen[f.name] ?? true));
+    }
+
+    /** `slugify` del campo (serializada); si no, `defaultSlugify`. */
+    function slugifyValue(f: FormFieldMeta, source: string): string {
+        const custom = rehydrateFieldFunction<
+            (args: {
+                valueToSlugify: string;
+                data: Record<string, unknown>;
+            }) => string
+        >(f.slugify);
+        if (custom) {
+            try {
+                return custom({ valueToSlugify: source, data: draft });
+            } catch {
+                // un slugify custom que falla en el cliente no debe romper la edición
+            }
+        }
+        return defaultSlugify(source);
+    }
+
+    function onSourceInput(name: string) {
+        for (const f of slugBySource[name] ?? []) {
+            if (autogen[f.name])
+                draft[f.name] = slugifyValue(f, String(draft[name] ?? ""));
+        }
+    }
+
+    /** Regenera el slug del campo desde su `useAsSlug` (botón "Regenerar"). */
+    function regenerateSlug(f: FormFieldMeta) {
+        if (f.useAsSlug)
+            draft[f.name] = slugifyValue(f, String(draft[f.useAsSlug] ?? ""));
+    }
+
+    function onGenerateChange(f: FormFieldMeta) {
+        if (autogen[f.name]) regenerateSlug(f);
+    }
+
+    function initDraft(): Record<string, unknown> {
+        const d: Record<string, unknown> = {};
+        const seed = effectiveFields(fields);
+        for (const f of seed) {
+            d[f.name] = formatDraftValue(
+                f,
+                current?.[f.name],
+                mode,
+                fmt,
+                mode === "create",
+            );
+        }
+        return d;
+    }
+
+    function containsJoinField(fieldList: readonly FormFieldMeta[]): boolean {
+        return fieldList.some(
+            (field) =>
+                field.type === "join" ||
+                containsJoinField(field.fields ?? []) ||
+                (field.tabs ?? []).some((tab) =>
+                    containsJoinField(tab.fields),
+                ) ||
+                (field.blocks ?? []).some((block) =>
+                    containsJoinField(block.fields),
+                ),
+        );
+    }
+
+    function preserveJoinValues(
+        fieldList: readonly FormFieldMeta[],
+        previous: Record<string, unknown>,
+        updated: Record<string, unknown>,
+    ): Record<string, unknown> {
+        const out = { ...updated };
+        for (const field of effectiveFields(fieldList)) {
+            if (field.type === "join") {
+                if (
+                    out[field.name] === undefined &&
+                    previous[field.name] !== undefined
+                ) {
+                    out[field.name] = previous[field.name];
+                }
+                continue;
+            }
+            if (field.type !== "group") continue;
+            const previousGroup = previous[field.name];
+            const updatedGroup = out[field.name];
+            if (
+                previousGroup &&
+                typeof previousGroup === "object" &&
+                !Array.isArray(previousGroup) &&
+                updatedGroup &&
+                typeof updatedGroup === "object" &&
+                !Array.isArray(updatedGroup)
+            ) {
+                out[field.name] = preserveJoinValues(
+                    field.fields ?? [],
+                    previousGroup as Record<string, unknown>,
+                    updatedGroup as Record<string, unknown>,
+                );
+            }
+        }
+        return out;
+    }
+
+    function renderable(f: FormFieldMeta): boolean {
+        return isFieldRenderable(f, mode);
+    }
+
+    function visibleInForm(f: FormFieldMeta): boolean {
+        return (
+            renderable(f) &&
+            evalFieldCondition(f, draft, draft, operationRoot, f.name)
+        );
+    }
+
+    function refreshJoinDraft(path: string, value: unknown) {
+        const parts = path.split(".").filter(Boolean);
+        if (parts.length === 0) return;
+        const next = { ...draft };
+        let current: Record<string, unknown> | unknown[] = next;
+        let source: Record<string, unknown> | unknown[] = draft;
+        for (const part of parts.slice(0, -1)) {
+            const index = /^\d+$/.test(part) ? Number(part) : -1;
+            const sourceValue = index >= 0
+                ? Array.isArray(source) ? source[index] : undefined
+                : !Array.isArray(source) ? source[part] : undefined;
+            const child = Array.isArray(sourceValue)
+                ? [...sourceValue]
+                : sourceValue && typeof sourceValue === "object"
+                    ? { ...(sourceValue as Record<string, unknown>) }
+                    : {};
+            if (index >= 0) {
+                if (!Array.isArray(current)) return;
+                current[index] = child;
+            } else {
+                if (Array.isArray(current)) return;
+                current[part] = child;
+            }
+            current = child as Record<string, unknown> | unknown[];
+            source = (sourceValue && typeof sourceValue === "object" ? sourceValue : {}) as Record<string, unknown> | unknown[];
+        }
+        const last = parts[parts.length - 1];
+        const lastIndex = /^\d+$/.test(last) ? Number(last) : -1;
+        if (lastIndex >= 0) {
+            if (!Array.isArray(current)) return;
+            current[lastIndex] = value;
+        } else {
+            if (Array.isArray(current)) return;
+            current[last] = value;
+        }
+        draft = next;
+    }
+
+    const fieldColumns = $derived(partitionFormFieldsByPosition(fields));
+    const mainFields = $derived(fieldColumns.mainFields);
+    const sidebarFields = $derived(fieldColumns.sidebarFields);
+    const hasRenderableSidebarFields = $derived(
+        sidebarFields.some(visibleInForm),
+    );
+
+    function disabledField(f: FormFieldMeta): boolean {
+        return isFieldDisabled(f, mode);
+    }
+
+    /** R5: validación en vivo por path (autogen skip + custom serializada + default). */
+    function liveValidate(
+        path: string,
+        f: FormFieldMeta,
+        newValue: unknown,
+    ): string | undefined {
+        if (f.autogenName && isAutoSlug(f)) return undefined;
+        return validateFieldMeta(
+            f,
+            newValue,
+            path,
+            { mode, id: initial?.id, root: draft, event: "onChange" },
+            draft,
+        );
+    }
+
+    function errorFrom(data: unknown, status: number): string {
+        if (data && typeof data === "object") {
+            const record = data as Record<string, unknown>;
+            const first = Array.isArray(record.errors)
+                ? (record.errors[0] as Record<string, unknown> | undefined)
+                : undefined;
+            if (first && typeof first.message === "string")
+                return first.message;
+            if (typeof record.error === "string") return record.error;
+        }
+        return `HTTP ${status}`;
+    }
+
+    function toBody(): Record<string, unknown> {
+        const body: Record<string, unknown> = {};
+        for (const f of effectiveRoot) {
+            if (!renderable(f)) continue;
+            const raw = draft[f.name];
+            if (f.autogenName) {
+                body[f.autogenName] = autogen[f.name] ?? true;
+            }
+            if (f.kind === "password") {
+                const value = String(raw ?? "");
+                if (mode === "create") body[f.name] = value;
+                else if (value !== "") body[f.name] = value;
+                continue;
+            }
+            body[f.name] = serializeDraftValue(f, raw);
+        }
+        return body;
+    }
+
+    async function save(action: "default" | "draft" | "publish" | "unpublish" | "autosave" = "default") {
+        const saveAction = action === "default" && draftsEnabled ? "publish" : action;
+        if (activeSave) return;
+        if (saveAction === "publish" && publishUnchanged) return;
+        const toValidate = effectiveRoot.filter(
+            (f) => renderable(f) && !(f.autogenName && isAutoSlug(f)),
+        );
+        const skipClientValidation = draftsEnabled && !draftsValidate && (saveAction === "draft" || saveAction === "autosave");
+        if (skipClientValidation) {
+            fieldErrors = {};
+        } else {
+            const nextErrors = collectErrors(toValidate, draft, {
+                mode,
+                id: initial?.id,
+                root: draft,
+                event: "submit",
+            });
+            fieldErrors = nextErrors;
+            if (Object.keys(nextErrors).length > 0) {
+                toast.error("Corrige los errores marcados en el formulario.");
+                return;
+            }
+        }
+        const body = toBody();
+        const inputFingerprint = JSON.stringify(body);
+        const autosaveInputFingerprint = saveAction === "autosave" ? autosaveFingerprint(body) : "";
+        if (draftsEnabled) {
+            if (saveAction === "publish") body._status = "published";
+            else if (saveAction === "draft" || saveAction === "autosave" || saveAction === "unpublish") body._status = "draft";
+        }
+        if (upload && mode === "edit" && selectedFiles.length > 0) {
+            const currentFilename = String(current?.filename ?? "");
+            const draftFilename = String(body.filename ?? "");
+            if (filenameEdited && draftFilename !== currentFilename) {
+                toast.error(
+                    "No puedes renombrar y reemplazar el archivo en la misma operación.",
+                );
+                return;
+            }
+            delete body.filename;
+        }
+        let completedUploads = 0;
+        const autosaveRevision = saveAction === "autosave" ? nextAutosaveRevision() : undefined;
+        activeSave = true;
+        if (saveAction === "autosave") autosaveStatus = "saving";
+        try {
+            const files =
+                mode === "create" && upload?.bulkUpload
+                    ? selectedFiles.length > 0
+                        ? selectedFiles
+                        : [null]
+                    : [selectedFiles[0] ?? null];
+            let createdId: unknown;
+            let createdDoc: Record<string, unknown> | undefined;
+            let updatedDoc: Record<string, unknown> | undefined;
+            for (const selectedFile of files) {
+                const baseURL =
+                    mode === "create"
+                        ? `/api/${slug}`
+                        : `/api/${slug}/${String(initial?.id)}`;
+                const query = saveAction === "autosave"
+                    ? "?draft=true&autosave=true"
+                    : draftsEnabled && (saveAction === "draft" || saveAction === "publish")
+                        ? "?draft=true"
+                        : "";
+                const url = `${baseURL}${query}`;
+                let requestBody: BodyInit = JSON.stringify(body);
+                const headers: Record<string, string> = {
+                    "Content-Type": "application/json",
+                };
+                if (autosaveRevision !== undefined) headers[AUTOSAVE_REVISION_HEADER] = String(autosaveRevision);
+                if (upload) {
+                    const form = new FormData();
+                    form.set("_payload", JSON.stringify(body));
+                    if (selectedFile) form.set("file", selectedFile);
+                    requestBody = form;
+                    delete (headers as Record<string, string>)["Content-Type"];
+                }
+                const res = await fetch(url, {
+                    method: mode === "create" ? "POST" : "PATCH",
+                    headers,
+                    body: requestBody,
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => null);
+                    if (saveAction !== "autosave") {
+                        const serverFieldErrors = validationFieldErrorsFromResponse(data);
+                        if (Object.keys(serverFieldErrors).length > 0) fieldErrors = serverFieldErrors;
+                    }
+                    throw new Error(errorFrom(data, res.status));
+                }
+                if (mode === "create") {
+                    const data = (await res.json()) as {
+                        doc?: Record<string, unknown>;
+                    };
+                    createdId = data.doc?.id;
+                    createdDoc = data.doc;
+                    completedUploads += selectedFile ? 1 : 0;
+                } else {
+                    const data = (await res.json()) as {
+                        doc?: Record<string, unknown>;
+                    };
+                    updatedDoc = data.doc;
+                }
+            }
+            if (mode === "create") {
+                if (embedded && createdDoc) {
+                    onCreated?.(createdDoc, saveAction);
+                    return;
+                }
+                window.location.replace(
+                    `/admin/c/${slug}/${String(createdId ?? "")}?created=1`,
+                );
+                return;
+            }
+            let formUnchanged = false;
+            if (updatedDoc && typeof updatedDoc === "object") {
+                let refreshedDoc = updatedDoc;
+                if (containsJoinField(fields)) {
+                    let refreshedSuccessfully = false;
+                    try {
+                        const documentURL = `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial?.id))}${draftsEnabled ? "?draft=true" : ""}`;
+                        const refreshed = await fetch(documentURL);
+                        if (refreshed.ok) {
+                            const data: unknown = await refreshed.json();
+                            if (
+                                data &&
+                                typeof data === "object" &&
+                                !Array.isArray(data)
+                            ) {
+                                refreshedDoc = data as Record<string, unknown>;
+                                refreshedSuccessfully = true;
+                            }
+                        }
+                    } catch {
+                        // El PATCH ya se guardó; se conserva el join cargado previamente como fallback.
+                    }
+                    if (!refreshedSuccessfully) {
+                        refreshedDoc = preserveJoinValues(
+                            fields,
+                            current ?? {},
+                            refreshedDoc,
+                        );
+                    }
+                }
+                formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
+                current = refreshedDoc;
+                // Autosave must not rebuild the active form tree: serialization strips
+                // synthetic row keys, so reformatting blocks/arrays remounts their inputs.
+                if (formUnchanged && saveAction !== "autosave") draft = initDraft();
+            }
+            if (embedded && current && updatedDoc) onSaved?.(current, saveAction);
+            lastSavedAt = typeof updatedDoc?.updatedAt === "string"
+                ? updatedDoc.updatedAt
+                : new Date().toISOString();
+            if (formUnchanged) {
+                const fingerprint = autosaveFingerprint(toBody());
+                lastAutosaveFingerprint = fingerprint;
+                lastPersistedFingerprint = fingerprint;
+            }
+            await refreshVersionsCount();
+            if (saveAction === "autosave") {
+                lastFailedAutosaveFingerprint = "";
+                autosaveStatus = "saved";
+            }
+            if (upload?.adminThumbnailFunction && !embedded) {
+                window.location.reload();
+                return;
+            }
+            clearSelectedFiles();
+            filenameEdited = false;
+            if (saveAction !== "autosave") {
+                if (saveAction === "draft") toast.success("Borrador guardado");
+                else toast.success("Guardado");
+            }
+        } catch (e) {
+            const reason = e instanceof Error ? e.message : String(e);
+            if (saveAction === "autosave") {
+                lastFailedAutosaveFingerprint = autosaveInputFingerprint;
+                autosaveStatus = "error";
+            }
+            toast.error(
+                completedUploads > 0
+                    ? `${reason} Se crearon ${completedUploads} archivo(s) antes del error.`
+                    : reason,
+            );
+        } finally {
+            activeSave = false;
+        }
+    }
+
+    async function remove() {
+        if (!confirm("¿Eliminar este documento?")) return;
+        try {
+            const res = await fetch(`/api/${slug}/${String(initial?.id)}`, {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            if (embedded) {
+                onDeleted?.(String(initial?.id ?? ""));
+                return;
+            }
+            window.location.assign(`/admin/c/${slug}`);
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    async function revertToPublished() {
+        if (!revertVersionId || !confirm("¿Descartar el borrador activo y volver a la publicación vigente?")) return;
+        try {
+            const res = await fetch(`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(revertVersionId)}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            toast.success("Se revirtió a la versión publicada");
+            if (embedded) {
+                const refreshed = await refreshEmbeddedDoc();
+                if (refreshed) onSaved?.(refreshed, "revert");
+            } else {
+                window.location.reload();
+            }
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    async function removeUploadFile() {
+        if (
+            !confirm(
+                "¿Quitar el archivo de este documento? El documento se conservará.",
+            )
+        )
+            return;
+        try {
+            const res = await fetch(
+                `/api/${slug}/${String(initial?.id)}/file`,
+                {
+                    method: "DELETE",
+                    headers: { "Content-Type": "application/json" },
+                },
+            );
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            const data = (await res.json()) as {
+                doc?: Record<string, unknown>;
+            };
+            if (data.doc) {
+                current = data.doc;
+                draft = initDraft();
+            }
+            clearSelectedFiles();
+            filenameEdited = false;
+            if (upload?.adminThumbnailFunction && !embedded) {
+                window.location.reload();
+                return;
+            }
+            if (embedded && current) onSaved?.(current, "removeUpload");
+            toast.success("Archivo quitado");
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    async function duplicate() {
+        try {
+            const res = await fetch(
+                `/api/${slug}/${String(initial?.id)}/duplicate`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                },
+            );
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            const data = (await res.json()) as { doc?: Record<string, unknown> & { id?: unknown } };
+            if (embedded && data.doc) {
+                onDuplicated?.(data.doc);
+                return;
+            }
+            window.location.assign(
+                `/admin/c/${slug}/${String(data.doc?.id ?? "")}`,
+            );
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        }
+    }
+</script>
+
+<section class="admin-docform" class:embedded={embedded}>
+    {#if !embedded}<Toaster position="bottom-right" richColors />{/if}
+    <div class="admin-docform-header" class:gutter--left={!embedded} class:gutter--right={!embedded}>
+        <h1 class="admin-docform-title">
+            {documentTitle}
+        </h1>
+        {#if embedded}
+            {#if mode === "edit" && initial?.id !== undefined && initial?.id !== null}
+                <span class="admin-docform-id">ID: {String(initial.id)}</span>
+            {:else if mode === "create"}
+                <span class="admin-docform-create-context">Creating new {label}</span>
+            {/if}
+        {:else}
+            <a class="admin-docform-back" href={`/admin/c/${slug}`}>← Volver a {label}</a>
+        {/if}
+    </div>
+
+    <form
+        novalidate
+        class="admin-docform-form"
+        class:creatingInitialDraft={creatingInitialDraft}
+        onsubmit={(e) => {
+            e.preventDefault();
+            save();
+        }}
+    >
+        <div class="admin-docform-actions" class:gutter--left={!embedded} class:gutter--right={!embedded}>
+            <div class="admin-docform-actions__left">
+                <div>
+                        <span class="status-label">Status:</span>
+                        <span class="status-value">{adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create")}</span>
+                    </div>
+                    {#if creatingInitialDraft}
+                        <div role="status" aria-live="polite">Creating draft…</div>
+                    {/if}
+
+                <div>
+                    <span class="status-label">Last Modified:</span> <span class="status-value">{current?.updatedAt ? new Date(String(current.updatedAt)).toLocaleString() : "-"}</span>
+                </div>
+
+                <div>
+                    <span class="status-label">Created:</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString() : "-"}</span>
+                </div>
+                {#if autosaveOptions.enabled && mode === "edit"}
+                    <div aria-live="polite">
+                        <span class="status-label">Autosave:</span>
+                        <span class="status-value">{autosaveStatus === "saving" ? "Guardando…" : autosaveStatus === "error" ? "Error al guardar" : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString()}` : "Pendiente"}</span>
+                    </div>
+                {/if}
+                {#if versionsHref}
+                    <a class="admin-docform-versions" href={versionsHref} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Versions ({currentVersionsCount})</a>
+                {/if}
+            </div>
+
+            <div class="admin-docform-actions__right">
+                {#if draftsEnabled}
+                    {#if mode === "create" || !autosaveOptions.enabled || autosaveOptions.showSaveDraftButton}
+                        <button type="button" class="admin-docform-secondary" onclick={() => save("draft")} disabled={activeSave || (!canSave && mode === "edit")}>
+                            Save as draft
+                        </button>
+                    {/if}
+                    <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || publishUnchanged}>
+                        Publish
+                    </button>
+                    {#if mode === "edit" && current?._status === "published"}
+                        <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave}>
+                            Unpublish
+                        </button>
+                    {/if}
+                    {#if mode === "edit" && current?._status === "draft" && revertVersionId}
+                        <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave}>
+                            Revert to published
+                        </button>
+                    {/if}
+                {:else}
+                    <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit")}>
+                        Publish changes
+                    </button>
+                {/if}
+
+                <button type="button" class="admin-docform-more">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis-vertical preview-icon"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+
+                {#if mode === "edit"}
+                    {#if canDuplicate}
+                        <button
+                            type="button"
+                            class="admin-docform-secondary"
+                            onclick={duplicate}
+                        >
+                            Duplicar
+                        </button>
+                    {/if}
+                    {#if canDelete}
+                        <button
+                            type="button"
+                            class="admin-docform-danger"
+                            onclick={remove}
+                        >
+                            Eliminar
+                        </button>
+                    {/if}
+                {/if}
+            </div>
+
+            <div class="admin-docform-divider"></div>
+        </div>
+
+        {#if upload && selectedFiles.length > 0}
+            <div class="admin-upload-card" aria-live="polite">
+                <div class="admin-upload-thumbnail">
+                    {#if upload.displayPreview && selectedPreviewUrl && String(selectedFiles[0]?.type ?? "").startsWith("image/")}
+                        <img
+                            src={selectedPreviewUrl}
+                            alt={`Preview: ${selectedFiles[0]?.name ?? "archivo seleccionado"}`}
+                        />
+                    {:else}
+                        <span aria-hidden="true"
+                            >{String(selectedFiles[0]?.name ?? "FILE")
+                                .split(".")
+                                .pop()
+                                ?.slice(0, 5)
+                                .toUpperCase()}</span
+                        >
+                    {/if}
+                </div>
+                <div class="admin-upload-details">
+                    <strong title={selectedFiles[0]?.name}
+                        >{selectedFiles[0]?.name}</strong
+                    >
+                    <div class="admin-upload-metadata">
+                        {#if formatBytes(selectedFiles[0]?.size)}<span
+                                >{formatBytes(selectedFiles[0]?.size)}</span
+                            >{/if}
+                        {#if selectedFiles[0]?.type}<span
+                                >{selectedFiles[0].type}</span
+                            >{/if}
+                    </div>
+                    {#if selectedFiles.length > 1}<small
+                            >{selectedFiles.length} archivos seleccionados para carga
+                            masiva</small
+                        >{/if}
+                    {#if selectedPreviewUrl && !String(selectedFiles[0]?.type ?? "").startsWith("image/")}
+                        <a
+                            href={selectedPreviewUrl}
+                            target="_blank"
+                            rel="noreferrer">Vista previa</a
+                        >
+                    {/if}
+                </div>
+                <button
+                    type="button"
+                    class="admin-upload-remove"
+                    aria-label="Cancelar selección de archivo"
+                    title="Cancelar selección"
+                    onclick={clearSelectedFiles}>×</button
+                >
+            </div>
+        {:else if upload && typeof current?.filename === "string" && current.filename}
+            <div class="admin-upload-card">
+                <div class="admin-upload-thumbnail">
+                    {#if upload.displayPreview && currentPreviewUrl && String(current?.mimeType ?? "").startsWith("image/")}
+                        <img
+                            src={currentPreviewUrl}
+                            alt={`Preview: ${current.filename}`}
+                        />
+                    {:else}
+                        <span aria-hidden="true"
+                            >{String(current.filename)
+                                .split(".")
+                                .pop()
+                                ?.slice(0, 5)
+                                .toUpperCase()}</span
+                        >
+                    {/if}
+                </div>
+                <div class="admin-upload-details">
+                    <strong title={current.filename}>{current.filename}</strong>
+                    <div class="admin-upload-metadata">
+                        {#if formatBytes(current.filesize)}<span
+                                >{formatBytes(current.filesize)}</span
+                            >{/if}
+                        {#if typeof current.width === "number" && typeof current.height === "number"}<span
+                                >{current.width} × {current.height}</span
+                            >{/if}
+                        {#if typeof current.mimeType === "string"}<span
+                                >{current.mimeType}</span
+                            >{/if}
+                    </div>
+                    {#if upload.displayPreview && currentFileUrl}
+                        <a
+                            href={currentFileUrl}
+                            target="_blank"
+                            rel="noreferrer">Vista previa</a
+                        >
+                    {/if}
+                </div>
+                {#if mode === "edit" && canSave && !upload.hideRemoveFile}
+                    <button
+                        type="button"
+                        class="admin-upload-remove"
+                        aria-label="Quitar archivo"
+                        title="Quitar archivo"
+                        onclick={removeUploadFile}>×</button
+                    >
+                {/if}
+            </div>
+        {/if}
+        {#if upload && !(mode === "create" && upload.hideFileInputOnCreate) && canSelectUpload}
+            <label class="admin-upload-picker">
+                <span
+                    >{selectedFiles.length > 0
+                        ? "Cambiar selección"
+                        : current?.filename
+                          ? "Reemplazar archivo"
+                          : "Seleccionar archivo"}</span
+                >
+                <input
+                    bind:this={fileInput}
+                    type="file"
+                    accept={upload.mimeTypes?.join(",")}
+                    multiple={mode === "create" && upload.bulkUpload}
+                    required={mode === "create" && upload.filesRequiredOnCreate}
+                    onchange={(event) => {
+                        selectedFiles = Array.from(
+                            (event.currentTarget as HTMLInputElement).files ??
+                                [],
+                        );
+                    }}
+                />
+            </label>
+        {/if}
+
+        {#snippet renderField(f: FormFieldMeta)}
+            {#if renderable(f)}
+                <FieldRenderer
+                    field={f}
+                    path={f.name}
+                    value={draft[f.name]}
+                    initialValue={current?.[f.name]}
+                    {variantOptionsInitial}
+                    onJoinRefresh={refreshJoinDraft}
+                    {draftsEnabled}
+                    data={draft}
+                    sibling={draft}
+                    errors={fieldErrors}
+                    {mode}
+                    id={initial?.id}
+                    disabled={disabledField(f) || creatingInitialDraft}
+                    autogenActive={f.autogenName
+                        ? (autogen[f.name] ?? true)
+                        : false}
+                    onAutogenToggle={(checked) => {
+                        autogen[f.name] = checked;
+                        if (checked) onGenerateChange(f);
+                    }}
+                    onSourceSlug={slugBySource[f.name]
+                        ? () => onSourceInput(f.name)
+                        : undefined}
+                    onRegenerate={f.autogenName && f.useAsSlug
+                        ? () => regenerateSlug(f)
+                        : undefined}
+                    oninput={(path, value) => {
+                        draft[path] = value;
+                        if (upload && path === "filename")
+                            filenameEdited = true;
+                    }}
+                    {liveValidate}
+                />
+            {/if}
+        {/snippet}
+
+        <div
+            class="admin-docform-fields-layout"
+            class:has-sidebar={hasRenderableSidebarFields}
+        >
+            <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
+                {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
+                    {@render renderField(f)}
+                {/each}
+            </div>
+            {#if hasRenderableSidebarFields}
+                <aside
+                    class="admin-docform-sidebar"
+                    aria-label="Campos de la barra lateral"
+                >
+                    {#each sidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
+                        {@render renderField(f)}
+                    {/each}
+                </aside>
+            {/if}
+        </div>
+</form>
+    {#if relatedDrawer}
+        <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />
+    {/if}
+</section>
+
+<style>
+    .admin-docform {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .admin-docform-header {
+        display: flex;
+        align-items: center;
+        gap: var(--admin-space-3);
+        padding-bottom: var(--admin-space-4);
+        border-block-end: 1px solid var(--admin-border);
+        height: 60px;
+        margin-top: 8px;
+        position: relative;
+
+        &:after {
+            content: "";
+            background: var(--theme-elevation-100);
+            width: 100%;
+            height: 1px;
+            display: block;
+            position: absolute;
+            top: calc(100% - 1px);
+            left: 0;
+        }
+    }
+
+    .admin-docform-title {
+        margin: 0;
+        font-size: 2rem;
+        line-height: 1;
+        font-weight: 500;
+    }
+
+    .admin-docform-id,
+    .admin-docform-create-context {
+        margin-inline-start: var(--admin-space-2);
+        padding: 0.25rem 0.5rem;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle, #e5e7eb);
+        color: var(--admin-fg-muted);
+        font-size: 0.85rem;
+        white-space: nowrap;
+    }
+
+    .admin-docform-back {
+        margin-inline-start: auto;
+        color: var(--admin-accent);
+        font-size: 0.9rem;
+        text-decoration: none;
+    }
+
+    .admin-docform-back:hover {
+        text-decoration: underline;
+    }
+
+    .admin-docform-form {
+        display: flex;
+        flex: auto;
+        flex-direction: column;
+    }
+
+    .admin-docform-form.creatingInitialDraft :global(.fw-label .fw-hint) {
+        display: none;
+    }
+
+    .admin-docform-fields-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        flex: auto;
+    }
+
+    .admin-docform-fields-layout.has-sidebar {
+        grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+        max-width: none;
+    }
+
+    .admin-docform-fields-layout.has-sidebar .admin-docform-main-fields {
+        padding-left: var(--main-gutter-h-left);
+        padding-right: var(--main-gutter-h-right);
+    }
+
+    .admin-docform-main-fields,
+    .admin-docform-sidebar {
+        display: grid;
+        align-content: start;
+        gap: var(--admin-space-3);
+        min-width: 0;
+        padding-top: 30px;
+        padding-bottom: 60px;
+    }
+
+    /* Embebido (FormDrawer): sin gutter, conserva el padding propio */
+    .admin-docform.embedded .admin-docform-header,
+    .admin-docform.embedded .admin-docform-actions,
+    .admin-docform.embedded .admin-docform-main-fields,
+    .admin-docform.embedded .admin-docform-sidebar {
+        padding-inline: var(--admin-space-4);
+    }
+
+    .admin-docform-sidebar {
+        border-inline-start: 1px solid var(--admin-border);
+        padding-left: var(--sidebar-gutter-h-left);
+        padding-right: var(--sidebar-gutter-h-right);
+    }
+
+    @media (max-width: 56rem) {
+        .admin-docform-fields-layout.has-sidebar {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .admin-docform-sidebar {
+            /*padding-block-start: var(--admin-space-3);
+			padding-inline-start: 0;*/
+            border-block-start: 1px solid var(--admin-border);
+            border-inline-start: 0;
+        }
+    }
+
+    .admin-upload-card {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: var(--admin-space-3);
+        min-height: 5.5rem;
+        padding: var(--admin-space-2);
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg-subtle, var(--admin-bg));
+    }
+
+    .admin-upload-thumbnail {
+        display: grid;
+        flex: 0 0 7.5rem;
+        place-items: center;
+        width: 7.5rem;
+        height: 5.5rem;
+        overflow: hidden;
+        background: var(--admin-bg);
+        color: var(--admin-fg-muted);
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .admin-upload-thumbnail img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .admin-upload-details {
+        display: grid;
+        min-width: 0;
+        gap: 0.25rem;
+        padding-inline-end: 2.5rem;
+    }
+
+    .admin-upload-details strong {
+        overflow: hidden;
+        font-size: 0.9rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admin-upload-metadata {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.4rem;
+        color: var(--admin-fg-muted);
+        font-size: 0.8rem;
+    }
+
+    .admin-upload-metadata span + span::before {
+        content: "· ";
+    }
+
+    .admin-upload-details small {
+        color: var(--admin-fg-muted);
+    }
+
+    .admin-upload-details a {
+        width: fit-content;
+        color: var(--admin-accent);
+        font-size: 0.85rem;
+    }
+
+    .admin-upload-remove {
+        position: absolute;
+        top: var(--admin-space-2);
+        right: var(--admin-space-2);
+        display: grid;
+        place-items: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        padding: 0;
+        border: 1px solid var(--admin-border);
+        border-radius: 50%;
+        background: var(--admin-bg);
+        color: var(--admin-fg);
+        font-size: 1.1rem;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    .admin-upload-remove:hover {
+        border-color: #cf222e;
+        color: #cf222e;
+    }
+
+    .admin-upload-picker {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        width: fit-content;
+        padding: var(--admin-space-2) var(--admin-space-3);
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg);
+        color: var(--admin-fg);
+        font-size: 0.9rem;
+        cursor: pointer;
+    }
+
+    .admin-upload-picker:hover,
+    .admin-upload-picker:focus-within {
+        border-color: var(--admin-accent);
+        color: var(--admin-accent);
+    }
+
+    .admin-upload-picker input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        clip-path: inset(50%);
+    }
+
+    .admin-docform-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--admin-space-2);
+        padding-block: var(--admin-space-2);
+        min-height: 56px;
+        position: sticky;
+        top: 0;
+
+        &::before, &::after {
+            content: " ";
+            position: absolute;
+            inset: 0;
+        }
+
+        &::before {
+            background: var(--admin-bg);
+            opacity: .3;
+        }
+
+        &::after {
+            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(8px);
+        }
+    }
+
+    .admin-docform-divider {
+        background: var(--admin-border);
+        height: 1px;
+        left: 0;
+        position: absolute;
+        top: 100%;
+        width: 100%;
+        z-index: 3;
+    }
+
+    .admin-docform-actions__left {
+        display: flex;
+        gap: 1.5rem;
+        font-size: 13px;
+        line-height: 20px;
+        position: relative;
+        z-index: 4;
+
+        .status-label {
+            color: #808080;
+        }
+
+        .status-value {
+            font-weight: 500;
+        }
+    }
+
+    .admin-docform-actions__right {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        position: relative;
+        z-index: 4;
+    }
+
+    .admin-docform-save {
+        padding: var(--admin-space-2) var(--admin-space-3);
+        border: 1px solid transparent;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-accent);
+        color: var(--admin-accent-fg);
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .admin-docform-save:hover:not(:disabled) {
+        filter: brightness(1.08);
+    }
+
+    .admin-docform-save:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .admin-docform-more {
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg);
+        color: var(--admin-fg);
+        cursor: pointer;
+        height: 35px;
+        width: 35px;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+
+        svg {
+            width: 20px;
+            height: 20px;
+        }
+    }
+
+    .admin-docform-secondary {
+        padding: var(--admin-space-2) var(--admin-space-3);
+        border: 1px solid var(--admin-border);
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg);
+        color: var(--admin-fg);
+        cursor: pointer;
+    }
+
+    .admin-docform-secondary:hover {
+        border-color: var(--admin-accent);
+        color: var(--admin-accent);
+    }
+
+    .admin-docform-danger {
+        padding: var(--admin-space-2) var(--admin-space-3);
+        border: 1px solid #cf222e;
+        border-radius: var(--admin-radius-sm);
+        background: var(--admin-bg);
+        color: #cf222e;
+        cursor: pointer;
+    }
+
+    .admin-docform-danger:hover {
+        background: #cf222e;
+        color: #fff;
+    }
+
+</style>
