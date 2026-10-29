@@ -1,0 +1,10 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import Dashboard from '../../components/admin/Dashboard.svelte';
+
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+---
+
+<AdminLayout title="Dashboard">
+	<Dashboard client:load />
+</AdminLayout>
