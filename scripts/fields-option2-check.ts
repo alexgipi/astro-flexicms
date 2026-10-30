@@ -208,7 +208,7 @@ check('PATCH legacy con flag null conserva default auto hasta que el usuario lo 
 });
 
 check('edit captura el flag raw antes del populate que elimina hidden fields', () => {
-	const source = readFileSync('./src/pages/admin/c/[collection]/[id].astro', 'utf8');
+	const source = readFileSync('./packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8');
 	const stateIndex = source.indexOf('slugAutogenDefaults(coll, doc)');
 	const populateIndex = source.indexOf('const [populatedDoc] = await populate(');
 	assert.ok(stateIndex >= 0 && populateIndex >= 0 && stateIndex < populateIndex);

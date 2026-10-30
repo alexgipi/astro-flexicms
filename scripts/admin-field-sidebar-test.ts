@@ -68,7 +68,7 @@ for (const invalidPosition of ['left', 'center', 'right', 'fill', null, 1]) {
 	);
 }
 
-const docForm = readFileSync('./src/components/admin/DocForm.svelte', 'utf8');
+const docForm = readFileSync('./packages/astro/src/components/admin/DocForm.svelte', 'utf8');
 compile(docForm, { filename: 'DocForm.svelte', generate: 'server' });
 assert.match(docForm, /partitionFormFieldsByPosition\(fields\)/);
 assert.match(docForm, /fieldColumns\.mainFields/);

@@ -11,7 +11,7 @@ import { compile } from 'svelte/compiler';
 import { requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
-const adminDir = resolve('src/components/admin');
+const adminDir = resolve('packages/astro/src/components/admin');
 const requiredFieldPath = resolve(adminDir, 'UploadRequiredField.svelte');
 const referenceFieldPath = resolve(adminDir, 'UploadReferenceField.svelte');
 

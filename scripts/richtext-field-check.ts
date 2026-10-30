@@ -17,7 +17,7 @@ import { formatDraftValue, serializeDraftValue } from '@flexicms/core/admin/fiel
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 import type { CollectionField } from '@flexicms/core/flexi';
 
-const adminDir = resolve('src/components/admin');
+const adminDir = resolve('packages/astro/src/components/admin');
 const fieldPath = resolve(adminDir, 'RichText/field/RichTextField.svelte');
 const editorPath = resolve(adminDir, 'RichText/editor/RichTextEditor.svelte');
 const rendererPath = resolve(adminDir, 'FieldRenderer.svelte');

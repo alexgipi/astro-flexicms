@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { buildSortableOptions } from '@flexicms/core/admin/sortable';
 
-const source = readFileSync('./src/components/admin/RelationshipField.svelte', 'utf8');
+const source = readFileSync('./packages/astro/src/components/admin/RelationshipField.svelte', 'utf8');
 compile(source, { filename: 'RelationshipField.svelte', generate: 'server' });
 const defaultListOptions = buildSortableOptions({ handle: '.rf-tag' }, () => undefined);
 assert.equal('draggable' in defaultListOptions, false, 'omite draggable undefined para conservar el selector predeterminado de SortableJS');
