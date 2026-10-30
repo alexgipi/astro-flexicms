@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-66 specs en 15 áreas:
+67 specs en 16 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 35/36 del contrato previo + rutas Versions/Drafts/Autosave; pendientes i18n y HTTP E2E de Versions |
+| [trash](trash/) | 1 | ✅ Soft delete, restore, access y Admin verificados con `pnpm test:trash` |
 | [upload](upload/) | 3 | ⚠️ Core local + `@flexicms/storage-s3` implementados; quedan otros adapters cloud y `put` con streams |
 | [versions](versions/) | 1 | ⚠️ Runtime/UI base V1–V8 implementados; cierre de verificación parcial; GraphQL diferido |
 
@@ -139,6 +140,12 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [orderable](orderable/) | ⚠️ F1–F5 implementadas; pruebas locales y build pasan | HTTP E2E de mutation; ejecutar casos live con `DATABASE_URL`/`MONGO_URI` y QA visual/teclado; conformance Drafts/Versions live | `pnpm test:orderable` (casos live condicionales), `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` |
+
+### trash
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [trash](trash/) | ✅ R1–R8 implementados y verificados | — | `pnpm test:trash`, `pnpm typecheck`, `pnpm test:versions`, `pnpm test:ssr` |
 
 ### plugins
 

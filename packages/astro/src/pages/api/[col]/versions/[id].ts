@@ -5,6 +5,7 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { jsonError } from '@flexicms/core/api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
+import { parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 
 export const prerender = false;
 
@@ -17,11 +18,14 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	const depthRaw = url.searchParams.get('depth');
 	const depth = depthRaw === null ? flexicmsConfig.defaultDepth ?? 2 : Number(depthRaw);
 	if (!Number.isSafeInteger(depth) || depth < 0) return jsonError('depth debe ser un entero >= 0', 400);
+	const trash = parseBooleanQueryParam(url.searchParams, 'trash');
+	if ('error' in trash) return jsonError(trash.error, 400);
 	const context = createHookContext();
 	try {
 		const version = await getFlexicms().findVersionByID({
 			collection: slug,
 			id,
+			trash: trash.value,
 			depth,
 		overrideAccess: false,
 			user: locals.user,

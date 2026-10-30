@@ -770,6 +770,8 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 	const select = resolveSelectColumns(knownColumns(collection), options.select, collection.forceSelect ?? []);
 	let doc = await config.db.get(collection.slug, id, select && !applyDraftReadAccess ? { select } : undefined);
 	if (!doc) throw notFoundError();
+	// Un documento en papelera no se devuelve por la API sin `trash: true` (S15).
+	if (collection.trash && options.trash !== true && isTrashed(doc)) throw notFoundError();
 
 	if (readResolution !== true && !applyDraftReadAccess) {
 		const constrained = await resolveNestedWhere(
@@ -1546,6 +1548,8 @@ async function updateByIdOperation(
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 	const mainExisting = await config.db.get(collection.slug, id);
 	if (!mainExisting) throw notFoundError();
+	// Un documento en papelera no es editable por la API sin `trash: true` (S15).
+	if (collection.trash && options.trash !== true && isTrashed(mainExisting)) throw notFoundError();
 	const existing = draftMode.isDraft
 		? await latestVersionSnapshot(config.db, collection, 'collection', id) ?? mainExisting
 		: mainExisting;
@@ -1937,7 +1941,12 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	const effectiveWhere = override
 		? options.where
 		: mergeWhere(options.where, await opAccessWhere(collection, accessReq, options.data));
-	const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, config);
+	// Por defecto `update` no alcanza documentos en papelera (S15): hace falta
+	// `trash: true` explícito, igual que en `find`.
+	const trashScopedWhere = collection.trash && options.trash !== true
+		? mergeWhere(effectiveWhere, { deletedAt: { exists: false } })
+		: effectiveWhere;
+	const resolvedWhere = await resolveNestedWhere(collection.slug, trashScopedWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
 	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
 	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);

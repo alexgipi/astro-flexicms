@@ -274,6 +274,9 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	if ('error' in parsedWhere) return jsonError(parsedWhere.error, 400);
 	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
 	if ('error' in draft) return jsonError(draft.error, 400);
+	// trash: true incluye documentos en papelera (DELETE ya lo usa para el modo; en PATCH significa "alcanzar trashed"),
+	const trash = parseBooleanQueryParam(url.searchParams, 'trash');
+	if ('error' in trash) return jsonError(trash.error, 400);
 	const autosave = parseBooleanQueryParam(url.searchParams, 'autosave');
 	if ('error' in autosave) return jsonError(autosave.error, 400);
 	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
@@ -286,6 +289,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			collection: col,
 			where: parsedWhere.where,
 			data: body,
+			trash: trash.value,
 			draft: draft.value,
 			autosave: autosave.value,
 			autosaveRevision: autosaveRevision.value,

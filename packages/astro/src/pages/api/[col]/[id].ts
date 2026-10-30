@@ -38,6 +38,8 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	if ('error' in parsedJoins) return jsonError(parsedJoins.error, 400);
 	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
 	if ('error' in draft) return jsonError(draft.error, 400);
+	const trash = parseBooleanQueryParam(url.searchParams, 'trash');
+	if ('error' in trash) return jsonError(trash.error, 400);
 
 	const depthRaw = url.searchParams.get('depth');
 	let depth = flexicmsConfig.defaultDepth ?? 2;
@@ -57,6 +59,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			id,
 			depth,
 			draft: draft.value,
+			trash: trash.value,
 			select: parsedSelect.select,
 			populate: parsedPopulate.populate,
 			joins: parsedJoins.joins,
@@ -152,6 +155,8 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
 	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
 	if ('error' in draft) return jsonError(draft.error, 400);
+	const trash = parseBooleanQueryParam(url.searchParams, 'trash');
+	if ('error' in trash) return jsonError(trash.error, 400);
 	const autosave = parseBooleanQueryParam(url.searchParams, 'autosave');
 	if ('error' in autosave) return jsonError(autosave.error, 400);
 	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
@@ -208,6 +213,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			id,
 			data: body,
 			draft: draft.value,
+			trash: trash.value,
 			autosave: autosave.value,
 			autosaveRevision: autosaveRevision.value,
 			file,
