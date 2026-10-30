@@ -28,6 +28,7 @@
         isFieldRenderable,
     } from "@flexicms/core/admin/field-access";
     import FieldRenderer from "./FieldRenderer.svelte";
+    import ConfirmModal from "./ConfirmModal.svelte";
     import FormDrawer from "./FormDrawer.svelte";
     import type { FormDrawerOpenRequest, OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
     import { AUTOSAVE_REVISION_HEADER } from "@flexicms/core/versions/rest";
@@ -45,6 +46,7 @@
         verifyEnabled = false,
         canSave = true,
         canDelete = false,
+        canTrash = false,
         canDuplicate = false,
         announce = "",
         generate = {},
@@ -55,6 +57,9 @@
         draftsValidate = false,
         autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
         revertVersionId = null,
+        trashed = false,
+        trashEnabled = false,
+        deletedAt = null,
         embedded = false,
         onClose = undefined,
         onCreated = undefined,
@@ -73,6 +78,8 @@
         verifyEnabled?: boolean;
         canSave?: boolean;
         canDelete?: boolean;
+        /** Puede mover a la papelera aunque no pueda borrar definitivamente (S19). */
+        canTrash?: boolean;
         canDuplicate?: boolean;
         announce?: string;
         generate?: Record<string, boolean>;
@@ -83,6 +90,9 @@
         draftsValidate?: boolean;
         autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
         revertVersionId?: string | null;
+        trashed?: boolean;
+        trashEnabled?: boolean;
+        deletedAt?: string | null;
         embedded?: boolean;
         onClose?: () => void;
         onCreated?: (doc: Record<string, unknown>, action: string) => void;
@@ -107,6 +117,12 @@
     );
     let currentVersionsCount = $state(versionsCount);
     let selectedFiles = $state<File[]>([]);
+    let deleteModalOpen = $state(false);
+    let skipTrash = $state(false);
+    /** En la vista trash, sin permiso de trash o con el checkbox, el borrado es definitivo. */
+    const permanentDelete = $derived(trashed || skipTrash || !canTrash);
+    let restoreModalOpen = $state(false);
+    let restoreAsPublished = $state(false);
     let selectedPreviewUrl = $state<string | null>(null);
     let filenameEdited = $state(false);
     let fileInput = $state<HTMLInputElement>();
@@ -776,24 +792,55 @@
         }
     }
 
-    async function remove() {
-        if (!confirm("¿Eliminar este documento?")) return;
+    function remove() {
+        skipTrash = false;
+        deleteModalOpen = true;
+    }
+
+    async function confirmRemove() {
+        const id = String(initial?.id ?? "");
+        if (!id) return;
         try {
-            const res = await fetch(`/api/${slug}/${String(initial?.id)}`, {
+            const res = await fetch(`/api/${slug}/${encodeURIComponent(id)}`, {
                 method: "DELETE",
                 headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(permanentDelete ? { trash: false } : {}),
             });
             if (!res.ok) {
                 const data = await res.json().catch(() => null);
                 throw new Error(errorFrom(data, res.status));
             }
+            deleteModalOpen = false;
             if (embedded) {
-                onDeleted?.(String(initial?.id ?? ""));
+                onDeleted?.(id);
                 return;
             }
             window.location.assign(`/admin/c/${slug}`);
         } catch (e) {
             toast.error(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    async function confirmRestore() {
+        try {
+            const res = await fetch(`/api/${slug}/${initial?.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ restore: true, restoreAsPublished }),
+            });
+            const result = await res.json().catch(() => null);
+            if (!res.ok) {
+                toast.error(result?.errors?.[0]?.message ?? result?.error ?? `Restore failed (HTTP ${res.status})`);
+                return;
+            }
+            if (result?.doc?.deletedAt != null) {
+                toast.error("Restore response did not clear deletedAt.");
+                return;
+            }
+            restoreModalOpen = false;
+            window.location.href = `/admin/c/${slug}/${initial?.id}`;
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : String(error));
         }
     }
 
@@ -916,20 +963,27 @@
             <div class="admin-docform-actions__left">
                 <div>
                         <span class="status-label">Status:</span>
-                        <span class="status-value">{adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create")}</span>
+                        <span class="status-value">{trashed ? `Previously a ${current?._status === 'draft' ? 'Draft' : 'Published'}` : adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create")}</span>
                     </div>
                     {#if creatingInitialDraft}
                         <div role="status" aria-live="polite">Creating draft…</div>
                     {/if}
 
+                {#if !trashed}
                 <div>
                     <span class="status-label">Last Modified:</span> <span class="status-value">{current?.updatedAt ? new Date(String(current.updatedAt)).toLocaleString() : "-"}</span>
                 </div>
+                {/if}
 
+                {#if trashed}
+                    <div>
+                        <span class="status-label">Deleted:</span> <span class="status-value">{deletedAt ? new Date(String(deletedAt)).toLocaleString() : "-"}</span>
+                    </div>
+                {/if}
                 <div>
                     <span class="status-label">Created:</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString() : "-"}</span>
                 </div>
-                {#if autosaveOptions.enabled && mode === "edit"}
+                {#if autosaveOptions.enabled && mode === "edit" && !trashed}
                     <div aria-live="polite">
                         <span class="status-label">Autosave:</span>
                         <span class="status-value">{autosaveStatus === "saving" ? "Guardando…" : autosaveStatus === "error" ? "Error al guardar" : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString()}` : "Pendiente"}</span>
@@ -941,7 +995,14 @@
             </div>
 
             <div class="admin-docform-actions__right">
-                {#if draftsEnabled}
+                {#if trashed}
+                    {#if canDelete}
+                        <button type="button" class="admin-docform-secondary" onclick={() => (deleteModalOpen = true)}>Permanently Delete</button>
+                    {/if}
+                    {#if canTrash}
+                        <button type="button" class="admin-docform-save" onclick={() => (restoreModalOpen = true)}>Restore</button>
+                    {/if}
+                {:else if draftsEnabled}
                     {#if mode === "create" || !autosaveOptions.enabled || autosaveOptions.showSaveDraftButton}
                         <button type="button" class="admin-docform-secondary" onclick={() => save("draft")} disabled={activeSave || (!canSave && mode === "edit")}>
                             Save as draft
@@ -966,6 +1027,7 @@
                     </button>
                 {/if}
 
+                {#if !trashed}
                 <button type="button" class="admin-docform-more">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis-vertical preview-icon"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
                 </button>
@@ -980,7 +1042,7 @@
                             Duplicar
                         </button>
                     {/if}
-                    {#if canDelete}
+                    {#if canDelete || canTrash}
                         <button
                             type="button"
                             class="admin-docform-danger"
@@ -989,6 +1051,7 @@
                             Eliminar
                         </button>
                     {/if}
+                {/if}
                 {/if}
             </div>
 
@@ -1164,6 +1227,9 @@
             class:has-sidebar={hasRenderableSidebarFields}
         >
             <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
+                {#if trashed}
+                    <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This Product is trashed and is read-only.</p></div>
+                {/if}
                 {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
                     {@render renderField(f)}
                 {/each}
@@ -1185,6 +1251,28 @@
     {/if}
 </section>
 
+<ConfirmModal
+    open={deleteModalOpen}
+    title="Confirm deletion"
+    message={!canTrash || trashed
+        ? `You are about to permanently delete ${String(current?.title ?? initial?.title ?? 'this document')}. Are you sure?`
+        : trashEnabled
+            ? `You are about to move ${String(current?.title ?? initial?.title ?? 'this document')} to the trash`
+            : `You are about to delete ${String(current?.title ?? initial?.title ?? 'this document')}`}
+    checkboxLabel={!trashed && trashEnabled && canTrash && canDelete ? "Skip trash and delete permanently" : null}
+    bind:checked={skipTrash}
+    onCancel={() => (deleteModalOpen = false)}
+    onConfirm={confirmRemove}
+/>
+<ConfirmModal
+    open={restoreModalOpen}
+    title="Confirm restoration"
+    message={`You are about to restore ${String(current?.title ?? initial?.title ?? 'this document')} as a ${restoreAsPublished ? 'published version' : 'draft'}. Are you sure?`}
+    checkboxLabel="Restore as published version"
+    bind:checked={restoreAsPublished}
+    onCancel={() => (restoreModalOpen = false)}
+    onConfirm={confirmRestore}
+/>
 <style>
     .admin-docform {
         height: 100%;
