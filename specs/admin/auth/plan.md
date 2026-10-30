@@ -2,7 +2,7 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-06-02
 - **Estado:** completado (verificación de los 6 gaps en `tasks.md`, Fase 6).
 
 ## Estado actual (implementado)
@@ -62,3 +62,9 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - **Regresión en `/api/*`**: la guarda es una rama nueva; no tocar la lógica existente de resolución/CSRF/CORS.
 - **`Build` estático**: las páginas admin se sirven en SSR (`prerender = false` implícito en output server); confirmar que las nuevas rutas son dinámicas.
 - **Islas y cookie**: `fetch` del navegador same-origin envía la cookie HttpOnly por defecto; no usar `credentials: 'omit'`.
+
+## Deuda conocida
+
+- **Verificación de email desactivada en la config de la app.** El flujo `/auth/verify/:token` está implementado y cubierto (`spec.md` R6, `tasks.md` Fase 5), pero `src/collections/users.ts` mantiene `auth.verify` **comentado**: registrarse no envía email de confirmación y ninguna cuenta queda en estado "no verificado". El bloque comentado (asunto + HTML con el enlace de confirmación) es la referencia de cómo reactivarlo.
+  - Decisión (2026-06): dejarlo comentado por ahora y registrarlo acá en lugar de borrarlo o reactivarlo a ciegas.
+  - Para reactivarlo: el adapter de email debe entregar de verdad en el entorno, la colección debe usar el campo de verificación y hacen falta tests de registro → email → verificación (hoy `pnpm test:joins` valida el caso sin verificación).
