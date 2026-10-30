@@ -54,8 +54,13 @@ async function main(): Promise<void> {
 
 	const user = await flexicms.create({ collection: 'users', data: { name: 'Join Target', username: big(1), email, password, role: 'admin' }, showHiddenFields: true });
 	const other = await flexicms.create({ collection: 'users', data: { name: 'Join Other', username: big(2), email: otherEmail, password }, showHiddenFields: true });
-	await flexicms.verifyEmail({ collection: 'users', token: user._verificationToken as string });
-	await flexicms.verifyEmail({ collection: 'users', token: other._verificationToken as string });
+	// La config del proyecto tiene la verificación de email deshabilitada en
+	// `users.auth.verify`, así que solo se verifica cuando la colección lo pide.
+	const usersAuth = config.collections.find((c) => c.slug === 'users')?.auth;
+	if (usersAuth && typeof usersAuth === 'object' && (usersAuth as { verify?: unknown }).verify) {
+		await flexicms.verifyEmail({ collection: 'users', token: user._verificationToken as string });
+		await flexicms.verifyEmail({ collection: 'users', token: other._verificationToken as string });
+	}
 	ok('setup: crea 2 users', typeof user.id === 'string' && typeof other.id === 'string', JSON.stringify({ user: user.id, other: other.id }));
 
 	const c1 = await flexicms.create({ collection: 'comments', data: { title: 'J1', body: 'uno', author: user.id } });

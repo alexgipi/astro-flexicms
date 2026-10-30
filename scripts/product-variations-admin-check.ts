@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
-const component = readFileSync('./src/components/admin/VariantOptionsField.svelte', 'utf8');
-const renderer = readFileSync('./src/components/admin/FieldRenderer.svelte', 'utf8');
-const form = readFileSync('./src/components/admin/DocForm.svelte', 'utf8');
-const editPage = readFileSync('./src/pages/admin/c/[collection]/[id].astro', 'utf8');
-const createPage = readFileSync('./src/pages/admin/c/[collection]/create.astro', 'utf8');
+const component = readFileSync('./packages/astro/src/components/admin/VariantOptionsField.svelte', 'utf8');
+const renderer = readFileSync('./packages/astro/src/components/admin/FieldRenderer.svelte', 'utf8');
+const form = readFileSync('./packages/astro/src/components/admin/DocForm.svelte', 'utf8');
+const editPage = readFileSync('./packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8');
+const createPage = readFileSync('./packages/astro/src/pages/admin/c/[collection]/create.astro', 'utf8');
 compile(component, { filename: 'VariantOptionsField.svelte', generate: 'server' });
 compile(renderer, { filename: 'FieldRenderer.svelte', generate: 'server' });
 compile(form, { filename: 'DocForm.svelte', generate: 'server' });

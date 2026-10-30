@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { documentTitle } from '@flexicms/core/admin/document-title';
 import { formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
 
-const layout = readFileSync('./src/layouts/AdminLayout.astro', 'utf8');
+const layout = readFileSync('./packages/astro/src/layouts/AdminLayout.astro', 'utf8');
 assert.ok(layout.includes('aria-label="Breadcrumb"'), 'AdminLayout must render breadcrumb nav');
 assert.ok(layout.includes('aria-current="page"'), 'AdminLayout must mark current crumb');
 assert.ok(layout.includes('breadcrumbs?: { label: string; href?: string }[]'), 'AdminLayout must accept breadcrumbs prop');
@@ -22,22 +22,22 @@ assert.equal(formatVersionTimestamp('2026-10-25T15:55:00.000Z'), new Date('2026-
 assert.equal(formatVersionTimestamp(undefined), 'Fecha desconocida');
 
 const pages = [
-	'src/pages/admin/index.astro',
-	'src/pages/admin/c/[collection].astro',
-	'src/pages/admin/c/[collection]/create.astro',
-	'src/pages/admin/c/[collection]/[id].astro',
-	'src/pages/admin/c/[collection]/[id]/versions.astro',
-	'src/pages/admin/c/[collection]/[id]/versions/[versionId].astro',
-	'src/pages/admin/g/[global].astro',
-	'src/pages/admin/g/[global]/versions.astro',
-	'src/pages/admin/g/[global]/versions/[versionId].astro',
+	'packages/astro/src/pages/admin/index.astro',
+	'packages/astro/src/pages/admin/c/[collection].astro',
+	'packages/astro/src/pages/admin/c/[collection]/create.astro',
+	'packages/astro/src/pages/admin/c/[collection]/[id].astro',
+	'packages/astro/src/pages/admin/c/[collection]/[id]/versions.astro',
+	'packages/astro/src/pages/admin/c/[collection]/[id]/versions/[versionId].astro',
+	'packages/astro/src/pages/admin/g/[global].astro',
+	'packages/astro/src/pages/admin/g/[global]/versions.astro',
+	'packages/astro/src/pages/admin/g/[global]/versions/[versionId].astro',
 ];
 for (const page of pages) {
 	const source = readFileSync(page, 'utf8');
 	assert.ok(source.includes('breadcrumbs='), `${page} must pass breadcrumbs prop`);
 }
 
-const comparePage = readFileSync('src/pages/admin/c/[collection]/[id]/versions/[versionId].astro', 'utf8');
+const comparePage = readFileSync('packages/astro/src/pages/admin/c/[collection]/[id]/versions/[versionId].astro', 'utf8');
 assert.ok(comparePage.includes('href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}/versions`'), 'compare breadcrumb versions href');
 
 console.log('Breadcrumb SSR checks passed');

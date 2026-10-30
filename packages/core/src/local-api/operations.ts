@@ -618,9 +618,9 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		? options.sort
 		: defaultSort ?? (collection.orderable ? [{ field: '_order', direction: 'asc' }, { field: 'id', direction: 'asc' }] : [{ field: 'createdAt', direction: 'desc' }]);
 
-	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
+	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
 	const resolved = geoResolved.where;
 
@@ -770,6 +770,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		const constrained = await resolveNestedWhere(
 			collection.slug,
 			mergeWhere({ id: { equals: id } }, readResolution),
+			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
 		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
@@ -843,9 +844,9 @@ export async function countOperation(flexicms: FlexiCms, options: CountOptions):
 	});
 
 	const where = readResolution === true ? options.where : mergeWhere(options.where, readResolution);
-	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
+	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
 	const totalDocs = await config.db.count(collection.slug, geoResolved.where);
 	return { totalDocs };
@@ -889,9 +890,9 @@ export async function findDistinctOperation(
 		if (denied.has(field)) throw forbiddenError();
 	}
 
-	const resolvedWhere = await resolveNestedWhere(collection.slug, where);
+	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
 
 	const sort: SortKey[] | undefined =
@@ -1332,6 +1333,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		const constrained = await resolveNestedWhere(
 			collection.slug,
 			mergeWhere({ id: { equals: id } }, readResolution),
+			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
 		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
@@ -1519,6 +1521,7 @@ async function updateByIdOperation(
 			const constrained = await resolveNestedWhere(
 				collection.slug,
 				mergeWhere({ id: { equals: id } }, updateResolution),
+				config,
 			);
 			if ('error' in constrained) throw new APIError(constrained.error, 400);
 			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
@@ -1871,9 +1874,9 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	const effectiveWhere = override
 		? options.where
 		: mergeWhere(options.where, await opAccessWhere(collection, accessReq, options.data));
-	const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
+	const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
 	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);
 
 	const docs: Document[] = [];
@@ -2094,6 +2097,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 			const constrained = await resolveNestedWhere(
 				collection.slug,
 				mergeWhere({ id: { equals: id } }, deleteResolution),
+				config,
 			);
 			if ('error' in constrained) throw new APIError(constrained.error, 400);
 			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
@@ -2157,9 +2161,9 @@ async function deleteManyOperation(flexicms: FlexiCms, options: DeleteOptions): 
 		if (deleteResolution !== true) effectiveWhere = mergeWhere(options.where, deleteResolution);
 	}
 
-const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere);
+const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where);
+	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
 	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);
 
 	const docs: Document[] = [];
@@ -2275,6 +2279,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		const constrained = await resolveNestedWhere(
 			global.slug,
 			mergeWhere({ id: { equals: global.slug } }, readResolution),
+			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
 		const matches = await config.db.list(global.slug, { where: constrained.where, limit: 1 });

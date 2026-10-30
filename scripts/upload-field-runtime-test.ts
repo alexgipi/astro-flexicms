@@ -67,7 +67,17 @@ const owner = {
 	slug: 'articles',
 	fields: [single, poly],
 } as unknown as Collection;
-const [populated] = await populate(owner, [{ id: 'article-1', hero: id, assets: [{ relationTo: 'media', value: id }] }], 1, {}, db);
+// `populate` resuelve las colecciones relacionadas con la config que recibe (no
+// con la global del módulo): el test solo necesita que `media` exista.
+const popConfig = {
+	name: 'upload-field-runtime-test',
+	db,
+	collections: [
+		{ slug: 'media', label: 'Media', upload: true, fields: [{ name: 'alt', type: 'text' }, { name: 'filename', type: 'text' }] },
+		owner,
+	],
+} as unknown as FlexiCmsConfig;
+const [populated] = await populate(owner, [{ id: 'article-1', hero: id, assets: [{ relationTo: 'media', value: id }] }], 1, {}, db, popConfig);
 assert.deepEqual(populated?.hero, mediaDoc);
 assert.deepEqual(populated?.assets, [{ relationTo: 'media', value: mediaDoc }]);
 
@@ -77,6 +87,7 @@ const [hiddenByAccess] = await populate(
 	1,
 	{ canRead: async () => false },
 	db,
+	popConfig,
 );
 assert.equal(hiddenByAccess?.hero, null);
 

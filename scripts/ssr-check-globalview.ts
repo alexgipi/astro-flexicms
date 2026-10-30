@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
-const source = readFileSync('./src/components/admin/GlobalView.svelte', 'utf8');
+const source = readFileSync('./packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
 const compiled = compile(source, { filename: 'GlobalView.svelte', generate: 'server' }).js.code;
 
 assert.ok(

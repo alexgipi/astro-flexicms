@@ -79,6 +79,10 @@ async function main(): Promise<void> {
 				status: 'draft',
 				address: { city: 'geo-test' },
 				location,
+				// `posts` exige un mínimo de filas en `gallery`/`layout`; el test solo
+				// verifica operadores geo, así que rellena lo mínimo válido.
+				gallery: [{ url: `https://example.com/geo-${i}.jpg` }],
+				layout: [{ blockType: 'quote', text: 'geo' }],
 			},
 		} as any);
 		ids.push(String(doc.id));

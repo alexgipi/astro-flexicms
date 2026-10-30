@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 
-const source = readFileSync('./src/components/admin/CollectionView.svelte', 'utf8');
+const source = readFileSync('./packages/astro/src/components/admin/CollectionView.svelte', 'utf8');
 compile(source, { filename: 'CollectionView.svelte', generate: 'server' });
 
 assert.ok(!source.includes('hideRemoveFile'), 'CollectionView document deletion must not depend on hideRemoveFile');
@@ -38,7 +38,7 @@ assert.equal(formatCollectionCellValue(false, 'Enabled'), 'false');
 assert.equal(formatCollectionCellValue(0, 'Inventory'), '0');
 assert.equal(formatCollectionCellValue('0', 'Count'), '0');
 assert.ok(source.includes('formatCollectionCellValue(renderRelation(field, raw), label)'), 'Empty rendered relationship cells use their field label');
-const perPageSource = readFileSync('./src/components/admin/PerPageSelect.svelte', 'utf8');
+const perPageSource = readFileSync('./packages/astro/src/components/admin/PerPageSelect.svelte', 'utf8');
 compile(perPageSource, { filename: 'PerPageSelect.svelte', generate: 'server' });
 assert.ok(perPageSource.includes("from '@floating-ui/dom'"), 'PerPageSelect uses the project floating-ui dependency');
 assert.ok(perPageSource.includes('computePosition(reference, floating'), 'PerPageSelect positions its panel with floating-ui');
@@ -48,9 +48,9 @@ assert.ok(
   source.includes('<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />'),
   'Pagination renders the per-page selector with shared options',
 );
-const collectionPage = readFileSync('./src/pages/admin/c/[collection].astro', 'utf8');
+const collectionPage = readFileSync('./packages/astro/src/pages/admin/c/[collection].astro', 'utf8');
 assert.ok(collectionPage.includes('draft: versionsConfig?.drafts.enabled ?? false'), 'The SSR collection list requests draft snapshots only when Drafts are enabled');
 assert.ok(collectionPage.includes('initialLimit={initialLimit}'), 'The SSR collection list hydrates the per-page size from the URL');
-const collectionHelpers = readFileSync('./src/lib/collections.ts', 'utf8');
+const collectionHelpers = readFileSync('./packages/core/src/collections.ts', 'utf8');
 assert.ok(collectionHelpers.includes("latestVersionSnapshot(getDb(), collection, 'collection'"), 'SSR list data overlays each row with its latest version snapshot');
 console.log('CollectionView SSR compilation and history restoration checks passed');

@@ -13,7 +13,7 @@ import {
 } from '@flexicms/core/versions/admin-state';
 import { validationFieldErrorsFromResponse } from '@flexicms/core/admin/field-form';
 
-const component = readFileSync('./src/components/admin/VersionDiff.svelte', 'utf8');
+const component = readFileSync('./packages/astro/src/components/admin/VersionDiff.svelte', 'utf8');
 const serverOutput = compile(component, { filename: 'VersionDiff.svelte', generate: 'server' }).js.code;
 assert(serverOutput.length > 0);
 assert(component.includes('Modified only'));
@@ -118,9 +118,9 @@ assert.deepEqual(buildVersionComparisonOptions(comparisonHistory, 'd-current', '
 	more: ['d-old'],
 }, 'overlapping shortcut roles are combined and every other version remains available');
 
-const docForm = readFileSync('./src/components/admin/DocForm.svelte', 'utf8');
-const globalView = readFileSync('./src/components/admin/GlobalView.svelte', 'utf8');
-const collectionCreate = readFileSync('./src/pages/admin/c/[collection]/create.astro', 'utf8');
+const docForm = readFileSync('./packages/astro/src/components/admin/DocForm.svelte', 'utf8');
+const globalView = readFileSync('./packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
+const collectionCreate = readFileSync('./packages/astro/src/pages/admin/c/[collection]/create.astro', 'utf8');
 assert(compile(docForm, { filename: 'DocForm.svelte', generate: 'server' }).js.code.length > 0);
 assert(compile(globalView, { filename: 'GlobalView.svelte', generate: 'server' }).js.code.length > 0);
 assert(collectionCreate.includes('normalizeVersionsConfig(coll, "collection")'), 'the create route reads the collection draft configuration');
@@ -148,10 +148,10 @@ assert(globalView.includes('/versions?limit=1'), 'global count refresh queries t
 assert(docForm.includes('current?._status === "draft" && revertVersionId'), 'revert action is hidden after publication');
 assert(globalView.includes("doc._status === 'draft' && revertVersionId"), 'global revert action is hidden after publication');
 
-const collectionList = readFileSync('./src/pages/admin/c/[collection]/[id]/versions.astro', 'utf8');
-const globalList = readFileSync('./src/pages/admin/g/[global]/versions.astro', 'utf8');
-const collectionCompare = readFileSync('./src/pages/admin/c/[collection]/[id]/versions/[versionId].astro', 'utf8');
-const globalCompare = readFileSync('./src/pages/admin/g/[global]/versions/[versionId].astro', 'utf8');
+const collectionList = readFileSync('./packages/astro/src/pages/admin/c/[collection]/[id]/versions.astro', 'utf8');
+const globalList = readFileSync('./packages/astro/src/pages/admin/g/[global]/versions.astro', 'utf8');
+const collectionCompare = readFileSync('./packages/astro/src/pages/admin/c/[collection]/[id]/versions/[versionId].astro', 'utf8');
+const globalCompare = readFileSync('./packages/astro/src/pages/admin/g/[global]/versions/[versionId].astro', 'utf8');
 for (const page of [collectionList, globalList, collectionCompare, globalCompare]) {
 	assert(page.includes('overrideAccess: false'), 'Admin versions pages must enforce readVersions');
 }
@@ -167,8 +167,8 @@ for (const page of [collectionList, globalList]) {
 }
 assert(docForm.includes('adminDocumentStatus(current?._status, Boolean(revertVersionId)'));
 assert(globalView.includes('adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId))'));
-assert(!readFileSync('./src/pages/admin/c/[collection]/[id].astro', 'utf8').includes('doc?._status === "draft"'));
-assert(!readFileSync('./src/pages/admin/g/[global].astro', 'utf8').includes('loaded._status === "draft"'));
+assert(!readFileSync('./packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8').includes('doc?._status === "draft"'));
+assert(!readFileSync('./packages/astro/src/pages/admin/g/[global].astro', 'utf8').includes('loaded._status === "draft"'));
 assert(collectionCompare.includes('<VersionDiff'));
 assert(globalCompare.includes('<VersionDiff'));
 assert(collectionCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
