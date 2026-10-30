@@ -2,10 +2,12 @@
 	import { onMount } from 'svelte';
 	import { Toaster, toast } from 'svelte-sonner';
 	import ColumnsPanel from './ColumnsPanel.svelte';
+	import ConfirmModal from './ConfirmModal.svelte';
 	import PerPageSelect from './PerPageSelect.svelte';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
 	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import { documentNotFoundMessage } from '@flexicms/core/admin/trash';
 	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '@flexicms/core/pagination';
 	import type { FieldType } from '@flexicms/core/flexi/types';
 
@@ -44,11 +46,16 @@
 		initialPage = 1,
 		initialLimit = DEFAULT_LIMIT,
 		initialSearch = '',
+		initialNotFound = '',
 		initialColumns = null,
 		initialView = 'list',
 		canCreate = true,
+		canTrash = true,
+		canDeletePermanently = true,
 		orderable = false,
 		manualOrderActive = false,
+		trashEnabled = false,
+		trashView = false,
 	}: {
 		slug: string;
 		label: string;
@@ -66,11 +73,18 @@
 		initialPage?: number;
 		initialLimit?: number;
 		initialSearch?: string;
+		initialNotFound?: string;
 		initialColumns?: ColumnPrefs | null;
 		initialView?: CollectionViewMode;
 		canCreate?: boolean;
+		/** Puede mover documentos a la papelera (access `delete` con `data.deletedAt`). */
+		canTrash?: boolean;
+		/** Puede borrar definitivamente (access `delete` con `data` undefined). */
+		canDeletePermanently?: boolean;
 		orderable?: boolean;
 		manualOrderActive?: boolean;
+		trashEnabled?: boolean;
+		trashView?: boolean;
 	} = $props();
 
 	function buildAllColumns(): ColumnDef[] {
@@ -165,10 +179,17 @@
 	let selectedIds = $state<string[]>([]);
 	let searchDraft = $state(initialSearchValue());
 	let searchTerm = $state(initialSearchValue());
+	let notFoundId = $state(initialNotFound);
 	let searchTimer: ReturnType<typeof setTimeout> | null = null;
 	let reordering = $state(false);
+	let deleteModalOpen = $state(false);
+	let deleteTargetIds = $state<string[]>([]);
+	let skipTrash = $state(false);
 
 	const visibleColumns = $derived(columnOrder.filter((c) => c.visible));
+	const canDelete = $derived(canTrash || canDeletePermanently);
+	/** En la vista Trash, o sin permiso de trash, el borrado es definitivo (S11/S19). */
+	const permanentDelete = $derived(trashView || skipTrash || !canTrash);
 	const allSelected = $derived(items.length > 0 && selectedIds.length === items.length);
 	const pagingStart = $derived(totalDocs === 0 ? 0 : (page - 1) * limit + 1);
 	const pagingEnd = $derived(Math.min(page * limit, totalDocs));
@@ -261,6 +282,17 @@
 			} else {
 				url.searchParams.set('search', searchTerm);
 			}
+			history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+		} catch {
+			// noop
+		}
+	}
+
+	function dismissNotFound() {
+		notFoundId = '';
+		try {
+			const url = new URL(window.location.href);
+			url.searchParams.delete('notFound');
 			history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
 		} catch {
 			// noop
@@ -444,33 +476,44 @@
 		}
 	}
 
-	async function removeOne(id: unknown) {
-		if (!confirm('¿Eliminar este documento?')) return;
-		try {
-			const res = await fetch(`/api/${slug}/${String(id)}`, {
-				method: 'DELETE',
-				headers: { 'Content-Type': 'application/json' },
-			});
-			if (!res.ok) {
-				const data = await res.json().catch(() => null);
-				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
-			}
-			toast.success('Documento eliminado.');
-			await load();
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : String(e));
-		}
+	function openDeleteModal(ids: string[]) {
+		deleteTargetIds = ids;
+		skipTrash = false;
+		deleteModalOpen = true;
 	}
 
-	async function deleteSelected() {
-		const ids = selectedIds;
+	async function removeOne(id: unknown) {
+		openDeleteModal([String(id)]);
+	}
+
+	async function confirmDelete() {
+		const ids = deleteTargetIds;
+		deleteModalOpen = false;
 		if (ids.length === 0) return;
-		if (!confirm(`¿Eliminar ${ids.length} documento(s)?`)) return;
+		if (ids.length === 1) {
+			try {
+				const res = await fetch(`/api/${slug}/${encodeURIComponent(ids[0])}`, {
+					method: 'DELETE',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(permanentDelete ? { trash: false } : {}),
+				});
+				if (!res.ok) {
+					const data = await res.json().catch(() => null);
+					throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
+				}
+				toast.success('Documento eliminado.');
+				await load();
+			} catch (e) {
+				toast.error(e instanceof Error ? e.message : String(e));
+			}
+			return;
+		}
 		try {
 			const qs = ids.map((id) => `where[id][in]=${encodeURIComponent(id)}`).join('&');
 			const res = await fetch(`/api/${slug}?${qs}`, {
 				method: 'DELETE',
 				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(permanentDelete ? { trash: false } : {}),
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => null);
@@ -488,6 +531,12 @@
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
 		}
+	}
+
+	async function deleteSelected() {
+		const ids = selectedIds;
+		if (ids.length === 0) return;
+		openDeleteModal([...ids]);
 	}
 
 	function isSelected(id: unknown): boolean {
@@ -639,13 +688,15 @@
 					>Cuadrícula</button>
 				</div>
 			{/if}
-			<button
-				class="admin-collection-header-action active"
-				type="button"
-				disabled
-				aria-current="page"
-			>All {label}</button>
-			<a class="admin-collection-header-action" href="#">Trash</a>
+			{#if trashEnabled}
+				{#if trashView}
+					<a class="admin-collection-header-action" href={`/admin/c/${slug}`}>All {label}</a>
+					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">Trash</button>
+				{:else}
+					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">All {label}</button>
+					<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>Trash</a>
+				{/if}
+			{/if}
 		</div>
 	</div>
 
@@ -702,7 +753,21 @@
 		{/if}
 	</div>
 
-	{#if selectedIds.length > 0}
+	{#if notFoundId !== ''}
+		<div class="admin-collection-alert" role="alert">
+			<span>{documentNotFoundMessage(notFoundId)}</span>
+			<button
+				class="admin-collection-alert-dismiss"
+				type="button"
+				onclick={() => dismissNotFound()}
+				aria-label="Cerrar aviso"
+			>
+				✕
+			</button>
+		</div>
+	{/if}
+
+	{#if selectedIds.length > 0 && canDelete}
 		<div class="admin-collection-toolbar">
 			<button class="admin-collection-delete-batch" type="button" onclick={deleteSelected}>
 				Eliminar seleccionados ({selectedIds.length})
@@ -765,7 +830,7 @@
 						{/if}
 						{#if uploadEnabled}
 							<td class="admin-collection-td-thumbnail">
-								<a href={`/admin/c/${slug}/${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
+								<a href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
 									{#if thumbnailURL(item)}
 										<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
 									{:else}
@@ -777,7 +842,7 @@
 						{#each visibleColumns as col, idx (col.name)}
 							<td class="admin-collection-td">
 								{#if idx === 0}
-									<a class="admin-collection-cell-link" href={`/admin/c/${slug}/${item.id}`}>
+									<a class="admin-collection-cell-link" href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}>
 										{renderCell(col.name, item)}
 									</a>
 								{:else}
@@ -834,7 +899,7 @@
 				<article class="admin-collection-card" role="listitem">
 					<a
 						class="admin-collection-card-preview"
-						href={`/admin/c/${slug}/${item.id}`}
+						href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}
 						aria-label={`Editar ${String(item.filename ?? 'archivo')}`}
 					>
 						{#if thumbnailURL(item)}
@@ -844,7 +909,7 @@
 						{/if}
 					</a>
 					<div class="admin-collection-card-body">
-						<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${item.id}`}>
+						<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}>
 							{String(item.filename ?? item.alt ?? 'Archivo')}
 						</a>
 						{#if typeof item.caption === 'string' && item.caption}
@@ -939,6 +1004,19 @@
 			</div>
 		</div>
 	{/if}
+<ConfirmModal
+		open={deleteModalOpen}
+		title="Confirm deletion"
+		message={!canTrash || trashView
+			? `You are about to permanently delete ${deleteTargetIds.length} ${label}`
+			: trashEnabled
+				? `You are about to move ${deleteTargetIds.length} ${label} to the trash`
+				: `You are about to delete ${deleteTargetIds.length} ${label}`}
+		checkboxLabel={trashEnabled && !trashView && canTrash && canDeletePermanently ? 'Skip trash and delete permanently' : null}
+		bind:checked={skipTrash}
+		onCancel={() => (deleteModalOpen = false)}
+		onConfirm={confirmDelete}
+	/>
 </section>
 
 <Toaster position="bottom-right" richColors />
@@ -1187,12 +1265,37 @@
 		border-color: var(--admin-accent);
 	}
 
+	.admin-collection-alert {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--admin-space-2);
+		margin-block-end: var(--admin-space-3);
+		padding: var(--admin-space-2) var(--admin-space-3);
+		border-radius: var(--admin-radius-sm);
+		background: #fef2f2;
+		color: #b91c1c;
+		font-size: 0.85rem;
+	}
+
+	.admin-collection-alert span {
+		flex: 1 1 auto;
+	}
+
+	.admin-collection-alert-dismiss {
+		padding: 0;
+		border: none;
+		background: transparent;
+		color: inherit;
+		font-size: 0.85rem;
+		line-height: 1;
+		cursor: pointer;
+	}
+
 	.admin-collection-toolbar {
 		display: flex;
 		gap: var(--admin-space-2);
 		margin-block-end: var(--admin-space-2);
 	}
-
 	.admin-collection-delete-batch {
 		padding: var(--admin-space-1) var(--admin-space-3);
 		border: 1px solid #cf222e;
@@ -1509,4 +1612,5 @@
 			padding: var(--admin-space-3);
 		}
 	}
+
 </style>

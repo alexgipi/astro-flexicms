@@ -25,11 +25,28 @@ const title = coll?.label ?? (collection ? collection : "No encontrado");
 
 const user = Astro.locals.user ?? null;
 let canCreate = false;
+// Permisos de borrado separados: trashear vs borrar definitivamente (S19).
+// El access `delete` distingue por `data` (`deletedAt` al trashear, undefined al
+// borrar para siempre), así que el admin debe resolverlo dos veces.
+let canTrash = false;
+let canDeletePermanently = false;
 // `req` se comparte entre el access de la colección y el field access del listado.
 const req = coll ? buildAccessRequest(coll, user, flexicmsConfig) : null;
 if (coll && req) {
     canCreate =
         (await resolveAccess({ owner: coll, operation: "create", req })) ===
+        true;
+    if (coll.trash) {
+        canTrash =
+            (await resolveAccess({
+                owner: coll,
+                operation: "delete",
+                req,
+                data: { deletedAt: new Date() },
+            })) === true;
+    }
+    canDeletePermanently =
+        (await resolveAccess({ owner: coll, operation: "delete", req })) ===
         true;
 }
 
@@ -40,6 +57,9 @@ const initialLimit = (PER_PAGE_OPTIONS as readonly number[]).includes(limitRaw)
     ? limitRaw
     : DEFAULT_LIMIT;
 const initialSearch = Astro.url.searchParams.get("search") ?? "";
+// Aviso de documento no encontrado (p.ej. abrir un documento en papelera desde
+// el form normal): el ID viaja en `?notFound={id}` y el listado lo muestra.
+const initialNotFound = Astro.url.searchParams.get("notFound") ?? "";
 const sortRaw = Astro.url.searchParams.getAll("sort").map((value) => value.trim()).filter(Boolean);
 const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
 const initialSort = parsedSort && !("error" in parsedSort) ? parsedSort.sort : undefined;
@@ -149,9 +169,13 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             initialPage={initial?.page ?? 1}
             initialLimit={initialLimit}
             initialSearch={initialSearch}
+            initialNotFound={initialNotFound}
             initialColumns={initialColumns}
             initialView={initialView}
             canCreate={canCreate}
+            canTrash={canTrash}
+            canDeletePermanently={canDeletePermanently}
+            trashEnabled={Boolean(coll?.trash)}
             client:load
         />
     ) : (

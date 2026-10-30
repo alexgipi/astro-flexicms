@@ -30,6 +30,7 @@ import { relationshipID, relationshipIDs } from "@flexicms/core/commerce/product
 import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
 import { injectDraftStatusField } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -39,6 +40,8 @@ let doc: Record<string, unknown> | null = null;
 let meta: FormMeta | null = null;
 let canUpdate = false;
 let canDelete = false;
+// Puede mover a la papelera aunque no pueda borrar definitivamente (S19).
+let canTrash = false;
 let canDuplicate = false;
 let notFound = false;
 let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
@@ -69,6 +72,12 @@ if (coll && id) {
         id,
     });
     doc = await getDb().get(coll.slug, String(id));
+    // Un documento en papelera no se edita desde el form normal: su vista es
+    // `/admin/c/{slug}/trash/{id}`. Redirigimos al listado con `?notFound={id}`
+    // para que muestre el aviso con el ID, igual que un documento inexistente.
+    if (isTrashed(doc)) {
+        return Astro.redirect(trashedDocListURL(coll.slug, String(id)), 302);
+    }
     if (doc) generateDefaults = slugAutogenDefaults(coll, doc);
     if (!doc || readRes === false) {
         notFound = true;
@@ -163,13 +172,24 @@ if (coll && id) {
                 // El doc permite evaluar el access anidado con el `siblingData` real.
                 doc,
             });
-        const [updateRes, deleteRes, createRes] = await Promise.all([
+        const [updateRes, deleteRes, trashRes, createRes] = await Promise.all([
             resolveAccess({ owner: coll, operation: "update", req, id, doc: persistedDocForAccess }),
             resolveAccess({ owner: coll, operation: "delete", req, id, doc: persistedDocForAccess }),
+            coll.trash
+                ? resolveAccess({
+                      owner: coll,
+                      operation: "delete",
+                      req,
+                      id,
+                      doc: persistedDocForAccess,
+                      data: { deletedAt: new Date() },
+                  })
+                : Promise.resolve(false),
             resolveAccess({ owner: coll, operation: "create", req }),
         ]);
         canUpdate = updateRes === true;
         canDelete = deleteRes === true;
+        canTrash = trashRes === true;
         canDuplicate = createRes === true;
         if (versionsConfig.enabled) {
             const versionsAccess = await resolveAccess({ owner: coll, operation: "readVersions", req });
@@ -242,7 +262,9 @@ if (coll && doc) {
             verifyEnabled={meta.verifyEnabled}
             canSave={canUpdate}
             canDelete={canDelete}
+            canTrash={canTrash}
             canDuplicate={canDuplicate}
+            trashEnabled={Boolean(coll.trash)}
             versionsHref={versionsHref}
             versionsCount={versionsCount}
             draftsEnabled={draftsEnabled}
