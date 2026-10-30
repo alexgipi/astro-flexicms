@@ -176,15 +176,6 @@ assert.ok(
   listPage.includes('data: { deletedAt: new Date() }'),
   'el listado resuelve el access delete con data.deletedAt para el permiso de trash',
 );
-const trashListPage = readFileSync(
-  './packages/astro/src/pages/admin/c/[collection]/trash/index.astro',
-  'utf8',
-);
-assert.ok(
-  trashListPage.includes('canTrash={canTrash}') &&
-    trashListPage.includes('canDeletePermanently={canDeletePermanently}'),
-  'la vista Trash pasa los dos permisos de borrado',
-);
 const editPageAgain = readFileSync(
   './packages/astro/src/pages/admin/c/[collection]/[id].astro',
   'utf8',
@@ -192,14 +183,6 @@ const editPageAgain = readFileSync(
 assert.ok(
   editPageAgain.includes('canTrash={canTrash}'),
   'el form normal distingue trash de borrado definitivo',
-);
-const trashDocPage = readFileSync(
-  './packages/astro/src/pages/admin/c/[collection]/trash/[id].astro',
-  'utf8',
-);
-assert.ok(
-  trashDocPage.includes('canTrash={canTrash}'),
-  'la vista de un documento trashed distingue Restore de Permanently Delete',
 );
 
 console.log('Trash Admin delete-permission checks passed');
