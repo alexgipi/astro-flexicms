@@ -83,11 +83,11 @@ async function resolveLevel(
 	collection: Collection | Global,
 	docs: Record<string, unknown>[],
 	remainingDepth: number,
-	populateOptions?: PopulateType,
-	levelSelect?: string[],
-	db: DatabaseAdapter = getDb(),
-	canRead?: (target: Collection, id: string) => Promise<Where | false>,
-	config: FlexiCmsConfig = flexicmsConfig,
+	populateOptions: PopulateType | undefined,
+	levelSelect: string[] | undefined,
+	db: DatabaseAdapter,
+	canRead: ((target: Collection, id: string) => Promise<Where | false>) | undefined,
+	config: FlexiCmsConfig,
 ): Promise<Record<string, unknown>[]> {
 	const relationships = relationFields(collection);
 	const effective = relationships
@@ -108,7 +108,7 @@ async function resolveLevel(
 			}
 			const resolvedByRef: Record<string, Record<string, unknown>> = {};
 			await Promise.all([...grouped].map(async ([relationTo, ids]) => {
-				const relCollection = getCollection(relationTo);
+				const relCollection = getCollection(relationTo, config);
 				if (!relCollection) return;
 				const raw = populateOptions?.[relationTo] ?? relCollection.defaultPopulate;
 				const { select, force } = relateSelect(relCollection, raw);
@@ -161,7 +161,7 @@ async function resolveLevel(
 			await Promise.all([...grouped].map(async ([slug, ids]) => {
 				const allowedTargets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
 				if (!allowedTargets.includes(slug)) return;
-				const target = getCollection(slug);
+				const target = getCollection(slug, config);
 				if (!target?.upload) return;
 				const raw = populateOptions?.[slug] ?? target.defaultPopulate;
 				const { select, force } = relateSelect(target, raw);
@@ -260,9 +260,9 @@ export async function populate(
 	collection: Collection | Global,
 	docs: Record<string, unknown>[],
 	depth: number,
-	options: PopulateOptions = {},
-	db: DatabaseAdapter = getDb(),
-	config: FlexiCmsConfig = flexicmsConfig,
+	options: PopulateOptions,
+	db: DatabaseAdapter | undefined,
+	config: FlexiCmsConfig,
 ): Promise<Record<string, unknown>[]> {
 	if (depth <= 0 || docs.length === 0) return docs;
 	return resolveLevel(
@@ -271,7 +271,7 @@ export async function populate(
 		Math.min(depth, HARD_MAX_DEPTH),
 		options.populate,
 		options.select,
-		db,
+		db ?? config.db,
 		options.canRead,
 		config,
 	);

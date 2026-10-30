@@ -127,7 +127,7 @@ export async function resolveUserFromToken(
 
 	if (auth.depth > 0) {
 		const { populate } = await import('../populate');
-		const [populated] = await populate(collection, [row], auth.depth);
+		const [populated] = await populate(collection, [row], auth.depth, {}, db, config);
 		return { user: populated ?? row, claims };
 	}
 

@@ -1,4 +1,4 @@
-import { getCollection, getDb } from './collections';
+import { getCollection } from './collections';
 import { flattenFieldPaths, getAtPath } from './layout';
 import {
 	centerBounds,
@@ -8,6 +8,7 @@ import {
 	toGeoPoint,
 	validateGeometry,
 } from './geo';
+import type { FlexiCmsConfig } from './flexi/types';
 import type {
 	DatabaseAdapter,
 	GeoBounds,
@@ -170,11 +171,14 @@ async function resolveFieldGeo(
  * postgres / passthrough mongo). Devuelve `{ where, near }` listo para
  * `list`/`count` con `ListOptions.near` para el orden por distancia (R9).
  */
-export async function resolveGeoWhere(col: string, where: Where | undefined): Promise<GeoResolution> {
-	const collection = getCollection(col);
+export async function resolveGeoWhere(
+	col: string,
+	where: Where | undefined,
+	config: FlexiCmsConfig,
+	db: DatabaseAdapter = config.db,
+): Promise<GeoResolution> {
+	const collection = getCollection(col, config);
 	if (!collection) return { error: `Unknown collection: ${col}` };
-
-	const db = getDb();
 	const native = db.nativeGeo === true;
 	const pointFields = new Map(
 		flattenFieldPaths(collection.fields)

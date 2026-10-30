@@ -397,7 +397,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 				const access = await resolveAccess({ owner: relatedCollection, operation: 'read', req, id: relatedId });
 				return access === true ? {} : access;
 			},
-		}, getDb());
+		}, getDb(), flexicmsConfig);
 		const [resolvedDoc] = await resolveJoins(flexicms, target, [populatedDoc ?? activeDoc as RecordValue], {
 			user,
 			context,

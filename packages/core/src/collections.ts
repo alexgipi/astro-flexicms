@@ -125,7 +125,7 @@ export const getCollection = (slug: string, config: FlexiCmsConfig = flexicmsCon
 	return injectOrderFields(injectDraftStatusField(
 		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
 		'collection',
-	), flexicmsConfig);
+	), config);
 };
 
 export const getGlobal = (slug: string): Global | undefined => {
@@ -216,7 +216,7 @@ export async function listCollection(
 			await latestVersionSnapshot(getDb(), collection, 'collection', row.id as string | number) ?? row,
 		))
 		: rows;
-	const docs = await populate(collection, visibleRows, flexicmsConfig.defaultDepth ?? 2);
+	const docs = await populate(collection, visibleRows, flexicmsConfig.defaultDepth ?? 2, {}, getDb(), flexicmsConfig);
 
 	return {
 		docs,
