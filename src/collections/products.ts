@@ -11,6 +11,7 @@ const products: Collection = {
   slug: "products",
   label: "Products",
   versions: { drafts: { autosave: true } },
+  trash: true,
   orderable: true,
 	access: { read: () => true },
 	hooks: {

@@ -53,6 +53,7 @@ import { normalizeUploadFilename, normalizeUploadPrefix, UploadValidationError, 
 import type { DatabaseAdapter, ListOptions, SortKey, Where } from '@flexicms/db';
 import { parseSortParam } from '../parse-sort';
 import { latestVersionSnapshot, saveVersionSnapshot, snapshotFromVersionRecord } from '../versions/store';
+import { isTrashed } from '../trash';
 import { draftsEnabled, injectDraftStatusField, resolveDraftWriteMode } from '../versions/status';
 import { matchesAccessWhere } from '../versions/access';
 import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, getOrderRankDefinitions, injectOrderFields, validateOrderKeys } from '../orderable';
@@ -74,6 +75,7 @@ import type {
 	FlexiCms,
 	ManyResult,
 	RemoveUploadFileOptions,
+	RestoreOptions,
 	UpdateGlobalOptions,
 	UpdateOptions,
 	UpdateResult,
@@ -593,6 +595,9 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	let where = options.where;
 	if (readResolution !== true && !applyDraftReadAccess) where = mergeWhere(where, readResolution);
+	if (collection.trash && options.trash !== true) {
+		where = mergeWhere(where, { deletedAt: { exists: false } });
+	}
 
 	const searchRaw = options.search;
 	const draftMode = options.draft === true;
@@ -1197,6 +1202,57 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 }
 
 /**
+ * `restore` — saca un documento de la papelera limpiando `deletedAt`. Corre el
+ * pipeline de update (hooks `beforeChange`/`afterChange`, validación, versión)
+ * pero se rige por el access `delete`, igual que trashear (S16/S17).
+ */
+export async function restoreOperation(flexicms: FlexiCms, options: RestoreOptions): Promise<Document> {
+	const { config } = flexicms;
+	const collection = resolveCollection(config, options.collection);
+	if (collection.trash !== true) {
+		throw new APIError(`Trash is not enabled for '${collection.slug}'`, 400);
+	}
+	const id = options.id;
+	const existing = await config.db.get(collection.slug, id);
+	if (!existing) throw notFoundError();
+	if (!isTrashed(existing)) throw new APIError('Document is not in trash', 400);
+
+	const override = options.overrideAccess ?? true;
+	const context = createHookContext(options.context);
+	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	if (!override) {
+		// `data.deletedAt` presente, igual que al trashear: el access del ejemplo
+		// de la doc ("allow trash, deny permanent") habilita el restore.
+		const resolution = await resolveAccess({
+			owner: collection,
+			operation: 'delete',
+			req: accessReq,
+			id,
+			doc: existing,
+			data: { deletedAt: existing.deletedAt },
+		});
+		if (resolution === false) throw forbiddenError();
+		if (resolution !== true) {
+			const constrained = await resolveNestedWhere(
+				collection.slug,
+				mergeWhere({ id: { equals: id } }, resolution),
+				config,
+			);
+			if ('error' in constrained) throw new APIError(constrained.error, 400);
+			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+			if (!matches[0]) throw notFoundError();
+		}
+	}
+
+	// Sin `restoreAsPublished` el documento vuelve con el `_status` que tenía
+	// guardado: restaurar no debe despublicar nada por su cuenta.
+	const data: Record<string, unknown> = options.restoreAsPublished === true
+		? { _status: 'published' }
+		: {};
+	return updateByIdOperation(flexicms, { ...options, data, trash: true }, false, undefined, true);
+}
+
+/**
  * L19–L20 — `update`: por `id` devuelve el doc actualizado; por `where`
  * devuelve `{ docs, errors }` con un error por fila que incluye el `id` (L20).
  * Pipeline idéntico a PATCH de `[col]/[id].ts` y `[col].ts`.
@@ -1460,6 +1516,7 @@ async function updateByIdOperation(
 	options: UpdateOptions,
 	removeFile = false,
 	orderOnlyField?: string,
+	restore = false,
 ): Promise<Document> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
@@ -1507,8 +1564,14 @@ async function updateByIdOperation(
 		throw new APIError(error instanceof Error ? error.message : String(error), 400);
 	}
 	let patchData = buildPatch(collection, writeBody);
+	// `restore` limpia el sello de papelera. `deletedAt` no es un campo declarado
+	// de la colección (lo inyecta el esquema), así que `buildPatch` no puede
+	// escribirlo: sin esta inyección el documento seguiría en el trash (S16).
+	if (restore) patchData = { ...patchData, deletedAt: null };
 
-	if (!override) {
+	// El access `update` no aplica a un restore: la acción se rige por `delete`
+	// y `restoreOperation` ya la resolvió antes de entrar al pipeline.
+	if (!override && !restore) {
 		const updateResolution = await resolveAccess({
 			owner: collection,
 			operation: 'update',
@@ -2081,9 +2144,14 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	const collection = resolveCollection(config, options.collection);
 	const id = options.id!;
 	const override = options.overrideAccess ?? true;
+	const softDelete = collection.trash === true && options.trash !== false;
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	// El access `delete` recibe el documento objetivo (parity Payload): permite
+	// distinguir trashear de borrar definitivamente también por el doc.
+	const target = await config.db.get(collection.slug, id);
+	if (!target) throw notFoundError();
 
 	if (!override) {
 		const deleteResolution = await resolveAccess({
@@ -2091,6 +2159,8 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 			operation: 'delete',
 			req: accessReq,
 			id,
+			doc: target,
+			data: softDelete ? { deletedAt: new Date() } : undefined,
 		});
 		if (deleteResolution === false) throw forbiddenError();
 		if (deleteResolution !== true) {
@@ -2108,9 +2178,25 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
-		collectionHookArgs(ctx, { operation: 'delete', args: { id } }),
+		collectionHookArgs(ctx, { operation: 'delete', args: { id, trash: softDelete } }),
 	);
-	await runCollectionEffect(collection.hooks?.beforeDelete, collectionHookArgs(ctx, { operation: 'delete', id }));
+	await runCollectionEffect(
+		collection.hooks?.beforeDelete,
+		collectionHookArgs(ctx, { operation: 'delete', id, args: { trash: softDelete } }),
+	);
+	if (softDelete) {
+		const updated = await config.db.update(collection.slug, id, { deletedAt: new Date().toISOString() });
+		if (!updated) throw notFoundError();
+		const [visible] = await finalDocs([updated as Document], collection, options.showHiddenFields);
+		let responseDoc = visible;
+		if (!override) {
+			const [stripped] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
+			responseDoc = stripped;
+		}
+		await runCollectionEffect(collection.hooks?.afterDelete, collectionHookArgs(ctx, { operation: 'delete', id, doc: updated, args: { trash: true } }));
+		await runCollectionEffect(collection.hooks?.afterOperation, collectionHookArgs(ctx, { operation: 'delete', args: { id, trash: true }, result: responseDoc }));
+		return responseDoc;
+	}
 	const deleted = await config.db.delete(collection.slug, id);
 	if (!deleted) throw notFoundError();
 	if (isUploadCollection(collection) && shouldDeleteUpload(deleted)) {
@@ -2127,7 +2213,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	}
 	await runCollectionEffect(
 		collection.hooks?.afterDelete,
-		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted }),
+		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted, args: { trash: false } }),
 	);
 
 	const [visible] = await finalDocs([deleted as Document], collection, options.showHiddenFields);
@@ -2137,7 +2223,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	}
 	await runCollectionEffect(
 		collection.hooks?.afterOperation,
-		collectionHookArgs(ctx, { operation: 'delete', result: responseDoc }),
+		collectionHookArgs(ctx, { operation: 'delete', args: { trash: false }, result: responseDoc }),
 	);
 	return responseDoc;
 }
@@ -2150,12 +2236,14 @@ async function deleteManyOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 
+	const softDelete = collection.trash === true && options.trash !== false;
 	let effectiveWhere: Where | undefined = options.where;
 	if (!override) {
 		const deleteResolution = await resolveAccess({
 			owner: collection,
 			operation: 'delete',
 			req: accessReq,
+			data: softDelete ? { deletedAt: new Date() } : undefined,
 		});
 		if (deleteResolution === false) throw forbiddenError();
 		if (deleteResolution !== true) effectiveWhere = mergeWhere(options.where, deleteResolution);
@@ -2174,13 +2262,15 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 			try {
 				await runCollectionEffect(
 					collection.hooks?.beforeDelete,
-					collectionHookArgs(ctx, { operation: 'delete', id: String(row.id) }),
+					collectionHookArgs(ctx, { operation: 'delete', id: String(row.id), args: { trash: softDelete } }),
 				);
-				const deleted = await db.delete(collection.slug, String(row.id));
+				const deleted = softDelete
+					? await db.update(collection.slug, String(row.id), { deletedAt: new Date().toISOString() })
+					: await db.delete(collection.slug, String(row.id));
 				if (deleted) {
 					await runCollectionEffect(
 						collection.hooks?.afterDelete,
-						collectionHookArgs(ctx, { operation: 'delete', id: String(row.id), doc: deleted }),
+						collectionHookArgs(ctx, { operation: 'delete', id: String(row.id), doc: deleted, args: { trash: softDelete } }),
 					);
 					docs.push(deleted as Document);
 				}
@@ -2193,7 +2283,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
-		collectionHookArgs(ctx, { operation: 'delete', args: { where: options.where } }),
+		collectionHookArgs(ctx, { operation: 'delete', args: { where: options.where, trash: softDelete } }),
 	);
 
 	if (config.db.transaction && options.disableTransaction !== true) {
@@ -2205,7 +2295,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
 		await runDelete(config.db, rows);
 	}
-	if (isUploadCollection(collection)) {
+	if (!softDelete && isUploadCollection(collection)) {
 		for (const deleted of docs) {
 			if (!shouldDeleteUpload(deleted)) continue;
 			try {
@@ -2227,7 +2317,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 	}
 	await runCollectionEffect(
 		collection.hooks?.afterOperation,
-		collectionHookArgs(ctx, { operation: 'delete', result: { docs: visibleDocs, errors } }),
+		collectionHookArgs(ctx, { operation: 'delete', args: { where: options.where, trash: softDelete }, result: { docs: visibleDocs, errors } }),
 	);
 	return { docs: visibleDocs, errors };
 }

@@ -323,9 +323,14 @@ await rejectValidation(
 	() => flexicms.delete({ collection: 'variantTypes', id: String(color.id) }),
 	/No puedes eliminar un tipo/,
 );
+const trashedResult = await flexicms.delete({ collection: 'products', id: String(product.id) });
+assert.ok(!('docs' in trashedResult), 'el borrado por id debe devolver un documento');
+if ('docs' in trashedResult) throw new Error('Expected a single deleted document');
+const trashedProduct = trashedResult;
+assert.ok(trashedProduct.deletedAt, 'debe mover a Trash el producto aunque conserve variantes');
 await rejectValidation(
-	'no permite eliminar el producto mientras conserve variantes',
-	() => flexicms.delete({ collection: 'products', id: String(product.id) }),
+	'no permite eliminar permanentemente el producto mientras conserve variantes',
+	() => flexicms.delete({ collection: 'products', id: String(product.id), trash: false }),
 	/No puedes eliminar un producto que todavía tiene variantes/,
 );
 

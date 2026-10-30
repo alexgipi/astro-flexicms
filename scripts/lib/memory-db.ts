@@ -19,7 +19,12 @@ export function matchesWhere(row: Record<string, unknown>, where?: Where): boole
 			const filter = expected as { equals?: unknown; exists?: boolean; not_equals?: unknown };
 			if (filter.equals !== undefined && value !== filter.equals) return false;
 			if (filter.not_equals !== undefined && value === filter.not_equals) return false;
-			if (filter.exists !== undefined && (value !== undefined) !== filter.exists) return false;
+			if (filter.exists !== undefined) {
+				// Mismo criterio que Postgres: `exists` es `IS NULL`/`IS NOT NULL`, así
+				// que `null` (p. ej. `deletedAt` tras un restore) cuenta como ausente.
+				const present = value !== undefined && value !== null;
+				if (present !== filter.exists) return false;
+			}
 		} else if (Array.isArray(expected)) {
 			if (!(expected as unknown[]).includes(value)) return false;
 		} else if (value !== expected) {
@@ -42,6 +47,11 @@ export class MemoryDatabase implements DatabaseAdapter {
 	async ensureColumns(_name: string, _fields: CollectionField[]): Promise<void> {}
 
 	async ensureIndexes(_name: string, _fields: CollectionField[]): Promise<void> {}
+
+	/** Versions: la tabla de snapshots se crea al vuelo (no-op si ya existe). */
+	async ensureVersionStore(name: string): Promise<void> {
+		if (!this.tables.has(name)) this.tables.set(name, new Map());
+	}
 
 	async listColumns(name: string): Promise<string[]> {
 		const first = this.tables.get(name)?.values().next().value as Record<string, unknown> | undefined;

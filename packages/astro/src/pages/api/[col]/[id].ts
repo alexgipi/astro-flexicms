@@ -1,7 +1,7 @@
 const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import type { APIRoute } from 'astro';
 import type { Document } from '@flexicms/core/local-api/types';
-import { getCollection } from '@flexicms/core/collections';
+import { ensureSchema, getCollection } from '@flexicms/core/collections';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { parsePopulate, parseSelect } from '@flexicms/core/select';
@@ -176,6 +176,30 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		}
 	}
 
+	if (body.restore === true) {
+		const hookContext = createHookContext();
+		try {
+			const flexicms = getFlexicms();
+			// `restore` es una operación de la Local API: corre access `delete`,
+			// hooks, validación y versión. El handler no escribe la fila (S16).
+			const doc = await flexicms.restore({
+				collection: col,
+				id,
+				restoreAsPublished: body.restoreAsPublished === true,
+				overrideAccess: false,
+				user: locals.user,
+				req: request,
+				context: hookContext,
+			});
+			return new Response(JSON.stringify({ message: 'Restored successfully.', doc }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		} catch (error) {
+			return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, context: hookContext, flexicms: getFlexicms() });
+		}
+	}
+
 	const hookContext = createHookContext();
 	try {
 		const flexicms = getFlexicms();
@@ -212,12 +236,27 @@ export const DELETE: APIRoute = async ({ request, params, locals }) => {
 	const collection = getCollection(col);
 	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
 
+	let trash: boolean | undefined;
+		if ((request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
+			let body: unknown;
+			try {
+				body = await request.json();
+			} catch {
+				return jsonError('Invalid JSON body', 400);
+			}
+			if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonError('El body debe ser un objeto JSON', 400);
+			const requestedTrash = (body as Record<string, unknown>).trash;
+			if (requestedTrash !== undefined && typeof requestedTrash !== 'boolean') return jsonError('trash debe ser boolean', 400);
+			trash = requestedTrash as boolean | undefined;
+		}
+
 	const hookContext = createHookContext();
 	try {
 		const flexicms = getFlexicms();
 		const responseDoc = (await flexicms.delete({
 			collection: col,
 			id,
+			trash,
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

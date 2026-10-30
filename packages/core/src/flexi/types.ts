@@ -896,6 +896,8 @@ export interface Collection {
 	hooks?: CollectionHooks;
 	/** Custom endpoints REST bajo `/api/{slug}` (R31). */
 	endpoints?: Endpoint[];
+	/** Soft delete: documentos marcados con deletedAt en lugar de eliminarse. */
+	trash?: boolean;
 }
 
 export interface Global {
