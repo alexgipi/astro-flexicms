@@ -44,10 +44,20 @@ const notes: Collection = {
 	access: { read: () => true },
 };
 
+// Colección con Versions + trash: para el contrato de S15/S20.
+const articles: Collection = {
+	slug: 'articles',
+	label: 'Articles',
+	trash: true,
+	versions: { drafts: true },
+	fields: [{ name: 'title', type: 'text' }],
+	access: { read: () => true },
+};
+
 const config: FlexiCmsConfig = {
 	name: 'trash-test',
 	db: new MemoryDatabase(),
-	collections: [posts, notes],
+	collections: [posts, notes, articles],
 };
 setFlexicmsConfig(config);
 const flexicms = createFlexicms(config);
@@ -99,17 +109,28 @@ assert.equal(
 	'los hooks ven el deletedAt original como originalDoc',
 );
 
-// `deletedAt` ya no es escribible desde el body público: no se puede restaurar
-// (ni trashear) por `update`, porque eso saltearía el access `delete` (S18).
+// `deletedAt` ya no es escribible desde el body público, y un documento en
+// papelera no es editable por la API sin `trash: true` (S15/S18).
 await flexicms.delete({ collection: 'posts', id: String(second.id), overrideAccess: true });
-await flexicms.update({ collection: 'posts', id: String(second.id), data: { deletedAt: null }, overrideAccess: true });
+await assert.rejects(
+	() => flexicms.update({ collection: 'posts', id: String(second.id), data: { deletedAt: null }, overrideAccess: true }),
+	/not found|no encontrado/i,
+	'update sobre un documento en papelera es 404',
+);
 assert.deepEqual(await titles(), ['primero'], 'update con deletedAt:null no restaura el documento');
 const secondRow = await config.db.get('posts', String(second.id));
 assert.ok(secondRow?.deletedAt, 'la fila sigue en trash tras un update con deletedAt');
 
-// El resto de los campos se sigue actualizando normalmente.
-await flexicms.update({ collection: 'posts', id: String(second.id), data: { title: 'segundo editado' }, overrideAccess: true });
+// El resto de los campos se sigue actualizando cuando se pide el trashed explícito.
+await flexicms.update({
+	collection: 'posts',
+	id: String(second.id),
+	data: { title: 'segundo editado' },
+	trash: true,
+	overrideAccess: true,
+});
 assert.equal((await config.db.get('posts', String(second.id)))?.title, 'segundo editado');
+assert.ok((await config.db.get('posts', String(second.id)))?.deletedAt, 'editar un trashed no lo restaura');
 
 await flexicms.restore({ collection: 'posts', id: String(second.id), overrideAccess: true });
 
@@ -200,5 +221,65 @@ await assert.rejects(
 const note = await flexicms.create({ collection: 'notes', data: { title: 'nota' }, overrideAccess: true });
 await flexicms.delete({ collection: 'notes', id: String(note.id), overrideAccess: true });
 assert.equal(await config.db.get('notes', String(note.id)), null, 'sin trash:true el borrado es definitivo');
+
+// --- S15: findByID / update no alcanzan documentos en papelera ----------------
+const article = await flexicms.create({ collection: 'articles', data: { title: 'articulo' }, overrideAccess: true });
+assert.equal((await flexicms.findByID({ collection: 'articles', id: String(article.id), overrideAccess: true }))?.id, article.id);
+await flexicms.delete({ collection: 'articles', id: String(article.id), overrideAccess: true });
+await assert.rejects(
+	() => flexicms.findByID({ collection: 'articles', id: String(article.id), overrideAccess: true }),
+	/not found|no encontrado/i,
+	'findByID de un documento en papelera es 404',
+);
+assert.equal(
+	(await flexicms.findByID({ collection: 'articles', id: String(article.id), trash: true, overrideAccess: true }))?.id,
+	article.id,
+	'findByID con trash:true devuelve el documento en papelera',
+);
+await assert.rejects(
+	() => flexicms.update({ collection: 'articles', id: String(article.id), data: { title: 'x' }, overrideAccess: true }),
+	/not found|no encontrado/i,
+	'update de un documento en papelera es 404',
+);
+await flexicms.update({ collection: 'articles', id: String(article.id), data: { title: 'editado en trash' }, trash: true, overrideAccess: true });
+assert.equal((await config.db.get('articles', String(article.id)))?.title, 'editado en trash', 'update con trash:true sí edita un trashed');
+
+// updateMany no alcanza documentos en papelera por defecto.
+const liveArticle = await flexicms.create({ collection: 'articles', data: { title: 'vivo' }, overrideAccess: true });
+const bulk = await flexicms.update({ collection: 'articles', where: {}, data: { title: 'masivo' }, overrideAccess: true });
+assert.ok('docs' in bulk, 'update por where devuelve docs/errors');
+const bulkDocs = ((bulk as { docs?: unknown[] }).docs ?? []);
+assert.equal(bulkDocs.length, 1, 'el update masivo solo toca documentos vivos');
+assert.equal((await config.db.get('articles', String(article.id)))?.title, 'editado en trash');
+assert.equal((await config.db.get('articles', String(liveArticle.id)))?.title, 'masivo');
+
+// --- S20: versiones de un documento en papelera -------------------------------
+const visibleHistory = await flexicms.findVersions({ collection: 'articles', trash: true, where: { parent: { equals: String(article.id) } }, overrideAccess: true });
+assert.ok(visibleHistory.totalDocs > 0, 'findVersions con trash:true ve el historial de un trashed');
+const hiddenHistory = await flexicms.findVersions({ collection: 'articles', where: { parent: { equals: String(article.id) } }, overrideAccess: true });
+assert.equal(hiddenHistory.totalDocs, 0, 'findVersions sin trash omite las versiones de un trashed');
+
+const versionId = String(visibleHistory.docs[0]?.id ?? '');
+assert.ok(versionId, 'hay una versión para probar');
+await assert.rejects(
+	() => flexicms.findVersionByID({ collection: 'articles', id: versionId, overrideAccess: true }),
+	/not found|no encontrado/i,
+	'findVersionByID sin trash no devuelve la versión de un trashed',
+);
+assert.ok(
+	await flexicms.findVersionByID({ collection: 'articles', id: versionId, trash: true, overrideAccess: true }),
+	'findVersionByID con trash:true sí la devuelve',
+);
+await assert.rejects(
+	() => flexicms.restoreVersion({ collection: 'articles', id: versionId, overrideAccess: true }),
+	/papelera/i,
+	'restaurar una versión de un documento en papelera falla explícito (S20)',
+);
+
+await flexicms.restore({ collection: 'articles', id: String(article.id), overrideAccess: true });
+const restoredVersion = await flexicms.restoreVersion({ collection: 'articles', id: versionId, overrideAccess: true });
+assert.ok(!('docs' in restoredVersion), 'restoreVersion devuelve un documento');
+assert.equal(restoredVersion.id, article.id, 'restaurar la versión escribe sobre el documento padre');
+assert.equal((await flexicms.findByID({ collection: 'articles', id: String(article.id), overrideAccess: true }))?.id, article.id);
 
 console.log('Trash core checks passed');

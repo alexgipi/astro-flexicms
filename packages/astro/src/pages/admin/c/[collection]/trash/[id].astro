@@ -234,6 +234,10 @@ if (coll && id) {
                 try {
                     const history = await getFlexicms().findVersions({
                         collection: coll.slug,
+                        // El historial de un documento en papelera se ve igual
+                        // desde su vista (S20), así que se piden las versiones
+                        // de padres trashed explícitamente.
+                        trash: true,
                         where: { parent: { equals: String(id) } },
                         limit: 1000,
                         sort: [

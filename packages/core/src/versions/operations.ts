@@ -7,6 +7,7 @@ import { stripFieldAccess } from '../access/fields';
 import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
 import { APIError, forbiddenError, notFoundError } from '../local-api/errors';
 import { versionsTableName } from './store';
+import { isTrashed } from '../trash';
 import type { FlexiCms } from '../local-api/types';
 import type {
 	Document,
@@ -108,7 +109,14 @@ async function findVersions(
 ): Promise<FindVersionsResult> {
 	ensureVersions(owner);
 	const access = await versionsAccess(flexicms, owner, options.user, options.overrideAccess, options.context);
-	const where = access === true ? options.where : mergeWhere(options.where, access);
+	let where = access === true ? options.where : mergeWhere(options.where, access);
+	// Trash (S15/S20): por defecto las versiones de un documento en papelera no
+	// aparecen; `trash: true` las incluye. La vista de papelera del Admin las pide
+	// explícitamente para poder mostrar el historial completo.
+	if (scope === 'collection' && (owner as Collection).trash && (options as FindVersionsOptions).trash !== true) {
+		const trashedParents = await trashedParentIDs(flexicms, owner as Collection);
+		if (trashedParents.length > 0) where = mergeWhere(where, { parent: { not_in: trashedParents } });
+	}
 	const limit = options.limit ?? DEFAULT_LIMIT;
 	if (!Number.isSafeInteger(limit) || limit <= 0) throw new APIError('limit debe ser un entero > 0', 400);
 	const page = options.page ?? 1;
@@ -139,7 +147,30 @@ async function findVersionByID(
 	const where = access === true ? { id: { equals: options.id } } : mergeWhere({ id: { equals: options.id } }, access);
 	const [row] = await flexicms.config.db.list(table, { where, limit: 1 });
 	if (!row) throw notFoundError();
+	if (scope === 'collection' && (owner as Collection).trash && (options as FindVersionByIDOptions).trash !== true) {
+		if (isTrashed(await parentDoc(flexicms, owner as Collection, row))) throw notFoundError();
+	}
 	return presentVersion(flexicms, owner, row, options, scope);
+}
+
+/** Documento padre de una fila de versión, o `null` si ya no existe. */
+async function parentDoc(
+	flexicms: FlexiCms,
+	owner: Collection,
+	row: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+	const parent = row.parent;
+	if (typeof parent !== 'string' && typeof parent !== 'number') return null;
+	return flexicms.config.db.get(owner.slug, parent);
+}
+
+/** IDs de los documentos de la colección que están en papelera. */
+async function trashedParentIDs(flexicms: FlexiCms, owner: Collection): Promise<(string | number)[]> {
+	const rows = await flexicms.config.db.list(owner.slug, {
+		where: { deletedAt: { exists: true } },
+		limit: 0,
+	});
+	return rows.map((row) => row.id as string | number);
 }
 
 function restoreData(owner: Collection | Global, snapshot: Document): Document {
@@ -179,6 +210,14 @@ export async function restoreVersionOperation(flexicms: FlexiCms, options: Resto
 	const row = await loadVersionForRestore(flexicms, owner, 'collection', options);
 	const parent = row.parent;
 	if (typeof parent !== 'string' && typeof parent !== 'number') throw new APIError('La versión no tiene parent válido', 500);
+	// S20: un documento en papelera no puede recibir la restauración de una
+	// versión mientras no se lo restaure a él primero.
+	if (owner.trash && isTrashed(await flexicms.config.db.get(owner.slug, parent))) {
+		throw new APIError(
+			'No puedes restaurar una versión de un documento que está en la papelera. Restaura el documento primero.',
+			400,
+		);
+	}
 	const restored = await flexicms.update({
 		collection: owner.slug,
 		id: parent,

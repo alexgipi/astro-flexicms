@@ -5,6 +5,7 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { jsonError } from '@flexicms/core/api/errors';
 import { parseSortParam } from '@flexicms/core/parse-sort';
+import { parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 import { parseWhere } from '@flexicms/core/parse-where';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { DEFAULT_LIMIT } from '@flexicms/core/pagination';
@@ -35,10 +36,13 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	const sortRaw = url.searchParams.getAll('sort').map((item) => item.trim()).filter(Boolean);
 	const sort = sortRaw.length ? parseSortParam(sortRaw) : undefined;
 	if (sort && 'error' in sort) return jsonError(sort.error, 400);
+	const trash = parseBooleanQueryParam(url.searchParams, 'trash');
+	if ('error' in trash) return jsonError(trash.error, 400);
 	const context = createHookContext();
 	try {
 		const result = await getFlexicms().findVersions({
 			collection: slug,
+			trash: trash.value,
 			where: where.where,
 			...(sort && 'sort' in sort ? { sort: sort.sort } : {}),
 			limit,

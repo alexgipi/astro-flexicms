@@ -91,6 +91,8 @@ export interface VersionDocument extends Document {
 
 export interface FindVersionsOptions extends CommonOperationOptions, ReadOperationOptions {
 	collection: string;
+	/** `true` incluye las versiones de documentos que están en papelera. */
+	trash?: boolean;
 	where?: Where;
 	sort?: SortKey[];
 	limit?: number;
@@ -105,6 +107,8 @@ export interface FindVersionsResult extends PaginationMeta {
 export interface FindVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions {
 	collection: string;
 	id: string;
+	/** `true` permite leer una versión cuyo documento está en papelera. */
+	trash?: boolean;
 }
 
 export interface RestoreVersionOptions extends CommonOperationOptions, ReadOperationOptions {
@@ -134,6 +138,8 @@ export interface RestoreGlobalVersionOptions extends CommonOperationOptions, Rea
 export interface FindByIDOptions extends CommonOperationOptions, ReadOperationOptions {
 	collection: string;
 	id: string | number;
+	/** `true` devuelve un documento que está en papelera (parity Payload). */
+	trash?: boolean;
 	draft?: boolean;
 	/** Query options por campo `join` (fields/join R5, parity Payload). */
 	joins?: JoinsOptions;

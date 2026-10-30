@@ -16,9 +16,11 @@ export function matchesWhere(row: Record<string, unknown>, where?: Where): boole
 		}
 		const value = row[key];
 		if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
-			const filter = expected as { equals?: unknown; exists?: boolean; not_equals?: unknown };
+			const filter = expected as { equals?: unknown; exists?: boolean; not_equals?: unknown; in?: unknown[]; not_in?: unknown[] };
 			if (filter.equals !== undefined && value !== filter.equals) return false;
 			if (filter.not_equals !== undefined && value === filter.not_equals) return false;
+			if (filter.in !== undefined && !filter.in.includes(value)) return false;
+			if (filter.not_in !== undefined && filter.not_in.includes(value)) return false;
 			if (filter.exists !== undefined) {
 				// Mismo criterio que Postgres: `exists` es `IS NULL`/`IS NOT NULL`, así
 				// que `null` (p. ej. `deletedAt` tras un restore) cuenta como ausente.
