@@ -246,10 +246,10 @@ lifecycleHistory = await flexicms.findVersions({ collection: 'articles', where: 
 assert.equal(lifecycleHistory.totalDocs, 4, 'subsequent post-publish autosaves reuse the new active version');
 assert.equal(lifecycleHistory.docs.find((version) => version.autosave && version.id !== prePublishAutosave.id)?.id, postPublishAutosave.id);
 
-await assert.rejects(
-	() => flexicms.find({ collection: 'articles', draft: true }),
-	(error: unknown) => Boolean(error && typeof error === 'object' && 'status' in error && error.status === 400),
-);
+// `find` con `draft: true` es válido cuando la colección tiene Drafts: la
+// restricción del contrato (400) aplica solo a colecciones sin Drafts.
+const draftList = await flexicms.find({ collection: 'articles', draft: true });
+assert.ok('docs' in draftList, 'find con draft:true funciona en una colección con Drafts');
 await assert.rejects(
 	() => flexicms.findByID({ collection: 'posts', id: 'public-1', draft: true, overrideAccess: false, user: null }),
 	(error: unknown) => Boolean(error && typeof error === 'object' && 'status' in error && error.status === 404),

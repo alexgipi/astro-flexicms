@@ -165,13 +165,22 @@ const populateOwner = {
 		{ name: 'polyRef', type: 'relationship', relationTo: [firstTarget, secondTarget], maxDepth: 1 },
 	],
 } as unknown as Collection;
+const popConfig = {
+	name: 'relationship-populate-test',
+	db: popDb,
+	collections: [
+		populateOwner,
+		{ slug: firstTarget, fields: [{ name: 'title', type: 'text' }] },
+		{ slug: secondTarget, fields: [] },
+	],
+} as unknown as FlexiCmsConfig;
 const refs = [
 	{ id: 'owner-1', simpleRef: 'relationship-target', polyRef: { relationTo: firstTarget, value: 'relationship-target' } },
 ];
-const [readable] = await populate(populateOwner, refs, 1, {}, popDb);
+const [readable] = await populate(populateOwner, refs, 1, {}, popDb, popConfig);
 assert.deepEqual(readable?.simpleRef, { id: 'relationship-target', title: 'Readable' });
 assert.deepEqual(readable?.polyRef, { relationTo: firstTarget, value: { id: 'relationship-target', title: 'Readable' } });
-const [privateDoc] = await populate(populateOwner, refs, 1, { canRead: async () => false }, popDb);
+const [privateDoc] = await populate(populateOwner, refs, 1, { canRead: async () => false }, popDb, popConfig);
 assert.equal(privateDoc?.simpleRef, null);
 assert.equal(privateDoc?.polyRef, null);
 
