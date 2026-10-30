@@ -185,6 +185,8 @@
 	let deleteModalOpen = $state(false);
 	let deleteTargetIds = $state<string[]>([]);
 	let skipTrash = $state(false);
+	let restoring = $state(false);
+	let emptyTrashOpen = $state(false);
 
 	const visibleColumns = $derived(columnOrder.filter((c) => c.visible));
 	const canDelete = $derived(canTrash || canDeletePermanently);
@@ -305,6 +307,12 @@
 			const params = new URLSearchParams({ page: String(page), limit: String(limit) });
 			if (searchTerm !== '') params.set('search', searchTerm);
 			if (draftsEnabled) params.set('draft', 'true');
+			// La vista Trash tiene que conservar su filtro en cada recarga (S10):
+			// sin esto, paginar/buscar/ordenar/borrar muestra documentos vivos.
+			if (trashView) {
+				params.set('trash', 'true');
+				params.set('where[deletedAt][exists]', 'true');
+			}
 			if (typeof window !== 'undefined') {
 				for (const sort of new URL(window.location.href).searchParams.getAll('sort')) params.append('sort', sort);
 			}
@@ -539,6 +547,72 @@
 		openDeleteModal([...ids]);
 	}
 
+	/** Bulk Restore de la vista Trash (S11): una llamada `restore` por documento. */
+	async function restoreSelected() {
+		const ids = [...selectedIds];
+		if (ids.length === 0 || restoring) return;
+		restoring = true;
+		let restored = 0;
+		const errors: string[] = [];
+		try {
+			for (const id of ids) {
+				try {
+					const res = await fetch(`/api/${slug}/${encodeURIComponent(id)}`, {
+						method: 'PATCH',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ restore: true }),
+					});
+					if (!res.ok) {
+						const data = await res.json().catch(() => null);
+						errors.push(`${id}: ${data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`}`);
+						continue;
+					}
+					restored += 1;
+				} catch (e) {
+					errors.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
+				}
+			}
+		} finally {
+			restoring = false;
+			selectedIds = [];
+			if (restored > 0) {
+				toast.success(restored === 1 ? 'Documento restaurado.' : `${restored} documentos restaurados.`);
+			}
+			if (errors.length > 0) toast.error(errors.join('; '));
+			await load();
+		}
+	}
+
+	function emptyTrash() {
+		emptyTrashOpen = true;
+	}
+
+	async function confirmEmptyTrash() {
+		emptyTrashOpen = false;
+		try {
+			const res = await fetch(`/api/${slug}?where[deletedAt][exists]=true`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ trash: false }),
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => null);
+				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
+			}
+			const data = (await res.json()) as { docs?: unknown[]; errors?: string[] };
+			const deletedCount = data.docs?.length ?? 0;
+			selectedIds = [];
+			if (deletedCount > 0) {
+				toast.success(deletedCount === 1 ? 'Documento eliminado definitivamente.' : `${deletedCount} documentos eliminados definitivamente.`);
+			}
+			if (data.errors?.length) toast.error(data.errors.join('; '));
+			else if (deletedCount === 0) toast.info('La papelera ya estaba vacía.');
+			await load();
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		}
+	}
+
 	function isSelected(id: unknown): boolean {
 		return id !== undefined && selectedIds.includes(String(id));
 	}
@@ -692,6 +766,9 @@
 				{#if trashView}
 					<a class="admin-collection-header-action" href={`/admin/c/${slug}`}>All {label}</a>
 					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">Trash</button>
+					{#if canDeletePermanently}
+						<button class="admin-collection-header-action admin-collection-header-action--danger" type="button" onclick={emptyTrash}>Empty Trash</button>
+					{/if}
 				{:else}
 					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">All {label}</button>
 					<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>Trash</a>
@@ -769,8 +846,13 @@
 
 	{#if selectedIds.length > 0 && canDelete}
 		<div class="admin-collection-toolbar">
+			{#if trashView && canTrash}
+				<button class="admin-collection-restore-batch" type="button" onclick={restoreSelected} disabled={restoring}>
+					{restoring ? 'Restaurando…' : `Restaurar seleccionados (${selectedIds.length})`}
+				</button>
+			{/if}
 			<button class="admin-collection-delete-batch" type="button" onclick={deleteSelected}>
-				Eliminar seleccionados ({selectedIds.length})
+				{trashView ? `Eliminar definitivamente (${selectedIds.length})` : `Eliminar seleccionados (${selectedIds.length})`}
 			</button>
 		</div>
 	{/if}
@@ -1016,6 +1098,13 @@
 		bind:checked={skipTrash}
 		onCancel={() => (deleteModalOpen = false)}
 		onConfirm={confirmDelete}
+	/>
+	<ConfirmModal
+		open={emptyTrashOpen}
+		title="Confirm empty trash"
+		message={`You are about to permanently delete ${totalDocs} ${label} from the trash. This cannot be undone.`}
+		onCancel={() => (emptyTrashOpen = false)}
+		onConfirm={confirmEmptyTrash}
 	/>
 </section>
 
@@ -1295,6 +1384,21 @@
 		display: flex;
 		gap: var(--admin-space-2);
 		margin-block-end: var(--admin-space-2);
+	}
+	.admin-collection-restore-batch {
+		padding: var(--admin-space-1) var(--admin-space-3);
+		border: 1px solid var(--admin-border);
+		border-radius: var(--admin-radius-sm);
+		background: var(--admin-bg);
+		color: var(--admin-fg);
+		cursor: pointer;
+	}
+	.admin-collection-restore-batch:disabled {
+		opacity: 0.6;
+		cursor: default;
+	}
+	.admin-collection-header-action--danger {
+		color: #b91c1c;
 	}
 	.admin-collection-delete-batch {
 		padding: var(--admin-space-1) var(--admin-space-3);

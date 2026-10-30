@@ -186,3 +186,77 @@ assert.ok(
 );
 
 console.log('Trash Admin delete-permission checks passed');
+
+// ---------------------------------------------------------------------------
+// Vista Trash correcta: filtro persistente, guard del doc vivo y bulk actions
+// (S10, S11, S12, S14).
+// ---------------------------------------------------------------------------
+assert.ok(
+  collectionView.includes("params.set('where[deletedAt][exists]', 'true');"),
+  'la vista Trash conserva el filtro deletedAt al recargar (S10)',
+);
+assert.ok(
+  collectionView.includes("params.set('trash', 'true');"),
+  'la vista Trash pide trash=true en cada recarga (S10)',
+);
+assert.ok(
+  collectionView.includes('async function restoreSelected()') &&
+    collectionView.includes('body: JSON.stringify({ restore: true }),'),
+  'el bulk Restore llama a la operación restore por documento (S11)',
+);
+assert.ok(
+  collectionView.includes('async function confirmEmptyTrash()') &&
+    collectionView.includes('where[deletedAt][exists]=true'),
+  'Empty Trash borra definitivamente todos los trashed (S11)',
+);
+assert.ok(
+  collectionView.includes('Eliminar definitivamente (${selectedIds.length})'),
+  'el bulk delete de la vista Trash es definitivo, no otro soft delete (S11)',
+);
+
+const trashPage = readFileSync(
+  './packages/astro/src/pages/admin/c/[collection]/trash/index.astro',
+  'utf8',
+);
+assert.ok(
+  trashPage.includes('if (coll && !coll.trash)') && trashPage.includes('Astro.redirect'),
+  'la vista Trash de una colección sin trash redirige al listado',
+);
+
+assert.ok(
+  trashDocPage.includes('import { isTrashed } from "@flexicms/core/admin/trash";'),
+  'la vista de un documento trashed conoce isTrashed',
+);
+assert.ok(
+  trashDocPage.includes('if (doc && !isTrashed(doc)) {'),
+  'un documento vivo no se abre en la vista de papelera (S14)',
+);
+assert.ok(
+  trashDocPage.indexOf('if (doc && !isTrashed(doc)) {') <
+    trashDocPage.indexOf('meta = await buildFormMeta('),
+  'el guard corre antes de construir el form',
+);
+assert.ok(
+  trashDocPage.includes('if (coll && !coll.trash)'),
+  'la vista de documento trashed de una colección sin trash redirige',
+);
+
+// Read-only real del form trashed (S12).
+assert.ok(
+  docForm.includes('<fieldset class="admin-docform-readonly" disabled={trashed}>'),
+  'los campos del documento trashed quedan disabled (S12)',
+);
+assert.ok(
+  docForm.includes('if (trashed) return;'),
+  'el submit del form trashed no guarda (S12)',
+);
+assert.ok(
+  docForm.includes('mode === "edit" && !trashed && draftsEnabled && autosaveOptions.enabled'),
+  'el autosave no corre en un documento trashed (S12)',
+);
+assert.ok(
+  docForm.indexOf('if (trashed) return;') < docForm.indexOf('save();\n        }}'),
+  'el guard del submit precede al save',
+);
+
+console.log('Trash Admin view checks passed');

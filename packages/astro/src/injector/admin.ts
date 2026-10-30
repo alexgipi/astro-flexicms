@@ -16,6 +16,8 @@ export function injectAdminRoutes(injectRoute: InjectRoute) {
 
   r('/admin/c/[collection]', '../pages/admin/c/[collection].astro');
   r('/admin/c/[collection]/create', '../pages/admin/c/[collection]/create.astro');
+  r('/admin/c/[collection]/trash', '../pages/admin/c/[collection]/trash/index.astro');
+  r('/admin/c/[collection]/trash/[id]', '../pages/admin/c/[collection]/trash/[id].astro');
   r('/admin/c/[collection]/[id]', '../pages/admin/c/[collection]/[id].astro');
   r('/admin/c/[collection]/[id]/versions', '../pages/admin/c/[collection]/[id]/versions.astro');
   r('/admin/c/[collection]/[id]/versions/[versionId]', '../pages/admin/c/[collection]/[id]/versions/[versionId].astro');
