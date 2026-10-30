@@ -155,7 +155,7 @@ export interface ListCollectionResult extends PaginationMeta {
 
 export async function listCollection(
 	collection: Collection,
-	options: { page?: number; limit?: number; search?: string; where?: Where; sort?: SortKey[]; clampPage?: boolean; draft?: boolean } = {},
+	options: { page?: number; limit?: number; search?: string; where?: Where; sort?: SortKey[]; clampPage?: boolean; draft?: boolean; trash?: boolean } = {},
 ): Promise<ListCollectionResult> {
 	const page = options.page ?? 1;
 	const limit = options.limit ?? DEFAULT_LIMIT;
@@ -165,6 +165,10 @@ export async function listCollection(
 
 	const readDrafts = options.draft === true && draftsEnabled(collection, 'collection');
 	let where = options.where;
+	if (collection.trash && options.trash !== true) {
+		const trashFilter = { deletedAt: { exists: false } };
+		where = where && Object.keys(where).length > 0 ? { and: [where, trashFilter] } : trashFilter;
+	}
 	const searchRaw = options.search;
 	const draftSearchTerm = readDrafts && searchRaw !== undefined && searchRaw.trim() !== ''
 		? searchRaw.trim().slice(0, SEARCH_TERM_MAX)
@@ -246,9 +250,12 @@ export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
 	const db = config.db;
 	for (const collection of config.collections) {
 		const uploadCollection = injectUploadFields(collection);
+		const withTrash = collection.trash
+			? { ...uploadCollection, fields: [...uploadCollection.fields, { name: 'deletedAt', type: 'date' } as any] }
+			: uploadCollection;
 		const fields = schemaFields(
 			injectOrderFields(injectDraftStatusField(
-				{ ...uploadCollection, fields: injectSlugFields(uploadCollection) },
+				{ ...withTrash, fields: injectSlugFields(withTrash) },
 				'collection',
 			), config).fields,
 		);

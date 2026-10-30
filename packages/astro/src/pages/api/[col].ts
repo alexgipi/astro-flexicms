@@ -165,6 +165,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			depth: parsed.depth,
 			search,
 			draft: draft.value,
+			trash: url.searchParams.get('trash') === 'true',
 			overrideAccess: false,
 			user: locals.user,
 			req: request,
@@ -312,6 +313,19 @@ export const DELETE: APIRoute = async ({ params, url, request, locals }) => {
 
 	const parsedWhere = parseWhere(url.searchParams);
 	if ('error' in parsedWhere) return jsonError(parsedWhere.error, 400);
+	let trash: boolean | undefined;
+	if ((request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
+		let body: unknown;
+		try {
+			body = await request.json();
+		} catch {
+			return jsonError('Invalid JSON body', 400);
+		}
+		if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonError('El body debe ser un objeto JSON', 400);
+		const requestedTrash = (body as Record<string, unknown>).trash;
+		if (requestedTrash !== undefined && typeof requestedTrash !== 'boolean') return jsonError('trash debe ser boolean', 400);
+		trash = requestedTrash as boolean | undefined;
+	}
 
 	const hookContext = createHookContext();
 	try {
@@ -319,6 +333,7 @@ export const DELETE: APIRoute = async ({ params, url, request, locals }) => {
 		const result = await flexicms.delete({
 			collection: col,
 			where: parsedWhere.where,
+			trash,
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

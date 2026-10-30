@@ -192,6 +192,16 @@
       "import": "./src/admin/sortable.ts",
       "default": "./src/admin/sortable.ts"
     },
+    "./trash": {
+      "types": "./src/trash.ts",
+      "import": "./src/trash.ts",
+      "default": "./src/trash.ts"
+    },
+    "./admin/trash": {
+      "types": "./src/admin/trash.ts",
+      "import": "./src/admin/trash.ts",
+      "default": "./src/admin/trash.ts"
+    },
     "./admin/ui-html": {
       "types": "./src/admin/ui-html.ts",
       "import": "./src/admin/ui-html.ts",

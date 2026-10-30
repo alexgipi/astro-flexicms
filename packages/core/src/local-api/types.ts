@@ -48,6 +48,7 @@ export type JoinsOptions = false | Record<string, JoinQueryOptions>;
 
 export interface FindOptions extends CommonOperationOptions, ReadOperationOptions {
 	collection: string;
+	trash?: boolean;
 	draft?: boolean;
 	where?: Where;
 	sort?: SortKey[];
@@ -193,6 +194,8 @@ export interface CreateOptions extends CommonOperationOptions {
 
 export interface UpdateOptions extends CommonOperationOptions {
 	collection: string;
+	/** `true` permite actualizar un documento que está en papelera (parity Payload). */
+	trash?: boolean;
 	draft?: boolean;
 	autosave?: boolean;
 	/** Internal monotonic revision for REST/Admin autosaves; older requests cannot overwrite newer snapshots. */
@@ -209,6 +212,23 @@ export interface DeleteOptions extends CommonOperationOptions {
 	collection: string;
 	id?: string | number;
 	where?: Where;
+	/**
+	 * Default (ausente): soft delete cuando la colección tiene `trash: true`.
+	 * `false`: borrado definitivo. `true`: fuerza el soft delete.
+	 */
+	trash?: boolean;
+}
+
+/**
+ * `restore` — saca un documento de la papelera limpiando `deletedAt`. Corre el
+ * pipeline completo de update (hooks, validación, versión) con el access
+ * `delete` ya resuelto, igual que el resto de las acciones de trash.
+ */
+export interface RestoreOptions extends CommonOperationOptions, ReadOperationOptions {
+	collection: string;
+	id: string | number;
+	/** `true` deja el documento publicado al restaurarlo. */
+	restoreAsPublished?: boolean;
 }
 
 /**
@@ -334,6 +354,7 @@ export type OperationArgs = {
 	create: CreateOptions;
 	update: UpdateOptions;
 	delete: DeleteOptions;
+	restore: RestoreOptions;
 	duplicate: DuplicateOptions;
 	removeUploadFile: RemoveUploadFileOptions;
 	findGlobal: FindGlobalOptions;
@@ -366,6 +387,7 @@ export interface FlexiCms {
 	create(args: CreateOptions): Promise<Document>;
 	update(args: UpdateOptions): Promise<UpdateResult>;
 	delete(args: DeleteOptions): Promise<DeleteResult>;
+	restore(args: RestoreOptions): Promise<Document>;
 	duplicate(args: DuplicateOptions): Promise<Document>;
 	removeUploadFile(args: RemoveUploadFileOptions): Promise<Document>;
 	findGlobal(args: FindGlobalOptions): Promise<Document>;

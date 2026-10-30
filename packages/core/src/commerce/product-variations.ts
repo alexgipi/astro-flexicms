@@ -237,8 +237,9 @@ export async function preventDeleteVariantOption(args: CollectionHookArgs): Prom
 	}
 }
 
-/** Prevent orphaning variants when their product is removed. */
+/** Prevent orphaning variants only when their product is permanently removed. */
 export async function preventDeleteProductWithVariants(args: CollectionHookArgs): Promise<void> {
+	if (args.args?.trash === true) return;
 	const productID = relationshipID(args.id ?? args.doc?.id);
 	if (!productID) return;
 	const variants = await findAll(args, 'variants', { product: { equals: productID } });

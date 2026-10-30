@@ -97,6 +97,8 @@ export function buildPatch(collection: Collection | Global, body: Record<string,
 		if (body[field.name] === undefined) continue;
 		data[field.name] = castField(field, body[field.name] as FieldValue);
 	}
+	// `deletedAt` no se escribe desde el body público: trashear y restaurar son
+	// operaciones (`delete` / `restore`) con su propio access y hooks (S18).
 	return data;
 }
 
