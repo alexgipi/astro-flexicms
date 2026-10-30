@@ -5,7 +5,6 @@ import type { ValidateContext } from '@flexicms/core/flexi/types';
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 import { rehydrateFieldFunction, serializeFieldFunction } from '@flexicms/core/flexi/field-functions';
 import { createFlexicms, ValidationError } from '@flexicms/core/local-api';
-import { setFlexicmsConfig } from '@flexicms/core/collections';
 import { composeVariantTitle, loadVariantOptionGroups } from '@flexicms/core/commerce/variant-option-groups';
 import { seedJewelryProducts } from '@flexicms/core/commerce/seed-jewelry-products';
 import { MemoryDatabase } from './lib/memory-db';
@@ -70,7 +69,6 @@ const config: FlexiCmsConfig = {
 	collections: [media, productCategories, products, variantTypes, variantOptions, variants],
 };
 assert.deepEqual(validateConfig(config), []);
-setFlexicmsConfig(config);
 
 const flexicms = createFlexicms(config);
 const color = await flexicms.create({ collection: 'variantTypes', data: { label: 'Color', name: 'color', displayAs: 'swatches' } });
