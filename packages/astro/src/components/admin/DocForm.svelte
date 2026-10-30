@@ -281,7 +281,7 @@
     });
 
     $effect(() => {
-        const enabled = mode === "edit" && draftsEnabled && autosaveOptions.enabled && !upload;
+        const enabled = mode === "edit" && !trashed && draftsEnabled && autosaveOptions.enabled && !upload;
         const fingerprint = autosaveFingerprint(toBody());
         if (!shouldScheduleAutosave({
             enabled,
@@ -956,6 +956,9 @@
         class:creatingInitialDraft={creatingInitialDraft}
         onsubmit={(e) => {
             e.preventDefault();
+            // Un documento en papelera es read-only (S12): Enter en un campo no
+            // debe guardar nada.
+            if (trashed) return;
             save();
         }}
     >
@@ -1222,13 +1225,14 @@
             {/if}
         {/snippet}
 
+        <fieldset class="admin-docform-readonly" disabled={trashed}>
         <div
             class="admin-docform-fields-layout"
             class:has-sidebar={hasRenderableSidebarFields}
         >
             <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
                 {#if trashed}
-                    <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This Product is trashed and is read-only.</p></div>
+                    <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {label} is trashed and is read-only. Restore it to edit it again.</p></div>
                 {/if}
                 {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
                     {@render renderField(f)}
@@ -1245,6 +1249,7 @@
                 </aside>
             {/if}
         </div>
+        </fieldset>
 </form>
     {#if relatedDrawer}
         <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />
@@ -1267,13 +1272,22 @@
 <ConfirmModal
     open={restoreModalOpen}
     title="Confirm restoration"
-    message={`You are about to restore ${String(current?.title ?? initial?.title ?? 'this document')} as a ${restoreAsPublished ? 'published version' : 'draft'}. Are you sure?`}
-    checkboxLabel="Restore as published version"
+    message={`You are about to restore ${String(current?.title ?? initial?.title ?? 'this document')}. It will come back with the status it had before being trashed.`}
+    checkboxLabel="Mark it as published when restoring"
     bind:checked={restoreAsPublished}
     onCancel={() => (restoreModalOpen = false)}
     onConfirm={confirmRestore}
 />
 <style>
+    /* El fieldset solo aporta el `disabled` sobre los campos cuando el documento
+       está en papelera: no debe cambiar el layout ni dibujar borde propio. */
+    .admin-docform-readonly {
+        min-inline-size: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
     .admin-docform {
         height: 100%;
         display: flex;
