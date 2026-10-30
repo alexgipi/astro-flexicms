@@ -223,6 +223,16 @@ assert.ok(
   'la vista Trash de una colección sin trash redirige al listado',
 );
 
+const trashDocPage = readFileSync(
+  './packages/astro/src/pages/admin/c/[collection]/trash/[id].astro',
+  'utf8',
+);
+assert.ok(
+  trashPage.includes('canTrash={canTrash}') &&
+    trashPage.includes('canDeletePermanently={canDeletePermanently}'),
+  'la vista Trash pasa los dos permisos de borrado',
+);
+
 assert.ok(
   trashDocPage.includes('import { isTrashed } from "@flexicms/core/admin/trash";'),
   'la vista de un documento trashed conoce isTrashed',
@@ -257,6 +267,11 @@ assert.ok(
 assert.ok(
   docForm.indexOf('if (trashed) return;') < docForm.indexOf('save();\n        }}'),
   'el guard del submit precede al save',
+);
+
+assert.ok(
+  trashDocPage.includes('canTrash={canTrash}'),
+  'la vista de un documento trashed distingue Restore de Permanently Delete',
 );
 
 console.log('Trash Admin view checks passed');
