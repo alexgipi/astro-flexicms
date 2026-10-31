@@ -77,7 +77,7 @@ Requires moving `scripts/lib/memory-db.ts` and `scripts/lib/upload-conformance.t
 - T2 — S2 — Wave 1 migration (pure/structural core checks) — done — commit pending
 - T3 — S3 — Wave 2 migration (MemoryDatabase-based) — done
 - T4 — S4 — Wave 3 kept at root (consumer-config hermetic); documented in docs/testing.md — done
-- T5 — S5 — Update `docs/testing.md` ownership tables + commands
+- T5 — S5 — Update `docs/testing.md` ownership tables + commands — done
 
 ## Log
 
