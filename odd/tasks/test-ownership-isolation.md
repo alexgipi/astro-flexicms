@@ -38,11 +38,11 @@ Use minimal fictional configs and test adapters/fixtures owned by a package for 
 
 ## Tasks
 
-- T1 — S1–S4 — Inventory scripts, test imports, runtime dependencies and command coverage; record the ownership map — done — commit: pending
+- T1 — S1–S4 — Inventory scripts, test imports, runtime dependencies and command coverage; record the ownership map — done — commit: `5d627b8`
 - T2 — S1–S4 — Add package-owned test suites for the isolated core and Astro behavior; retain and cover consumer entry points — done — commits: `dc7ed1e` (core), `d693529` (Astro)
 - T3 — S1–S4 — Original separate Astro-suite task, superseded by combined package-suite task T2 — dropped
-- T4 — S1–S4 — Keep consumer/cross-package tests in their appropriate home and remove package-test reliance on the consumer config — done — commit: pending
-- T5 — S1–S4 — Align root/workspace test commands and docs with the resulting test ownership; run applicable checks — done — commit: pending
+- T4 — S1–S4 — Keep consumer/cross-package tests in their appropriate home and remove package-test reliance on the consumer config — done — commit: `5d627b8`
+- T5 — S1–S4 — Align root/workspace test commands and docs with the resulting test ownership; run applicable checks — done — commit: `5d627b8`
 
 ## Log
 
@@ -50,4 +50,4 @@ Use minimal fictional configs and test adapters/fixtures owned by a package for 
 - L2 — Moved six hermetic core tests and two Astro SSR checks into their owning packages, retaining root command names via package aliases. `@flexicms/core` tests, `@flexicms/astro` tests, the root SSR suite, and the core root aliases passed. A combined Git diff/check-status/stat command timed out at 10 seconds and was not retried.
 - L3 — Owner authorized splitting the unpushed initial combined commit by package. Replacement commits: `dc7ed1e` (core, 21 authored changed lines) and `d693529` (Astro, 30 authored changed lines). No remote history was affected.
 - L4 — Replaced unnecessary consumer-config dependencies with synthetic configs in the generic Admin sidebar, fields option 2, and upload-field checks. Extracted the application-specific `pages` assertions into a dedicated consumer-config smoke script. Baseline and post-change commands passed.
-- L5 — Added `test:packages` and `docs/testing.md`; wired the consumer-config smoke into `test:fields:option2`. Package aggregate, core aliases, SSR alias, and all affected fixture/config tests passed. The full root `pnpm test` was not run because it includes live app/server checks. The earlier Git diff/check-status/stat command timeout remains the only failed/unavailable check.
+- L5 — Commit `5d627b8` adds `test:packages`, documents test ownership/commands, and wires the consumer-config smoke into `test:fields:option2`. Package aggregate, core aliases, SSR alias, and all affected fixture/config tests passed. The full root `pnpm test` was not run because it includes live app/server checks. The earlier Git diff/check-status/stat command timeout remains the only failed/unavailable check.
