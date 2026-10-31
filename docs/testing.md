@@ -36,3 +36,10 @@ refactoring them to a fictional config.
 - `scripts/versions-config-test.ts`
 - `scripts/join-create-prefill-test.ts`, `scripts/product-variations-test.ts`,
   `scripts/product-variations-migration-test.ts`
+
+
+## App-level tests
+
+FlexiCMS ships no application-specific tests. Checks that depended on this
+demo app's collections (`product-variations-*`, `join-create-prefill`,
+`seed-jewelry-products`) were removed; application authors own those.
