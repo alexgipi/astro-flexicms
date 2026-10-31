@@ -509,6 +509,7 @@
 					const data = await res.json().catch(() => null);
 					throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 				}
+				selectedIds = selectedIds.filter((x) => x !== ids[0]);
 				toast.success('Documento eliminado.');
 				await load();
 			} catch (e) {
