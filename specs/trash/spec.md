@@ -41,7 +41,7 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 ### R4 — Restore
 
 - **R4.1** `flexicms.restore({ collection, id })` limpia `deletedAt` y devuelve el documento restaurado.
-- **R4.2** Restore corre el pipeline de update: `beforeChange`/`afterChange`, hooks de campo, validación y snapshot de versión.
+- **R4.2** Restore corre el pipeline de update: `beforeChange`/`afterChange`, hooks de campo y snapshot de versión. **No valida campos requeridos** (decisión 2026-02): el documento vuelve de la papelera tal como estaba, igual que un draft se guarda con requeridos vacíos; el doc restaurado con requeridos incompletos se corrige editándolo.
 - **R4.3** Restore no cambia `_status`: el documento vuelve con el estado que tenía. `restoreAsPublished: true` lo deja publicado.
 - **R4.4** Restore en una colección sin `trash`, o sobre un documento vivo, falla con 400 explícito.
 - **R4.5** REST: `PATCH /api/{col}/{id}` con `{"restore": true}` delega en `flexicms.restore`.

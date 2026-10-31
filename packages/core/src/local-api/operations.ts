@@ -1712,7 +1712,9 @@ async function updateByIdOperation(
 		operation: 'update',
 		req: options.req,
 		id,
-		skipRequired: draftMode.isDraft && patchData._status !== 'published' && !draftMode.validate,
+		// `restore` no valida campos requeridos: el doc vuelve de la papelera tal
+		// como estaba, igual que un draft se guarda con requeridos vacíos.
+		skipRequired: restore || (draftMode.isDraft && patchData._status !== 'published' && !draftMode.validate),
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
