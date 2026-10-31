@@ -313,10 +313,37 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		enabled: versionsConfig.drafts.autosave.enabled && !target.upload,
 	};
 	const targetReq = buildAccessRequest(target, user, flexicmsConfig, context, flexicms);
+	// Draft-primero (parity Create New): con drafts habilitados, abrir el drawer
+	// de creación crea el draft directamente (con el prefill del Join) y abre
+	// el editor; si la creación falla por validación, cae al create-form.
+	let operationMode: 'create' | 'edit' = input.action;
+	let operationTargetId = input.targetId;
+	if (input.action === 'create' && draftsEnabled && !target.upload) {
+		const createAccess = await resolveAccess({ owner: target, operation: 'create', req: targetReq });
+		if (createAccess === true) {
+			try {
+				const created = await flexicms.create({
+					collection: target.slug,
+					data: { ...(initial ?? {}), _status: 'draft' },
+					draft: true,
+					depth: 0,
+					user,
+					overrideAccess: false,
+					req: request,
+					context,
+				});
+				operationTargetId = String(created.id);
+				operationMode = 'edit';
+			} catch {
+				// La creación del draft requiere más datos (validaciones del form
+				// completo): se muestra el create-form.
+			}
+		}
+	}
 	const targetMetaBase: Omit<RelatedFormResponse, 'fields' | 'initial' | 'upload' | 'isAuth' | 'verifyEnabled'> = {
 		slug: target.slug,
 		label: target.label,
-		mode: input.action,
+		mode: operationMode,
 		...(target.admin?.useAsTitle ? { useAsTitle: target.admin.useAsTitle } : {}),
 		canSave: false,
 		canDelete: false,
@@ -331,7 +358,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	};
 
 	try {
-		if (input.action === 'create') {
+		if (operationMode === 'create') {
 			const createAccess = await resolveAccess({ owner: target, operation: 'create', req: targetReq });
 			if (createAccess !== true) return jsonError('No tienes permiso para crear en esta colección', 403);
 			let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
@@ -360,7 +387,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			return json(response);
 		}
 
-		const targetId = input.targetId as string;
+		const targetId = operationTargetId as string;
 		const persistedDoc = await flexicms.findByID({
 			collection: target.slug,
 			id: targetId,

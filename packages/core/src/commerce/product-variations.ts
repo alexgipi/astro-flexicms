@@ -250,6 +250,20 @@ export async function preventDeleteProductWithVariants(args: CollectionHookArgs)
 export async function prepareVariant(args: CollectionHookArgs): Promise<RecordValue> {
 	const data = effectiveData(args);
 	const productID = relationshipID(data.product);
+	// Un draft se guarda tal como está, con requeridos vacíos (parity Product:
+	// `validateProductVariantTypes.allowIncompleteDraft`). Sin producto o sin
+	// opciones (*o con opciones parciales que aún no cubren todos los tipos*) el
+	// hook no debe bloquear el guardado del draft: la validación completa corre
+	// al publicar.
+	const drafts = normalizeVersionsConfig(args.collection, 'collection').drafts;
+	const allowIncompleteDraft = drafts.enabled && !drafts.validate && data._status === 'draft';
+	if (allowIncompleteDraft) {
+		const fallbackOptionIDs = relationshipIDs(data.options);
+		const variantTypeIDs = productID ? relationshipIDs((await findByID(args, 'products', productID)).variantTypes) : [];
+		if (!productID || fallbackOptionIDs.length === 0 || fallbackOptionIDs.length < variantTypeIDs.length) {
+			return args.data ?? {};
+		}
+	}
 	if (!productID) fail('product', 'Selecciona el producto de esta variante.');
 	const product = await findByID(args, 'products', productID);
 

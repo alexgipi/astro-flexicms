@@ -162,9 +162,9 @@ async function main(): Promise<void> {
 		}),
 	});
 	ok(
-		'Relationship + carga create sin precrear y comunica que el target usa Drafts',
-		relationshipCreateForm.status === 200 && relationshipCreateForm.body?.mode === 'create' && relationshipCreateForm.body?.initial === null && relationshipCreateForm.body?.draftsEnabled === true,
-		JSON.stringify({ status: relationshipCreateForm.status, mode: relationshipCreateForm.body?.mode, draftsEnabled: relationshipCreateForm.body?.draftsEnabled }),
+		'Relationship create de drawer con drafts precrea el draft y abre el editor (parity Create New)',
+		relationshipCreateForm.status === 200 && relationshipCreateForm.body?.mode === 'edit' && relationshipCreateForm.body?.draftsEnabled === true && Boolean(relationshipCreateForm.body?.initial?.id ?? '') && relationshipCreateForm.body?.initial?._status === 'draft',
+		JSON.stringify({ status: relationshipCreateForm.status, mode: relationshipCreateForm.body?.mode, draftsEnabled: relationshipCreateForm.body?.draftsEnabled, id: relationshipCreateForm.body?.initial?.id, statusValue: relationshipCreateForm.body?.initial?._status }),
 	);
 	const draftProductSlug = `drawer-draft-${big(Date.now())}`;
 	const draftProduct = await http('/api/products?draft=true', {
