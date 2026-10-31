@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
-import config from '../flexicms.config';
 import { toNestedFieldMeta } from '@flexicms/core/admin/form-meta';
 import { partitionFormFieldsByPosition } from '@flexicms/core/admin/field-form';
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
@@ -14,12 +13,14 @@ import { toClientField } from '@flexicms/core/flexi/client-field';
 import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 const slug = 'admin-sidebar-test';
+const fixtureConfig: FlexiCmsConfig = {
+	name: 'admin-sidebar-test',
+	db: {} as FlexiCmsConfig['db'],
+	collections: [],
+};
 const withFields = (fields: CollectionField[]): FlexiCmsConfig => ({
-	...config,
-	collections: [
-		...(config.collections.filter((collection) => collection.slug !== slug) as Collection[]),
-		{ slug, label: 'Admin sidebar test', fields } as Collection,
-	],
+	...fixtureConfig,
+	collections: [{ slug, label: 'Admin sidebar test', fields } as Collection],
 });
 
 const fields = [
