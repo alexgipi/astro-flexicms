@@ -504,7 +504,14 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm run test:context && pnpm run test:collection-hooks && pnpm run test:field-hooks && pnpm run test:global-hooks && pnpm run test:hooks && pnpm run test:plugins",
+    "test:context": "pnpm --dir ../.. exec tsx packages/core/tests/context.test.ts",
+    "test:collection-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/collection-hooks.test.ts",
+    "test:field-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/field-hooks.test.ts",
+    "test:global-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/global-hooks.test.ts",
+    "test:hooks": "pnpm --dir ../.. exec tsx packages/core/tests/hooks-overview.test.ts",
+    "test:plugins": "pnpm --dir ../.. exec tsx packages/core/tests/plugins.test.ts"
   },
   "dependencies": {
     "@flexicms/db": "workspace:*"
