@@ -41,8 +41,22 @@ export function notFoundError(message = ERROR_MESSAGES.notFound): APIError {
  * (APIError → su status, DB → su status, 500 por defecto).
  */
 export async function handleLocalError(args: RestErrorArgs): Promise<Response> {
-	if (args.error instanceof ValidationError) {
-		return errorResponse(args.error.errors, args.error.status);
+	if (isValidationErrorInstance(args.error)) {
+		const validationError = args.error as ValidationError & APIError;
+		return errorResponse(validationError.errors, validationError.status);
 	}
 	return handleRestError(args);
+}
+
+/**
+ * Vite SSR puede evaluar el paquete en dos grafos distintos (hooks declarados en
+ * la config vs. capa REST de los endpoints): `instanceof` no cruza esa frontera
+ * y degradaría la `ValidationError` de un hook a un 500 genérico sin los
+ * mensajes por campo. Se identifica por marca (`name`) + shape (`errors`).
+ */
+function isValidationErrorInstance(error: unknown): boolean {
+	if (error instanceof ValidationError) return true;
+	return error instanceof Error
+		&& error.name === 'ValidationError'
+		&& Array.isArray((error as { errors?: unknown[] }).errors);
 }

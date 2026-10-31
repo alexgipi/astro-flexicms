@@ -40,9 +40,18 @@ function toError(error: unknown): Error {
 	return error instanceof Error ? error : new Error(String(error));
 }
 
-/** Status HTTP del error: APIError → su status; violación de BD → su status; resto 500. */
+/**
+ * Status HTTP del error: APIError → su status; APIError/ValidationError con
+ * `status` numérico cruzando grafos de Vite SSR (donde `instanceof` falla entre
+ * la config con hooks y la capa REST) → su status; violación de BD → su status;
+ * resto 500.
+ */
 function statusFromError(error: unknown): number {
 	if (error instanceof APIError) return error.status;
+	const typedStatus = (error as { status?: unknown } | null)?.status;
+	if (error instanceof Error && typeof typedStatus === 'number' && Number.isInteger(typedStatus)) {
+		return typedStatus;
+	}
 	const info = dbErrorInfo(error);
 	if (info) return info.status;
 	return 500;
