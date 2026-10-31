@@ -511,7 +511,23 @@
     "test:field-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/field-hooks.test.ts",
     "test:global-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/global-hooks.test.ts",
     "test:hooks": "pnpm --dir ../.. exec tsx packages/core/tests/hooks-overview.test.ts",
-    "test:plugins": "pnpm --dir ../.. exec tsx packages/core/tests/plugins.test.ts"
+    "test:plugins": "pnpm --dir ../.. exec tsx packages/core/tests/plugins.test.ts",
+    "test:admin-field-sidebar": "pnpm --dir ../.. exec tsx packages/core/tests/admin-field-sidebar-test.ts",
+    "test:auth-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/auth-hooks-test.ts",
+    "test:fields-option2": "pnpm --dir ../.. exec tsx packages/core/tests/fields-option2-check.ts",
+    "test:product-variations-admin": "pnpm --dir ../.. exec tsx packages/core/tests/product-variations-admin-check.ts",
+    "test:relationship-field-hydration": "pnpm --dir ../.. exec tsx packages/core/tests/relationship-field-hydration-check.ts",
+    "test:richtext-field": "pnpm --dir ../.. exec tsx packages/core/tests/richtext-field-check.ts",
+    "test:select-nested": "pnpm --dir ../.. exec tsx packages/core/tests/select-nested-check.ts",
+    "test:ssr-breadcrumb": "pnpm --dir ../.. exec tsx packages/core/tests/ssr-check-breadcrumb.ts",
+    "test:ssr-collection-view": "pnpm --dir ../.. exec tsx packages/core/tests/ssr-check-collection-view.ts",
+    "test:trash-admin": "pnpm --dir ../.. exec tsx packages/core/tests/trash-admin-check.ts",
+    "test:upload-field-component": "pnpm --dir ../.. exec tsx packages/core/tests/upload-field-component-check.ts",
+    "test:upload-field-config": "pnpm --dir ../.. exec tsx packages/core/tests/upload-field-config-check.ts",
+    "test:versions-admin": "pnpm --dir ../.. exec tsx packages/core/tests/versions-admin-test.ts",
+    "test:versions-compare": "pnpm --dir ../.. exec tsx packages/core/tests/versions-compare-test.ts",
+    "test:versions-line-diff": "pnpm --dir ../.. exec tsx packages/core/tests/versions-line-diff-test.ts",
+    "test:versions-rest": "pnpm --dir ../.. exec tsx packages/core/tests/versions-rest-test.ts"
   },
   "dependencies": {
     "@flexicms/db": "workspace:*"
