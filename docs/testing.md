@@ -21,3 +21,18 @@ Use the narrower package command when changing a package. For consumer/API check
 - **Cross-package and live integration checks** stay at the root unless they can be split cleanly by behavior. Tests requiring a server or a live adapter are not part of `test:packages`.
 
 The root aggregate is a selected consumer workflow, not an exhaustive runner for every declared `test:*` command. Run package suites with `pnpm test:packages` and invoke other scripts explicitly when their documented environment is available.
+
+
+## Consumer-config hermetic checks (intentionally at root)
+
+These checks are hermetic (no live server/DB) but depend on the consumer
+application's real `flexicms.config.ts` and `src/collections`. They stay at
+the workspace root by design; do not move them into a package without first
+refactoring them to a fictional config.
+
+- `scripts/oleada-a-check.ts`, `oleada-array-check.ts`, `oleada-blocks-check.ts`,
+  `oleada-group-check.ts`, `oleada-point-check.ts`
+- `scripts/relationship-runtime-test.ts`
+- `scripts/versions-config-test.ts`
+- `scripts/join-create-prefill-test.ts`, `scripts/product-variations-test.ts`,
+  `scripts/product-variations-migration-test.ts`
