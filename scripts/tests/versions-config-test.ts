@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 import type { DatabaseAdapter } from '@flexicms/db';
 import { ensureSchema } from '@flexicms/core/collections';
 import { mongoAdapter } from '@flexicms/db/mongo';

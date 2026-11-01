@@ -1,9 +1,10 @@
 import { MongoClient } from 'mongodb';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { pointValidatorSpec } from '@flexicms/db/mongo';
 
-import config from '../flexicms.config';
 
 /**
  * Migración de storage de campos `point` (specs/fields/point, geo-operators R5):
@@ -25,6 +26,9 @@ const isLegacyArrayPoint = (value: unknown): boolean =>
 	value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 async function main(): Promise<void> {
+	const cfgPath = path.join(process.cwd(), 'flexicms.config.ts');
+	const mod = await import(pathToFileURL(cfgPath).href);
+	const config = mod.default ?? mod;
 	const client = new MongoClient(URI);
 	await client.connect();
 	try {

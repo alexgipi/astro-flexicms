@@ -1,10 +1,14 @@
-import flexicmsConfig from '../flexicms.config';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
 import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 
 const MIGRATIONS_TABLE = '_flexicms_migrations';
 
 async function main(): Promise<void> {
+	const cfgPath = path.join(process.cwd(), 'flexicms.config.ts');
+	const mod = await import(pathToFileURL(cfgPath).href);
+	const flexicmsConfig = mod.default ?? mod;
 	const db = flexicmsConfig.db;
 	if (typeof db.migrateTimestamps !== 'function') {
 		console.log('El adaptador no soporta migrateTimestamps. Nada que hacer.');

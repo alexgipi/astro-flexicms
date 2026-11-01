@@ -504,7 +504,32 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm run test:context && pnpm run test:collection-hooks && pnpm run test:field-hooks && pnpm run test:global-hooks && pnpm run test:hooks && pnpm run test:plugins",
+    "test:context": "pnpm --dir ../.. exec tsx packages/core/tests/context.test.ts",
+    "test:collection-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/collection-hooks.test.ts",
+    "test:field-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/field-hooks.test.ts",
+    "test:global-hooks": "pnpm --dir ../.. exec tsx packages/core/tests/global-hooks.test.ts",
+    "test:hooks": "pnpm --dir ../.. exec tsx packages/core/tests/hooks-overview.test.ts",
+    "test:plugins": "pnpm --dir ../.. exec tsx packages/core/tests/plugins.test.ts",
+    "test:fields-option2": "pnpm --dir ../.. exec tsx packages/core/tests/fields-option2-check.ts",
+    "test:select-nested": "pnpm --dir ../.. exec tsx packages/core/tests/select-nested-check.ts",
+    "test:upload-field-config": "pnpm --dir ../.. exec tsx packages/core/tests/upload-field-config-check.ts",
+    "test:versions-compare": "pnpm --dir ../.. exec tsx packages/core/tests/versions-compare-test.ts",
+    "test:versions-line-diff": "pnpm --dir ../.. exec tsx packages/core/tests/versions-line-diff-test.ts",
+    "test:versions-rest": "pnpm --dir ../.. exec tsx packages/core/tests/versions-rest-test.ts",
+    "test:richtext-field-local-api": "pnpm --dir ../.. exec tsx packages/core/tests/richtext-field-local-api-test.ts",
+    "test:trash": "pnpm --dir ../.. exec tsx packages/core/tests/trash-test.ts",
+    "test:upload-field-local-api": "pnpm --dir ../.. exec tsx packages/core/tests/upload-field-local-api-test.ts",
+    "test:upload-field-runtime": "pnpm --dir ../.. exec tsx packages/core/tests/upload-field-runtime-test.ts",
+    "test:uploads-conformance": "pnpm --dir ../.. exec tsx packages/core/tests/uploads-conformance-test.ts",
+    "test:uploads-prefixes": "pnpm --dir ../.. exec tsx packages/core/tests/uploads-prefixes-test.ts",
+    "test:uploads-public-url": "pnpm --dir ../.. exec tsx packages/core/tests/uploads-public-url-test.ts",
+    "test:uploads": "pnpm --dir ../.. exec tsx packages/core/tests/uploads-test.ts",
+    "test:versions-api": "pnpm --dir ../.. exec tsx packages/core/tests/versions-api-test.ts",
+    "test:versions-drafts": "pnpm --dir ../.. exec tsx packages/core/tests/versions-drafts-test.ts",
+    "test:versions-store": "pnpm --dir ../.. exec tsx packages/core/tests/versions-store-test.ts",
+    "generate-import-map": "tsx scripts/generate-import-map.ts"
   },
   "dependencies": {
     "@flexicms/db": "workspace:*"

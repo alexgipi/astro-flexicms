@@ -10,7 +10,7 @@ import { toNestedFieldMeta } from '@flexicms/core/admin/form-meta';
 import { legacyTextArray } from './migrate-hasmany-arrays-utils';
 
 import { APIError, ValidationError, createFlexicms } from '@flexicms/core/local-api';
-import projectConfig from '../flexicms.config';
+import projectConfig from '../../flexicms.config';
 
 const firstTarget = projectConfig.collections[0]?.slug;
 const secondTarget = projectConfig.collections[1]?.slug;

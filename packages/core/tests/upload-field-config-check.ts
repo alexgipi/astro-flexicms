@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
-import config from '../flexicms.config';
 import { toClientField } from '@flexicms/core/flexi/client-field';
 import { validateConfig, validateFieldConfig } from '@flexicms/core/flexi/config-helpers';
 import { postgresColumnType } from '@flexicms/db/postgres';
 import { requiredCreateFields, type FormFieldMeta } from '@flexicms/core/admin/form-meta';
+import type { Collection, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
-const posts = config.collections.find((collection) => collection.slug === 'posts');
+const fixtureConfig: FlexiCmsConfig = {
+	name: 'upload-field-config-test',
+	db: {} as FlexiCmsConfig['db'],
+	collections: [
+		{ slug: 'posts', label: 'Posts', fields: [] } as Collection,
+		{ slug: 'media', label: 'Media', upload: true, fields: [] } as Collection,
+	],
+};
+const posts = fixtureConfig.collections.find((collection) => collection.slug === 'posts');
 assert.ok(posts, 'posts collection exists');
 
 const validUploadField = {
@@ -21,8 +29,8 @@ const validUploadField = {
 	admin: { isSortable: false },
 } as never;
 const validConfig = {
-	...config,
-	collections: config.collections.map((collection) =>
+	...fixtureConfig,
+	collections: fixtureConfig.collections.map((collection) =>
 		collection.slug === 'posts'
 			? { ...collection, fields: [...collection.fields, validUploadField] }
 			: collection,
@@ -89,8 +97,8 @@ const nestedFunctionFilter = {
 assert.equal(toClientField(nestedFunctionFilter).filterOptions, undefined);
 
 const invalidTargetsConfig = {
-	...config,
-	collections: config.collections.map((collection) =>
+	...fixtureConfig,
+	collections: fixtureConfig.collections.map((collection) =>
 		collection.slug === 'posts'
 			? {
 					...collection,

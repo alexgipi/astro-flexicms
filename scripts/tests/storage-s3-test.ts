@@ -9,8 +9,8 @@ import { s3StorageAdapter } from '@flexicms/storage-s3';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi';
 import { createFlexicms } from '@flexicms/core/local-api';
 import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
-import { MemoryDatabase } from './lib/memory-db';
-import { runUploadConformance } from './lib/upload-conformance';
+import { MemoryDatabase } from '../../packages/core/tests/lib/memory-db';
+import { runUploadConformance } from '../../packages/core/tests/lib/upload-conformance';
 
 interface MockObject {
 	body: Buffer;

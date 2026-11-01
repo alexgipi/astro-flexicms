@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import config from "../flexicms.config";
+import config from "../../flexicms.config";
 import { sanitizeFields, toClientField } from "@flexicms/core/flexi/client-field";
 import { validateConfig, validateFieldConfig } from "@flexicms/core/flexi/config-helpers";
 import { flattenContainerFields } from "@flexicms/core/layout";

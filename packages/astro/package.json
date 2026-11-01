@@ -7,9 +7,27 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": { "types": "./src/index.ts", "import": "./src/index.ts", "default": "./src/index.ts" }
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
   },
-  "scripts": { "typecheck": "tsc --noEmit" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm run test:docform && pnpm run test:globalview",
+    "test:docform": "pnpm --dir ../.. exec tsx packages/astro/tests/docform.ssr.test.ts",
+    "test:globalview": "pnpm --dir ../.. exec tsx packages/astro/tests/global-view.ssr.test.ts",
+    "test:admin-field-sidebar": "pnpm --dir ../.. exec tsx packages/astro/tests/admin-field-sidebar-test.ts",
+    "test:auth-hooks": "pnpm --dir ../.. exec tsx packages/astro/tests/auth-hooks-test.ts",
+    "test:relationship-field-hydration": "pnpm --dir ../.. exec tsx packages/astro/tests/relationship-field-hydration-check.ts",
+    "test:richtext-field": "pnpm --dir ../.. exec tsx packages/astro/tests/richtext-field-check.ts",
+    "test:ssr-breadcrumb": "pnpm --dir ../.. exec tsx packages/astro/tests/ssr-check-breadcrumb.ts",
+    "test:ssr-collection-view": "pnpm --dir ../.. exec tsx packages/astro/tests/ssr-check-collection-view.ts",
+    "test:trash-admin": "pnpm --dir ../.. exec tsx packages/astro/tests/trash-admin-check.ts",
+    "test:upload-field-component": "pnpm --dir ../.. exec tsx packages/astro/tests/upload-field-component-check.ts",
+    "test:versions-admin": "pnpm --dir ../.. exec tsx packages/astro/tests/versions-admin-test.ts"
+  },
   "dependencies": {
     "astro": "^7.3.1"
   },

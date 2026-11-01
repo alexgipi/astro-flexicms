@@ -1,4 +1,4 @@
-import config from "../flexicms.config";
+import config from "../../flexicms.config";
 import { getCollection, getDb, ensureSchema } from "@flexicms/core/collections";
 import { signToken } from "@flexicms/core/auth/jwt";
 import { normalizeAuth } from "@flexicms/core/auth/fields";

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createFlexicms } from '@flexicms/core/local-api';
 import type { Where } from '@flexicms/db';
 
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 
 /**
  * Test de queries geo (specs/queries/geo-operators): `near`, `within` e

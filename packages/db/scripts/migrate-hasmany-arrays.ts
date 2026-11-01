@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
-import flexicmsConfig from '../flexicms.config';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import type { CollectionField } from '@flexicms/core/flexi';
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { legacyTextArray } from './migrate-hasmany-arrays-utils';
@@ -33,6 +34,9 @@ const jsonbToArray = (value: unknown): string[] | number[] | null => {
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 async function main(): Promise<void> {
+	const cfgPath = path.join(process.cwd(), 'flexicms.config.ts');
+	const mod = await import(pathToFileURL(cfgPath).href);
+	const flexicmsConfig = mod.default ?? mod;
 	const pool = new Pool({ connectionString: URI });
 
 	const plans: {

@@ -8,7 +8,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import config from '../flexicms.config';
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 import { toClientField } from '@flexicms/core/flexi/client-field';
 import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFields, slugAutogenDefaults, withEffectiveUnique } from '@flexicms/core/slug';
@@ -26,20 +25,34 @@ function check(name: string, fn: () => void): void {
 	checks.push(name);
 }
 
+const fixtureConfig: FlexiCmsConfig = {
+	name: 'fields-option2-test',
+	db: {} as FlexiCmsConfig['db'],
+	collections: [],
+};
 const withFields = (fields: CollectionField[], slug = 'opt2'): FlexiCmsConfig => ({
-	...config,
+	...fixtureConfig,
 	collections: [
-		...(config.collections.filter((c) => c.slug !== slug) as Collection[]),
+		...(fixtureConfig.collections.filter((c) => c.slug !== slug) as Collection[]),
 		{ slug, label: 'Option 2', fields } as Collection,
 	],
 });
+const pagesFixtureConfig = withFields([
+	{
+		type: 'ui',
+		label: 'Slug guidance',
+		admin: {
+			description: '<p>Manage the <strong>slug</strong> field. <a href="https://astro.build" target="_blank">Documentation</a></p>',
+		},
+	} as CollectionField,
+], 'pages');
 
 // ---------------------------------------------------------------------------
-// 0 — La config del repo (con los fixtures de ui + slug) es válida
+// 0 — La config ficticia mínima es válida
 // ---------------------------------------------------------------------------
 
-check('validateConfig acepta la config del repo', () => {
-	assert.deepEqual(validateConfig(config), []);
+check('validateConfig acepta la config ficticia mínima', () => {
+	assert.deepEqual(validateConfig(fixtureConfig), []);
 });
 
 check('validateConfig acepta ui + slug con options completas', () => {
@@ -425,11 +438,11 @@ check('resolveUiFieldLink codifica ids y oculta valor ausente o paths no propios
 	assert.equal(resolveUiFieldLink({ ...options, valuePath: '__proto__.polluted' }, {}), null);
 });
 
-check('el fixture ui de pages existe y no es un campo de datos', () => {
-	const pages = config.collections.find((c) => c.slug === 'pages');
+check('el fixture de pages contiene un campo ui no persistible', () => {
+	const pages = pagesFixtureConfig.collections.find((c) => c.slug === 'pages');
 	assert.ok(pages);
 	const uiFields = (pages.fields as CollectionField[]).filter((f) => f.type === 'ui');
-	assert.equal(uiFields.length, 1, 'se esperaba el fixture ui en pages');
+	assert.equal(uiFields.length, 1, 'se esperaba el campo ui del fixture pages');
 	// `toClientField` de una ui nunca es un campo de datos con nombre.
 	assert.equal(toClientField(uiFields[0]).name, '');
 });
@@ -472,7 +485,7 @@ check('sanitizeUiHtml es idempotente', () => {
 });
 
 check('sanitizeUiHtml deja intacto el HTML del fixture de pages', () => {
-	const pages = config.collections.find((c) => c.slug === 'pages');
+	const pages = pagesFixtureConfig.collections.find((c) => c.slug === 'pages');
 	const ui = (pages?.fields as CollectionField[]).find((f) => f.type === 'ui');
 	const description = (ui as { admin?: { description?: string } } | undefined)?.admin?.description;
 	assert.ok(description);

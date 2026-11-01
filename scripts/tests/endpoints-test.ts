@@ -4,7 +4,7 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { matchCustomPath, headersWithCors } from '@flexicms/core/api/custom-endpoints';
 import type { FlexiCmsRequest } from '@flexicms/core/flexi';
 
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 
 const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
 
