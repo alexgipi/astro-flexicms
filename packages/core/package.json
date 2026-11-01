@@ -537,7 +537,8 @@
     "test:uploads": "pnpm --dir ../.. exec tsx packages/core/tests/uploads-test.ts",
     "test:versions-api": "pnpm --dir ../.. exec tsx packages/core/tests/versions-api-test.ts",
     "test:versions-drafts": "pnpm --dir ../.. exec tsx packages/core/tests/versions-drafts-test.ts",
-    "test:versions-store": "pnpm --dir ../.. exec tsx packages/core/tests/versions-store-test.ts"
+    "test:versions-store": "pnpm --dir ../.. exec tsx packages/core/tests/versions-store-test.ts",
+    "generate-import-map": "tsx scripts/generate-import-map.ts"
   },
   "dependencies": {
     "@flexicms/db": "workspace:*"
