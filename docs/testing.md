@@ -38,6 +38,16 @@ refactoring them to a fictional config.
   `scripts/product-variations-migration-test.ts`
 
 
+## Root `test/` layout (proof of concept)
+
+A lightweight `test/<area>/` directory (Payload-style) holds integration-style
+checks for a single area using a fictional config. These are hermetic and do
+not import the consumer app config.
+
+- `test/fields/config.ts` — minimal fictional `FlexiCmsConfig`.
+- `test/fields/int.spec.ts` — integration check for the `fields` area.
+- Run with `pnpm test:fields:int`.
+
 ## App-level tests
 
 FlexiCMS ships no application-specific tests. Checks that depended on this

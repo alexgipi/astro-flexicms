@@ -26,6 +26,7 @@
     "test:geo": "tsx scripts/tests/geo-operators-test.ts",
     "test:oleada": "tsx scripts/tests/oleada-array-check.ts && tsx scripts/tests/oleada-blocks-check.ts && tsx scripts/tests/oleada-group-check.ts && tsx scripts/tests/oleada-point-check.ts",
     "test:local-api": "tsx scripts/tests/local-api-test.ts",
+    "test:fields:int": "tsx test/fields/int.spec.ts",
     "test:versions:config": "tsx scripts/tests/versions-config-test.ts",
     "test:versions:adapter": "tsx scripts/tests/versions-adapter-test.ts",
     "test:versions": "pnpm run test:versions:config && pnpm --filter @flexicms/core run test:versions-store && pnpm --filter @flexicms/core run test:versions-api && pnpm --filter @flexicms/core run test:versions-drafts && pnpm --filter @flexicms/core run test:versions-compare && pnpm --filter @flexicms/core run test:versions-line-diff && pnpm --filter @flexicms/core run test:versions-rest && pnpm --filter @flexicms/astro run test:versions-admin",
