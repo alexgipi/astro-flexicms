@@ -29,10 +29,12 @@ La documentación de Payload CMS en `docs/` sirve como **inspiración de funcion
 
 - `plan.md` y `tasks.md` no pueden contradecirse: ambos llevan una línea `Estado` (formato canónico `- **Estado:** …`) y, cuando ambos la incluyen, deben decir lo mismo.
 - El DoD de `spec.md` refleja lo marcado en `tasks.md`.
-- Toda afirmación de "implementado" cita evidencia: un script de `scripts/*-test.ts`, una fase de `tasks.md` o una ruta de código.
+- Toda afirmación de "implementado" cita evidencia: un test en `packages/*/tests/*.test.ts` o `test/<area>/*.spec.ts`, una fase de `tasks.md` o una ruta de código.
 - Pon al día `- **Última actualización:**` cuando el estado cambie de verdad, no en retoques de redacción.
 
 ## Development
+
+Testing uses **vitest**. Unit tests live in `packages/*/tests/`; integration tests live in `test/<area>/` (Payload-style) and consume the packages as an external consumer. Do not use ad-hoc `passed`/`failed` runners in new tests.
 
 When starting the dev server, use background mode:
 
