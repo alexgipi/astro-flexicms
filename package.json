@@ -10,8 +10,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "db:migrate-timestamps": "tsx scripts/migrations/migrate-timestamps.ts",
-    "db:migrate-hasmany-arrays": "tsx scripts/migrations/migrate-hasmany-arrays.ts",
+    "db:migrate-timestamps": "pnpm --filter @flexicms/db run migrate:timestamps",
+    "db:migrate-hasmany-arrays": "pnpm --filter @flexicms/db run migrate:hasmany-arrays",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run test:plugins && pnpm run test:plugin-stripe && pnpm run test:plugin-messages && pnpm run test:field-hooks && pnpm run test:hooks && pnpm run test:context && pnpm run test:global-hooks && pnpm run test:collection-hooks && pnpm run test:auth-hooks && pnpm run test:joins && pnpm run test:geo && pnpm run test:fields:option2 && pnpm run test:oleada && pnpm run test:relationship && pnpm run test:rich-text && pnpm run test:ssr && pnpm run test:admin-field-sidebar && pnpm run test:trash && pnpm run test:select && pnpm run test:versions",
     "test:packages": "pnpm --filter @flexicms/core test && pnpm --filter @flexicms/astro test && pnpm run test:plugin-stripe && pnpm run test:plugin-messages && pnpm --filter @flexicms/richtext test",
@@ -54,7 +54,8 @@
     "test:richtext": "pnpm run test:rich-text && pnpm --filter @flexicms/richtext test",
     "test:select": "pnpm --filter @flexicms/core run test:select-nested",
     "test:rich-text": "pnpm --filter @flexicms/astro run test:richtext-field && pnpm --filter @flexicms/core run test:richtext-field-local-api",
-    "test:rich-text:local-api": "pnpm --filter @flexicms/core run test:richtext-field-local-api"
+    "test:rich-text:local-api": "pnpm --filter @flexicms/core run test:richtext-field-local-api",
+    "db:migrate-point-geojson": "pnpm --filter @flexicms/db run migrate:point-geojson"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.5",

@@ -34,7 +34,10 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate:timestamps": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-timestamps.ts",
+    "migrate:hasmany-arrays": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-hasmany-arrays.ts",
+    "migrate:point-geojson": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-point-geojson.ts"
   },
   "dependencies": {
     "@flexicms/core": "workspace:*"
