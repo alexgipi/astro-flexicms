@@ -26,7 +26,7 @@
     "test:geo": "tsx scripts/tests/geo-operators-test.ts",
     "test:oleada": "tsx scripts/tests/oleada-array-check.ts && tsx scripts/tests/oleada-blocks-check.ts && tsx scripts/tests/oleada-group-check.ts && tsx scripts/tests/oleada-point-check.ts",
     "test:local-api": "tsx scripts/tests/local-api-test.ts",
-    "test:fields:int": "tsx test/fields/int.spec.ts",
+    "test:fields:int": "vitest run test/fields/int.spec.ts",
     "test:versions:config": "tsx scripts/tests/versions-config-test.ts",
     "test:versions:adapter": "tsx scripts/tests/versions-adapter-test.ts",
     "test:versions": "pnpm run test:versions:config && pnpm --filter @flexicms/core run test:versions-store && pnpm --filter @flexicms/core run test:versions-api && pnpm --filter @flexicms/core run test:versions-drafts && pnpm --filter @flexicms/core run test:versions-compare && pnpm --filter @flexicms/core run test:versions-line-diff && pnpm --filter @flexicms/core run test:versions-rest && pnpm --filter @flexicms/astro run test:versions-admin",
@@ -91,17 +91,18 @@
     "esbuild": true
   },
   "devDependencies": {
+    "@flexicms/astro": "workspace:*",
+    "@flexicms/core": "workspace:*",
+    "@flexicms/db": "workspace:*",
     "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/storage-s3": "workspace:*",
-    "@flexicms/db": "workspace:*",
-    "@flexicms/core": "workspace:*",
-    "@flexicms/astro": "workspace:*",
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",
     "@types/sortablejs": "^1.15.9",
-    "tsx": "^4.23.13"
+    "tsx": "^4.23.13",
+    "vitest": "^5.0.2"
   },
   "optionalDependencies": {
     "sharp": "^0.35.4"

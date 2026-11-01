@@ -1,30 +1,18 @@
-/**
- * Integration-style check for the `fields` area using a fictional config.
- * Runs against the `test/fields/config.ts` fictional config only — never the
- * consumer app config. Execute with `pnpm test:fields:int`.
- */
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 import { fieldsTestConfig } from './config';
 
-const checks: string[] = [];
-function check(name: string, fn: () => void): void {
-	fn();
-	checks.push(name);
-}
+describe('fields area (fictional config)', () => {
+	it('fictional fields config is valid', () => {
+		expect(validateConfig(fieldsTestConfig)).toEqual([]);
+	});
 
-check('fictional fields config is valid', () => {
-	assert.deepEqual(validateConfig(fieldsTestConfig), []);
+	it('fictional collection has the expected fields', () => {
+		const collection = fieldsTestConfig.collections[0];
+		expect(collection.slug).toBe('pages');
+		expect(collection.fields).toHaveLength(2);
+		expect(collection.fields[0].name).toBe('title');
+		expect(collection.fields[1].name).toBe('slug');
+	});
 });
-
-check('fictional collection has the expected fields', () => {
-	const collection = fieldsTestConfig.collections[0];
-	assert.equal(collection.slug, 'pages');
-	assert.equal(collection.fields.length, 2);
-	assert.equal(collection.fields[0].name, 'title');
-	assert.equal(collection.fields[1].name, 'slug');
-});
-
-console.log(`fields int: ${checks.length} checks passed`);
-for (const c of checks) console.log(`  ✓ ${c}`);

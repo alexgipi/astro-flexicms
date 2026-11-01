@@ -46,7 +46,7 @@ not import the consumer app config.
 
 - `test/fields/config.ts` — minimal fictional `FlexiCmsConfig`.
 - `test/fields/int.spec.ts` — integration check for the `fields` area.
-- Run with `pnpm test:fields:int`.
+- Run with `pnpm test:fields:int` (vitest).
 
 ## App-level tests
 
