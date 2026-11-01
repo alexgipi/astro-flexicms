@@ -2,17 +2,24 @@ type Plugin = any;
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
+const pluginDir = path.dirname(fileURLToPath(import.meta.url));
 
 function resolveScript(root: string): string {
+	// 1. Installed package (consumer app with node_modules): resolve the script directly.
 	try {
-		const pkgJson = require.resolve('@flexicms/core/package.json', { paths: [root] });
-		return path.join(path.dirname(pkgJson), 'scripts', 'generate-import-map.ts');
+		const candidate = require.resolve('@flexicms/core/scripts/generate-import-map', { paths: [root] });
+		if (existsSync(candidate)) return candidate;
 	} catch {
-		// Fallback for the monorepo workspace during development.
-		return path.join(root, 'packages', 'core', 'scripts', 'generate-import-map.ts');
+		// fall through
 	}
+	// 2. This very package's own location (monorepo dev, regardless of root).
+	const ownCandidate = path.resolve(pluginDir, '..', '..', 'scripts', 'generate-import-map.ts');
+	if (existsSync(ownCandidate)) return ownCandidate;
+	throw new Error('generate-import-map.ts not found');
 }
 
 function runScript(scriptPath: string, root: string): void {
