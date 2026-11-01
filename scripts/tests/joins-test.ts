@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { createFlexicms, getFlexicms } from '@flexicms/core/local-api';
 
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 
 /**
  * Test HTTP de `join` (fields/join R5, parity Payload): shape `{docs,hasNextPage,totalDocs?}`,

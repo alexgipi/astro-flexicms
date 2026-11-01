@@ -1,4 +1,4 @@
-import flexicmsConfig from '../flexicms.config';
+import flexicmsConfig from '../../flexicms.config';
 import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
 import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 

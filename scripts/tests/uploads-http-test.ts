@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { getFlexicms } from '@flexicms/core/local-api';
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 
 const BASE = (process.env.TEST_BASE ?? 'http://localhost:4321').replace(/\/$/, '');
 const requestSizeLimit = config.upload?.requestSizeLimit ?? 50 * 1024 * 1024;

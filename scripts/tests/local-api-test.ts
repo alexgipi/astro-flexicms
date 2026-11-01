@@ -5,7 +5,7 @@ import { signResetToken } from '@flexicms/core/auth/jwt';
 import { normalizeAuth } from '@flexicms/core/auth/fields';
 import { getCollection } from '@flexicms/core/flexi/config-helpers';
 
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 
 const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
 

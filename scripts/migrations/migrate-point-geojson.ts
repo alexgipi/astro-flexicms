@@ -3,7 +3,7 @@ import { MongoClient } from 'mongodb';
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { pointValidatorSpec } from '@flexicms/db/mongo';
 
-import config from '../flexicms.config';
+import config from '../../flexicms.config';
 
 /**
  * Migración de storage de campos `point` (specs/fields/point, geo-operators R5):

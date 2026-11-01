@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import flexicmsConfig from '../flexicms.config';
+import flexicmsConfig from '../../flexicms.config';
 import type { CollectionField } from '@flexicms/core/flexi';
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { legacyTextArray } from './migrate-hasmany-arrays-utils';
