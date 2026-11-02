@@ -3,7 +3,7 @@
 Checklist de ejecución para `spec.md`.
 
 - **Última actualización:** 2026-11-02
-- **Estado:** Fases 1–2 completadas; migración no iniciada para Fases 3–6.
+- **Estado:** Fases 1–3 completadas; migración no iniciada para Fases 4–6.
 
 ## Fase 1 — Workspace y Vitest central (T1/T2)
 
@@ -25,14 +25,14 @@ Checklist de ejecución para `spec.md`.
 
 ## Fase 3 — Migrar `@flexicms/core` (T2–T5)
 
-- [ ] Trasladar todos los archivos de `packages/core/tests/` a `test/core/`, incluidos unit tests y helpers exclusivos de test.
-- [ ] Convertir tests a `describe`/`it`/`expect`, hooks Vitest y pruebas async deterministas.
-- [ ] Reemplazar contadores, funciones de test propias, `process.exit` y salida manual como mecanismo de fallo.
-- [ ] Separar suites unitarias de integración sin forzar inicialización CMS en tests puros.
-- [ ] Reemplazar imports legacy de `flexicms.config.ts` por configs específicas del caso o configs/fixtures compartidos cuando los escenarios sean realmente equivalentes.
-- [ ] Adaptar suite de conformidad de uploads como helper importable y ejecutar sus casos mediante Vitest.
-- [ ] Actualizar comandos usados por `pnpm test`/áreas para invocar Vitest central.
-- [ ] Verificar equivalencia de cobertura funcional contra los tests previos antes de retirar cada origen.
+- [x] Trasladar todos los archivos de `packages/core/tests/` a `test/core/`, incluidos unit tests y helpers exclusivos de test.
+- [x] Convertir tests a `describe`/`it`/`expect`, hooks Vitest y pruebas async deterministas.
+- [x] Reemplazar contadores, funciones de test propias, `process.exit` y salida manual como mecanismo de fallo.
+- [x] Separar suites unitarias de integración sin forzar inicialización CMS en tests puros.
+- [x] Reemplazar imports legacy de `flexicms.config.ts` por configs específicas del caso o configs/fixtures compartidos cuando los escenarios sean realmente equivalentes.
+- [x] Adaptar suite de conformidad de uploads como helper importable y ejecutar sus casos mediante Vitest.
+- [x] Actualizar comandos usados por `pnpm test`/áreas para invocar Vitest central.
+- [x] Verificar equivalencia de cobertura funcional contra los tests previos antes de retirar cada origen.
 
 ## Fase 4 — Migrar `@flexicms/astro` y `scripts/tests` (T2–T5)
 
