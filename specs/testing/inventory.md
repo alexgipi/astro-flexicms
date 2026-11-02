@@ -132,3 +132,10 @@ Huecos conocidos:
 
 - `global hooks`: el original `packages/core/tests/global-hooks.test.ts` ya estaba vacío antes de migrar y el archivo migrado sólo tenía un `it()` vacío; se elimina el archivo y queda como área sin cobertura (no se inventó cobertura nueva, fuera de alcance de la spec).
 - Cobertura live no ejecutada en CI local: `joins`, `uploads-http`, `method-override`, `endpoints` (parte live), `local-api` (paridad REST) y `geo` (parte DB) requieren dev server y/o Postgres; se reportan como skipped.
+
+## Verificación de cierre (2026-11-03)
+
+- `pnpm --filter flexicms-test-suite test`: 48 archivos / 257 tests passed, 7 archivos / 41 tests skipped (sólo suites live sin `TEST_LIVE`/`DATABASE_URL`).
+- `pnpm --filter flexicms-test-suite test:ssr`: 11 archivos / 11 tests.
+- `pnpm typecheck` ✅, `pnpm build` ✅.
+- Sin `it()` vacíos, sin contadores `passed`/`failed` y sin `process.exit` en `test/`.
