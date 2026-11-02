@@ -23,7 +23,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [testing](testing/) | 1 | ⚠️ Fases 1–2 implementadas; Fases 3–6 pendientes |
+| [testing](testing/) | 1 | ⚠️ Fases 1–3 implementadas; Fase 4 en progreso |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
 | [admin](admin/) | 11 | ✅ 8 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
