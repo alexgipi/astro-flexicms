@@ -10,6 +10,8 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi';
 import { requiredFieldBlockReason, serializeRequiredCreateFields, usesJsonRequiredFieldEditor } from '@flexicms/core/admin/upload-required-fields';
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
+it('upload field: runtime', async () => {
+
 const id = '4d6efb92-d30a-4b52-bb30-b3444aca6b34';
 const mediaDoc = { id, alt: 'Test image', filename: 'test.png' };
 
@@ -227,7 +229,4 @@ assert.deepEqual(createdOwnerDocs[0]?.polyUploads, [
 	{ relationTo: 'media', value: uploadId },
 	{ relationTo: 'documents', value: privateUploadId },
 ]);
-
-console.log('Upload reference field runtime checks passed.');
-
-it('upload field runtime checks', () => {});
+});

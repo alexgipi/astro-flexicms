@@ -1,7 +1,7 @@
 import { buildAccessRequest } from '@flexicms/core/access/index';
 import { createHookContext, buildHookRequest, runHooks } from '@flexicms/core/hooks/context';
 import { toClientField } from '@flexicms/core/flexi/client-field';
-import { it } from 'vitest';
+import { it, expect } from 'vitest';
 import type {
 	BaseOperationArgs,
 	Collection,
@@ -10,17 +10,10 @@ import type {
 	HookContext,
 } from '@flexicms/core/flexi/types';
 
-let passed = 0;
-let failed = 0;
 
+/** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-	} else {
-		failed += 1;
-		console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
-	}
+	expect(condition, detail === '' ? name : `${name} — ${detail}`).toBe(true);
 }
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -156,7 +149,8 @@ async function main(): Promise<void> {
 	await lifecycle();
 	await isolation();
 	await security();
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 }
 
-it(' checks', async () => { await main(); });
+it('hook context: construcción y aislamiento', async () => {
+	await main();
+});

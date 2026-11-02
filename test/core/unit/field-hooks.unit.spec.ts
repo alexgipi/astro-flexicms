@@ -1,18 +1,11 @@
-import { it } from 'vitest';
+import { it, expect } from 'vitest';
 import type { Collection, CollectionField, FieldHookArgs, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { runFieldHooks } from '@flexicms/core/hooks/fields';
 
-let passed = 0;
-let failed = 0;
 
+/** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-	} else {
-		failed += 1;
-		console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
-	}
+	expect(condition, detail === '' ? name : `${name} — ${detail}`).toBe(true);
 }
 
 const fakeConfig = { name: 'test', db: {}, collections: [], globals: [], hooks: {} } as unknown as FlexiCmsConfig;
@@ -495,8 +488,9 @@ async function main(): Promise<void> {
 	await virtualContainers();
 	await uiSkipped();
 	await contextShared();
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 	
 }
 
-it(' checks', async () => { await main(); });
+it('field hooks: transformación, validación y efectos', async () => {
+	await main();
+});

@@ -7,7 +7,7 @@ import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 import { toNestedFieldMeta } from '@flexicms/core/admin/form-meta';
 import { APIError, ValidationError, createFlexicms } from '@flexicms/core/local-api';
-import type { Flexicms } from '@flexicms/core/local-api';
+import type { FlexiCms } from '@flexicms/core/local-api';
 import { populate } from '@flexicms/core/populate';
 import type { DatabaseAdapter, Where } from '@flexicms/db';
 import { postgresColumnType } from '@flexicms/db/postgres';
@@ -144,7 +144,7 @@ describe('relationship runtime: config', () => {
 });
 
 describe('relationship runtime: create', () => {
-	let flexicms: Flexicms;
+	let flexicms: FlexiCms;
 
 	beforeAll(() => {
 		flexicms = createFlexicms(config, true);

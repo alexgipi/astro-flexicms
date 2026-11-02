@@ -520,9 +520,6 @@ async function main(): Promise<void> {
 	}
 }
 
-void main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
+it('upload field: integración con la Local API', async () => {
+	await main();
 });
-
-it('upload-field-local-api-test checks', () => {});

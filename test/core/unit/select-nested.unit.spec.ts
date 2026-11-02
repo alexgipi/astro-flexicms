@@ -92,11 +92,9 @@ const buildDoc = (): Record<string, unknown> => ({
   metadata: { secret: "s", other: "o" },
 });
 
-let passed = 0;
-const check = (name: string, fn: () => void): void => {
+/** Agrupa aserciones bajo un nombre: el fallo lo reporta el `assert` interno. */
+const check = (_name: string, fn: () => void): void => {
   fn();
-  passed += 1;
-  console.log(`  PASS ${name}`);
 };
 
 // ---------------------------------------------------------------- parseo

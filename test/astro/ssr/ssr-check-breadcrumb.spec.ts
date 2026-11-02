@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { documentTitle } from '@flexicms/core/admin/document-title';
 import { formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
 
+it('Breadcrumb: SSR', async () => {
+
 const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
 assert.ok(layout.includes('aria-label="Breadcrumb"'), 'AdminLayout must render breadcrumb nav');
 assert.ok(layout.includes('aria-current="page"'), 'AdminLayout must mark current crumb');
@@ -40,7 +42,4 @@ for (const page of pages) {
 
 const comparePage = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id]/versions/[versionId].astro', 'utf8');
 assert.ok(comparePage.includes('href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}/versions`'), 'compare breadcrumb versions href');
-
-console.log('Breadcrumb SSR checks passed');
-
-it('ssr-check-breadcrumb checks', () => {});
+});

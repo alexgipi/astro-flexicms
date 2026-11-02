@@ -8,6 +8,8 @@ import {
   trashedDocListURL,
 } from '@flexicms/core/admin/trash';
 
+it('Trash Admin: guards, permisos de borrado y vista', async () => {
+
 // Un documento está en papelera solo cuando `deletedAt` tiene valor real: el
 // resto de los casos debe seguir abriendo el formulario de edición normal.
 assert.equal(isTrashed(null), false, 'sin documento no hay papelera');
@@ -131,7 +133,6 @@ assert.ok(
   'cerrar el aviso limpia el query param',
 );
 
-console.log('Trash Admin guard and notFound alert checks passed');
 
 // ---------------------------------------------------------------------------
 // Permisos granulares: trashear vs borrar definitivamente (S19).
@@ -186,7 +187,6 @@ assert.ok(
   'el form normal distingue trash de borrado definitivo',
 );
 
-console.log('Trash Admin delete-permission checks passed');
 
 // ---------------------------------------------------------------------------
 // Vista Trash correcta: filtro persistente, guard del doc vivo y bulk actions
@@ -274,7 +274,4 @@ assert.ok(
   trashDocPage.includes('canTrash={canTrash}'),
   'la vista de un documento trashed distingue Restore de Permanently Delete',
 );
-
-console.log('Trash Admin view checks passed');
-
-it('trash-admin-check checks', () => {});
+});

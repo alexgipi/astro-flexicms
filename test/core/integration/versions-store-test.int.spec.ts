@@ -4,6 +4,8 @@ import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { saveVersionSnapshot } from '@flexicms/core/versions/store';
 
+it('versions store: snapshots y retención', async () => {
+
 const stores = new Map<string, Record<string, unknown>[]>();
 let clock = 0;
 const matches = (doc: Record<string, unknown>, where: Where | undefined): boolean => {
@@ -131,7 +133,4 @@ await saveVersionSnapshot({ db: adapter, config, owner: limitedGlobal, scope: 'g
 await saveVersionSnapshot({ db: adapter, config, owner: limitedGlobal, scope: 'global', snapshot: { theme: 'two' } });
 await saveVersionSnapshot({ db: adapter, config, owner: limitedGlobal, scope: 'global', snapshot: { theme: 'three' } });
 assert.equal((stores.get('_global_settings_versions') ?? []).length, 2);
-
-console.log('versions store: snapshots, retention, attribution, and autosave lifecycle checks passed');
-
-it('versions-store-test checks', () => {});
+});

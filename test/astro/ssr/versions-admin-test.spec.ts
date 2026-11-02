@@ -14,6 +14,8 @@ import {
 } from '@flexicms/core/versions/admin-state';
 import { validationFieldErrorsFromResponse } from '@flexicms/core/admin/field-form';
 
+it('Versions Admin: SSR, seguridad, publish y autosave', async () => {
+
 const component = readFileSync('../packages/astro/src/components/admin/VersionDiff.svelte', 'utf8');
 const serverOutput = compile(component, { filename: 'VersionDiff.svelte', generate: 'server' }).js.code;
 assert(serverOutput.length > 0);
@@ -174,7 +176,4 @@ assert(collectionCompare.includes('<VersionDiff'));
 assert(globalCompare.includes('<VersionDiff'));
 assert(collectionCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
 assert(globalCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
-
-console.log('versions admin: SSR/security and publish/autosave regression assertions passed');
-
-it('versions-admin-test checks', () => {});
+});

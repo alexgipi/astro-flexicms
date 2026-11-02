@@ -6,6 +6,8 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { latestVersionSnapshot } from '@flexicms/core/versions/store';
 import { matchesSearch } from '@flexicms/core/search';
 
+it('versions drafts: estados, autosave y publicación', async () => {
+
 const tables = new Map<string, Record<string, unknown>[]>();
 let tick = 0;
 const matches = (doc: Record<string, unknown>, where: Where | undefined): boolean =>
@@ -285,7 +287,4 @@ await flexicms.updateGlobal({ slug: 'settings', data: { theme: 'changed global a
 changedGlobalHistory = await flexicms.findGlobalVersions({ slug: 'settings' });
 assert.equal(changedGlobalHistory.totalDocs, 4, 'global autosaves reuse the post-publish active version');
 assert.equal(changedGlobalHistory.docs.find((version) => version.autosave && version.id !== prePublishGlobalAutosave.id)?.id, postPublishGlobalAutosave.id);
-
-console.log('versions drafts: lifecycle, autosave, and publishing assertions passed');
-
-it('versions-drafts-test checks', () => {});
+});

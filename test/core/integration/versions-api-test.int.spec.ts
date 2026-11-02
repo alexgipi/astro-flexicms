@@ -4,6 +4,8 @@ import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import { createFlexicms } from '@flexicms/core/local-api/instance';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
+it('versions API: endpoints de colección y global', async () => {
+
 const tables = new Map<string, Record<string, unknown>[]>();
 let timestamp = 0;
 
@@ -142,7 +144,4 @@ assert.equal(await adapter.count('_articles_versions'), 3, 'restore keeps prior 
 const globalVersion = await flexicms.findGlobalVersionByID({ slug: 'settings', id: 'global-version-1' });
 assert.equal(globalVersion?.parent, undefined);
 assert.equal(globalVersion?.version.theme, 'dark');
-
-console.log('versions API: 10 assertions passed');
-
-it('versions-api-test checks', () => {});
+});

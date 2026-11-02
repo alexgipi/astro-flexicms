@@ -2,6 +2,8 @@ import { it } from 'vitest';
 import { readFileSync } from "node:fs";
 import { compile } from "svelte/compiler";
 
+it('DocForm: compilación SSR, upload, join y toasts', async () => {
+
 const src = readFileSync("../packages/astro/src/components/admin/DocForm.svelte", "utf8");
 const compiled = compile(src, { filename: "DocForm.svelte", generate: "server" }).js.code;
 const joinField = readFileSync("../packages/astro/src/components/admin/JoinField.svelte", "utf8");
@@ -38,6 +40,4 @@ if (!joinField.includes("background: #f5f5f5")) throw new Error("Join table head
 if (!joinField.includes(".jf-table tbody tr:nth-child(odd) td")) throw new Error("Join table must start zebra striping with a white first row");
 if (!drawer.includes('role="dialog"') || !drawer.includes('aria-modal="true"')) throw new Error("Related form drawer must expose modal dialog semantics");
 if (!drawer.includes('isOpen = false') || !drawer.includes('class="fd-backdrop"') || !drawer.includes('class="fd-close"') || (drawer.match(/onclick=\{close\}/g) ?? []).length < 2) throw new Error("Backdrop and close button must both close the related form drawer");
-console.log("DocForm SSR compilation, upload, join, and toast checks passed");
-
-it('docform.ssr.test checks', () => {});
+});

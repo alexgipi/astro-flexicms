@@ -75,7 +75,15 @@ describe('versions: campo _status inyectado', () => {
 	it('inyecta y fusiona el campo select _status de drafts', () => {
 		const configured: Collection = {
 			...versionsBase.collections[0],
-			fields: [{ name: '_status', type: 'select', label: 'Publication', admin: { description: 'Document state' } }],
+			fields: [
+				{
+					name: '_status',
+					type: 'select',
+					label: 'Publication',
+					options: [],
+					admin: { description: 'Document state' },
+				},
+			],
 			versions: { drafts: true },
 		};
 		const effective = injectDraftStatusField(configured, 'collection');

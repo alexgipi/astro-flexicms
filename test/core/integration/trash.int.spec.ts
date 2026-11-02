@@ -5,6 +5,8 @@ import { createFlexicms } from '@flexicms/core/local-api/instance';
 import { setFlexicmsConfig } from '@flexicms/core/collections';
 import { MemoryDatabase } from '../../__helpers/memory-db';
 
+it('trash: soft delete, restore, purge y versiones', async () => {
+
 /**
  * Trash (soft delete) — contrato de `docs/trash/overview.mdx`.
  *
@@ -282,7 +284,4 @@ const restoredVersion = await flexicms.restoreVersion({ collection: 'articles', 
 assert.ok(!('docs' in restoredVersion), 'restoreVersion devuelve un documento');
 assert.equal(restoredVersion.id, article.id, 'restaurar la versión escribe sobre el documento padre');
 assert.equal((await flexicms.findByID({ collection: 'articles', id: String(article.id), overrideAccess: true }))?.id, article.id);
-
-console.log('Trash core checks passed');
-
-it('trash core checks', () => {});
+});

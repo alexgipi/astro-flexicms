@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { buildSortableOptions } from '@flexicms/core/admin/sortable';
 
+it('RelationshipField: hidratación y picker', async () => {
+
 const source = readFileSync('../packages/astro/src/components/admin/RelationshipField.svelte', 'utf8');
 compile(source, { filename: 'RelationshipField.svelte', generate: 'server' });
 const defaultListOptions = buildSortableOptions({ handle: '.rf-tag' }, () => undefined);
@@ -34,6 +36,4 @@ assert.ok(source.includes("action: 'edit'") && source.includes('onclick={(event)
 assert.ok(source.includes('selectedDocsEditable') && source.includes('item.canEdit === true'), 'la UI refleja el permiso de edición autorizado por servidor');
 assert.ok(!source.includes('target="_blank"') && !source.includes('/admin/c/${encodeURIComponent(target)}/create'), 'relationship ya no navega a otra pestaña para editar/crear');
 assert.ok(!source.includes('<dialog') && !source.includes('Cambiar selección') && !source.includes('Mover hacia arriba'), 'no conserva el modal ni las flechas de orden');
-console.log('RelationshipField hydration and picker checks passed.');
-
-it('relationship-field-hydration-check checks', () => {});
+});

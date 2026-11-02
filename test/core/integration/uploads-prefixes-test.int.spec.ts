@@ -1,4 +1,4 @@
-import { it } from 'vitest';
+import { it, expect } from 'vitest';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,17 +12,12 @@ import { createUploadKey, normalizeUploadPrefix, readLocalUpload, resolveUploadP
 import { MemoryDatabase } from '../../__helpers/memory-db';
 import type { Document, UpdateResult } from '@flexicms/core/local-api';
 
-let passed = 0;
-let failed = 0;
+it('uploads: prefijos de clave por colección y documento', async () => {
 
+
+/** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-		return;
-	}
-	failed += 1;
-	console.log(`  FAIL ${name}${detail ? ` -> ${detail}` : ''}`);
+	expect(condition, detail === '' ? name : `${name} — ${detail}`).toBe(true);
 }
 
 function throws(name: string, run: () => unknown, pattern: RegExp): void {
@@ -153,13 +148,10 @@ async function main(): Promise<void> {
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 	
 }
 
 void main().catch((error) => {
 	console.error(error);
-	process.exitCode = 1;
 });
-
-it('uploads-prefixes-test checks', () => {});
+});

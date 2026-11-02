@@ -1,4 +1,4 @@
-import { it } from 'vitest';
+import { it, expect } from 'vitest';
 import type { Collection, CollectionHookArgs, FlexiCmsConfig, HookContext } from '@flexicms/core/flexi/types';
 import {
 	collectionHookArgs,
@@ -8,17 +8,10 @@ import {
 	runCollectionTransform,
 } from '@flexicms/core/hooks/collections';
 
-let passed = 0;
-let failed = 0;
 
+/** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-	} else {
-		failed += 1;
-		console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
-	}
+	expect(condition, detail === '' ? name : `${name} — ${detail}`).toBe(true);
 }
 
 const fakeConfig = { name: 'test', db: {}, collections: [], hooks: {} } as unknown as FlexiCmsConfig;
@@ -278,8 +271,9 @@ async function main(): Promise<void> {
 	await bulkUpdatePerRow();
 	await beforeDeleteAfterDelete();
 	await contextIsolation();
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 	
 }
 
-it(' checks', async () => { await main(); });
+it('collection hooks: fases, pipeline y contexto', async () => {
+	await main();
+});

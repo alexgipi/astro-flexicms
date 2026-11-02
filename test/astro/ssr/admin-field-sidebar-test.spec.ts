@@ -13,6 +13,8 @@ import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 import { toClientField } from '@flexicms/core/flexi/client-field';
 import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
+it('AdminFieldSidebar: config, metadata, partición y CSS responsive', async () => {
+
 const slug = 'admin-sidebar-test';
 const fixtureConfig: FlexiCmsConfig = {
 	name: 'admin-sidebar-test',
@@ -80,7 +82,4 @@ assert.match(docForm, /<aside\s+class="admin-docform-sidebar"\s+aria-label=/);
 assert.match(docForm, /grid-template-columns: minmax\(0, 2fr\) minmax\(16rem, 1fr\)/);
 assert.match(docForm, /@media \(max-width: 56rem\)/);
 assert.match(docForm, /for \(const f of effectiveRoot\)/, 'el body sigue recorriendo todos los campos efectivos');
-
-console.log('Admin field sidebar: config, metadata, partition and responsive CSS checks passed');
-
-it('admin-field-sidebar-test checks', () => {});
+});

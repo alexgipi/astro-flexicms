@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 
+it('CollectionView: compilación SSR y restauración de historial', async () => {
+
 const source = readFileSync('../packages/astro/src/components/admin/CollectionView.svelte', 'utf8');
 compile(source, { filename: 'CollectionView.svelte', generate: 'server' });
 
@@ -54,6 +56,4 @@ assert.ok(collectionPage.includes('draft: versionsConfig?.drafts.enabled ?? fals
 assert.ok(collectionPage.includes('initialLimit={initialLimit}'), 'The SSR collection list hydrates the per-page size from the URL');
 const collectionHelpers = readFileSync('../packages/core/src/collections.ts', 'utf8');
 assert.ok(collectionHelpers.includes("latestVersionSnapshot(getDb(), collection, 'collection'"), 'SSR list data overlays each row with its latest version snapshot');
-console.log('CollectionView SSR compilation and history restoration checks passed');
-
-it('ssr-check-collection-view checks', () => {});
+});

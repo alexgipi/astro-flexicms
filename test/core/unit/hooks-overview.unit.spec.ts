@@ -1,4 +1,4 @@
-import { it } from 'vitest';
+import { it, expect } from 'vitest';
 import { handleRestError } from '@flexicms/core/api/after-error';
 import { APIError } from '@flexicms/core/api/errors';
 import { buildHookRequest, createHookContext, runHooks, runTransformHooks } from '@flexicms/core/hooks/context';
@@ -10,17 +10,10 @@ import type {
 	HookContext,
 } from '@flexicms/core/flexi/types';
 
-let passed = 0;
-let failed = 0;
 
+/** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-	} else {
-		failed += 1;
-		console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
-	}
+	expect(condition, detail === '' ? name : `${name} — ${detail}`).toBe(true);
 }
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -208,8 +201,9 @@ async function main(): Promise<void> {
 	await afterErrorRoot();
 	await afterErrorCollection();
 	await reqContract();
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 	
 }
 
-it(' checks', async () => { await main(); });
+it('hooks overview: puntos de extensión por operación', async () => {
+	await main();
+});

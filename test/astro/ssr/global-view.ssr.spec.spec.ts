@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
+it('GlobalView: inicializa el form desde props de Astro antes del primer render', async () => {
+
 const source = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
 const compiled = compile(source, { filename: 'GlobalView.svelte', generate: 'server' }).js.code;
 
@@ -31,7 +33,4 @@ assert.ok(
 	'GlobalView should only fetch client-side when Astro did not provide an initial document',
 );
 assert.ok(compiled.includes('formatDraftValue'), 'GlobalView SSR output should include field-value formatting');
-
-console.log('GlobalView SSR initializes form data from Astro props before first render');
-
-it('global-view.ssr.test checks', () => {});
+});

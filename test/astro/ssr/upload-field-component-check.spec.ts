@@ -12,6 +12,8 @@ import { compile } from 'svelte/compiler';
 import { requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
+it('Upload field: componentes Admin', async () => {
+
 const adminDir = resolve('../packages/astro/src/components/admin');
 const requiredFieldPath = resolve(adminDir, 'UploadRequiredField.svelte');
 const referenceFieldPath = resolve(adminDir, 'UploadReferenceField.svelte');
@@ -27,7 +29,6 @@ async function compileComponent(path: string, name: string): Promise<{ source: s
 
 const requiredField = await compileComponent(requiredFieldPath, 'UploadRequiredField');
 const referenceField = await compileComponent(referenceFieldPath, 'UploadReferenceField');
-console.log('[component] UploadRequiredField y UploadReferenceField compilan sin warnings');
 
 // El campo requerido se resuelve con la misma regla que usa el componente.
 assert.ok(requiredField.code.includes('requiredFieldBlockReason'));
@@ -62,7 +63,4 @@ for (const type of ['text', 'textarea', 'select', 'json', 'point', 'number', 'da
 		`${type} debe seguir teniendo control en la subida rápida`,
 	);
 }
-
-console.log('Upload field admin component checks passed.');
-
-it('upload-field-component-check checks', () => {});
+});

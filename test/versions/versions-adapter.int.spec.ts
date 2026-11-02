@@ -8,6 +8,8 @@ import { postgresAdapter } from '@flexicms/db/postgres';
 import { latestVersionSnapshot, saveVersionSnapshot } from '@flexicms/core/versions/store';
 import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
+it('versions adapter: índices, arrays vacíos y enums', async () => {
+
 const databaseURL = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
 const LIVE = !!process.env.DATABASE_URL || !!process.env.TEST_LIVE_DB;
 const adapter = postgresAdapter({
@@ -30,7 +32,6 @@ try {
 	await adapter.create(uniqueTable, { id: randomUUID(), slug: '' });
 	await adapter.create(uniqueTable, { id: randomUUID(), slug: 'same-value' });
 	await assert.rejects(() => adapter.create(uniqueTable, { id: randomUUID(), slug: 'same-value' }));
-	console.log('versions adapter: PostgreSQL migrates existing indexes, permits repeated empty unique strings, and rejects repeated non-empty strings');
 
 	await adapter.createTable(disabledUniqueTable, [{ name: 'slug', type: 'slug', unique: true }]);
 	await rawPool.query(`CREATE UNIQUE INDEX "${disabledUniqueTable}_slug_idx" ON "${disabledUniqueTable}" ("slug")`);
@@ -44,7 +45,6 @@ try {
 	await adapter.create(disabledUniqueTable, { id: randomUUID(), slug: '' });
 	await adapter.create(disabledUniqueTable, { id: randomUUID(), slug: 'same-value' });
 	await adapter.create(disabledUniqueTable, { id: randomUUID(), slug: 'same-value' });
-	console.log('versions adapter: PostgreSQL disableUnique removes stale indexes and allows repeated values');
 
 	await adapter.createTable(emptyArraysTable, [
 		{ name: 'sections', type: 'blocks', blocks: [{ slug: 'copy', fields: [] }] },
@@ -76,7 +76,6 @@ try {
 	}));
 	assert.deepEqual(transactionalEmptyArrays.sections, [], 'transaction adapters retain JSONB column metadata');
 	assert.deepEqual(transactionalEmptyArrays.tags, [], 'transaction adapters preserve SQL array fields');
-	console.log('versions adapter: PostgreSQL round-trips empty JSONB and SQL arrays');
 
 	await adapter.ensureVersionStore?.(table);
 	const created = await adapter.create(table, {
@@ -128,7 +127,6 @@ try {
 		'changed after publish',
 		'a stale autosave with a later timestamp cannot override the active post-publish autosave',
 	);
-	console.log('versions adapter: PostgreSQL storage and autosave-cycle checks passed');
 } finally {
 	await adapter.dropTable?.(table);
 	await adapter.dropTable?.(uniqueTable);
@@ -153,7 +151,6 @@ if (process.env.MONGO_URI) {
 		await mongo.create(mongoUniqueTable, { id: randomUUID(), slug: '' });
 		await mongo.create(mongoUniqueTable, { id: randomUUID(), slug: 'same-value' });
 		await assert.rejects(() => mongo.create(mongoUniqueTable, { id: randomUUID(), slug: 'same-value' }));
-		console.log('versions adapter: Mongo migrates existing indexes, permits repeated empty unique strings, and rejects repeated non-empty strings');
 
 		await mongo.createTable(mongoDisabledUniqueTable, [{ name: 'slug', type: 'slug', unique: true }]);
 		await client.db(mongoDBName).collection(mongoDisabledUniqueTable).createIndex({ slug: 1 }, { unique: true });
@@ -164,7 +161,6 @@ if (process.env.MONGO_URI) {
 		await mongo.create(mongoDisabledUniqueTable, { id: randomUUID(), slug: '' });
 		await mongo.create(mongoDisabledUniqueTable, { id: randomUUID(), slug: 'same-value' });
 		await mongo.create(mongoDisabledUniqueTable, { id: randomUUID(), slug: 'same-value' });
-		console.log('versions adapter: Mongo disableUnique removes stale indexes and allows repeated values');
 
 		await mongo.ensureVersionStore?.(mongoTable);
 		const row = await mongo.create(mongoTable, {
@@ -179,7 +175,6 @@ if (process.env.MONGO_URI) {
 		assert.equal((await mongo.update(mongoTable, id, { version: { title: 'Mongo updated' } }))?.autosave, false);
 		assert.equal(await mongo.count(mongoTable, { parent: { equals: 'mongo-parent' } }), 1);
 		assert.equal((await mongo.delete(mongoTable, id))?.id, id);
-		console.log('versions adapter: 5 Mongo checks passed');
 	} finally {
 		await mongo.dropTable?.(mongoTable);
 		await mongo.dropTable?.(mongoUniqueTable);
@@ -187,7 +182,5 @@ if (process.env.MONGO_URI) {
 		await client.close();
 	}
 } else {
-	console.log('versions adapter: Mongo checks skipped (set MONGO_URI to enable live conformance)');
 }
-
-it('versions-adapter-test checks', () => {});
+});

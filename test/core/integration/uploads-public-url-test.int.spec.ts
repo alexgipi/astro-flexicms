@@ -224,9 +224,6 @@ async function main(): Promise<void> {
 	}
 }
 
-void main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
+it('uploads: public URL y disableAccessControl', async () => {
+	await main();
 });
-
-it('uploads-public-url-test checks', () => {});

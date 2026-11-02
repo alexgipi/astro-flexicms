@@ -18,6 +18,8 @@ import { formatDraftValue, serializeDraftValue } from '@flexicms/core/admin/fiel
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 import type { CollectionField } from '@flexicms/core/flexi';
 
+it('RichText: compilación, wiring del editor y bubble menu', async () => {
+
 const adminDir = resolve('../packages/astro/src/components/admin');
 const fieldPath = resolve(adminDir, 'RichText/field/RichTextField.svelte');
 const editorPath = resolve(adminDir, 'RichText/editor/RichTextEditor.svelte');
@@ -43,7 +45,6 @@ async function compileComponent(path: string, name: string) {
 const field = await compileComponent(fieldPath, 'RichTextField');
 const editor = await compileComponent(editorPath, 'RichTextEditor');
 const renderer = await readFile(rendererPath, 'utf8');
-console.log('[component] RichTextField y RichTextEditor compilan sin warnings (cliente y SSR)');
 
 // El editor emite el documento y recibe el valor inicial.
 assert.match(editor, /onUpdate:\s*\(\{\s*editor\s*\}\)\s*=>\s*onupdate\?\.\(editor\.getJSON\(\)/);
@@ -51,7 +52,6 @@ assert.match(editor, /content:\s*toContent\(value\)/);
 assert.match(editor, /editable,/);
 // El contenido hardcodeado de la demo habría pisado el documento guardado.
 assert.doesNotMatch(editor, /svelte-counter-component<\/svelte-counter-component>/);
-console.log('[wiring] RichTextEditor emite getJSON() en onUpdate y monta el editor con toolbar y handle');
 
 // El menú flotante va como componente del paquete y decide con `shouldShow`: solo
 // selección de texto real. El `DragHandle` despacha un `NodeRangeSelection` al
@@ -65,7 +65,6 @@ assert.match(editor, /!isTextSelection\(state\.selection\)/);
 const bubble = await readFile(resolve('../packages/richtext/src/BubbleMenu.svelte'), 'utf8');
 assert.match(bubble, /style="visibility: hidden;"/);
 assert.match(bubble, /element\.style\.visibility = 'hidden';\s*\n\s*element\.style\.position = 'absolute';/);
-console.log('[bubble-menu] solo con selección de texto y con estado inicial oculto/posicionado');
 
 // El campo es el puente: normaliza a null lo vacío y llama a oninput.
 assert.match(field, /oninput\?\.\(isEmptyDoc\(next\)\s*\?\s*null\s*:\s*next\)/);
@@ -77,7 +76,6 @@ assert.doesNotMatch(field, /docToPlainText\(/);
 
 // Y el renderer lo engancha al draft.
 assert.match(renderer, /field\.type === 'richText'[\s\S]*?<RichTextField[\s\S]*?oninput=\{\(v\) => emit\(v\)\}/);
-console.log('[wiring] RichTextField normaliza y emite; FieldRenderer lo pasa a emit');
 
 // ── Parte ejecutable: el documento llega intacto al body ──────────────────────────
 
@@ -104,7 +102,6 @@ assert.equal(JSON.stringify(serializeDraftValue(META, DOC)), JSON.stringify(DOC)
 
 // Y el body es serializable, que es lo que necesita el `JSON.stringify` de DocForm.
 assert.doesNotThrow(() => JSON.parse(JSON.stringify(serializeDraftValue(META, DOC))));
-console.log('[round-trip] el documento llega intacto de la BD al body del PATCH');
 
 // ── Normalización: vacío es null, ausente es null ────────────────────────────────
 
@@ -125,8 +122,4 @@ assert.deepEqual(emitPolicy({ type: 'doc', content: [{ type: 'SvelteCounterCompo
 });
 assert.deepEqual(emitPolicy(DOC), DOC);
 assert.equal(serializeDraftValue(META, emitPolicy({ type: 'doc', content: [{ type: 'paragraph' }] })), null);
-console.log('[policy] un documento sin contenido se emite como null, no como doc vacío');
-
-console.log('RichText field checks passed');
-
-it('richtext-field-check checks', () => {});
+});

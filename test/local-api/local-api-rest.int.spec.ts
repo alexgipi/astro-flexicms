@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createFlexicms } from '@flexicms/core/local-api';
-import type { Flexicms } from '@flexicms/core/local-api';
+import type { FlexiCms } from '@flexicms/core/local-api';
 import { postgresAdapter } from '@flexicms/db/postgres';
 
 import { createLocalApiAppConfig, postData } from './fixtures/app-config';
@@ -34,7 +34,7 @@ async function http(path: string, init: RequestInit = {}): Promise<HttpResponse>
 }
 
 describe.skipIf(!LIVE)('local API ↔ REST parity (live)', () => {
-	let flexicms: Flexicms;
+	let flexicms: FlexiCms;
 	let token: string;
 	let userId: string;
 	const created: Array<{ collection: string; id: string }> = [];

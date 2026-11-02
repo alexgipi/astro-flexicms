@@ -718,9 +718,6 @@ async function main(): Promise<void> {
 	}
 }
 
-void main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
+it('uploads: ciclo de vida de archivos y variantes', async () => {
+	await main();
 });
-
-it('uploads-test checks', () => {});

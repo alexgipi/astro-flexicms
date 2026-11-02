@@ -1,4 +1,4 @@
-import { it } from 'vitest';
+import { expect, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -88,20 +88,13 @@ async function main(): Promise<void> {
 		await rm(root, { recursive: true, force: true });
 	}
 
-	const passed = results.reduce((total, result) => total + result.passed, 0);
-	const failed = results.reduce((total, result) => total + result.failed, 0);
-	for (const result of results) {
-		console.log(`\n[${result.label}] ${result.passed} passed, ${result.failed} failed`);
-		for (const note of result.notes) console.log(`  nota: ${note}`);
-		for (const failure of result.failures) console.log(`  fallo: ${failure.check} -> ${failure.detail}`);
-	}
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
-	
+	// El fallo se reporta como una aserción por adapter, no como un contador.
+	const failures = results.flatMap((result) =>
+		result.failures.map((failure) => `${result.label}: ${failure.check} -> ${failure.detail}`),
+	);
+	expect(failures).toEqual([]);
 }
 
-void main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
+it('uploads: conformidad de adapters', async () => {
+	await main();
 });
-
-it('uploads-conformance-test checks', () => {});

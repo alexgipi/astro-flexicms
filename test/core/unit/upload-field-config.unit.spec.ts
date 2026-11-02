@@ -6,6 +6,8 @@ import { postgresColumnType } from '@flexicms/db/postgres';
 import { requiredCreateFields, type FormFieldMeta } from '@flexicms/core/admin/form-meta';
 import type { Collection, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
+it('upload field: validación de config', async () => {
+
 const fixtureConfig: FlexiCmsConfig = {
 	name: 'upload-field-config-test',
 	db: {} as FlexiCmsConfig['db'],
@@ -157,7 +159,4 @@ const requiredFields = requiredCreateFields([
 	} as FormFieldMeta,
 ]);
 assert.deepEqual(requiredFields.map((item) => item.name), ['alt', 'details.credit', 'license']);
-
-console.log('OK: upload field config assertions pass');
-
-it('upload field config checks', () => {});
+});

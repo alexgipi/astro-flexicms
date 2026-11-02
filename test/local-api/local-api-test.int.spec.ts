@@ -5,7 +5,7 @@ import { normalizeAuth } from '@flexicms/core/auth/fields';
 import { signResetToken } from '@flexicms/core/auth/jwt';
 import { getCollection } from '@flexicms/core/flexi/config-helpers';
 import { APIError, ValidationError, createFlexicms, getFlexicms } from '@flexicms/core/local-api';
-import type { Flexicms } from '@flexicms/core/local-api';
+import type { FlexiCms } from '@flexicms/core/local-api';
 
 import { localApiAppConfig, postData, sentEmails } from './fixtures/app-config';
 
@@ -18,7 +18,7 @@ const slugify = (value: string): string =>
 		.replace(/^-+|-+$/g, '');
 
 const created: Array<{ collection: string; id: string }> = [];
-let flexicms: Flexicms;
+let flexicms: FlexiCms;
 
 const track = <T extends { id: string }>(collection: string, doc: T): T => {
 	created.push({ collection, id: doc.id });
@@ -51,7 +51,7 @@ describe('local API: instancia y singleton', () => {
 	it('expone la config de la app (colecciones y global site_settings)', () => {
 		expect(Array.isArray(flexicms.config.collections)).toBe(true);
 		expect(flexicms.config.collections.length).toBeGreaterThanOrEqual(4);
-		expect(flexicms.config.globals?.some((global) => global.slug === 'site_settings')).toBe(true);
+		expect(flexicms.config.globals?.some((global: { slug: string }) => global.slug === 'site_settings')).toBe(true);
 	});
 
 	it('expone sendEmail', () => {

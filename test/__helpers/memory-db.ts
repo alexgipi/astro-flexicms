@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
 import type { CollectionField } from '@flexicms/core/flexi';
-import type { DatabaseAdapter, DistinctOptions, DistinctResult, ListOptions, Where } from '@flexicms/db';
+import type { DatabaseAdapter, ListOptions, SortKey, Where } from '@flexicms/db';
+
+// El paquete no re-exporta los tipos de `distinct`; se derivan del contrato del adapter.
+type DistinctOptions = {
+	where?: Where;
+	sort?: SortKey[];
+	limit?: number;
+	offset?: number;
+};
+type DistinctResult = { values: unknown[]; total: number };
 
 /**
  * Orden comparable de valores de columna. El adapter real ordena en la base de
@@ -118,7 +127,7 @@ export class MemoryDatabase implements DatabaseAdapter {
 			if (!seen.has(key)) seen.set(key, value);
 		}
 		const values = [...seen.values()].sort((a, b) => compareValues(a, b));
-		if (options.sort?.some((key) => key.direction === 'desc')) values.reverse();
+		if (options.sort?.some((key: SortKey) => key.direction === 'desc')) values.reverse();
 		const total = values.length;
 		const sliced = values.slice(
 			options.offset ?? 0,

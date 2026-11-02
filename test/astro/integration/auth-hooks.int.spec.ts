@@ -1,19 +1,12 @@
-import { it } from 'vitest';
+import { it, expect } from 'vitest';
 import type { APIContext } from 'astro';
 import { meOperation, refreshOperation } from '@flexicms/core/auth/operations';
 import type { Collection, CollectionAuthHookArgs } from '@flexicms/core/flexi/types';
 
-let passed = 0;
-let failed = 0;
 
+/** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-	} else {
-		failed += 1;
-		console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
-	}
+	expect(condition, detail === '' ? name : `${name} — ${detail}`).toBe(true);
 }
 
 const authCollection = (hooks: Record<string, unknown> = {}) =>
@@ -157,8 +150,9 @@ async function main(): Promise<void> {
 	await refreshReplacement();
 	await refreshReplacementValue();
 	await refreshUnauthorized();
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 	
 }
 
-it(' checks', async () => { await main(); });
+it('auth hooks: me/refresh replacements, hooks y errores', async () => {
+	await main();
+});
