@@ -1,0 +1,56 @@
+{
+  "name": "create-flexicms-app",
+  "version": "4.0.0-beta.6",
+  "homepage": "https://flexicms.dev",
+  "license": "MIT",
+  "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
+  "maintainers": [
+    {
+      "name": "FlexiCMS",
+      "email": "info@flexicms.dev",
+      "url": "https://flexicms.dev"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexg/astro-flexicms.git",
+    "directory": "packages/create-flexicms-app"
+  },
+  "bin": {
+    "create-flexicms-app": "bin/cli.js"
+  },
+  "files": [
+    "package.json",
+    "dist",
+    "bin"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "build": "pnpm clean && pnpm pack-template-files && pnpm typecheck && pnpm build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths --ignore **/*.spec.ts --ignore **/scripts/**",
+    "clean": "node --no-deprecation --import @swc-node/register/esm-register src/scripts/clean.ts",
+    "pack-template-files": "node --no-deprecation --import @swc-node/register/esm-register src/scripts/pack-template-files.ts",
+    "test": "vitest --run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.7.0",
+    "@sindresorhus/slugify": "^1.1.0",
+    "arg": "^5.0.0",
+    "chalk": "^4.1.0",
+    "execa": "^5.0.0",
+    "fs-extra": "^9.0.1",
+    "terminal-link": "^2.1.1"
+  },
+  "devDependencies": {
+    "@swc-node/register": "^1.12.1",
+    "@swc/cli": "^0.8.2",
+    "@swc/core": "1.15.3",
+    "@types/fs-extra": "^9.0.12",
+    "@types/node": "24.12.3"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

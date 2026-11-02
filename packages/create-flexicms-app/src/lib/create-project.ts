@@ -1,0 +1,166 @@
+import * as p from '@clack/prompts'
+import chalk from 'chalk'
+import execa from 'execa'
+import fse from 'fs-extra'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+
+import type { CliArgs, DbDetails, PackageManager, ProjectTemplate } from '../types.js'
+
+import { tryInitRepoAndCommit } from '../utils/git.js'
+import { info } from '../utils/log.js'
+import {
+  DEFAULT_FLEXICMS_VERSION_TAG,
+  resolvePackageVersion,
+} from '../utils/resolvePackageVersion.js'
+import { copyTemplateFiles } from './template-files.js'
+import { generateSecret } from './generate-secret.js'
+import { getInstallCommand } from './get-package-manager.js'
+import { manageEnvFiles } from './manage-env-files.js'
+
+const dirname = path.dirname(fileURLToPath(import.meta.url))
+
+async function createOrFindProjectDir(projectDir: string): Promise<void> {
+  if (!(await fse.pathExists(projectDir))) {
+    await fse.mkdirp(projectDir)
+    return
+  }
+
+  const stats = await fse.stat(projectDir)
+  if (!stats.isDirectory()) {
+    throw new Error(`Project path is not a directory: ${projectDir}`)
+  }
+
+  const existingEntries = await fse.readdir(projectDir)
+  if (existingEntries.length > 0) {
+    throw new Error(`Project directory is not empty: ${projectDir}`)
+  }
+}
+
+/** Resolve the template bundled in the package, with a repository-source fallback for development. */
+export function resolveTemplateDirectory(templateName: string): string {
+  const bundledTemplate = path.resolve(dirname, '../templates', templateName)
+  if (fse.existsSync(bundledTemplate)) {
+    return bundledTemplate
+  }
+
+  return path.resolve(dirname, '../../../../templates', templateName)
+}
+
+export async function installDeps(args: {
+  cliArgs: CliArgs
+  packageManager: PackageManager
+  projectDir: string
+}): Promise<void> {
+  const { cliArgs, packageManager, projectDir } = args
+  if (cliArgs['--no-deps']) {
+    return
+  }
+
+  try {
+    await execa.command(getInstallCommand(packageManager), {
+      cwd: path.resolve(projectDir),
+    })
+  } catch (err: unknown) {
+    const detail = err instanceof Error ? `: ${err.message}` : ''
+    throw new Error(`Error installing dependencies${detail}.`, { cause: err })
+  }
+}
+
+type CreateProjectArgs = {
+  cliArgs: CliArgs
+  dbDetails: DbDetails
+  packageManager: PackageManager
+  projectDir: string
+  projectName: string
+  template: ProjectTemplate
+}
+
+export async function createProject(args: CreateProjectArgs): Promise<void> {
+  const { cliArgs, dbDetails, packageManager, projectDir, projectName, template } = args
+
+  await createOrFindProjectDir(projectDir)
+  await copyTemplateFiles(resolveTemplateDirectory(template.name), projectDir)
+
+  const versionOrTag = cliArgs['--flexicms-version'] ?? DEFAULT_FLEXICMS_VERSION_TAG
+  const spinner = p.spinner()
+  spinner.start(`Resolving FlexiCMS version (${versionOrTag})...`)
+
+  let flexicmsVersion = '0.0.0'
+  if (!cliArgs['--no-deps']) {
+    flexicmsVersion = await resolvePackageVersion({
+      packageName: '@flexicms/core',
+      versionOrTag,
+    })
+    spinner.stop(`Using FlexiCMS version ${flexicmsVersion}`)
+  } else {
+    spinner.stop('Skipping version resolution (--no-deps)')
+  }
+
+  await updatePackageJSON({ latestVersion: flexicmsVersion, projectDir, projectName })
+  spinner.message('Configuring FlexiCMS...')
+
+  await manageEnvFiles({
+    cliArgs,
+    databaseType: dbDetails.type,
+    databaseUri: dbDetails.dbUri,
+    flexicmsSecret: generateSecret(),
+    projectDir,
+  })
+
+  if (!cliArgs['--no-deps']) {
+    info(`Using ${packageManager}.\n`)
+    spinner.message('Installing dependencies...')
+    try {
+      await installDeps({ cliArgs, packageManager, projectDir })
+      spinner.stop('Successfully installed FlexiCMS and dependencies')
+    } catch (err: unknown) {
+      spinner.stop('Error installing dependencies', 1)
+      throw err
+    }
+  } else {
+    spinner.stop('Dependency installation skipped')
+  }
+
+  if (!cliArgs['--no-git']) {
+    tryInitRepoAndCommit({ cwd: projectDir })
+  }
+}
+
+export async function updatePackageJSON(args: {
+  /** The FlexiCMS version to write into the generated package.json. */
+  latestVersion: string
+  projectDir: string
+  /** The generated package.json name. */
+  projectName: string
+}): Promise<void> {
+  const { latestVersion, projectDir, projectName } = args
+  const packageJsonPath = path.resolve(projectDir, 'package.json')
+
+  const packageObj = await fse.readJson(packageJsonPath)
+  packageObj.name = projectName
+  updatePackageJSONDependencies({ latestVersion, packageJson: packageObj })
+  await fse.writeJson(packageJsonPath, packageObj, { spaces: 2 })
+}
+
+/** Replace monorepo-only FlexiCMS dependency references in place. */
+export function updatePackageJSONDependencies(args: {
+  latestVersion: string
+  packageJson: Record<string, unknown>
+}): void {
+  const { latestVersion, packageJson } = args
+
+  for (const groupName of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+    const group = packageJson[groupName]
+    if (!group || typeof group !== 'object' || Array.isArray(group)) {
+      continue
+    }
+
+    for (const [name, value] of Object.entries(group)) {
+      const isFlexiCMSPackage = name === 'flexicms' || name.startsWith('@flexicms/')
+      if (isFlexiCMSPackage && typeof value === 'string' && value.startsWith('workspace:')) {
+        ;(group as Record<string, unknown>)[name] = latestVersion
+      }
+    }
+  }
+}
