@@ -1,7 +1,35 @@
 import { randomUUID } from 'node:crypto';
 
 import type { CollectionField } from '@flexicms/core/flexi';
-import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
+import type { DatabaseAdapter, DistinctOptions, DistinctResult, ListOptions, Where } from '@flexicms/db';
+
+/**
+ * Orden comparable de valores de columna. El adapter real ordena en la base de
+ * datos: fechas por instante, números por magnitud y el resto por texto. El fake
+ * comparaba siempre texto y rompía los `sort` por `createdAt`.
+ */
+function compareValues(a: unknown, b: unknown): number {
+	if (a instanceof Date || b instanceof Date) {
+		const left = a instanceof Date ? a.getTime() : new Date(String(a ?? 0)).getTime();
+		const right = b instanceof Date ? b.getTime() : new Date(String(b ?? 0)).getTime();
+		return left === right ? 0 : left < right ? -1 : 1;
+	}
+	if (typeof a === 'number' && typeof b === 'number') return a === b ? 0 : a < b ? -1 : 1;
+	if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+	return String(a ?? '').localeCompare(String(b ?? ''));
+}
+
+/** Proyección de columnas (`queries/select`): solo las pedidas, con `id` siempre presente. */
+function projectRow(row: Record<string, unknown>, select?: string[]): Record<string, unknown> {
+	const copy = { ...row };
+	if (!select || select.length === 0) return copy;
+	const projected: Record<string, unknown> = {};
+	if ('id' in copy) projected.id = copy.id;
+	for (const column of select) {
+		if (column in copy) projected[column] = copy[column];
+	}
+	return projected;
+}
 
 export function matchesWhere(row: Record<string, unknown>, where?: Where): boolean {
 	if (!where) return true;
@@ -67,7 +95,7 @@ export class MemoryDatabase implements DatabaseAdapter {
 		if (options.sort?.length) {
 			rows.sort((a, b) => {
 				for (const key of options.sort ?? []) {
-					const order = String(a[key.field] ?? '').localeCompare(String(b[key.field] ?? ''));
+					const order = compareValues(a[key.field], b[key.field]);
 					if (order !== 0) return key.direction === 'asc' ? order : -order;
 				}
 				return 0;
@@ -77,12 +105,31 @@ export class MemoryDatabase implements DatabaseAdapter {
 			options.offset ?? 0,
 			options.limit && options.limit > 0 ? (options.offset ?? 0) + options.limit : undefined,
 		);
-		return sliced.map((row) => ({ ...row }));
+		return sliced.map((row) => projectRow(row, options.select));
 	}
 
-	async get(name: string, id: string | number): Promise<Record<string, unknown> | null> {
+	/** `findDistinct` (L18): valores distintos de una columna con `where` y orden/paginación sobre ella. */
+	async distinct(name: string, field: string, options: DistinctOptions = {}): Promise<DistinctResult> {
+		const rows = [...(this.tables.get(name)?.values() ?? [])].filter((row) => matchesWhere(row, options.where));
+		const seen = new Map<string, unknown>();
+		for (const row of rows) {
+			const value = row[field] ?? null;
+			const key = JSON.stringify(value);
+			if (!seen.has(key)) seen.set(key, value);
+		}
+		const values = [...seen.values()].sort((a, b) => compareValues(a, b));
+		if (options.sort?.some((key) => key.direction === 'desc')) values.reverse();
+		const total = values.length;
+		const sliced = values.slice(
+			options.offset ?? 0,
+			options.limit && options.limit > 0 ? (options.offset ?? 0) + options.limit : undefined,
+		);
+		return { values: sliced, total };
+	}
+
+	async get(name: string, id: string | number, options: { select?: string[] } = {}): Promise<Record<string, unknown> | null> {
 		const row = this.tables.get(name)?.get(String(id));
-		return row ? { ...row } : null;
+		return row ? projectRow(row, options.select) : null;
 	}
 
 	async count(name: string, where?: Where): Promise<number> {
