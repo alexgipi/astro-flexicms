@@ -1,37 +1,35 @@
-import { it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { afterAll, describe, expect, it } from 'vitest';
 
-import { getFlexicms } from '@flexicms/core/local-api';
 import { METHOD_OVERRIDE_HEADER } from '@flexicms/core/api/method-override';
 
-const BASE = process.env.TEST_BASE ?? 'http://localhost:4321';
+/**
+ * Method override en REST (R34), migrado de `scripts/tests/method-override-test.ts`.
+ *
+ * Es una suite LIVE: necesita el dev server (`TEST_BASE`) y un usuario del Admin
+ * sembrado (`TEST_EMAIL` / `TEST_PASSWORD`). Sin `TEST_LIVE` se reporta como
+ * skipped, nunca como passed.
+ */
+const LIVE = Boolean(process.env.TEST_LIVE);
+const BASE = (process.env.TEST_BASE ?? 'http://localhost:4321').replace(/\/$/, '');
 
-let passed = 0;
-let failed = 0;
-
-function ok(name: string, condition: boolean, detail = ''): void {
-	if (condition) {
-		passed += 1;
-		console.log(`  PASS ${name}`);
-	} else {
-		failed += 1;
-		console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
-	}
+interface HttpResponse {
+	status: number;
+	body: Record<string, unknown> | null;
 }
 
-async function http(path: string, init: RequestInit = {}): Promise<{ status: number; body: any }> {
-	const res = await fetch(`${BASE}${path}`, init);
-	let body: any = null;
-	try {
-		body = await res.json();
-	} catch {
-		body = null;
-	}
-	return { status: res.status, body };
+async function http(path: string, init: RequestInit = {}): Promise<HttpResponse> {
+	const response = await fetch(`${BASE}${path}`, init);
+	const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+	return { status: response.status, body };
 }
 
 /** POST con method override y body form-urlencoded (payload R34). */
-async function overrideForm(path: string, params: Record<string, string> = {}, init: RequestInit = {}) {
+async function overrideForm(
+	path: string,
+	params: Record<string, string> = {},
+	init: RequestInit = {},
+): Promise<HttpResponse> {
 	return http(path, {
 		method: 'POST',
 		...init,
@@ -44,101 +42,150 @@ async function overrideForm(path: string, params: Record<string, string> = {}, i
 	});
 }
 
-async function run(): Promise<void> {
-	const flexicms = getFlexicms();
+const postData = (data: Record<string, unknown>): Record<string, unknown> => ({
+	zone: 'Zona test',
+	zone_2: 'Zona 2 test',
+	gallery: [{ url: 'https://example.test/method-override.jpg', alt: 'mo' }],
+	layout: [{ blockType: 'quote', text: 'mo' }],
+	...data,
+});
 
-	// `posts` exige `zone`/`zone_2` (row del fixture de `flexicms.config.ts`).
-	const post = (await flexicms.create({
-		collection: 'posts',
-		data: { title: `MethodOverride ${randomUUID()}`, zone: 'Zona test', zone_2: 'Zona 2 test' },
-	})) as { id: string; title: string };
-	const postId = post.id;
+describe.skipIf(!LIVE)('REST method override (live)', () => {
+	const created: Array<{ collection: string; id: string }> = [];
+	let token = '';
 
-	console.log('\n[http] POST /api/{col} con method override (R34)');
-	const overrideList = await overrideForm('/api/posts', { limit: '1', depth: '0' });
-	ok('find por override → 200 con docs', overrideList.status === 200 && Array.isArray(overrideList.body?.docs) && overrideList.body.docs.length === 1, `status ${overrideList.status} ${JSON.stringify(overrideList.body).slice(0, 200)}`);
-	ok('el body form-urlencoded se lee como query string (limit)', overrideList.body?.limit === 1 && overrideList.body?.totalDocs >= 1, JSON.stringify(overrideList.body?.limit));
-
-	const overrideGet = await http('/api/posts?limit=1&depth=0');
-	ok('el override produce el mismo resultado que el GET equivalente', JSON.stringify(overrideList.body) === JSON.stringify(overrideGet.body), `override ${JSON.stringify(overrideList.body).slice(0, 160)} vs get ${JSON.stringify(overrideGet.body).slice(0, 160)}`);
-
-	const overrideWhere = await overrideForm('/api/posts', { 'where[id][equals]': postId, depth: '0' });
-	ok('where anidado en el body → filtra', overrideWhere.status === 200 && overrideWhere.body?.docs?.length === 1 && overrideWhere.body.docs[0].id === postId, `status ${overrideWhere.status} ${JSON.stringify(overrideWhere.body).slice(0, 200)}`);
-
-	const overrideSort = await overrideForm('/api/posts', { sort: 'title', limit: '1', depth: '0' });
-	ok('sort en el body → 200', overrideSort.status === 200 && Array.isArray(overrideSort.body?.docs), `status ${overrideSort.status}`);
-
-	const overrideJsonList = await http('/api/posts', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', [METHOD_OVERRIDE_HEADER]: 'GET' },
-		body: JSON.stringify({ limit: 1 }),
+	const auth = (init: RequestInit = {}): RequestInit => ({
+		...init,
+		headers: { ...(init.headers ?? {}), Authorization: `JWT ${token}` },
 	});
-	ok('JSON en la lista → 400 (JSON solo en findByID)', overrideJsonList.status === 400, `status ${overrideJsonList.status} ${JSON.stringify(overrideJsonList.body)}`);
 
-	console.log('\n[http] POST /api/{col}/{id} con method override (R34)');
-	const overrideById = await overrideForm(`/api/posts/${postId}`, { depth: '0' });
-	ok('findByID por override (form) → doc', overrideById.status === 200 && overrideById.body?.id === postId && overrideById.body?.title === post.title, `status ${overrideById.status} ${JSON.stringify(overrideById.body).slice(0, 200)}`);
+	const login = async (): Promise<string> => {
+		if (token) return token;
+		const response = await http('/api/users/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				email: process.env.TEST_EMAIL ?? 'alexgp895@gmail.com',
+				password: process.env.TEST_PASSWORD ?? 'FlexiTest-2026!',
+			}),
+		});
+		token = String(response.body?.token ?? '');
+		return token;
+	};
 
-	const overrideByIdJson = await http(`/api/posts/${postId}`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', [METHOD_OVERRIDE_HEADER]: 'GET' },
-		body: JSON.stringify({ data: { depth: 0 } }),
+	const createPost = async (title: string): Promise<{ id: string; title: string }> => {
+		await login();
+		const response = await http(
+			'/api/posts',
+			auth({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(postData({ title })) }),
+		);
+		expect(response.status).toBe(201);
+		const doc = response.body?.doc as { id: string; title: string };
+		created.push({ collection: 'posts', id: doc.id });
+		return doc;
+	};
+
+	it('resuelve POST /api/{col} como find con query en el body form', async () => {
+		const post = await createPost(`MethodOverride ${randomUUID()}`);
+
+		const overrideList = await overrideForm('/api/posts', { limit: '1', depth: '0' });
+		expect(overrideList.status).toBe(200);
+		expect(Array.isArray(overrideList.body?.docs)).toBe(true);
+		expect((overrideList.body?.docs as unknown[]).length).toBe(1);
+		expect(overrideList.body?.limit).toBe(1);
+		expect(Number(overrideList.body?.totalDocs)).toBeGreaterThanOrEqual(1);
+
+		const plainGet = await http('/api/posts?limit=1&depth=0');
+		expect(JSON.stringify(overrideList.body)).toBe(JSON.stringify(plainGet.body));
+
+		const overrideWhere = await overrideForm('/api/posts', { 'where[id][equals]': post.id, depth: '0' });
+		expect(overrideWhere.status).toBe(200);
+		const whereDocs = overrideWhere.body?.docs as Array<{ id: string }>;
+		expect(whereDocs.length).toBe(1);
+		expect(whereDocs[0]?.id).toBe(post.id);
+
+		const overrideSort = await overrideForm('/api/posts', { sort: 'title', limit: '1', depth: '0' });
+		expect(overrideSort.status).toBe(200);
+		expect(Array.isArray(overrideSort.body?.docs)).toBe(true);
+
+		const jsonList = await http('/api/posts', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', [METHOD_OVERRIDE_HEADER]: 'GET' },
+			body: JSON.stringify({ limit: 1 }),
+		});
+		expect(jsonList.status).toBe(400);
 	});
-	ok('findByID por override (JSON con data) → doc', overrideByIdJson.status === 200 && overrideByIdJson.body?.id === postId, `status ${overrideByIdJson.status} ${JSON.stringify(overrideByIdJson.body).slice(0, 200)}`);
 
-	const overrideByIdNoHeader = await http(`/api/posts/${postId}`, { method: 'POST', body: JSON.stringify({ title: 'nope' }) });
-	ok('POST /api/{col}/{id} sin la cabecera → 405', overrideByIdNoHeader.status === 405, `status ${overrideByIdNoHeader.status} ${JSON.stringify(overrideByIdNoHeader.body)}`);
-	ok('el 405 no crea ni modifica el doc', (await flexicms.findByID({ collection: 'posts', id: postId }))?.title === post.title, 'el título cambió');
+	it('resuelve POST /api/{col}/{id} como findByID', async () => {
+		const post = await createPost(`MethodOverrideById ${randomUUID()}`);
 
-	const overrideMissing = await http('/api/posts/00000000-0000-0000-0000-000000000000', {
-		method: 'POST',
-		headers: { [METHOD_OVERRIDE_HEADER]: 'GET' },
+		const byIdForm = await overrideForm(`/api/posts/${post.id}`, { depth: '0' });
+		expect(byIdForm.status).toBe(200);
+		expect(byIdForm.body?.id).toBe(post.id);
+		expect(byIdForm.body?.title).toBe(post.title);
+
+		const byIdJson = await http(`/api/posts/${post.id}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', [METHOD_OVERRIDE_HEADER]: 'GET' },
+			body: JSON.stringify({ data: { depth: 0 } }),
+		});
+		expect(byIdJson.status).toBe(200);
+		expect(byIdJson.body?.id).toBe(post.id);
+
+		const noHeader = await http(`/api/posts/${post.id}`, {
+			method: 'POST',
+			body: JSON.stringify({ title: 'nope' }),
+		});
+		expect(noHeader.status).toBe(405);
+
+		const untouched = await http(`/api/posts/${post.id}`);
+		expect(untouched.body?.title).toBe(post.title);
+
+		const missing = await http('/api/posts/00000000-0000-0000-0000-000000000000', {
+			method: 'POST',
+			headers: { [METHOD_OVERRIDE_HEADER]: 'GET' },
+		});
+		expect(missing.status).toBe(404);
 	});
-	ok('findByID por override de id inexistente → 404', overrideMissing.status === 404, `status ${overrideMissing.status} ${JSON.stringify(overrideMissing.body)}`);
 
-	console.log('\n[http] POST /api/globals/{global} con method override (R34)');
-	const overrideGlobal = await overrideForm('/api/globals/site_settings', { depth: '0' });
-	ok('findGlobal por override → doc', overrideGlobal.status === 200 && overrideGlobal.body?.company_name !== undefined, `status ${overrideGlobal.status} ${JSON.stringify(overrideGlobal.body).slice(0, 200)}`);
+	it('resuelve POST /api/globals/{global} como findGlobal', async () => {
+		const overrideGlobal = await overrideForm('/api/globals/site_settings', { depth: '0' });
+		expect(overrideGlobal.status).toBe(200);
+		expect(overrideGlobal.body?.company_name).toBeDefined();
 
-	const globalGet = await http('/api/globals/site_settings?depth=0');
-	ok('el override de globals equivale al GET', JSON.stringify(overrideGlobal.body) === JSON.stringify(globalGet.body), 'difieren los cuerpos');
+		const plainGet = await http('/api/globals/site_settings?depth=0');
+		expect(JSON.stringify(overrideGlobal.body)).toBe(JSON.stringify(plainGet.body));
 
-	const overrideGlobalJson = await http('/api/globals/site_settings', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', [METHOD_OVERRIDE_HEADER]: 'GET' },
-		body: JSON.stringify({ tagline: 'no debe aplicarse' }),
+		const jsonGlobal = await http('/api/globals/site_settings', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', [METHOD_OVERRIDE_HEADER]: 'GET' },
+			body: JSON.stringify({ tagline: 'no debe aplicarse' }),
+		});
+		expect(jsonGlobal.status).toBe(400);
+		const after = await http('/api/globals/site_settings');
+		expect(after.body?.tagline).not.toBe('no debe aplicarse');
 	});
-	ok('JSON en globals → 400 (y no actualiza)', overrideGlobalJson.status === 400 && (await flexicms.findGlobal({ slug: 'site_settings' }))?.tagline !== 'no debe aplicarse', `status ${overrideGlobalJson.status}`);
 
-	console.log('\n[http] sin override, POST sigue siendo create/update');
-	const post2 = (await flexicms.create({ collection: 'posts', data: { title: `Override Create ${randomUUID()}`, zone: 'Zona test', zone_2: 'Zona 2 test' } })) as { id: string };
-	const createNoOverride = await http('/api/posts', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', Authorization: `JWT ${await token()}` },
-		body: JSON.stringify({ title: `R34 create ${randomUUID()}`, zone: 'Zona test', zone_2: 'Zona 2 test' }),
+	it('mantiene POST como create/update sin la cabecera de override', async () => {
+		await login();
+		const response = await http(
+			'/api/posts',
+			auth({
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(postData({ title: `R34 create ${randomUUID()}` })),
+			}),
+		);
+		expect(response.status).toBe(201);
+		const doc = response.body?.doc as { id?: string };
+		expect(typeof doc?.id).toBe('string');
+		if (doc?.id) created.push({ collection: 'posts', id: doc.id });
 	});
-	ok('POST /api/posts sin la cabecera → 201 create', createNoOverride.status === 201 && typeof createNoOverride.body?.doc?.id === 'string', `status ${createNoOverride.status} ${JSON.stringify(createNoOverride.body).slice(0, 200)}`);
-	if (createNoOverride.body?.doc?.id) {
-		await flexicms.delete({ collection: 'posts', id: createNoOverride.body.doc.id });
-	}
-	await flexicms.delete({ collection: 'posts', id: post2.id });
-	await flexicms.delete({ collection: 'posts', id: postId });
 
-	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
-	}
-
-/** Token de un usuario de pruebas (el admin del entorno). */
-async function token(): Promise<string> {
-	const email = process.env.TEST_EMAIL ?? 'alexgp895@gmail.com';
-	const password = process.env.TEST_PASSWORD ?? 'FlexiTest-2026!';
-	const login = await http('/api/users/login', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ email, password }),
+	afterAll(async () => {
+		if (!token) return;
+		for (const entry of created.reverse()) {
+			await http(`/api/${entry.collection}/${entry.id}`, auth({ method: 'DELETE' })).catch(() => undefined);
+		}
 	});
-	return login.body?.token ?? '';
-}
-
-it.skip('method-override checks (requires dev server)', async () => { await run(); });
-
-it('method-override-test checks', () => {});
+});
