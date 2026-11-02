@@ -103,3 +103,32 @@ Matriz inicial para la Fase 2 de `specs/testing/`. No implica migración realiza
 - Los tests con Mongo/Postgres/S3 se marcan como condicionales y solo se ejecutan cuando existan las variables de entorno correspondientes.
 - Los helpers de test se mueven a `test/__helpers/` cuando al menos dos áreas los necesitan; si solo los usa un área, permanecen en esa área.
 - Todo archivo migrado debe conservar aserciones funcionales y comando de verificación trazable.
+
+## Estado final de la migración (Fase 4)
+
+Los 19 archivos de `scripts/tests/` y los 11 de `packages/astro/tests/` están migrados y no queda ningún placeholder. Clasificación por condición de ejecución:
+
+| Destino | Condición | Notas |
+| --- | --- | --- |
+| `test/fields/oleada-a-check.int.spec.ts` | determinista | Fixture `test/fields/fixtures/app-config.ts` (`posts` + `pages` + bloques globales vía `defineConfig`). |
+| `test/fields/oleada-array-check.int.spec.ts` | determinista | idem |
+| `test/fields/oleada-group-check.int.spec.ts` | determinista | idem |
+| `test/fields/oleada-blocks-check.int.spec.ts` | determinista | idem; requiere `defineConfig` para resolver `blockReferences`. |
+| `test/fields/oleada-point-check.int.spec.ts` | determinista | idem + matemática geo pura. |
+| `test/fields/fields-option2-consumer-config-check.int.spec.ts` | determinista | Fixture `test/fields/fixtures/consumer-config.ts` (campo `ui` de `pages`). |
+| `test/fields/relationship-runtime-test.int.spec.ts` | determinista | Usa el parser real `packages/db/scripts/migrate-hasmany-arrays-utils.ts`; fake `DatabaseAdapter` propio. |
+| `test/versions/versions-config-test.int.spec.ts` | determinista | Fixture `test/versions/fixtures/versions-config.ts`. |
+| `test/local-api/local-api-test.int.spec.ts` | determinista | Fixture `test/local-api/fixtures/app-config.ts` sobre `MemoryDatabase` (52 checks). |
+| `test/local-api/local-api-rest.int.spec.ts` | `TEST_LIVE` + `DATABASE_URL` | Paridad Local API ↔ REST contra el servidor y su Postgres. |
+| `test/rest-api/method-override.int.spec.ts` | `TEST_LIVE` | Requiere usuario Admin sembrado (`TEST_EMAIL`/`TEST_PASSWORD`). |
+| `test/rest-api/endpoints-test.int.spec.ts` | mixto | Resolución de rutas y CORS deterministas; endpoints de la app live con `TEST_LIVE`. |
+| `test/upload/uploads-http-test.int.spec.ts` | `TEST_LIVE` | Límites por env (`TEST_UPLOAD_REQUEST_LIMIT`, `TEST_UPLOAD_FIELD_LIMIT`). |
+| `test/fields/joins-test.int.spec.ts` | `TEST_LIVE` | Join por REST + SSR del Admin; `variants`/`products` los aporta la app del dev server. |
+| `test/fields/geo-operators-test.int.spec.ts` | mixto | REST con `TEST_LIVE`; operadores `near`/`within`/`intersects` con `DATABASE_URL` y `test/fields/fixtures/geo-live-config.ts`. |
+
+Helpers extendidos durante la migración: `test/__helpers/memory-db.ts` ahora proyecta `select`, expone `distinct` y compara fechas/números al ordenar, igual que documentan los adapters reales.
+
+Huecos conocidos:
+
+- `global hooks`: el original `packages/core/tests/global-hooks.test.ts` ya estaba vacío antes de migrar y el archivo migrado sólo tenía un `it()` vacío; se elimina el archivo y queda como área sin cobertura (no se inventó cobertura nueva, fuera de alcance de la spec).
+- Cobertura live no ejecutada en CI local: `joins`, `uploads-http`, `method-override`, `endpoints` (parte live), `local-api` (paridad REST) y `geo` (parte DB) requieren dev server y/o Postgres; se reportan como skipped.

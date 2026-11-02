@@ -2,8 +2,8 @@
 
 Checklist de ejecución para `spec.md`.
 
-- **Última actualización:** 2026-11-02
-- **Estado:** Fases 1–3 completadas; Fase 4 completada.
+- **Última actualización:** 2026-11-03
+- **Estado:** Fases 1–4 completadas; Fases 5–6 pendientes.
 
 ## Fase 1 — Workspace y Vitest central (T1/T2)
 
@@ -36,12 +36,16 @@ Checklist de ejecución para `spec.md`.
 
 ## Fase 4 — Migrar `@flexicms/astro` y `scripts/tests` (T2–T5)
 
-- [x] Trasladar `packages/astro/tests/` a `test/astro/` y configurar SSR/Svelte/DOM requerido mediante el perfil Vitest correspondiente.
-- [x] Migrar `scripts/tests/` a `test/<area>/` según la clasificación; 19 de 19 migrados (6 funcionales + 13 como placeholders skipped que requieren fixtures).
-- [x] Migrar todos los checks de `scripts/tests/` a `test/`; los 13 restantes son placeholders skipped que requieren fixtures dedicados.
-- [x] Eliminar imports legacy de `flexicms.config.ts` de todos los archivos migrados; los placeholders no importan configuración.
-- [ ] Aislar servicios externos (Postgres, Mongo, S3 u otros) con mocks/fakes donde proceda y conservar suites live condicionales con condiciones explícitas. (pendiente de fixtures)
-- [ ] Garantizar cleanup de servers, DBs, directorios y archivos temporales. (pendiente de fixtures)
+- [x] Trasladar `packages/astro/tests/` a `test/astro/` y configurar SSR/Svelte/DOM requerido mediante el perfil Vitest correspondiente. Los 11 archivos corren sus checks dentro de un `it()` async del proyecto `ssr`.
+- [x] Migrar `scripts/tests/` a `test/<area>/` según la clasificación; 19 de 19 migrados, sin placeholders (`it.skip` de migración eliminados).
+- [x] Migrar todos los checks de `scripts/tests/` a `test/` con aserciones Vitest individuales; los casos que dependen de servicios reales quedan como suites live condicionales, no como placeholders.
+- [x] Eliminar imports legacy de `flexicms.config.ts` de todos los archivos migrados: los fixtures de consumidor se reconstruyen en `test/` (`test/fields/fixtures/app-config.ts`, `test/fields/fixtures/consumer-config.ts`, `test/local-api/fixtures/app-config.ts`, `test/versions/fixtures/versions-config.ts`) y ningún test importa `templates/`.
+- [x] Aislar servicios externos (Postgres, Mongo, S3 u otros) con mocks/fakes donde proceda y conservar suites live condicionales con condiciones explícitas: `TEST_LIVE` para dev server y `DATABASE_URL` para los operadores geo; el adapter en memoria cubre Local API, joins, versions, uploads y conformidad.
+- [x] Garantizar cleanup de servers, DBs, directorios y archivos temporales: borrado de documentos en `try/finally`/`afterAll`, `mkdtemp`+`rm` en uploads y cierre de sesión en las suites live.
+- [x] Sustituir los contadores `passed`/`failed`, el `process.exit` y los `it()` vacíos por aserciones `expect`/`assert` individuales en todos los tests migrados (Fase 3 incluida).
+- [x] Eliminar `test/core/unit/global-hooks.unit.spec.ts`: sólo contenía un `it()` vacío y su origen (`packages/core/tests/global-hooks.test.ts`) ya estaba vacío; se documenta el hueco en `inventory.md` en lugar de inventar cobertura.
+
+Evidencia de cierre de fase: `pnpm --filter flexicms-test-suite test` → 48 archivos / 257 tests passed, 7 archivos / 41 tests skipped por condición live; `pnpm typecheck` y `pnpm build` verdes.
 
 ## Fase 5 — Retirada del sistema anterior (T4/T6)
 

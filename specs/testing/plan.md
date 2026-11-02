@@ -2,8 +2,8 @@
 
 Análisis de brechas y enfoque para cumplir `spec.md`.
 
-- **Última actualización:** 2026-11-02
-- **Estado:** Fases 1–3 completadas; Fase 4 completada.
+- **Última actualización:** 2026-11-03
+- **Estado:** Fases 1–4 completadas; Fases 5–6 pendientes.
 
 ## Estado actual
 

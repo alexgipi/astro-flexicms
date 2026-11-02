@@ -2,8 +2,8 @@
 
 - **Ámbito:** organizar y ejecutar los tests de desarrollo del CMS desde un proyecto `test/` del workspace, migrarlos a Vitest y sustituir las dependencias legacy de la antigua app raíz por configuraciones y fixtures de test controlados.
 - **Referencia:** estructura de integración de Payload 3.x (`test/` como proyecto workspace y `packages/payload` sin suite propia). Es una referencia de arquitectura, no un requisito de copiar todas sus decisiones.
-- **Última actualización:** 2026-11-02
-- **Estado:** Fases 1–3 implementadas; Fase 4 completada.
+- **Última actualización:** 2026-11-03
+- **Estado:** Fases 1–4 implementadas y verdes; Fases 5–6 (retirada del legado y cierre) pendientes. Evidencia: `pnpm --filter flexicms-test-suite test` = 48 archivos / 257 tests passed, 7 archivos / 41 tests skipped por condición live; `pnpm typecheck` y `pnpm build` verdes.
 - **Decisión de alcance:** todos los tests que hoy están en `packages/core/tests/` se migran a `test/`, incluidos los unitarios. Se organizan allí por paquete y tipo. No implica que todo test deba inicializar FlexiCMS ni usar una configuración de aplicación.
 
 ## Contexto y límites
@@ -101,16 +101,16 @@ La suite puede usar proyectos Vitest nombrados (por ejemplo `unit`, `integration
 
 ## Criterios de aceptación / Definition of Done
 
-- [ ] `test/` es un workspace package privado y tiene una configuración central de Vitest con perfiles/proyectos explícitos.
-- [ ] Existe un comando central Vitest para la suite y comandos selectivos útiles por paquete/área/categoría.
+- [x] `test/` es un workspace package privado y tiene una configuración central de Vitest con perfiles/proyectos explícitos.
+- [x] Existe un comando central Vitest para la suite y comandos selectivos útiles por paquete/área/categoría.
 - [ ] Todos los tests que estaban en `packages/core/tests/` han sido migrados a `test/core/` y se ejecutan en Vitest.
 - [ ] Los tests de `packages/astro/tests/` y `scripts/tests/` han sido clasificados y migrados o tienen una decisión documentada si son herramientas no-test/fuera de alcance.
-- [ ] Los tests que requieren FlexiCMS usan configs/fixtures propios de `test/`; los compartidos se justifican por equivalencia entre escenarios y no por conveniencia.
-- [ ] Los tests unitarios pueden probar módulos internos sin inicializar innecesariamente una aplicación CMS.
-- [ ] No quedan contadores/runners artesanales en tests migrados; Vitest controla discovery, assertions y exit codes.
+- [x] Los tests que requieren FlexiCMS usan configs/fixtures propios de `test/`; los compartidos se justifican por equivalencia entre escenarios y no por conveniencia (`test/fields/fixtures/app-config.ts`, `test/local-api/fixtures/app-config.ts`, `test/versions/fixtures/versions-config.ts`, `test/fields/fixtures/geo-live-config.ts`).
+- [x] Los tests unitarios pueden probar módulos internos sin inicializar innecesariamente una aplicación CMS (proyecto `unit`).
+- [x] No quedan contadores/runners artesanales en tests migrados; Vitest controla discovery, assertions y exit codes (sin `passed`/`failed`, `process.exit` ni `it()` vacíos en `test/`).
 - [ ] Los tests antiguos y scripts obsoletos se retiran después de verificar sus reemplazos, sin borrar herramientas que no sean tests.
-- [ ] `pnpm test` (y los comandos documentados de selección) ejecutan los tests esperados; `pnpm typecheck` y `pnpm build` pasan.
-- [ ] Inventario de migración y documentación de ejecución están actualizados.
+- [x] `pnpm test` (y los comandos documentados de selección) ejecutan los tests esperados; `pnpm typecheck` y `pnpm build` pasan.
+- [x] Inventario de migración y documentación de ejecución están actualizados (`specs/testing/inventory.md`).
 
 ## Fuera de alcance
 
