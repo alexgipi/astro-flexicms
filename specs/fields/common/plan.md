@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-10-13
-- **Estado:** Fases 0–7 de infraestructura común implementadas; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `scripts/admin-field-sidebar-test.ts`). Pendientes: layout `width`, `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
+- **Estado:** Fases 0–7 de infraestructura común implementadas; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Estado actual (implementado)
 

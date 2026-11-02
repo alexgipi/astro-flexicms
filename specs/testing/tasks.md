@@ -2,8 +2,8 @@
 
 Checklist de ejecución para `spec.md`.
 
-- **Última actualización:** 2026-11-03
-- **Estado:** Fases 1–4 completadas; Fases 5–6 pendientes.
+- **Última actualización:** 2026-11-02
+- **Estado:** Fases 1–6 completadas y verificadas.
 
 ## Fase 1 — Workspace y Vitest central (T1/T2)
 
@@ -45,22 +45,22 @@ Checklist de ejecución para `spec.md`.
 - [x] Sustituir los contadores `passed`/`failed`, el `process.exit` y los `it()` vacíos por aserciones `expect`/`assert` individuales en todos los tests migrados (Fase 3 incluida).
 - [x] Eliminar `test/core/unit/global-hooks.unit.spec.ts`: sólo contenía un `it()` vacío y su origen (`packages/core/tests/global-hooks.test.ts`) ya estaba vacío; se documenta el hueco en `inventory.md` en lugar de inventar cobertura.
 
-Evidencia de cierre de fase: `pnpm --filter flexicms-test-suite test` → 48 archivos / 257 tests passed, 7 archivos / 41 tests skipped por condición live; `pnpm typecheck` y `pnpm build` verdes.
+Evidencia original del cierre de Fase 4: `pnpm --filter flexicms-test-suite test` → 48 archivos / 257 tests passed, 7 archivos / 41 tests skipped por condición live; `pnpm typecheck` y `pnpm build` verdes. Al completar la Fase 5 se corrigió el skip condicional del adapter de Versions; ver resultado final de Fase 6 en `specs/testing/inventory.md`.
 
 ## Fase 5 — Retirada del sistema anterior (T4/T6)
 
-- [ ] Eliminar archivos de `packages/core/tests/` únicamente cuando sus reemplazos Vitest hayan pasado.
-- [ ] Eliminar archivos de `packages/astro/tests/` únicamente cuando sus reemplazos hayan pasado.
-- [ ] Eliminar de `scripts/tests/` los tests migrados; conservar y documentar scripts que sean herramientas de desarrollo legítimas.
-- [ ] Eliminar scripts `test:*` de paquetes y root obsoletos o convertirlos en alias del proyecto central cuando el nombre sea interfaz útil.
-- [ ] Confirmar que no quedan comandos de tests migrados ejecutados directamente con `tsx`.
-- [ ] Actualizar `specs/README.md`, referencias de verificación en specs funcionales afectadas y documentación de desarrollo con comandos nuevos.
+- [x] Eliminar archivos de `packages/core/tests/` únicamente cuando sus reemplazos Vitest hayan pasado.
+- [x] Eliminar archivos de `packages/astro/tests/` únicamente cuando sus reemplazos hayan pasado.
+- [x] Eliminar de `scripts/tests/` los tests migrados; conservar herramientas de desarrollo ajenas a tests.
+- [x] Eliminar scripts `test:*` obsoletos de paquetes/templates y convertir aliases root útiles al proyecto Vitest central.
+- [x] Confirmar que no quedan comandos de tests migrados ejecutados directamente con `tsx`.
+- [x] Actualizar `specs/README.md`, referencias de verificación en specs funcionales afectadas y documentación de desarrollo con comandos nuevos.
 
 ## Fase 6 — Cierre y regresión (T1–T6)
 
-- [ ] Ejecutar suite completa Vitest y comandos selectivos documentados.
-- [ ] Confirmar que no quedan imports a la antigua config raíz y que los escenarios inicializan sus configs/fixtures de test sin depender de templates.
-- [ ] Confirmar el inventario completo origen→destino y resolver todo test no migrado con justificación.
-- [ ] Ejecutar `pnpm typecheck` y `pnpm build`.
-- [ ] Confirmar que `test/` no se incorpora a runtime/artefactos publicados y que paquetes de producto no dependen de Vitest.
-- [ ] Marcar el DoD y estados de spec/plan/tasks/README de forma consistente al cerrar cada fase.
+- [x] Ejecutar suite completa Vitest y comandos selectivos documentados (`pnpm test`, `pnpm test:fields:option2`, `pnpm test:versions:adapter`).
+- [x] Confirmar que no quedan imports a la antigua config raíz y que los escenarios inicializan sus configs/fixtures de test sin depender de templates.
+- [x] Confirmar el inventario completo origen→destino y resolver todo test no migrado con justificación.
+- [x] Ejecutar `pnpm typecheck` y `pnpm build`.
+- [x] Confirmar que `test/` no se incorpora a runtime/artefactos publicados y que paquetes de producto no dependen de Vitest.
+- [x] Marcar el DoD y estados de spec/plan/tasks/README de forma consistente al cerrar cada fase.

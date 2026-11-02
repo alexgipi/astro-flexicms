@@ -122,7 +122,7 @@ interface RichTextField extends FieldBase {
 - [x] Formato de documento definido y con vocabulario explícito (R2), incluido el trato del vacío (`null`).
 - [x] Persistencia JSONB sin transformación en la capa intermedia (R3.1–R3.3).
 - [x] Editor en el Admin que emite el documento y lo persiste vía `DocForm` (R5).
-- [x] Pruebas: formato y vacío (`packages/richtext/src/doc.test.ts`), cableado del campo (`scripts/richtext-field-check.ts`), persistencia contra la Local API (`scripts/richtext-field-local-api-test.ts`).
+- [x] Pruebas: formato y vacío (`packages/richtext/src/doc.test.ts`), cableado del campo (`test/astro/ssr/richtext-field-check.spec.ts`), persistencia contra la Local API (`test/core/unit/richtext-field-local-api.unit.spec.ts`).
 - [ ] Validación del documento y `required` (R4.1/R4.2).
 - [ ] MongoDB (R3.4).
 - [ ] Integración con `blocks` (R6).

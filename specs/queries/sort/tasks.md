@@ -43,7 +43,7 @@ Checklist de ejecución. Orden: Fase 1 → 4. Ver `plan.md` para el enfoque y `s
 - [x] **B6** Multi-clave: `find({ collection, sort: [{ field: 'title', direction: 'asc' }, { field: 'id', direction: 'desc' }] })`
 - [x] **Nota de contrato:** el string (`'-createdAt'`, `'priority,-createdAt'`) es la sintaxis de REST (`?sort=`) y de `joins[...][sort]`; en el `find` de la Local API el orden es el array de `SortKey` (`src/lib/local-api/types.ts`)
 
-> Verificado en `scripts/local-api-test.ts`: orden descendente y multi-clave sobre postgres.
+> Verificado en `test/local-api/local-api-test.int.spec.ts`: orden descendente y multi-clave sobre postgres.
 
 ## Notas de verificación
 

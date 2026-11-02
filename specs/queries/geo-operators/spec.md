@@ -3,7 +3,7 @@
 - **Referencia:** `docs/fields/point.md` (Payload) y `docs/queries/overview.mdx` (Payload)
 - **Ámbito:** operadores espaciales `near`, `within` e `intersects` sobre campos `point`: tipado, validación de operandos GeoJSON, traducción en los adaptadores (postgres + mongo), ordenación por distancia de `near`, índices geo, y exposición en REST / Local API.
 - **Última actualización:** 2026-09-24
-- **Estado:** **implementado y verificado (tsc + oleadas + build + `scripts/geo-operators-test.ts`).** Base: `../fields/point/spec.md` (campo `point` implementado) y `../where-operators/spec.md` (gramática `where`, parser REST, nested properties).
+- **Estado:** **implementado y verificado (tsc + oleadas + build + `test/fields/geo-operators-test.int.spec.ts`).** Base: `../fields/point/spec.md` (campo `point` implementado) y `../where-operators/spec.md` (gramática `where`, parser REST, nested properties).
 - **Extiende:** `../queries/geo-nested/spec.md` — los mismos operadores sobre `point` anidados en `group`/`array`/`blocks` (dot notation).
 - **Depende de:** `../fields/point/spec.md`, `../where-operators/spec.md`, `../pagination/spec.md`, `../local-api/spec.md`.
 

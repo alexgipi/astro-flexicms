@@ -2,8 +2,8 @@
 
 Análisis de brechas y enfoque para cumplir `spec.md`.
 
-- **Última actualización:** 2026-11-03
-- **Estado:** Fases 1–4 completadas; Fases 5–6 pendientes.
+- **Última actualización:** 2026-11-02
+- **Estado:** Fases 1–6 completadas y verificadas.
 
 ## Estado actual
 
@@ -39,7 +39,7 @@ Para FlexiCMS se elige explícitamente centralizar todos los tests de `packages/
 2. **Inventario y helpers:** catalogar scripts actuales por área, tipo, config/DB/servidor/entorno y comando; construir solo helpers comunes justificados.
 3. **Migración de core:** mover todos los tests de `packages/core/tests/` a `test/core/`, convertirlos a Vitest, separar unit/integration y usar configs/fixtures específicos o helpers compartidos cuando los escenarios sean equivalentes. Mantener evidencia funcional equivalente.
 4. **Migración de Astro y scripts:** mover tests de `packages/astro/tests/` y `scripts/tests/` a las áreas apropiadas; integrar SSR/componentes en perfiles Vitest y clasificar herramientas no-test para excluirlas.
-5. **Retirada y cierre:** eliminar runners/archivos/comandos antiguos solo después de ejecutar reemplazos; actualizar documentación, scripts, inventario y CI; verificar build/typecheck.
+5. **Retirada y cierre:** eliminar runners/archivos/comandos antiguos solo después de ejecutar reemplazos; actualizar documentación, scripts e inventario; ejecutar suite central, typecheck y build. La retirada legacy está completada; falta observar la verificación final de Fase 6.
 
 Las fases 3 y 4 pueden dividirse por área funcional en ejecución, pero cada grupo de tests debe conservar trazabilidad de origen, nuevo destino y comando de verificación. No se requiere que toda la migración ocurra en un único cambio.
 

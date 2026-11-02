@@ -35,5 +35,5 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `GET /api/posts` devuelve `gallery` como array de objetos (round-trip POST/PATCH verificado)
 - [x] Guardar violando min/max devuelve error (`El campo Galería debe tener al menos 1 filas`)
 - [x] Validación anidada (un campo required de la fila bloquea el save)
-- [x] `scripts/oleada-array-check.ts` — asserts del pipeline (config/sanitize/casting/validación/cliente)
-- [x] Round-trip JSONB de `[]`, preservando también `TEXT[]` — `scripts/versions-adapter-test.ts`; normalización de `{}` legado al leer — `scripts/versions-drafts-test.ts`
+- [x] `test/fields/oleada-array-check.int.spec.ts` — asserts del pipeline (config/sanitize/casting/validación/cliente)
+- [x] Round-trip JSONB de `[]`, preservando también `TEXT[]` — `test/versions/versions-adapter.int.spec.ts`; normalización de `{}` legado al leer — `test/core/integration/versions-drafts-test.int.spec.ts`

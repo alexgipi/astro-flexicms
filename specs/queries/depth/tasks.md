@@ -38,7 +38,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `findGlobal({ slug, depth })` con `depth`
 - [x] Reutiliza el mismo núcleo `populate` (`src/lib/populate.ts`: defaultDepth + `maxDepth` por campo compartidos)
 
-> Verificado en `scripts/local-api-test.ts` (65/65): `depth:0` devuelve `author` como id crudo; `depth:1` devuelve el usuario poblado.
+> Verificado en `test/local-api/local-api-test.int.spec.ts` (65/65): `depth:0` devuelve `author` como id crudo; `depth:1` devuelve el usuario poblado.
 
 ## Notas de verificación
 

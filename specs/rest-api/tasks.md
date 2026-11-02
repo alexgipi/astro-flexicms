@@ -38,7 +38,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `populate` — limitación de campos y override de `defaultPopulate`. Spec: `../queries/select/spec.md`
 - [ ] `locale` — no hay soporte de localización — requiere i18n
 - [ ] `fallback-locale` — no hay soporte de localización — requiere i18n
-- [x] `joins` — parámetro `joins` (campo tipo `join`, spec `../../specs/fields/join/spec.md`). REST delega en la Local API (misma resolución que `find`); con `overrideAccess:false` un `read` denegado del objetivo se excluye (`{docs:[],hasNextPage:false}`); shape `{docs,hasNextPage,totalDocs?}` y options por join `?joins[field][limit|sort|where|count]` + `?joins=false` (R19/R5). Verificado en `scripts/joins-test.ts` (22/22)
+- [x] `joins` — parámetro `joins` (campo tipo `join`, spec `../../specs/fields/join/spec.md`). REST delega en la Local API (misma resolución que `find`); con `overrideAccess:false` un `read` denegado del objetivo se excluye (`{docs:[],hasNextPage:false}`); shape `{docs,hasNextPage,totalDocs?}` y options por join `?joins[field][limit|sort|where|count]` + `?joins=false` (R19/R5). Verificado en `test/fields/joins-test.int.spec.ts` (22/22)
 
 ### Archivos relacionados
 
@@ -86,7 +86,7 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 
 - `src/lib/api/custom-endpoints.ts`
 - `src/pages/api/[...custom].ts`, `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts`, `src/pages/api/globals/[global].ts`
-- `scripts/endpoints-test.ts` (`pnpm test:endpoints`)
+- `test/rest-api/endpoints-test.int.spec.ts` (`pnpm test:endpoints`)
 
 ## Fase 6 — Method Override para GET (R34) ✔
 
@@ -95,7 +95,7 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 - [x] `POST /api/{col}/{id}`: nuevo handler que solo existe para el override (findByID), con soporte JSON bajo `data`; sin cabecera → 405.
 - [x] `POST /api/globals/{global}`: con la cabecera delega en el `GET` (findGlobal); JSON → 400. Sin la cabecera mantiene el upsert.
 - [x] El `req` propagado a hooks/access es un `GET` sintético sin `content-type`/`content-length`, de modo que el pipeline es el mismo que en un `GET` real.
-- [x] Verificación: `scripts/method-override-test.ts` (`pnpm test:method-override`, 15/15), incluido en `pnpm test:http`.
+- [x] Verificación: `test/rest-api/method-override.int.spec.ts` (`pnpm test:method-override`, 15/15), incluido en `pnpm test:http`.
 
 ## Fase 7 — Formato de errores (R35–R36)
 

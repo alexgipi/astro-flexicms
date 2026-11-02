@@ -12,7 +12,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - **Vocabulario (R2.3)**: verificado contra el schema real que monta el editor: `StarterKit` con `heading: false` + los nodos `h1`…`h6` del paquete. Los títulos son nodos, no `heading` + `attrs.level`.
 - **Persistencia (R3)**: JSONB en `packages/db/src/postgres.ts`; `castValue` pasa el valor tal cual y `emptyValue` es `null` (`src/lib/casting.ts`). Ninguna capa intermedia lo transforma.
 - **Editor (R5)**: `RichTextEditor.svelte` (Tiptap sobre Svelte 5) con toolbar configurable, menú flotante y `DragHandle`; `RichTextField.svelte` normaliza a `null` y avisa por `oninput`; `FieldRenderer` monta el campo y conecta el draft de `DocForm`, de donde sale el PATCH.
-- **Pruebas**: `packages/richtext/src/doc.test.ts` (16) + toolbar, `scripts/richtext-field-check.ts` (cableado del campo) y `scripts/richtext-field-local-api-test.ts` (ida y vuelta por la Local API). `pnpm test:richtext` encadena los checks de la app y la suite del paquete.
+- **Pruebas**: `packages/richtext/src/doc.test.ts` (16) + toolbar, `test/astro/ssr/richtext-field-check.spec.ts` (cableado del campo) y `test/core/unit/richtext-field-local-api.unit.spec.ts` (ida y vuelta por la Local API). `pnpm test:richtext` encadena los checks de la app y la suite del paquete.
 
 ## Brechas frente al contrato
 
@@ -44,8 +44,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 - `pnpm test:richtext` — checks de la app (cableado + Local API) y suite de `@flexicms/richtext`.
 - `pnpm --filter @flexicms/richtext typecheck` y `pnpm typecheck`.
-- `scripts/richtext-field-check.ts` compila el componente en cliente y SSR, y comprueba el cableado completo: `getJSON()` → `oninput` → `emit` → draft.
-- `scripts/richtext-field-local-api-test.ts` comprueba create/find/update con `MemoryDatabase`, incluido el `null` y el JSON plano que espera JSONB.
+- `test/astro/ssr/richtext-field-check.spec.ts` compila el componente en cliente y SSR, y comprueba el cableado completo: `getJSON()` → `oninput` → `emit` → draft.
+- `test/core/unit/richtext-field-local-api.unit.spec.ts` comprueba create/find/update con `MemoryDatabase`, incluido el `null` y el JSON plano que espera JSONB.
 
 ## Riesgos
 

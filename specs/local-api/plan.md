@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-10-14
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks, `permissions` en `auth` y generación de tipos. Versions se prueba en `scripts/versions-api-test.ts` y `scripts/versions-drafts-test.ts`.
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks, `permissions` en `auth` y generación de tipos. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
 
 ## Estado actual (implementado salvo pendientes)
 
@@ -11,7 +11,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - `create`, `update`, `delete`, `duplicate`, lecturas, globals y auth están implementados en la Local API; las rutas REST delegan en sus operaciones y conservan su contrato HTTP.
 - Uploads implementados: `CreateOptions`/`UpdateOptions` aceptan `file`/`filePath`, hay storage local, serving protegido y `removeUploadFile`. Ver `../upload/spec.md`.
 - `packages/db/src/types.ts` expone `distinct?` (L18) como capacidad opcional del adapter; ambos adaptadores lo implementan. Locale/i18n y locks siguen fuera del baseline.
-- Verificación implementada según `tasks.md`: `scripts/local-api-test.ts` 127/127; suites Versions separadas en `scripts/versions-api-test.ts`/`versions-drafts-test.ts`, más joins/uploads/REST HTTP y typecheck/build.
+- Verificación implementada según `tasks.md`: `test/local-api/local-api-test.int.spec.ts` 127/127; suites Versions separadas en `test/core/integration/versions-api-test.int.spec.ts`/`versions-drafts-test.ts`, más joins/uploads/REST HTTP y typecheck/build.
 
 ## Brechas frente al contrato
 
@@ -49,7 +49,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 5. **F5 — `req.flexicms`**: inyección en access/hooks (G2).
 6. **F6 — Refactor REST** para delegar (G3, L33) + ajustes de errores.
 7. **F7 — Opciones transversales**: `pagination`, `disableErrors`, `disableTransaction`, `context`, `showHiddenFields` (verificadas por op).
-8. **F8 — Tests**: `scripts/local-api-test.ts` (unit, contra DB de test) + parity con REST (mismo seed, misma query → mismo resultado). `pnpm typecheck` + suite REST verde.
+8. **F8 — Tests**: `test/local-api/local-api-test.int.spec.ts` (unit, contra DB de test) + parity con REST (mismo seed, misma query → mismo resultado). `pnpm typecheck` + suite REST verde.
 9. **F9 — `joins`**: `resolveJoins` en `find`/`findByID`/`findGlobal` (desbloquea `../fields/join/`).
 10. **F10 — Uploads**: `file`/`filePath` en create/update + `removeUploadFile` (contrato en `../upload/spec.md`).
 11. **F11 — `duplicate`**: la operación vive en la Local API y `POST /api/{col}/{id}/duplicate` delega; `create` acepta `duplicateFromID`.
@@ -65,8 +65,8 @@ F1–F12 completados y verificados:
 - `joins` resueltos en la capa local y uploads (`file`/`filePath`, `removeUploadFile`) integrados con parity REST.
 - `duplicate` con acceso `read`+`create`, hooks con `operation: 'duplicate'` (incluido `beforeDuplicate`) y sufijo ` (Duplicated)` con reintentos; cierra el pendiente de `../hooks/fields/`.
 - `findDistinct` con `SELECT DISTINCT`/`COUNT(DISTINCT)` en postgres y `distinct` nativo en mongo, reutilizando el `where` y el access de lectura.
-- `pnpm typecheck` + `pnpm build` verdes; `scripts/local-api-test.ts` 127/127; `scripts/joins-test.ts` 22/22; suites REST HTTP y de uploads verdes (ver `tasks.md`).
-- Versions/Drafts/Autosave en Local API: `scripts/versions-api-test.ts`, `scripts/versions-drafts-test.ts`; la parity HTTP específica de Versions sigue pendiente.
+- `pnpm typecheck` + `pnpm build` verdes; `test/local-api/local-api-test.int.spec.ts` 127/127; `test/fields/joins-test.int.spec.ts` 22/22; suites REST HTTP y de uploads verdes (ver `tasks.md`).
+- Versions/Drafts/Autosave en Local API: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`; la parity HTTP específica de Versions sigue pendiente.
 - Decisiones de contrato documentadas en `spec.md` § Desviaciones (strip de hidden en lecturas, `findGlobal` con defaults, transacciones en multi-doc, `auth` desde `headers`, `duplicate` sin operación de access propia, `perPage`/`nulls` de `findDistinct`).
 
 ## Riesgos

@@ -85,7 +85,7 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 - [x] FD5: creación desde Relationship respeta Drafts, selección posterior y create normal sin Drafts, incluido el fallback de validación en la implementación.
 - [x] FD6: tabla Join sin Type, acción Edit y creación contextual en drawer con refresh inline.
 - [x] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` no cambia.
-- [ ] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `scripts/joins-test.ts`.
+- [ ] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `test/fields/joins-test.int.spec.ts`.
 - [ ] QA visual/teclado en navegador para capturas, focus trap y viewport ancho/estrecho.
 - [x] `pnpm test:ssr`, `pnpm typecheck` y `pnpm build` pasan.
 

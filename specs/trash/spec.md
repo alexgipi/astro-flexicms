@@ -3,7 +3,7 @@
 - **Referencia:** `docs/trash/overview.mdx` (Payload; guía conceptual adaptada a FlexiCMS, no contrato literal).
 - **Ámbito:** `Collection.trash`, campo `deletedAt`, borrado soft/permanente, `restore`, soporte en Local API/REST, access control y vistas del Admin (listado + vista Trash).
 - **Última actualización:** 2026-10-30
-- **Estado:** ✅ Implementado y verificado con `scripts/trash-test.ts` y `scripts/trash-admin-check.ts`.
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
 - **Relacionado:** [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../versions/spec.md`](../versions/spec.md), [`../access-control/spec.md`](../access-control/spec.md).
 
 ## Contexto y decisiones
@@ -71,8 +71,8 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 
 ### R8 — Verificación
 
-- **R8.1** `scripts/trash-test.ts` cubre R2–R5 y R7 con la Local API real sobre el adaptador en memoria.
-- **R8.2** `scripts/trash-admin-check.ts` compila los componentes y verifica el cableado de R6.
+- **R8.1** `test/core/integration/trash.int.spec.ts` cubre R2–R5 y R7 con la Local API real sobre el adaptador en memoria.
+- **R8.2** `test/astro/ssr/trash-admin-check.spec.ts` compila los componentes y verifica el cableado de R6.
 - **R8.3** `pnpm test:trash` y `pnpm typecheck` pasan.
 
 ## Definition of Done

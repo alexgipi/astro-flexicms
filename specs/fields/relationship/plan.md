@@ -14,9 +14,9 @@ Auditoría de la implementación y brechas restantes frente a `spec.md`.
 - Populate resuelve referencias simples/polimórficas con `depth`, `maxDepth` y select. Con `overrideAccess: false`, aplica el `access.read` del destino y omite documentos no legibles.
 - `RelationshipField.svelte` presenta tags editables/quitable, drag-and-drop (con alternativa de teclado), caret con dropdown flotante y búsqueda; las opciones seleccionadas se excluyen. El botón `+` crea en la colección activa en pestaña nueva. `admin.isSortable: false` inhabilita el arrastre.
 - `GlobalView` proporciona el slug del global como propietario del field; `POST /api/admin/relationship-field/options` resuelve owners de collections o globals, aplica filtros/orden server-side y utiliza Local API con `overrideAccess: false` para candidatos y selecciones existentes.
-- `scripts/endpoints-test.ts` verifica por HTTP que el picker resuelva un field relationship de `site_settings` y devuelva sus destinos y selección hidratada.
-- `scripts/relationship-runtime-test.ts` cubre config, casting, forma de valores, filtros, referencias inválidas (incluidas anidadas), mapeo PostgreSQL, parseo de valores legacy y populate/access con adapter simulado. No ejercita los adapters reales ni el endpoint/componente Admin.
-- `scripts/relationship-field-hydration-check.ts` compila SSR `RelationshipField.svelte` y verifica hidratación ID-only y aserciones estáticas de tags, dropdown, exclusión de seleccionados, drag-and-drop y enlaces de edición/creación.
+- `test/rest-api/endpoints-test.int.spec.ts` verifica por HTTP que el picker resuelva un field relationship de `site_settings` y devuelva sus destinos y selección hidratada.
+- `test/fields/relationship-runtime-test.int.spec.ts` cubre config, casting, forma de valores, filtros, referencias inválidas (incluidas anidadas), mapeo PostgreSQL, parseo de valores legacy y populate/access con adapter simulado. No ejercita los adapters reales ni el endpoint/componente Admin.
+- `test/astro/ssr/relationship-field-hydration-check.spec.ts` compila SSR `RelationshipField.svelte` y verifica hidratación ID-only y aserciones estáticas de tags, dropdown, exclusión de seleccionados, drag-and-drop y enlaces de edición/creación.
 
 ## Brechas restantes
 

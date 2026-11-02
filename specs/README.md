@@ -23,7 +23,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [testing](testing/) | 1 | ⚠️ Fases 1–4 implementadas y verdes; Fases 5–6 (retirada del legado y cierre) pendientes |
+| [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
 | [admin](admin/) | 11 | ✅ 8 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
@@ -127,7 +127,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [hooks/overview](hooks/overview/) | ✅ Ejecutor común, `context`, `afterError` raíz | Que las respuestas 403/404 directas también pasen por `afterError` | `pnpm test:hooks`, `pnpm test:context` |
 | [hooks/context](hooks/context/) | ✅ Contexto aislado por operación | — | `pnpm test:context` |
 | [hooks/collections](hooks/collections/) | ✅ Lifecycle single y bulk, auth hooks | — | `pnpm test:collection-hooks` |
-| [hooks/globals](hooks/globals/) | ✅ Lectura y actualización singleton | — | `pnpm test:global-hooks` |
+| [hooks/globals](hooks/globals/) | ✅ Lectura y actualización singleton | — | (sin suite dedicada: el test de origen estaba vacío) |
 | [hooks/fields](hooks/fields/) | ✅ Hooks por campo en la capa de operaciones, incluido `beforeDuplicate` desde `flexicms.duplicate` | — | `pnpm test:field-hooks` |
 
 ### local-api
@@ -180,7 +180,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` bloqueado por aserción ajena a Versions en `scripts/oleada-blocks-check.ts`; jobs para `schedulePublish`, i18n para `localizeStatus` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
+| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` bloqueado por aserción ajena a Versions en `test/fields/oleada-blocks-check.int.spec.ts`; jobs para `schedulePublish`, i18n para `localizeStatus` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
 
 ### upload
 

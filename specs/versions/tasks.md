@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `scripts/versions-store-test.ts`, `scripts/versions-drafts-test.ts`, `scripts/versions-admin-test.ts` y `scripts/versions-adapter-test.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `scripts/oleada-blocks-check.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` depende de i18n. GraphQL queda diferido.
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` depende de i18n. GraphQL queda diferido.
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
@@ -29,11 +29,11 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Inyectar `_status` únicamente con Drafts, default `draft`, valores `draft`/`published` y merge de configuración (`src/lib/versions/status.ts`).
 - [x] Aplicar primer create, updates draft, writes normales, publish y lecturas `draft: true` en colecciones/globals.
 - [x] Permitir documentos parciales sin saltar el pipeline; `drafts.validate` controla checks required (`src/lib/validation.ts`).
-- [x] Aplicar el pipeline Local API a colecciones y globals (`scripts/versions-drafts-test.ts`).
-- [x] Un campo string `unique` vacío no bloquea otros drafts incompletos; PostgreSQL/Mongo conservan unicidad para valores no vacíos y migran el índice anterior (`packages/db/src/postgres.ts`, `packages/db/src/mongo.ts`, `scripts/versions-adapter-test.ts`).
+- [x] Aplicar el pipeline Local API a colecciones y globals (`test/core/integration/versions-drafts-test.int.spec.ts`).
+- [x] Un campo string `unique` vacío no bloquea otros drafts incompletos; PostgreSQL/Mongo conservan unicidad para valores no vacíos y migran el índice anterior (`packages/db/src/postgres.ts`, `packages/db/src/mongo.ts`, `test/versions/versions-adapter.int.spec.ts`).
 - [x] Soportar documentos legados sin `_status`; documentar los ejemplos de Access Control en `specs/versions/spec.md`.
 - [x] Implementar revert-to-published conservando snapshots anteriores (restore de la publicación vigente).
-- [x] El badge Draft/Changed/Published y la acción Revert reflejan el estado activo tras Publish, sin quedarse con los props SSR iniciales (`scripts/versions-admin-test.ts`).
+- [x] El badge Draft/Changed/Published y la acción Revert reflejan el estado activo tras Publish, sin quedarse con los props SSR iniciales (`test/astro/ssr/versions-admin-test.spec.ts`).
 - [x] Actualizar `specs/fields/default-fields/` y `specs/access-control/` para el contrato implementado.
 
 ## Fase 4 — REST (V3/V5)
@@ -47,26 +47,26 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 ## Fase 5 — Autosave (V5–V6)
 
 - [x] Implementar argumento `autosave` en updates y metadata `autosave: true`.
-- [x] Reutilizar/actualizar una versión de autosave por ciclo draft y guardar `autosaveBaseVersionId` (`src/lib/versions/store.ts`, `scripts/versions-store-test.ts`).
-- [x] Publicar cierra el ciclo actual sin reemplazar su autosave histórico; la edición posterior inicia un nuevo autosave y las siguientes lo reutilizan, en colecciones y globals (`scripts/versions-drafts-test.ts`).
+- [x] Reutilizar/actualizar una versión de autosave por ciclo draft y guardar `autosaveBaseVersionId` (`src/lib/versions/store.ts`, `test/core/integration/versions-store-test.int.spec.ts`).
+- [x] Publicar cierra el ciclo actual sin reemplazar su autosave histórico; la edición posterior inicia un nuevo autosave y las siguientes lo reutilizan, en colecciones y globals (`test/core/integration/versions-drafts-test.int.spec.ts`).
 - [x] `DocForm`/`GlobalView`: debounce configurable default 800 ms, indicadores y estados guardando/guardado/error.
 - [x] Con Drafts, exponer Save Draft/Publish/Unpublish/Revert; respetar `showSaveDraftButton` default false.
-- [x] Revisiones autosave obsoletas no pisan snapshots nuevos; `scripts/versions-drafts-test.ts` prueba requests 100→200→150.
-- [x] El cambio de `_status` por Publish no dispara autosave; Publish repetido sin cambios no genera otra versión en DocForm ni en GlobalView (`src/lib/versions/admin-state.ts`, `scripts/versions-admin-test.ts`).
-- [x] Tras el primer autosave de un documento publicado, el Admin muestra Changed y mantiene “Revert to published”; el historial combina badges Autosave + Current Draft o Autosave + Draft según el ciclo (`src/lib/versions/admin-state.ts`, páginas Admin de versions, `scripts/versions-admin-test.ts`).
-- [x] En collections con Drafts, el botón Crear del listado crea por POST y navega directamente al editor sin renderizar `/create`; las visitas directas/contextuales conservan el formulario, el prefill y el fallback de validación (`src/components/admin/CollectionView.svelte`, `src/pages/admin/c/[collection]/create.astro`, `src/components/admin/DocForm.svelte`, `scripts/ssr-check-collection-view.ts`, `scripts/versions-admin-test.ts`, `scripts/versions-drafts-test.ts`). Upload collections mantienen su creación manual.
-- [x] Un autosave fallido no se reintenta ni repite el toast con el mismo fingerprint; los cambios posteriores son elegibles para autosave (`src/lib/versions/admin-state.ts`, `DocForm.svelte`, `GlobalView.svelte`, `scripts/versions-admin-test.ts`).
-- [x] Los errores de validación de escrituras manuales se mapean a errores inline de campo además del feedback global (`src/lib/admin/field-form.ts`, `DocForm.svelte`, `GlobalView.svelte`, `scripts/versions-admin-test.ts`).
-- [x] Listado de colecciones con Drafts muestra el snapshot activo también en SSR y recargas; Versions sin Drafts conserva el documento principal (`src/lib/collections.ts`, `src/pages/admin/c/[collection].astro`, `CollectionView.svelte`, `scripts/ssr-check-collection-view.ts`, `scripts/versions-drafts-test.ts`).
+- [x] Revisiones autosave obsoletas no pisan snapshots nuevos; `test/core/integration/versions-drafts-test.int.spec.ts` prueba requests 100→200→150.
+- [x] El cambio de `_status` por Publish no dispara autosave; Publish repetido sin cambios no genera otra versión en DocForm ni en GlobalView (`src/lib/versions/admin-state.ts`, `test/astro/ssr/versions-admin-test.spec.ts`).
+- [x] Tras el primer autosave de un documento publicado, el Admin muestra Changed y mantiene “Revert to published”; el historial combina badges Autosave + Current Draft o Autosave + Draft según el ciclo (`src/lib/versions/admin-state.ts`, páginas Admin de versions, `test/astro/ssr/versions-admin-test.spec.ts`).
+- [x] En collections con Drafts, el botón Crear del listado crea por POST y navega directamente al editor sin renderizar `/create`; las visitas directas/contextuales conservan el formulario, el prefill y el fallback de validación (`src/components/admin/CollectionView.svelte`, `src/pages/admin/c/[collection]/create.astro`, `src/components/admin/DocForm.svelte`, `test/astro/ssr/ssr-check-collection-view.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`). Upload collections mantienen su creación manual.
+- [x] Un autosave fallido no se reintenta ni repite el toast con el mismo fingerprint; los cambios posteriores son elegibles para autosave (`src/lib/versions/admin-state.ts`, `DocForm.svelte`, `GlobalView.svelte`, `test/astro/ssr/versions-admin-test.spec.ts`).
+- [x] Los errores de validación de escrituras manuales se mapean a errores inline de campo además del feedback global (`src/lib/admin/field-form.ts`, `DocForm.svelte`, `GlobalView.svelte`, `test/astro/ssr/versions-admin-test.spec.ts`).
+- [x] Listado de colecciones con Drafts muestra el snapshot activo también en SSR y recargas; Versions sin Drafts conserva el documento principal (`src/lib/collections.ts`, `src/pages/admin/c/[collection].astro`, `CollectionView.svelte`, `test/astro/ssr/ssr-check-collection-view.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`).
 - [ ] Probar cross-tab/multiwriter con relojes distintos; política de draft upload también queda pendiente.
 
 ## Fase 6 — Admin de versiones (V7–V8)
 
 - [x] Añadir acción Versions con contador y gate `readVersions` en colección/global.
-- [x] Refrescar el contador de versiones desde el total autorizado después de cada guardado en colección/global (`scripts/versions-admin-test.ts`).
+- [x] Refrescar el contador de versiones desde el total autorizado después de cada guardado en colección/global (`test/astro/ssr/versions-admin-test.spec.ts`).
 - [x] Implementar tabla paginada por fecha, ID, badges combinables derivados del ciclo activo y atribución.
 - [x] Implementar compare con selector “Comparing against” y restore.
-- [x] Implementar comparador estructural TS con `Missing` y pruebas (`scripts/versions-compare-test.ts`).
+- [x] Implementar comparador estructural TS con `Missing` y pruebas (`test/core/unit/versions-compare.unit.spec.ts`).
 - [x] Añadir `diff-match-patch-es` y usar solo line mode (`src/lib/versions/line-diff.ts`).
 - [x] Renderizar dos paneles sincronizados en Svelte; Astro hace el fetch/autorización SSR.
 - [x] `Modified only` está marcado por defecto y proyecta paths estructuralmente con contexto.
@@ -74,7 +74,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Contenido renderizado como texto escapado de Svelte; sin `innerHTML`/`{@html}`.
 - [x] Metadata de envelope fuera del JSON comparado.
 - [ ] QA browser de a11y/teclado y paneles responsive pendiente; algoritmos de claves ausentes/`null`, arrays y filas DMP tienen unit tests.
-- [x] Unit tests cubren equal/delete/insert, replacement, line ranges y `Modified only` (`scripts/versions-line-diff-test.ts`).
+- [x] Unit tests cubren equal/delete/insert, replacement, line ranges y `Modified only` (`test/core/unit/versions-line-diff.unit.spec.ts`).
 - [x] Integrar la experiencia en colecciones y globals.
 
 ## Fase 7 — Programación y dependencias externas
@@ -91,5 +91,5 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Tests verifican reuso dentro del ciclo, autosave nuevo después de publicar, stale revision, badges, publicación, restore e historial preservado (`versions-store-test.ts`, `versions-admin-test.ts`, `versions-api-test.ts`, `versions-drafts-test.ts`).
 - [ ] UI tiene SSR/security compilation checks; falta QA Admin en navegador (lista/diff/teclado/responsive).
 - [x] `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm typecheck`, `pnpm test:ssr` y `pnpm build` verdes.
-- [ ] `pnpm test` completa: actualmente se detiene en `scripts/oleada-blocks-check.ts` (`filterOptions se serializa al cliente`), antes de llegar a la suite Versions; la falla no involucra archivos ni lógica de Versions.
+- [ ] `pnpm test` completa: actualmente se detiene en `test/fields/oleada-blocks-check.int.spec.ts` (`filterOptions se serializa al cliente`), antes de llegar a la suite Versions; la falla no involucra archivos ni lógica de Versions.
 - [ ] Al cerrar cada fase actualizar `spec.md` DoD, `plan.md`, este checklist y `specs/README.md` en el mismo commit.

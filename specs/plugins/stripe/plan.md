@@ -22,7 +22,7 @@
 1. Métodos anidados, helper server-only, allowlist REST y request option guard: `packages/plugin-stripe/src/stripe-api.ts`, `plugin.ts` y `plugin.test.ts`.
 2. Sync local↔Stripe, duplicados, campos gestionados, auth users, mapping y loop prevention: `packages/plugin-stripe/src/sync.ts` y `sync.test.ts`.
 3. Firma raw y eventos síncronos con retry en error: `handleWebhook` en `packages/plugin-stripe/src/plugin.ts`.
-4. Link HTTPS dinámico Svelte: `src/lib/admin/ui-link.ts`, `UIField.svelte` y `scripts/fields-option2-check.ts`.
+4. Link HTTPS dinámico Svelte: `src/lib/admin/ui-link.ts`, `UIField.svelte` y `test/core/unit/fields-option2.unit.spec.ts`.
 5. Docs/uso/config: `packages/plugin-stripe/README.md`; test offline: `pnpm test:plugin-stripe`.
 
 ## Enfoque

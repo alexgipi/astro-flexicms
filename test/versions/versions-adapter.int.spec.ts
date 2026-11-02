@@ -8,10 +8,12 @@ import { postgresAdapter } from '@flexicms/db/postgres';
 import { latestVersionSnapshot, saveVersionSnapshot } from '@flexicms/core/versions/store';
 import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
-it('versions adapter: índices, arrays vacíos y enums', async () => {
+const DATABASE_URL = process.env.DATABASE_URL;
 
-const databaseURL = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
-const LIVE = !!process.env.DATABASE_URL || !!process.env.TEST_LIVE_DB;
+it.skipIf(!DATABASE_URL)('versions adapter: índices, arrays vacíos y enums', async () => {
+
+const databaseURL = process.env.DATABASE_URL;
+if (!databaseURL) throw new Error('DATABASE_URL is required for the versions adapter integration test.');
 const adapter = postgresAdapter({
 	pool: { connectionString: databaseURL },
 	versionsSuffix: '_versions',

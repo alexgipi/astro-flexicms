@@ -44,7 +44,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 ## Verificación pendiente
 
-- QA visual/teclado del drawer en navegador. API, SSR, pruebas de acceso/contexto y flujo de Join pasan; la evidencia está en `scripts/joins-test.ts`, `pnpm test:ssr`, typecheck y build.
+- QA visual/teclado del drawer en navegador. API, SSR, pruebas de acceso/contexto y flujo de Join pasan; la evidencia está en `test/fields/joins-test.int.spec.ts`, `pnpm test:ssr`, typecheck y build.
 
 ## Riesgos (mitigación aplicada)
 

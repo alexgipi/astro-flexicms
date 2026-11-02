@@ -10,7 +10,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Cambiar `AdminField.position` y `ClientAdminField.position` a `'main' | 'sidebar'` y conservarlo opcional.
 - [x] Validar la configuración para aceptar únicamente `'main'` y `'sidebar'` cuando se proporciona el valor.
 - [x] Añadir `position?: 'main' | 'sidebar'` a `FormFieldMeta` y copiar el valor en `toNestedFieldMeta`.
-- [x] Verificar que la propiedad llega serializable al Admin y que omitirla conserva el comportamiento main (`scripts/admin-field-sidebar-test.ts`).
+- [x] Verificar que la propiedad llega serializable al Admin y que omitirla conserva el comportamiento main (`test/astro/ssr/admin-field-sidebar-test.spec.ts`).
 
 ## Fase 2 — Layout de `DocForm` (AS3)
 

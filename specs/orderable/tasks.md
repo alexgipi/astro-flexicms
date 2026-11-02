@@ -34,7 +34,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Implementar mutation Admin server-side: el cliente envía IDs/posición, no un rank arbitrario.
 - [x] Validar `update` de Collection; para Join validar parent, acceso del field, target y pertenencia por `on`.
 - [x] Probar lifecycle Versions del target y confirmar que no se genera un version store para el padre.
-- [x] Mutation rank-only: ordenar drafts incompletos sin validación de campos, mantener status/contenido y sincronizar rank de snapshot con la fila principal; el listado paginado con `draft:true` sigue leyendo ese snapshot (`src/pages/api/admin/reorder.ts`, `src/lib/local-api/operations.ts`, `scripts/orderable-test.ts`).
+- [x] Mutation rank-only: ordenar drafts incompletos sin validación de campos, mantener status/contenido y sincronizar rank de snapshot con la fila principal; el listado paginado con `draft:true` sigue leyendo ese snapshot (`src/pages/api/admin/reorder.ts`, `src/lib/local-api/operations.ts`, `test/orderable/orderable.int.spec.ts`).
 
 ## Fase 4 — Collection Admin (O7)
 
@@ -50,7 +50,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 6 — Conformance y cierre (O8–O9)
 
-- [x] Añadir `scripts/orderable-test.ts` para algoritmo, config/schema, lifecycle, scopes locales, backfill y Versions.
+- [x] Añadir `test/orderable/orderable.int.spec.ts` para algoritmo, config/schema, lifecycle, scopes locales, backfill y Versions.
 - [x] Añadir casos conformance PostgreSQL/Mongo condicionales a `DATABASE_URL`/`MONGO_URI`.
 - [ ] Añadir/ejecutar HTTP E2E de la mutation Admin: Access, scope Join, anchor stale y rollback.
 - [ ] Ejecutar la matriz live de adapters y verificar Admin visual/teclado, custom sort, limit, Drafts y rollback.

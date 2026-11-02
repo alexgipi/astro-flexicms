@@ -115,7 +115,7 @@ Motivo: los slugs no siempre son únicos por sí solos (composite keys, slugs po
 - [x] `injectSlugFields` inyecta `{name}_generateSlug` (checkbox hidden) si no está declarado, respetando `checkboxName`.
 - [x] `applySlugAutogenerate` correcto en POST y PATCH (con `existing`).
 - [x] `validateConfig`: `useAsSlug` existe y es de tipo string; `checkboxName` válido y sin colisión; `useAsSlug`/`slugify` solo con `type: 'slug'`.
-- [x] `disableUnique` sin índice `unique` ni hint en el Admin; la sincronización elimina índices únicos simples legados (`scripts/versions-adapter-test.ts`).
+- [x] `disableUnique` sin índice `unique` ni hint en el Admin; la sincronización elimina índices únicos simples legados (`test/versions/versions-adapter.int.spec.ts`).
 - [x] UI: input + checkbox de bloqueo + botón Regenerar, con el `slugify` del campo.
 - [x] Edit refleja el flag oculto persistido (`false` permanece manual; true/null/ausente activa autogeneración).
 

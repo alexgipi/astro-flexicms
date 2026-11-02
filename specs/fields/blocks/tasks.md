@@ -44,10 +44,10 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 7 — Verificación
 
-- [x] Crear página/post con mix de bloques, reordenar, duplicar y persistir — `scripts/oleada-blocks-check.ts` (unit) + round-trip POST/GET en dev
-- [x] Campo ausente/null inicia como `[]`; PostgreSQL conserva `[]` en JSONB al crear/actualizar y la API normaliza `{}` legado — `scripts/versions-drafts-test.ts`, `scripts/versions-adapter-test.ts`
+- [x] Crear página/post con mix de bloques, reordenar, duplicar y persistir — `test/fields/oleada-blocks-check.int.spec.ts` (unit) + round-trip POST/GET en dev
+- [x] Campo ausente/null inicia como `[]`; PostgreSQL conserva `[]` en JSONB al crear/actualizar y la API normaliza `{}` legado — `test/core/integration/versions-drafts-test.int.spec.ts`, `test/versions/versions-adapter.int.spec.ts`
 - [x] `GET /api/posts` devuelve `layout` con `blockType` por ítem
 - [x] Error claro al violar min/max rows o usar blockType no permitido
 - [x] `filterOptions` oculta bloques del drawer y falla al guardar (400 `"no permitido según filterOptions"`) si un bloque presente no aplica
 - [x] `admin.initCollapsed` muestra la lista colapsada al entrar (default)
-- [x] `pnpm typecheck` + `scripts/oleada-array-check.ts` (regresión) en verde
+- [x] `pnpm typecheck` + `test/fields/oleada-array-check.int.spec.ts` (regresión) en verde

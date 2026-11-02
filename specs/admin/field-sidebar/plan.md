@@ -24,7 +24,7 @@ Análisis de las brechas frente al contrato de `spec.md` y enfoque propuesto par
 - `src/lib/admin/form-meta.ts`: copia la posición a `FormFieldMeta`.
 - `DocForm.svelte`: deriva las dos listas visuales de los campos raíz; los flujos de datos permanecen sobre `fields`/`effectiveRoot`.
 - CSS scoped: dos columnas cuando existe contenido lateral, aside con nombre accesible y breakpoint de una columna.
-- `scripts/admin-field-sidebar-test.ts` verifica config, serialización, metadata, markup y reglas responsive; está integrado en `pnpm test`.
+- `test/astro/ssr/admin-field-sidebar-test.spec.ts` verifica config, serialización, metadata, markup y reglas responsive; está integrado en `pnpm test`.
 - Evidencia: `pnpm test:admin-field-sidebar`, `pnpm test:ssr`, `pnpm test:fields:option2`, `pnpm test:access`, `pnpm typecheck` y `pnpm build` pasan.
 
 ## Riesgos y decisiones

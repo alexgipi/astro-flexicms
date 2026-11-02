@@ -28,6 +28,6 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 5 — Verificación
 
-- [x] `scripts/oleada-point-check.ts` (cast, rangos, round-trip draft, collectErrors)
+- [x] `test/fields/oleada-point-check.int.spec.ts` (cast, rangos, round-trip draft, collectErrors)
 - [x] Guardar fuera de rango devuelve error
 - [x] Guardar `{lon, lat}` se normaliza a array

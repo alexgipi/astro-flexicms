@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-10-30
-- **Estado:** ✅ Implementado y verificado con `scripts/trash-test.ts` y `scripts/trash-admin-check.ts`.
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
 
 ## Fase 0 — Contrato
 
@@ -50,8 +50,8 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 6 — Verificación (R8)
 
-- [x] `scripts/trash-test.ts`: soft delete, filtro, restore, access, `deletedAt` no escribible, findByID/update/updateMany, versions.
-- [x] `scripts/trash-admin-check.ts`: guard `?notFound`, permisos granulares, filtro persistente, bulk actions, read-only.
+- [x] `test/core/integration/trash.int.spec.ts`: soft delete, filtro, restore, access, `deletedAt` no escribible, findByID/update/updateMany, versions.
+- [x] `test/astro/ssr/trash-admin-check.spec.ts`: guard `?notFound`, permisos granulares, filtro persistente, bulk actions, read-only.
 - [x] `pnpm run test:trash` verde.
 - [x] `pnpm typecheck` verde.
 - [x] `pnpm test:versions`, `pnpm test:ssr`, `pnpm test:collection-hooks`, `pnpm test:access`, `pnpm test:product-variations`, `pnpm test:select`, `pnpm test:admin-field-sidebar` verdes.

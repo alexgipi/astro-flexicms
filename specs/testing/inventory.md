@@ -133,9 +133,23 @@ Huecos conocidos:
 - `global hooks`: el original `packages/core/tests/global-hooks.test.ts` ya estaba vacío antes de migrar y el archivo migrado sólo tenía un `it()` vacío; se elimina el archivo y queda como área sin cobertura (no se inventó cobertura nueva, fuera de alcance de la spec).
 - Cobertura live no ejecutada en CI local: `joins`, `uploads-http`, `method-override`, `endpoints` (parte live), `local-api` (paridad REST) y `geo` (parte DB) requieren dev server y/o Postgres; se reportan como skipped.
 
-## Verificación de cierre (2026-11-03)
+## Verificación al cierre de Fase 4 (resultado histórico)
 
 - `pnpm --filter flexicms-test-suite test`: 48 archivos / 257 tests passed, 7 archivos / 41 tests skipped (sólo suites live sin `TEST_LIVE`/`DATABASE_URL`).
 - `pnpm --filter flexicms-test-suite test:ssr`: 11 archivos / 11 tests.
 - `pnpm typecheck` ✅, `pnpm build` ✅.
 - Sin `it()` vacíos, sin contadores `passed`/`failed` y sin `process.exit` en `test/`.
+
+## Retirada de runners legacy (Fase 5)
+
+- Los 19 archivos de `scripts/tests/`, los tests migrados de `packages/core/tests/` y `packages/astro/tests/` fueron retirados después de conservar sus destinos bajo `test/`.
+- `packages/core` y `packages/astro` ya no exponen scripts de runner duplicados; los aliases útiles de la raíz apuntan a Vitest central. Los manifests de templates ya no contienen comandos que apunten a runners inexistentes del monorepo.
+- Las suites live siguen en el inventario: `TEST_LIVE` para servidor/credenciales y `DATABASE_URL` para DB PostgreSQL. `versions-adapter` ahora se omite explícitamente cuando no hay `DATABASE_URL`; antes el test tenía un fallback de conexión local.
+## Verificación final de Fases 5–6
+
+- `pnpm test` → 47 archivos / 256 tests passed; 8 archivos / 42 tests skipped (las suites live no habilitadas y el test versions-adapter sin `DATABASE_URL`).
+- `pnpm test:fields:option2` → 2 archivos / 38 tests passed.
+- `pnpm test:versions:adapter` sin `DATABASE_URL` → 1 archivo / 1 test skipped; no intenta conectarse a una base local.
+- `pnpm typecheck` ✅; `pnpm build` ✅ (Astro reporta warnings `Missing pages directory: src/pages`, pero termina correctamente).
+- No se encontraron imports de la config raíz en `test/`; los usos de `flexicms.config` encontrados son propiedades del API o comentarios sobre fixtures, no imports.
+- `packages/plugin-stripe`, `packages/plugin-messages` y `packages/richtext` tienen scripts de suite propios y quedan fuera de los antiguos orígenes de esta migración. El agregado root anterior falló al ejecutar Stripe (`ERR_MODULE_NOT_FOUND` para la antigua config raíz); se retiraron del agregado root los tests de paquetes no migrados y se eliminó el alias duplicado `test:packages`. `pnpm test` es el comando canónico de la suite central; los scripts de paquetes se ejecutan por separado.

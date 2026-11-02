@@ -54,4 +54,4 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 ## Seguimiento
 
-- Fase B implementada y verificada (tsc + oleadas + `astro build` + `scripts/geo-operators-test.ts`).
+- Fase B implementada y verificada (tsc + oleadas + `astro build` + `test/fields/geo-operators-test.int.spec.ts`).

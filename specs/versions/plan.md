@@ -3,7 +3,7 @@
 Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progreso se mantiene en `specs/README.md`.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `scripts/versions-store-test.ts`, `scripts/versions-drafts-test.ts`, `scripts/versions-admin-test.ts` y `scripts/versions-adapter-test.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `scripts/oleada-blocks-check.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` depende de i18n. GraphQL queda diferido.
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` depende de i18n. GraphQL queda diferido.
 
 ## Estado actual
 
@@ -19,7 +19,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 | # | Brecha | Requisitos | Dependencia/estado |
 |---|---|---|---|
 | G1 | Config/version schema y snapshots | V1–V2 | ✅ Implementado en Mongo/PostgreSQL; verificación live pendiente en Mongo |
-| G2 | `readVersions` y operaciones de Local API | V3 | ✅ Implementado y cubierto por `scripts/versions-api-test.ts` |
+| G2 | `readVersions` y operaciones de Local API | V3 | ✅ Implementado y cubierto por `test/core/integration/versions-api-test.int.spec.ts` |
 | G3 | Rutas REST y query params `draft`/`autosave` | V3/V5 | ✅ Rutas delegan en Local API; falta suite HTTP específica de Versions |
 | G4 | Drafts, `_status`, publish/unpublish/revert | V4 | ✅ Implementado en collection/global; Changed y revert reaccionan al primer autosave posterior a publicar; `_status` registrado en `fields/default-fields` |
 | G5 | Autosave y reutilización de versión | V5–V6 | ✅ Debounce/UI, reuso por ciclo, nuevo ciclo tras publicar y contención de reintentos idénticos tras error; falta test de carreras cross-tab/multiwriter |
