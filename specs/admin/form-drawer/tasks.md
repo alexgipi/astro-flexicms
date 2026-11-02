@@ -10,7 +10,7 @@ Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.
 - [x] Definir `POST /api/admin/related-form` para metadata y documento inicial, usando el usuario Admin y el pipeline normal de read/access.
 - [x] Validar en servidor owner, `fieldPath`, relación destino/ID y permiso create/edit; no confiar en el target enviado por el cliente.
 - [x] Reutilizar `buildJoinCreatePrefill` y validar el padre/Join configurado para toda creación contextual.
-- [x] Cubrir metadata, lectura, colección no permitida, documento inexistente y access denegado en `scripts/joins-test.ts`.
+- [x] Cubrir metadata, lectura, colección no permitida, documento inexistente y access denegado en `test/fields/joins-test.int.spec.ts`.
 
 ## Fase 2 — Drawer y DocForm embebido (FD2)
 
@@ -28,7 +28,7 @@ Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.
 - [x] Sin Drafts: no precrear; al guardar con éxito, incorporar la referencia y cerrar.
 - [x] Con Drafts: bootstrap con `draft: true`, mostrar ID/status Draft y seleccionar la referencia tras bootstrap válido.
 - [ ] Añadir prueba E2E del caso `drafts.validate` que rechaza el bootstrap vacío y del fallback create sin documento/selección prematuros.
-- [x] Cubrir target no permitido, errores API/contexto y create/edit Relationship en `scripts/joins-test.ts` y `scripts/relationship-field-hydration-check.ts`.
+- [x] Cubrir target no permitido, errores API/contexto y create/edit Relationship en `test/fields/joins-test.int.spec.ts` y `test/astro/ssr/relationship-field-hydration-check.spec.ts`.
 
 ## Fase 4 — Join (FD1, FD4, FD6)
 
@@ -42,7 +42,7 @@ Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.
 
 ## Fase 5 — Verificación integrada (FD7)
 
-- [x] Tests cubren API create/edit Relationship, Join, permisos, pertenencia del hijo, relación preseleccionada, draft bootstrap y errores (`scripts/joins-test.ts`).
+- [x] Tests cubren API create/edit Relationship, Join, permisos, pertenencia del hijo, relación preseleccionada, draft bootstrap y errores (`test/fields/joins-test.int.spec.ts`).
 - [ ] Añadir tests de `drafts.validate` fallback y ciclo polimórfico completo desde el drawer.
 - [ ] QA de capturas, drawer anidado, teclado/foco y viewport estrecho; el browser de esta sesión no está conectado.
 - [x] `pnpm test:relationship`, `pnpm test:join-create-prefill`, `pnpm test:joins`, `pnpm test:ssr`, `pnpm test:versions`, `pnpm typecheck` y `pnpm build` pasan.

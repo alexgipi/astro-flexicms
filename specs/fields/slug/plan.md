@@ -27,7 +27,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | --- | --- | --- | --- |
 | — | Ninguna de implementación | — | — |
 | G1 | `req` no lo pasan todos los puntos de llamada a `slugify` | R2 | Args incompletos en algunos flujos |
-| G2 | Cobertura E2E de PATCH y de la colisión `unique` (create ya cubierto en `scripts/local-api-test.ts`) | DoD | QA |
+| G2 | Cobertura E2E de PATCH y de la colisión `unique` (create ya cubierto en `test/local-api/local-api-test.int.spec.ts`) | DoD | QA |
 
 ## Decisiones de diseño
 

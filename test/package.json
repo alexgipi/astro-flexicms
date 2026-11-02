@@ -1,0 +1,22 @@
+{
+  "name": "flexicms-test-suite",
+  "version": "0.0.1",
+  "private": true,
+  "description": "FlexiCMS development test suite",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit --passWithNoTests",
+    "test:int": "vitest run --project int --passWithNoTests",
+    "test:ssr": "vitest run --project ssr --passWithNoTests",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@flexicms/core": "workspace:*",
+    "@flexicms/astro": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "vitest": "^5.0.2"
+  }
+}

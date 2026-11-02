@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-10-14
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks, `permissions` en `auth` y generación de tipos. Versions se prueba en `scripts/versions-api-test.ts` y `scripts/versions-drafts-test.ts`.
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks, `permissions` en `auth` y generación de tipos. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 
@@ -83,7 +83,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 8 — Tests y verificación (L31–L36)
 
-- [x] `scripts/local-api-test.ts`: unit de `getFlexicms` singleton + cada op contra DB de test (57/57 verdes).
+- [x] `test/local-api/local-api-test.int.spec.ts`: unit de `getFlexicms` singleton + cada op contra DB de test (57/57 verdes).
 - [x] Parity: misma seed + misma query vía Local API y vía HTTP (REST) → mismo contrato de datos.
 - [x] Auth hooks siguen ejecutándose correctamente al invocar `login`/`auth`/etc. vía Local API.
 - [x] `pnpm typecheck` + build + suites de REST y hooks verdes.
@@ -104,7 +104,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `create` con `duplicateFromID` (L14.3): parte del documento origen y aplica `data` encima; 404 si el origen no existe.
 - [x] `POST /api/{col}/{id}/duplicate` reducido a delegar en `flexicms.duplicate` conservando `201 { message, doc }` y los códigos de error; errores vía `handleLocalError`.
 - [x] Respuesta con `showHiddenFields`/`stripFieldAccess` (L8): la copia ya no expone campos ocultos (p. ej. el hash de `password` al duplicar un usuario).
-- [x] Verificación: `pnpm typecheck`; `scripts/local-api-test.ts` 122/122 (14 asserts nuevos de `duplicate`/`duplicateFromID`); `pnpm test:access:http` 60/60 (incluye `POST /api/posts/{id}/duplicate` con token y invitado); `pnpm test:field-hooks` 29/29; `pnpm test` verde.
+- [x] Verificación: `pnpm typecheck`; `test/local-api/local-api-test.int.spec.ts` 122/122 (14 asserts nuevos de `duplicate`/`duplicateFromID`); `pnpm test:access:http` 60/60 (incluye `POST /api/posts/{id}/duplicate` con token y invitado); `pnpm test:field-hooks` 29/29; `pnpm test` verde.
 
 ## Fase 12 — `findDistinct` (L18) ✔
 
@@ -114,7 +114,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `findDistinctOperation` con el mismo access control de lectura que `find`: `where` + access de colección, field access del campo (403 si no es legible), `field` inexistente 400, y error 500 explícito si el adaptador no expone `distinct`.
 - [x] `sort` acepta `SortKey[]` y string (parity Payload); `perPage` como alias de `limit`; `disableErrors` devuelve el resultado vacío.
 - [ ] Cobertura específica del 403 por field access en `findDistinct`: el antiguo caso usaba `internal_notes.code`, fixture retirado de la configuración activa.
-- [x] Verificación de implementación: `pnpm typecheck`; el test de field access indicado arriba ya no forma parte de `scripts/local-api-test.ts`.
+- [x] Verificación de implementación: `pnpm typecheck`; el test de field access indicado arriba ya no forma parte de `test/local-api/local-api-test.int.spec.ts`.
 
 ## Pendientes (no bloquean)
 

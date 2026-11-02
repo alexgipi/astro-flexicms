@@ -38,5 +38,5 @@ Checklist del field referencial. La subida del binario está en `../../upload/ta
 - [x] Tests de integración Local API (`pnpm test:upload-field:local-api`) para persistencia single, polymorphic, hasMany, `filterOptions` por operación y read access del destino.
 - [x] Test HTTP del endpoint de opciones (`pnpm test:upload-field:http`): `filterOptions` como `Where` y como función por operación, `createFields`, `canCreate` según `access.create`, `displayPreview` del field, `validateSelected`, búsqueda y previews con el objeto ya populado.
 - [x] Test HTTP de la subida desde el picker: create del destino con `_payload`, hooks del destino, `access.create` denegado, filtro no elegible y selección automática del documento recién creado.
-- [x] Checks estáticos del admin (`scripts/upload-field-component-check.ts`): ambos componentes compilan con `svelte/compiler` sin warnings y el bloqueo de campos complejos se aplica al control, al submit y al `_payload`.
+- [x] Checks estáticos del admin (`test/astro/ssr/upload-field-component-check.spec.ts`): ambos componentes compilan con `svelte/compiler` sin warnings y el bloqueo de campos complejos se aplica al control, al submit y al `_payload`.
 - [x] Test end-to-end con archivo creado primero por Local API y referenciado después; quitar la referencia no debe borrar el upload.

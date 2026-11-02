@@ -74,12 +74,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `scripts/access-control-test.ts --unit` — 57 checks: `resolveAccess`/`mergeWhere`, field access top-level, **recursivo** (group/array/blocks, layouts, tab con y sin `name`), decisión por fila, corte de subárbol, no mutación, exclusión de `afterRead` anidado, y meta del Admin con/sin doc
 - [x] Componentes Svelte del Admin compilan (`DocForm`, `GlobalView`, `GroupEditor`, `ArrayEditor`, `BlockEditor`, `RowField`, `CollapsibleField`, `TabsField`, `FieldRenderer`, `UIField`, `SlugField`) y `scripts/ssr-check-docform.ts` sigue en verde
 - [x] Smoke tests contra `astro dev` (background): `scripts/access-control-test.ts` — HTTP: público, users privado, RBAC, constraint, create 403, global, unlock, duplicate
-- [x] Flujo forgot/reset intacto (auth-op exenta, A5) — verificado con `scripts/email-flow-test.ts`
+- [x] Flujo forgot/reset intacto (auth-op exenta, A5) — verificado con `test/email/email-flow.int.spec.ts`
 - [x] Cross-references: actualizados `specs/fields/common` (R7, tabla de opciones, tasks Fase 7) y `specs/authentication/spec.md:95`
 
 ### Pendiente (preexistente, ajeno a access)
 
-- `posts` declara `zone`/`zone_2` requeridos y los checks no los envían: falla el bloque HTTP de `access-control-test.ts` y `scripts/local-api-test.ts`. No se toca aquí porque es un fixture de los checks, no del access.
+- `posts` declara `zone`/`zone_2` requeridos y los checks no los envían: falla el bloque HTTP de `access-control-test.ts` y `test/local-api/local-api-test.int.spec.ts`. No se toca aquí porque es un fixture de los checks, no del access.
 
 ### Verificación complementaria (cambios temporales revertidos)
 

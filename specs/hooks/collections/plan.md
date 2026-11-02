@@ -11,7 +11,7 @@
 - El lifecycle se ejecuta en la capa común de operaciones (`src/lib/local-api/operations.ts`); las rutas REST delegan en ella, por lo que REST y Local API disparan los mismos hooks.
 - Access control conserva precedencia: los hooks no pueden eludir `access` ni campos protegidos.
 - Los hooks de auth están conectados en `login`, `logout`, `refresh-token`, `me` y `forgot-password`.
-- Verificación: `scripts/collection-hooks-test.ts` y `scripts/auth-hooks-test.ts`.
+- Verificación: `scripts/collection-hooks-test.ts` y `test/astro/integration/auth-hooks.int.spec.ts`.
 
 ## Enfoque
 

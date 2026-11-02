@@ -12,7 +12,7 @@ Brechas frente al contrato de [`spec.md`](spec.md) y enfoque propuesto.
 - `src/components/admin/JoinField.svelte` ya no muestra `Type` ni enlaces de edición: la primera columna tiene Edit, y create/edit refrescan el Join sin guardar el padre.
 - `POST /api/admin/related-form` resuelve metadata/documentos con access y valida el campo propietario, destino permitido, pertenencia a Join, target ID y permisos.
 - El prefill de Join sigue usando `buildJoinCreatePrefill`; Drafts crea el hijo a través de la escritura normal y el drawer reabre el ID creado en modo edit.
-- Las pruebas `scripts/joins-test.ts`, `scripts/relationship-field-hydration-check.ts` y `scripts/ssr-check-docform.ts` cubren API/SSR principales. No hay browser conectado para QA visual/teclado ni prueba de UI del fallback `drafts.validate`.
+- Las pruebas `test/fields/joins-test.int.spec.ts`, `test/astro/ssr/relationship-field-hydration-check.spec.ts` y `scripts/ssr-check-docform.ts` cubren API/SSR principales. No hay browser conectado para QA visual/teclado ni prueba de UI del fallback `drafts.validate`.
 
 ## Brechas frente al contrato
 

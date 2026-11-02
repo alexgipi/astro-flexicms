@@ -1,55 +1,35 @@
 # Test suites
 
-FlexiCMS package tests live with the package that owns the behavior. Consumer-specific checks stay at the workspace root, where they can deliberately verify the application's `flexicms.config.ts` and collections.
+The canonical FlexiCMS development suite lives in the private `test/` workspace package and runs under Vitest. Package manifests do not own duplicate copies of these migrated tests; root aliases preserve convenient area-specific commands. Stripe, Messages, and Rich Text retain their own package-level test scripts where needed.
 
 ## Quick commands
 
 | Command | What it runs |
 | --- | --- |
-| `pnpm test:packages` | Package-owned suites for core, Astro, Stripe, Messages, and Rich Text. These do not use the consumer's `flexicms.config.ts`. |
-| `pnpm test:ssr` | Astro package SSR checks plus the remaining cross-package SSR checks at the root. |
-| `pnpm test:fields:option2` | Generic field checks with a synthetic config, followed by the consumer-specific `pages` config smoke check. |
-| `pnpm test` | The existing consumer-oriented aggregate. It is separate from `test:packages`; some included root tests require a configured app, database, or running Astro server. |
+| `pnpm test` or `pnpm test:suite` | Complete central Vitest suite (`unit`, `int`, and `ssr` projects). |
+| `pnpm test:suite:unit` | Unit project only. |
+| `pnpm test:suite:int` | Integration project, including conditional live suites. |
+| `pnpm test:suite:ssr` | SSR/Svelte checks. |
+| `pnpm test:fields:option2`, `pnpm test:geo`, `pnpm test:versions` | Focused area aliases into the central suite. |
 
-Use the narrower package command when changing a package. For consumer/API checks, follow the requirements of the individual `test:*` script; HTTP scripts generally use `TEST_BASE` and default to `http://localhost:4321`.
+Run commands from the monorepo root. The central suite's file-level tests can also be selected with Vitest paths from `test/`.
 
-## Ownership rules
+## Interpreting skipped tests
 
-- **Core behavior** belongs in `packages/core/tests`. Use a minimal fictional `FlexiCmsConfig` and an in-memory or otherwise test-owned adapter. Do not import the consumer's root config just to get collections or a database adapter.
-- **Astro integration behavior** belongs in `packages/astro/tests`. Structural SSR checks may inspect package source files, but should not depend on the consumer config.
-- **Consumer behavior** belongs at the root when it verifies this app's actual collections, plugins, or configuration. Keep those config checks explicit and separate from generic package tests.
-- **Cross-package and live integration checks** stay at the root unless they can be split cleanly by behavior. Tests requiring a server or a live adapter are not part of `test:packages`.
+Vitest reports skipped tests as neither passed nor failed: an explicit condition kept them from running. In the latest run, **8 files / 42 tests were skipped** because those cases require live services or a configured consumer server/database. The earlier Phase 4 run showed 7/41; Phase 5 made the Versions PostgreSQL test explicitly skip when `DATABASE_URL` is absent instead of attempting a hard-coded local connection. This is expected for an offline/default run; it is not evidence that the skipped behavior passed. Run the relevant live suite with its documented environment to obtain that evidence.
 
-The root aggregate is a selected consumer workflow, not an exhaustive runner for every declared `test:*` command. Run package suites with `pnpm test:packages` and invoke other scripts explicitly when their documented environment is available.
+- `TEST_LIVE` enables suites requiring a running Astro dev server and, for some scenarios, seeded credentials (`TEST_BASE`, `TEST_EMAIL`, `TEST_PASSWORD`).
+- `DATABASE_URL` enables PostgreSQL adapter/operator cases, including the versions adapter suite.
+- `MONGO_URI` enables the orderable live MongoDB conformance case.
+- Some suites combine deterministic assertions with a skipped live `describe`; the deterministic assertions still run.
 
+A skipped case is intentional only when the skip condition matches a real external prerequisite. In particular, the versions adapter suite is skipped unless `DATABASE_URL` is set; it must not silently connect to a hard-coded local database.
 
-## Consumer-config hermetic checks (intentionally at root)
+## Ownership and structure
 
-These checks are hermetic (no live server/DB) but depend on the consumer
-application's real `flexicms.config.ts` and `src/collections`. They stay at
-the workspace root by design; do not move them into a package without first
-refactoring them to a fictional config.
+- Tests and fixtures live under `test/`, grouped by behavior and Vitest project (`unit`, `int`, `ssr`).
+- `packages/core` and `packages/astro` contain product code, not a second legacy test runner.
+- `scripts/` is reserved for development/operational tools, not automated test suites.
+- Templates do not carry stale monorepo test commands; a consumer's tests belong to its own project.
+- Plugin package tests remain separate from `pnpm test`. The standalone `pnpm test:plugin-stripe` currently fails because its legacy runner still imports the removed root `flexicms.config`; migrate or repair that package-owned suite separately before relying on it.
 
-- `scripts/oleada-a-check.ts`, `oleada-array-check.ts`, `oleada-blocks-check.ts`,
-  `oleada-group-check.ts`, `oleada-point-check.ts`
-- `scripts/relationship-runtime-test.ts`
-- `scripts/versions-config-test.ts`
-- `scripts/join-create-prefill-test.ts`, `scripts/product-variations-test.ts`,
-  `scripts/product-variations-migration-test.ts`
-
-
-## Root `test/` layout (proof of concept)
-
-A lightweight `test/<area>/` directory (Payload-style) holds integration-style
-checks for a single area using a fictional config. These are hermetic and do
-not import the consumer app config.
-
-- `test/fields/config.ts` — minimal fictional `FlexiCmsConfig`.
-- `test/fields/int.spec.ts` — integration check for the `fields` area.
-- Run with `pnpm test:fields:int` (vitest).
-
-## App-level tests
-
-FlexiCMS ships no application-specific tests. Checks that depended on this
-demo app's collections (`product-variations-*`, `join-create-prefill`,
-`seed-jewelry-products`) were removed; application authors own those.

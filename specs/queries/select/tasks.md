@@ -37,7 +37,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - `src/lib/select.ts` (`coerceSelect`, `isIncludeSelect`, `projectNested`, `projectNestedDocs`)
 - `packages/db/src/types.ts` (`SelectType` recursivo)
 - `src/lib/local-api/operations.ts`, `src/lib/populate.ts`
-- `scripts/select-nested-check.ts` (27 checks puros), `scripts/local-api-test.ts` (Local API + REST)
+- `test/core/unit/select-nested.unit.spec.ts` (27 checks puros), `test/local-api/local-api-test.int.spec.ts` (Local API + REST)
 
 ## Fase 3 — `populate` en REST (R9–R11)
 
@@ -58,7 +58,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `storageKey`/`storageAdapter` nunca salen del doc poblado (`stripHiddenFields`)
 - [x] Cubre relaciones y campos `upload`, en docs y globals
 
-> Verificado en `scripts/upload-field-local-api-test.ts`: `filename` + `url` con `populate:{media:{alt:true}}` (y sin `storageKey`), en single, `hasMany` y global.
+> Verificado en `test/core/integration/upload-field-local-api.int.spec.ts`: `filename` + `url` con `populate:{media:{alt:true}}` (y sin `storageKey`), en single, `hasMany` y global.
 
 ## Fase 6 — `forceSelect` (R15) ✔
 
@@ -74,7 +74,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `populate` en `find({ collection, populate })` — override de `defaultPopulate` por consulta
 - [x] La config `defaultPopulate` de la colección relacionada aplica igualmente al poblar desde Local API (`relateSelect` compartido con REST)
 
-> Verificado en `scripts/local-api-test.ts`: `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select; `select[address][city]=true`→group recortado (Local API y REST); `select[gallery][alt]=true`; `select[address][city]=false`; `populate` anidado en `site_settings.featured_post`. Joins: en modo include se resuelven si se mencionan (`select:{user_comments:true}`); en modo exclude se exluyen solo con `false` explícito.
+> Verificado en `test/local-api/local-api-test.int.spec.ts`: `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select; `select[address][city]=true`→group recortado (Local API y REST); `select[gallery][alt]=true`; `select[address][city]=false`; `populate` anidado en `site_settings.featured_post`. Joins: en modo include se resuelven si se mencionan (`select:{user_comments:true}`); en modo exclude se exluyen solo con `false` explícito.
 
 ## Notas de verificación
 

@@ -3,7 +3,7 @@
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
 - **Última actualización:** 2026-10-30
-- **Estado:** ✅ Implementado y verificado con `scripts/trash-test.ts` y `scripts/trash-admin-check.ts`.
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
 
 ## Estado actual
 
@@ -27,7 +27,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 | G5 | Access `delete` con/sin `data` y `deletedAt` no escribible | R5 | ✅ Resuelta; permisos granulares reflejados en el Admin. |
 | G6 | Vista Trash correcta en el Admin | R6 | ✅ Resuelta: filtro persistente, guard de documento vivo, bulk actions y read-only real. |
 | G7 | Versions y trash | R7 | ✅ Resuelta: guard de restore de versión e historial visible con `trash:true`. |
-| G8 | Cobertura ejecutable | R8 | ✅ `scripts/trash-test.ts` (Local API real) + `scripts/trash-admin-check.ts` (cableado Admin). |
+| G8 | Cobertura ejecutable | R8 | ✅ `test/core/integration/trash.int.spec.ts` (Local API real) + `test/astro/ssr/trash-admin-check.spec.ts` (cableado Admin). |
 
 ## Enfoque y límites
 

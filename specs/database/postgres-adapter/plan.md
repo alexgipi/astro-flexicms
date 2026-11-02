@@ -32,7 +32,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | G1 | `migrationDir` no cableado en `PostgresAdapterOptions` | R3 | Alta |
 | G2 | `localesSuffix` (i18n) | R11 | Media — con i18n |
 | G3 | `relationshipsSuffix` | R12 | Media |
-| G4 | `versionsSuffix` (versioning) | R13, `../versions/spec.md` V2.1 | ✅ Implementado y probado por `scripts/versions-adapter-test.ts` |
+| G4 | `versionsSuffix` (versioning) | R13, `../versions/spec.md` V2.1 | ✅ Implementado y probado por `test/versions/versions-adapter.int.spec.ts` |
 | G5 | `allowIDOnCreate` | R10 | Media |
 | G6 | `beforeSchemaInit` / `afterSchemaInit` | R7/R8 | Media |
 | G7 | `schemaName`, `disableCreateDatabase`, `readReplicas`, `blocksAsJSON`, `generateSchemaOutputFile` | R6, R9, R14–R16 | Baja/Deferida |

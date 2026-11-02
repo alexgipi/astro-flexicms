@@ -116,8 +116,8 @@ Un valor polimórfico single es `{ relationTo: 'images', value: 'document-id' }`
 - [x] Mostrar relaciones como tags con edición en pestaña nueva, quitar selección y reordenamiento drag-and-drop opcional; respetar `admin.isSortable: false`.
 - [x] Botón `+` para crear un documento en la colección activa en una pestaña nueva.
 - [x] Resolver el propietario del field en collections o globals y cubrir con prueba HTTP una relación configurada en un global.
-- [x] Prueba runtime/config (`scripts/relationship-runtime-test.ts`) para config, casting, tipos PostgreSQL, referencias simples/polimórficas, filtros, referencias inválidas/nested y populate con acceso permitido/denegado.
-- [ ] Cobertura HTTP/UI completa del endpoint/picker para búsqueda, permisos, filtros, sorting, multi-select y callbacks (hay una regresión HTTP del propietario global en `scripts/endpoints-test.ts`).
+- [x] Prueba runtime/config (`test/fields/relationship-runtime-test.int.spec.ts`) para config, casting, tipos PostgreSQL, referencias simples/polimórficas, filtros, referencias inválidas/nested y populate con acceso permitido/denegado.
+- [ ] Cobertura HTTP/UI completa del endpoint/picker para búsqueda, permisos, filtros, sorting, multi-select y callbacks (hay una regresión HTTP del propietario global en `test/rest-api/endpoints-test.int.spec.ts`).
 - [ ] Round-trip automatizado contra PostgreSQL y MongoDB (la prueba runtime actual no sustituye integración con los adapters reales).
 - [x] Permitir que la migración `db:migrate-hasmany-arrays` convierta columnas legacy `TEXT` de relationship simple con `hasMany` a `TEXT[]`, tanto desde literal de array como desde un ID escalar.
 - [ ] Definir y probar migración PostgreSQL al cambiar de simple a polimórfico.

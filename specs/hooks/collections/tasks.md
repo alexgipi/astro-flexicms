@@ -52,5 +52,5 @@
 - [x] Test de read y delete.
 - [x] Test de access antes del hook.
 - [x] Test de `afterError` (colección) y root `afterError`.
-- [x] Test de hooks de auth (login, logout, me, refresh, forgot-password) — `scripts/auth-hooks-test.ts` (10 ✓) cubre `me`/`refresh` reemplazo + errores; `beforeLogin`/`afterLogin`/`afterLogout`/`afterRefresh`/`afterMe`/`afterForgotPassword` se ejecutan en `src/lib/auth/operations.ts`.
+- [x] Test de hooks de auth (login, logout, me, refresh, forgot-password) — `test/astro/integration/auth-hooks.int.spec.ts` (10 ✓) cubre `me`/`refresh` reemplazo + errores; `beforeLogin`/`afterLogin`/`afterLogout`/`afterRefresh`/`afterMe`/`afterForgotPassword` se ejecutan en `src/lib/auth/operations.ts`.
 - [x] Test de colección sin hooks para detectar regresiones (`scripts/collection-hooks-test.ts`, 37 ✓; `scripts/context-test.ts` 28 ✓; `scripts/hooks-overview-test.ts` 26 ✓).

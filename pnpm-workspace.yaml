@@ -1,6 +1,7 @@
 packages:
   - 'packages/*'
   - 'templates/*'
+  - 'test'
 
 allowBuilds:
   '@swc/core': true

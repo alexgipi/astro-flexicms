@@ -107,7 +107,7 @@ export default defineConfig({
 - [x] Contrato público `UploadStorageAdapter` con operaciones `put/get/delete` está definido/exportado; `get` devuelve un stream Web.
 - [ ] Soportar fuentes `ReadableStream` en `put` como describe A1.3; actualmente el input es `UploadFileInput` con `Uint8Array`.
 - [x] Adapter local funciona sin paquetes opcionales.
-- [x] Selección per-collection y resolución completa de URL respetan access control: sin opt-in la URL es la ruta proxy protegida; con `disableAccessControl: true` y `generateURL` implementado, el proxy valida `read` y redirige `302`/`308` a la URL externa. Verificado en `scripts/uploads-public-url-test.ts`. La integración con adapters externos reales sigue pendiente.
+- [x] Selección per-collection y resolución completa de URL respetan access control: sin opt-in la URL es la ruta proxy protegida; con `disableAccessControl: true` y `generateURL` implementado, el proxy valida `read` y redirige `302`/`308` a la URL externa. Verificado en `test/core/integration/uploads-public-url-test.int.spec.ts`. La integración con adapters externos reales sigue pendiente.
 - [x] `@flexicms/storage-s3` se crea según `A4`, sigue las convenciones workspace y tiene typecheck/tests; los demás paquetes oficiales siguen pendientes.
 - [x] El paquete S3 soporta endpoints S3-compatible, con prueba de endpoint, `region: 'auto'` y path-style sin credenciales externas en CI. El adapter R2 Worker binding sigue pendiente.
 - [x] Verificado con `@flexicms/storage-s3` que no se solicita ACL pública por defecto y que FlexiCMS deniega el serving antes de invocar `get`; los otros adapters se verificarán al implementarlos.

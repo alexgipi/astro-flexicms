@@ -8,7 +8,7 @@
 ## Estado actual
 
 - `packages/storage-s3/src/index.ts` exporta `s3StorageAdapter(options)` y crea un `S3Client` por instancia.
-- El adapter implementa `put/get/delete` y `generateURL` opt-in; su contrato se prueba en `scripts/storage-s3-test.ts`.
+- El adapter implementa `put/get/delete` y `generateURL` opt-in; su contrato se prueba en `test/plugins/storage-s3.int.spec.ts`.
 - FlexiCMS selecciona el adapter directamente en `collection.upload.adapter`.
 - `defineConfig` acepta plugins mediante `FlexiCmsConfigInput`; aún no existe el wrapper `s3Storage`.
 

@@ -13,7 +13,7 @@ Brechas frente al contrato de `spec.md` y enfoque para implementar la ordenació
 - `src/lib/local-api/operations.ts` aplica sort default, asigna ranks en create/duplicate/move-parent, valida claves directas y conserva `showHiddenFields`; REST deja que la Local API resuelva el sort default.
 - `src/pages/api/admin/reorder.ts` valida Access Control, scope, anchors stale y pertenencia; usa una operación interna rank-only que conserva Versions/Drafts sin validar los campos de contenido.
 - `CollectionView.svelte` y `JoinField.svelte` incluyen drag-and-drop optimista, rollback y controles de teclado con anuncio `aria-live`.
-- `scripts/orderable-test.ts` cubre algoritmo, config, schema, lifecycle, backfill y Versions; ofrece conformance live condicional para PostgreSQL (`DATABASE_URL`) y MongoDB (`MONGO_URI`). Las pruebas live no se ejecutaron al no estar configuradas esas variables; faltan HTTP E2E de la mutation y QA visual/teclado.
+- `test/orderable/orderable.int.spec.ts` cubre algoritmo, config, schema, lifecycle, backfill y Versions; ofrece conformance live condicional para PostgreSQL (`DATABASE_URL`) y MongoDB (`MONGO_URI`). Las pruebas live no se ejecutaron al no estar configuradas esas variables; faltan HTTP E2E de la mutation y QA visual/teclado.
 
 ## Brechas frente al contrato
 

@@ -13,7 +13,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - Persistencia: postgres `DOUBLE PRECISION[]`; mongo GeoJSON `{type:'Point', coordinates:[lng,lat]}` con `2dsphere` (ver `../queries/geo-operators/plan.md`).
 - Admin: `PointField.svelte` (dos inputs numericos), branch en `FieldRenderer`, draft `formatDraftValue`/`serializeDraftValue`.
 - Queries geo: `near`/`within`/`intersects` implementados (mongo nativo; postgres capa API bbox+JS → `in`) e integrados en `find`/`count`/`updateMany`/`deleteMany`.
-- Verificación automatizada: `scripts/oleada-point-check.ts` (+ `scripts/geo-operators-test.ts`).
+- Verificación automatizada: `test/fields/oleada-point-check.int.spec.ts` (+ `test/fields/geo-operators-test.int.spec.ts`).
 
 ## Brechas frente al contrato (resueltas)
 

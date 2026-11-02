@@ -52,10 +52,10 @@ Checklist contrastado con la implementación actual. El contrato está en `spec.
 
 ## Fase 5 — Verificación
 
-- [x] Crear `scripts/relationship-runtime-test.ts` con comprobaciones de configuración, formas de payload, filtro, referencias inválidas/anidadas, tipo PostgreSQL y populate/access.
+- [x] Crear `test/fields/relationship-runtime-test.int.spec.ts` con comprobaciones de configuración, formas de payload, filtro, referencias inválidas/anidadas, tipo PostgreSQL y populate/access.
 - [x] Verificar typecheck y build del proyecto.
 - [x] Incorporar el runtime test como `pnpm test:relationship`.
-- [x] Cubrir por HTTP la carga de opciones y la hidratación de una selección para un relationship perteneciente a un global (`scripts/endpoints-test.ts`).
-- [x] Añadir check SSR estático del flujo de hidratación ID-only (`scripts/relationship-field-hydration-check.ts`).
+- [x] Cubrir por HTTP la carga de opciones y la hidratación de una selección para un relationship perteneciente a un global (`test/rest-api/endpoints-test.int.spec.ts`).
+- [x] Añadir check SSR estático del flujo de hidratación ID-only (`test/astro/ssr/relationship-field-hydration-check.spec.ts`).
 - [x] Ampliar el check del componente para dropdown, filtrado de seleccionados, reorder draggable y enlaces de editar/crear.
 - [ ] Añadir cobertura de integración del endpoint/picker y de ambos adapters de base de datos.

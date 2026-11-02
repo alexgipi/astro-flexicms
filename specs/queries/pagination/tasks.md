@@ -43,7 +43,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `find({ collection, limit, page, pagination })` — reutiliza `paginationMeta` (`src/lib/local-api/operations.ts`); `pagination:false` → solo `{ docs }` sin count
 - [x] `findByID` y globals — single doc, sin paginación (no requieren estos controles)
 
-> Verificado en `scripts/local-api-test.ts` (65/65): `pagination:false` sin meta; `find` con `page`/`limit` mantiene meta.
+> Verificado en `test/local-api/local-api-test.int.spec.ts` (65/65): `pagination:false` sin meta; `find` con `page`/`limit` mantiene meta.
 
 ## Notas de verificación
 

@@ -19,7 +19,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] Columna `JSONB` en postgres (`packages/db/src/postgres.ts`)
 - [x] Casting/serialización: el documento pasa sin transformar; `emptyValue` es `null`
-- [x] Ida y vuelta por la Local API (`scripts/richtext-field-local-api-test.ts`)
+- [x] Ida y vuelta por la Local API (`test/core/unit/richtext-field-local-api.unit.spec.ts`)
 - [ ] Objeto nativo en el adapter de MongoDB
 
 ## Fase 3 — Editor en el Admin (R5)
@@ -31,7 +31,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Menú flotante solo con selección de texto (la selección de nodo del `DragHandle` no lo abre) y con estado inicial oculto/posicionado
 - [x] `placeholder` del campo pasado al editor
 - [x] Montado desde `FieldRenderer` y conectado al draft de `DocForm` (persistencia real)
-- [x] Tests del formato (`packages/richtext/src/doc.test.ts`) y del cableado (`scripts/richtext-field-check.ts`)
+- [x] Tests del formato (`packages/richtext/src/doc.test.ts`) y del cableado (`test/astro/ssr/richtext-field-check.spec.ts`)
 - [ ] `editor.features` (elegir extensiones del schema desde la config)
 - [ ] Render del documento fuera del Admin (vista pública, vista previa)
 - [ ] Degradación a textarea
