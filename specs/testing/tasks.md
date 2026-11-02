@@ -36,10 +36,10 @@ Checklist de ejecución para `spec.md`.
 
 ## Fase 4 — Migrar `@flexicms/astro` y `scripts/tests` (T2–T5)
 
-- [ ] Trasladar `packages/astro/tests/` a `test/astro/` y configurar SSR/Svelte/DOM requerido mediante el perfil Vitest correspondiente.
-- [ ] Migrar `scripts/tests/` a `test/<area>/` según la clasificación; no mover scripts de tooling que no sean tests.
-- [ ] Convertir checks HTTP/endpoints, Local API, hooks, fields, geo, joins, orderable, uploads, versions y plugins a tests Vitest, preservando assertions.
-- [ ] Sustituir imports legacy de config por configuraciones de test específicas o compartidas por área cuando exista equivalencia real entre escenarios.
+- [x] Trasladar `packages/astro/tests/` a `test/astro/` y configurar SSR/Svelte/DOM requerido mediante el perfil Vitest correspondiente.
+- [~] Migrar `scripts/tests/` a `test/<area>/` según la clasificación; 6 de 19 migrados, 13 pendientes por config legacy.
+- [~] Convertir checks HTTP/endpoints, Local API, hooks, fields, geo, joins, orderable, uploads, versions y plugins a tests Vitest, preservando assertions. (6 de 19 migrados)
+- [~] Sustituir imports legacy de config por configuraciones de test específicas o compartidas por área cuando exista equivalencia real entre escenarios. (parcial)
 - [ ] Aislar servicios externos (Postgres, Mongo, S3 u otros) con mocks/fakes donde proceda y conservar suites live condicionales con condiciones explícitas.
 - [ ] Garantizar cleanup de servers, DBs, directorios y archivos temporales.
 
