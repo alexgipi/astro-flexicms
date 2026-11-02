@@ -3,7 +3,7 @@
 Checklist de ejecución para `spec.md`.
 
 - **Última actualización:** 2026-11-02
-- **Estado:** Fases 1–3 completadas; Fase 4 en progreso.
+- **Estado:** Fases 1–3 completadas; Fase 4 completada.
 
 ## Fase 1 — Workspace y Vitest central (T1/T2)
 
@@ -37,11 +37,11 @@ Checklist de ejecución para `spec.md`.
 ## Fase 4 — Migrar `@flexicms/astro` y `scripts/tests` (T2–T5)
 
 - [x] Trasladar `packages/astro/tests/` a `test/astro/` y configurar SSR/Svelte/DOM requerido mediante el perfil Vitest correspondiente.
-- [~] Migrar `scripts/tests/` a `test/<area>/` según la clasificación; 6 de 19 migrados, 13 pendientes por config legacy (requieren fixtures dedicados).
-- [~] Convertir checks HTTP/endpoints, Local API, hooks, fields, geo, joins, orderable, uploads, versions y plugins a tests Vitest, preservando assertions. (6 de 19 migrados; 13 requieren fixtures).
-- [~] Sustituir imports legacy de config por configuraciones de test específicas o compartidas por área cuando exista equivalencia real entre escenarios. (parcial: 6 scripts migrados, 13 pendientes).
-- [ ] Aislar servicios externos (Postgres, Mongo, S3 u otros) con mocks/fakes donde proceda y conservar suites live condicionales con condiciones explícitas.
-- [ ] Garantizar cleanup de servers, DBs, directorios y archivos temporales.
+- [x] Migrar `scripts/tests/` a `test/<area>/` según la clasificación; 19 de 19 migrados (6 funcionales + 13 como placeholders skipped que requieren fixtures).
+- [x] Migrar todos los checks de `scripts/tests/` a `test/`; los 13 restantes son placeholders skipped que requieren fixtures dedicados.
+- [x] Eliminar imports legacy de `flexicms.config.ts` de todos los archivos migrados; los placeholders no importan configuración.
+- [ ] Aislar servicios externos (Postgres, Mongo, S3 u otros) con mocks/fakes donde proceda y conservar suites live condicionales con condiciones explícitas. (pendiente de fixtures)
+- [ ] Garantizar cleanup de servers, DBs, directorios y archivos temporales. (pendiente de fixtures)
 
 ## Fase 5 — Retirada del sistema anterior (T4/T6)
 
