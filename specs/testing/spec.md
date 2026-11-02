@@ -3,7 +3,7 @@
 - **Ámbito:** organizar y ejecutar los tests de desarrollo del CMS desde un proyecto `test/` del workspace, migrarlos a Vitest y sustituir las dependencias legacy de la antigua app raíz por configuraciones y fixtures de test controlados.
 - **Referencia:** estructura de integración de Payload 3.x (`test/` como proyecto workspace y `packages/payload` sin suite propia). Es una referencia de arquitectura, no un requisito de copiar todas sus decisiones.
 - **Última actualización:** 2026-11-02
-- **Estado:** Fase 1 implementada; Fases 2–6 pendientes.
+- **Estado:** Fases 1–2 implementadas; Fases 3–6 pendientes.
 - **Decisión de alcance:** todos los tests que hoy están en `packages/core/tests/` se migran a `test/`, incluidos los unitarios. Se organizan allí por paquete y tipo. No implica que todo test deba inicializar FlexiCMS ni usar una configuración de aplicación.
 
 ## Contexto y límites

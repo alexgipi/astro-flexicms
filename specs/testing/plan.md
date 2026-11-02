@@ -3,7 +3,7 @@
 Análisis de brechas y enfoque para cumplir `spec.md`.
 
 - **Última actualización:** 2026-11-02
-- **Estado:** Fase 1 completada; migración no iniciada para Fases 2–6.
+- **Estado:** Fases 1–2 completadas; migración no iniciada para Fases 3–6.
 
 ## Estado actual
 

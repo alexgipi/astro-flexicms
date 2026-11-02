@@ -3,7 +3,7 @@
 Checklist de ejecución para `spec.md`.
 
 - **Última actualización:** 2026-11-02
-- **Estado:** Fase 1 completada; migración no iniciada para Fases 2–6.
+- **Estado:** Fases 1–2 completadas; migración no iniciada para Fases 3–6.
 
 ## Fase 1 — Workspace y Vitest central (T1/T2)
 
@@ -17,11 +17,11 @@ Checklist de ejecución para `spec.md`.
 
 ## Fase 2 — Inventario y fixtures (T3/T4/T6)
 
-- [ ] Inventariar cada archivo en `scripts/tests/`, `packages/core/tests/` y `packages/astro/tests/`, sus imports, recursos externos y comando actual.
-- [ ] Clasificar cada test como unitario, integración, HTTP, SSR/componente, test condicionado por servicio externo o herramienta no-test.
-- [ ] Registrar para cada test: origen, destino, imports de configuración legacy, recursos y nueva verificación.
-- [ ] Identificar helpers reutilizables (DB en memoria, init de instancia, HTTP/SSR, upload conformance, cleanup) y ubicarlos en `test/__helpers/` o área común.
-- [ ] Definir convenciones de nombres y criterios para fixtures por área.
+- [x] Inventariar cada archivo en `scripts/tests/`, `packages/core/tests/` y `packages/astro/tests/`, sus imports, recursos externos y comando actual.
+- [x] Clasificar cada test como unitario, integración, HTTP, SSR/componente, test condicionado por servicio externo o herramienta no-test.
+- [x] Registrar para cada test: origen, destino, imports de configuración legacy, recursos y nueva verificación.
+- [x] Identificar helpers reutilizables (DB en memoria, init de instancia, HTTP/SSR, upload conformance, cleanup) y ubicarlos en `test/__helpers/` o área común.
+- [x] Definir convenciones de nombres y criterios para fixtures por área.
 
 ## Fase 3 — Migrar `@flexicms/core` (T2–T5)
 
