@@ -3,7 +3,7 @@
 Checklist de ejecución para `spec.md`.
 
 - **Última actualización:** 2026-11-02
-- **Estado:** Fases 1–3 completadas; migración no iniciada para Fases 4–6.
+- **Estado:** Fases 1–3 completadas; Fase 4 en progreso.
 
 ## Fase 1 — Workspace y Vitest central (T1/T2)
 

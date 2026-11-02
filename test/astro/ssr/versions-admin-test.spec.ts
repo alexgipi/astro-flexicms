@@ -1,0 +1,180 @@
+import { it } from 'vitest';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { compile } from 'svelte/compiler';
+import {
+	adminDocumentStatus,
+	adminVersionStatusLabels,
+	autosaveFingerprint,
+	buildVersionComparisonOptions,
+	currentDraftVersionID,
+	defaultVersionComparisonID,
+	isUnchangedPublished,
+	shouldScheduleAutosave,
+} from '@flexicms/core/versions/admin-state';
+import { validationFieldErrorsFromResponse } from '@flexicms/core/admin/field-form';
+
+const component = readFileSync('../packages/astro/src/components/admin/VersionDiff.svelte', 'utf8');
+const serverOutput = compile(component, { filename: 'VersionDiff.svelte', generate: 'server' }).js.code;
+assert(serverOutput.length > 0);
+assert(component.includes('Modified only'));
+assert(component.includes('Comparing against'));
+assert(component.includes('Comparaciones recomendadas'));
+assert(component.includes('Más versiones'));
+assert(component.includes('version-diff__badge'));
+assert(component.includes('version-diff__record-header'));
+assert(component.includes('versionsCount'));
+assert(!component.includes('Volver al documento'));
+assert(!component.includes('shortID'));
+assert(component.includes('grid-template-areas: "compare-head current-head"'));
+assert(component.includes('text-align: left; padding-left: 12px'));
+assert(!component.includes('min-height: 7.25rem'));
+assert(component.includes('Restore this version'));
+assert(component.includes('onscroll={() => scrollSync'));
+assert(component.includes('@media (max-width: 760px)'));
+assert(!component.includes('innerHTML'));
+assert(!component.includes('{@html'));
+
+const draftSnapshot = { title: 'Sin cambios', _status: 'draft' };
+const publishedSnapshot = { title: 'Sin cambios', _status: 'published' };
+const savedFingerprint = autosaveFingerprint(draftSnapshot);
+assert.equal(autosaveFingerprint(publishedSnapshot), savedFingerprint, 'status transitions do not trigger autosave');
+assert(isUnchangedPublished('published', publishedSnapshot, savedFingerprint), 'unchanged Publish is recognized as a no-op');
+assert(!isUnchangedPublished('draft', draftSnapshot, savedFingerprint), 'drafts can still be published');
+assert(!isUnchangedPublished('published', { ...publishedSnapshot, title: 'Editado' }, savedFingerprint), 'edited published content can be published');
+assert(!isUnchangedPublished('published', publishedSnapshot, ''), 'missing baseline never suppresses Publish');
+const retryableAutosave = {
+	enabled: true,
+	ready: true,
+	saving: false,
+	fingerprint: 'edited content',
+	lastSavedFingerprint: 'previous content',
+	lastFailedFingerprint: '',
+};
+assert(shouldScheduleAutosave(retryableAutosave), 'new unsaved content schedules an autosave');
+assert(!shouldScheduleAutosave({
+	...retryableAutosave,
+	lastFailedFingerprint: 'edited content',
+}), 'the same failed payload does not cause an automatic retry loop');
+assert(shouldScheduleAutosave({
+	...retryableAutosave,
+	fingerprint: 'newer edit',
+	lastFailedFingerprint: 'edited content',
+}), 'a changed payload is eligible for a fresh autosave');
+assert(!shouldScheduleAutosave({
+	...retryableAutosave,
+	fingerprint: 'previous content',
+}), 'a payload already saved does not autosave again');
+assert.deepEqual(validationFieldErrorsFromResponse({ errors: [
+	{ field: 'variantTypes', message: 'Selecciona al menos un tipo de variante.' },
+	{ field: 'priceInEUR', message: 'Introduce un precio.' },
+	{ message: 'Error general sin campo' },
+] }), {
+	variantTypes: 'Selecciona al menos un tipo de variante.',
+	priceInEUR: 'Introduce un precio.',
+}, 'server validation responses are mapped to field paths for inline feedback');
+assert.deepEqual(validationFieldErrorsFromResponse({ error: 'Forbidden' }), {}, 'non-field API errors are not displayed as field errors');
+assert.equal(adminDocumentStatus('draft', true), 'Changed');
+assert.equal(adminDocumentStatus('published', true), 'Published', 'a stale published-version prop does not keep the status at Changed');
+assert.equal(adminDocumentStatus('draft', false), 'Draft');
+assert.equal(adminDocumentStatus(undefined, false, true), 'Draft');
+
+const initialDraftVersion = { id: 'v1', autosave: false, version: { _status: 'draft' } };
+const initialAutosave = { id: 'v2', autosave: true, autosaveBaseVersionId: 'v1', version: { _status: 'draft' } };
+assert.equal(currentDraftVersionID(initialDraftVersion, null), 'v1', 'a new document draft is the current draft before any autosave');
+assert.deepEqual(adminVersionStatusLabels(initialDraftVersion, 'v1', null), ['Current Draft']);
+assert.equal(currentDraftVersionID(initialDraftVersion, initialAutosave), 'v2');
+assert.deepEqual(adminVersionStatusLabels(initialDraftVersion, 'v2', null), ['Draft']);
+assert.deepEqual(adminVersionStatusLabels(initialAutosave, 'v2', null), ['Autosave', 'Current Draft']);
+
+const publishedVersion = { id: 'v3', autosave: false, version: { _status: 'published' } };
+assert.equal(currentDraftVersionID(publishedVersion, initialAutosave), null, 'publishing closes the prior autosave cycle');
+assert.deepEqual(adminVersionStatusLabels(initialAutosave, null, 'v3'), ['Autosave', 'Draft']);
+assert.deepEqual(adminVersionStatusLabels(publishedVersion, null, 'v3'), ['Currently Published']);
+
+const postPublishAutosave = { id: 'v4', autosave: true, autosaveBaseVersionId: 'v3', version: { _status: 'draft' } };
+assert.equal(currentDraftVersionID(publishedVersion, postPublishAutosave), 'v4');
+assert.deepEqual(adminVersionStatusLabels(postPublishAutosave, 'v4', 'v3'), ['Autosave', 'Current Draft']);
+
+const comparisonHistory = [
+	{ id: 'p-old', autosave: false, version: { _status: 'published' }, updatedAt: '2026-10-01T00:00:00Z' },
+	{ id: 'd-old', autosave: true, autosaveBaseVersionId: 'p-old', version: { _status: 'draft' }, updatedAt: '2026-10-02T00:00:00Z' },
+	{ id: 'p-current', autosave: false, version: { _status: 'published' }, updatedAt: '2026-10-03T00:00:00Z' },
+	{ id: 'd-current', autosave: true, autosaveBaseVersionId: 'p-current', version: { _status: 'draft' }, updatedAt: '2026-10-04T00:00:00Z' },
+];
+assert.equal(defaultVersionComparisonID(comparisonHistory, 'd-current'), 'p-current', 'drafts compare to the latest published version');
+assert.equal(defaultVersionComparisonID(comparisonHistory, 'p-current'), 'd-old', 'non-drafts default to their immediately older version');
+assert.deepEqual(buildVersionComparisonOptions(comparisonHistory, 'p-current', 'p-current'), {
+	quick: [
+		{ id: 'd-old', roles: ['Previous Version'] },
+		{ id: 'p-old', roles: ['Previously Published'] },
+	],
+	more: ['d-current'],
+}, 'current published views show the previous version and prior publication as shortcuts');
+assert.deepEqual(buildVersionComparisonOptions(comparisonHistory, 'd-current', 'p-current'), {
+	quick: [
+		{ id: 'p-current', roles: ['Currently Published', 'Previous Version'] },
+		{ id: 'p-old', roles: ['Previously Published'] },
+	],
+	more: ['d-old'],
+}, 'overlapping shortcut roles are combined and every other version remains available');
+
+const docForm = readFileSync('../packages/astro/src/components/admin/DocForm.svelte', 'utf8');
+const globalView = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
+const collectionCreate = readFileSync('../packages/astro/src/pages/admin/c/[collection]/create.astro', 'utf8');
+assert(compile(docForm, { filename: 'DocForm.svelte', generate: 'server' }).js.code.length > 0);
+assert(compile(globalView, { filename: 'GlobalView.svelte', generate: 'server' }).js.code.length > 0);
+assert(collectionCreate.includes('normalizeVersionsConfig(coll, "collection")'), 'the create route reads the collection draft configuration');
+assert(collectionCreate.includes('draftsEnabled={versionsConfig?.drafts.enabled ?? false}'), 'the create route passes draft support to DocForm');
+assert(docForm.includes('mode === "create" && draftsEnabled && !upload'), 'non-upload create forms bootstrap an initial draft only when drafts are enabled');
+assert(docForm.includes('await save("draft")'), 'the bootstrap uses the standard draft save pipeline');
+assert(docForm.includes('disabled={disabledField(f) || creatingInitialDraft}'), 'fields are locked during initial draft creation');
+assert(docForm.includes('class:creatingInitialDraft={creatingInitialDraft}'), 'the form marks the temporary bootstrap state');
+assert(docForm.includes('.admin-docform-form.creatingInitialDraft :global(.fw-label .fw-hint)'), 'the temporary lock hides only the read-only label hint');
+assert(docForm.includes('window.location.replace('), 'successful creates replace /create in browser history');
+for (const form of [docForm, globalView]) {
+	assert(form.includes('autosaveFingerprint(toBody())'), 'autosave fingerprint excludes workflow status');
+	assert(form.includes('shouldScheduleAutosave'), 'autosave effects suppress retries for unchanged failed payloads');
+	assert(form.includes('lastFailedAutosaveFingerprint'), 'failed autosave payload is tracked');
+	assert(form.includes('validationFieldErrorsFromResponse'), 'server field errors are shown inline');
+	assert(form.includes('isUnchangedPublished'), 'unchanged Publish is guarded in the form handler');
+	assert(form.includes('lastPersistedFingerprint = fingerprint'), 'saved content baseline is refreshed after successful saves');
+	assert(form.includes('adminDocumentStatus'), 'status badge derives from the active version status');
+	assert(form.includes('await refreshVersionsCount()'), 'version counter refreshes after successful saves');
+}
+assert(docForm.includes('formUnchanged && saveAction !== "autosave"'), 'collection autosave does not rebuild the active draft and lose nested input focus');
+assert(globalView.includes("formUnchanged && saveAction !== 'autosave'"), 'global autosave does not rebuild the active draft and lose nested input focus');
+assert(docForm.includes('/versions?${params}'), 'collection count refresh is scoped to the current document');
+assert(globalView.includes('/versions?limit=1'), 'global count refresh queries the global history');
+assert(docForm.includes('current?._status === "draft" && revertVersionId'), 'revert action is hidden after publication');
+assert(globalView.includes("doc._status === 'draft' && revertVersionId"), 'global revert action is hidden after publication');
+
+const collectionList = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id]/versions.astro', 'utf8');
+const globalList = readFileSync('../packages/astro/src/pages/admin/g/[global]/versions.astro', 'utf8');
+const collectionCompare = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id]/versions/[versionId].astro', 'utf8');
+const globalCompare = readFileSync('../packages/astro/src/pages/admin/g/[global]/versions/[versionId].astro', 'utf8');
+for (const page of [collectionList, globalList, collectionCompare, globalCompare]) {
+	assert(page.includes('overrideAccess: false'), 'Admin versions pages must enforce readVersions');
+}
+assert(collectionList.includes('history.totalDocs'));
+assert(globalList.includes('history.totalDocs'));
+assert(collectionList.includes('currentDraftVersionID') && collectionList.includes('adminVersionStatusLabels'));
+assert(globalList.includes('currentDraftVersionID') && globalList.includes('adminVersionStatusLabels'));
+for (const page of [collectionList, globalList]) {
+	assert(page.includes("status === 'Currently Published' ? 'badge--currently-published' : ''"));
+	assert(page.includes('background: #dddddd'), 'all version badges default to gray');
+	assert(page.includes('background: #bce1f8'), 'only Currently Published has the blue badge style');
+	assert(!page.includes('badge--autosave'), 'Autosave does not get a blue style');
+}
+assert(docForm.includes('adminDocumentStatus(current?._status, Boolean(revertVersionId)'));
+assert(globalView.includes('adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId))'));
+assert(!readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8').includes('doc?._status === "draft"'));
+assert(!readFileSync('../packages/astro/src/pages/admin/g/[global].astro', 'utf8').includes('loaded._status === "draft"'));
+assert(collectionCompare.includes('<VersionDiff'));
+assert(globalCompare.includes('<VersionDiff'));
+assert(collectionCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
+assert(globalCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
+
+console.log('versions admin: SSR/security and publish/autosave regression assertions passed');
+
+it('versions-admin-test checks', () => {});
