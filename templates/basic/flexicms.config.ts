@@ -3,7 +3,7 @@ import {
   addLocalesToRequestFromData,
   headersWithCors,
 } from "@flexicms/core/flexi";
-import { postgresAdapter } from "@flexicms/db";
+import { mongoAdapter, postgresAdapter } from "@flexicms/db";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";
@@ -24,18 +24,24 @@ try {
   if ((err as { code?: string }).code !== "ENOENT") throw err;
 }
 
+const flexicmsSecret = process.env.FLEXICMS_SECRET;
+if (!flexicmsSecret) {
+  throw new Error("FLEXICMS_SECRET is required; set it in your .env file or deployment environment.");
+}
+
 export default defineConfig({
   name: "FlexiCMS",
   admin: { user: "users" },
-  secret: process.env.FLEXICMS_SECRET ?? "flexicms-development-secret",
+  secret: flexicmsSecret,
   serverURL: process.env.SERVER_URL,
-  db: postgresAdapter({
-    pool: {
-      connectionString:
-        process.env.DATABASE_URL,
-    },
-    idType: "uuid",
-  }),
+  db: process.env.FLEXICMS_DB_TYPE === "mongodb"
+    ? mongoAdapter({ uri: process.env.DATABASE_URL })
+    : postgresAdapter({
+        pool: {
+          connectionString: process.env.DATABASE_URL,
+        },
+        idType: "uuid",
+      }),
   defaultDepth: 2,
   plugins: [
     messagesPlugin(),
@@ -78,7 +84,7 @@ export default defineConfig({
     },
   ],
   email: nodemailerAdapter({
-    defaultFromAddress: process.env.SMTP_USER ?? "alexgp895@gmail.com",
+    defaultFromAddress: process.env.SMTP_USER ?? "noreply@example.com",
     defaultFromName: "FlexiCMS",
     transportOptions: {
       host: process.env.SMTP_HOST ?? "smtp.gmail.com",
