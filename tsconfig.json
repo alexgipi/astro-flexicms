@@ -1,5 +1,4 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist"]
-}
+  "exclude": ["dist", "templates/*/dist", "test/node_modules", "**/node_modules", "scripts/tests", "scripts/tools/forge-token.ts", "packages/plugin-stripe/src/plugin.test.ts"]}

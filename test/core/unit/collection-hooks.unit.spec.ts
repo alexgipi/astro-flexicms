@@ -282,6 +282,4 @@ async function main(): Promise<void> {
 	
 }
 
-void main();
-
-it('collection_hooks checks', () => {});
+it(' checks', async () => { await main(); });

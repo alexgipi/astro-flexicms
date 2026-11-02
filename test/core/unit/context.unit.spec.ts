@@ -159,6 +159,4 @@ async function main(): Promise<void> {
 	console.log(`\nResultado: ${passed} passed, ${failed} failed`);
 }
 
-void main();
-
-it('context checks', () => {});
+it(' checks', async () => { await main(); });

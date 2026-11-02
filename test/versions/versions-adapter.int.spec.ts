@@ -9,6 +9,7 @@ import { latestVersionSnapshot, saveVersionSnapshot } from '@flexicms/core/versi
 import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 const databaseURL = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
+const LIVE = !!process.env.DATABASE_URL || !!process.env.TEST_LIVE_DB;
 const adapter = postgresAdapter({
 	pool: { connectionString: databaseURL },
 	versionsSuffix: '_versions',

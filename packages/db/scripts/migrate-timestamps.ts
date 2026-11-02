@@ -19,7 +19,7 @@ async function main(): Promise<void> {
 	for (const collection of flexicmsConfig.collections) tables.add(collection.slug);
 	for (const global of flexicmsConfig.globals ?? []) tables.add(global.slug);
 	const sessionsUsed = flexicmsConfig.collections.some(
-		(c) => hasAuth(c) && normalizeAuth(c.auth).useSessions,
+		(c: any) => hasAuth(c) && normalizeAuth(c.auth).useSessions,
 	);
 	if (sessionsUsed) tables.add(SESSIONS_TABLE);
 	tables.add(MIGRATIONS_TABLE);

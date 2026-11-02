@@ -161,6 +161,4 @@ async function main(): Promise<void> {
 	
 }
 
-void main();
-
-it('auth-hooks-test checks', () => {});
+it(' checks', async () => { await main(); });

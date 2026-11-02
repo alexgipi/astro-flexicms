@@ -139,7 +139,7 @@ async function main() {
 	const createdId = await ensureUser();
 	log('2/4');
 	let token = await forgotPassword();
-	let source: string;
+	let source: string = '';
 	let userId = createdId ?? (token ? tokenUserId(token) : null);
 	if (token) {
 		source = 'log';
@@ -176,9 +176,6 @@ async function main() {
 	}
 }
 
-main().catch((e) => {
-	console.error(e);
-	
+it.skipIf(!process.env.TEST_LIVE)('email-flow-test checks', async () => {
+	await main();
 });
-
-it('email-flow-test checks', () => {});

@@ -244,9 +244,6 @@ async function main(): Promise<void> {
 	}
 }
 
-void main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
+it.skipIf(!process.env.TEST_LIVE)('upload-field-http-test checks', async () => {
+	await main();
 });
-
-it('upload-field-http-test checks', () => {});

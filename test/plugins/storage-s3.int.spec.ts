@@ -226,9 +226,6 @@ async function main(): Promise<void> {
 	}
 }
 
-void main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
+it('storage-s3-test checks', async () => {
+	await main();
 });
-
-it('storage-s3-test checks', () => {});

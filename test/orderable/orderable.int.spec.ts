@@ -312,6 +312,6 @@ async function main() {
 	console.log('orderable: algorithm, config, schema, lifecycle, scoped ranks, duplicate and backfill passed');
 }
 
-await main();
-
-it('orderable-test checks', () => {});
+it('orderable-test checks', async () => {
+	await main();
+});

@@ -10,7 +10,6 @@ export default defineConfig({
 					environment: 'node',
 					include: ['**/*unit.spec.ts', '**/*unit.test.ts'],
 					exclude: ['**/node_modules/**', '**/__helpers__/**', '**/config.ts'],
-					passWithNoTests: true,
 				},
 			},
 			{
@@ -23,7 +22,6 @@ export default defineConfig({
 					hookTimeout: 90000,
 					testTimeout: 90000,
 					setupFiles: ['./vitest.setup.ts'],
-					passWithNoTests: true,
 				},
 			},
 			{
@@ -32,7 +30,6 @@ export default defineConfig({
 					environment: 'node',
 					include: ['astro/**/*.spec.ts', 'astro/**/*.test.ts'],
 					exclude: ['**/node_modules/**', '**/__helpers__/**', '**/config.ts'],
-					passWithNoTests: true,
 				},
 			},
 		],
