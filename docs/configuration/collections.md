@@ -78,6 +78,31 @@ The following options are available:
 
 _\* An asterisk denotes that a property is required._
 
+### FlexiCMS: collection labels
+
+FlexiCMS uses `labels` (not `label`) for a Collection's singular and plural names. Each value may be a string or a map of language codes to strings. Labels are shown in the Admin using its selected language, falling back to `admin.i18n.fallbackLanguage` and then to a name generated from the slug. If omitted, both labels are generated from the slug.
+
+```ts
+{
+  slug: 'articles',
+  labels: {
+    singular: { en: 'Article', es: 'Artículo' },
+    plural: { en: 'Articles', es: 'Artículos' },
+  },
+}
+```
+
+String labels remain valid when no translation is needed:
+
+```ts
+{
+  slug: 'articles',
+  labels: { singular: 'Article', plural: 'Articles' },
+}
+```
+
+Field `label` can likewise be a string or a language map, for example `label: { en: 'Subtitle', es: 'Subtítulo' }`. These labels follow the Admin UI language; they do not localize document data or API content.
+
 ### Fields
 
 Fields define the schema of the Documents within a Collection. To learn more, go to the [Fields](../fields/overview) documentation.
