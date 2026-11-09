@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { getTranslation } from '../../svelte-i18n.svelte';
-	const { t } = getTranslation();
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	const translation = getTranslation();
+	const { t } = translation;
 	import { getContext } from 'svelte';
 	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '@flexicms/core/admin/field-form';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
@@ -336,7 +338,7 @@
 						mono
 						id={controlId}
 						value={String(value ?? '')}
-						placeholder={field.placeholder}
+						placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 						rows={4}
 						maxLength={field.maxLength}
 						disabled={disabled}
@@ -348,7 +350,7 @@
 						inputType="email"
 						id={controlId}
 						value={String(value ?? '')}
-						placeholder={field.placeholder}
+						placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 						autoComplete={field.autoComplete}
 						maxLength={field.maxLength}
 						disabled={disabled}
@@ -395,7 +397,7 @@
 						kind="textarea"
 						id={controlId}
 						value={String(value ?? '')}
-						placeholder={field.placeholder}
+						placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 						rows={field.rows}
 						maxLength={field.maxLength}
 						disabled={disabled}
@@ -408,7 +410,7 @@
 						options={field.options}
 						multiple={field.hasMany}
 						id={controlId}
-						placeholder={field.isClearable ? undefined : field.placeholder}
+						placeholder={field.isClearable ? undefined : resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 						isClearable={field.isClearable}
 						disabled={disabled}
 						required={required}
@@ -445,7 +447,7 @@
 					id={controlId}
 					value={value}
 					disabled={disabled}
-					placeholder={field.placeholder}
+					placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 					oninput={(v) => emit(v)}
 				/>
 			{:else if field.type === 'join'}
@@ -487,7 +489,7 @@
 					inputType="number"
 					id={controlId}
 					value={String(value ?? '')}
-					placeholder={field.placeholder}
+					placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 					step={field.step ?? 'any'}
 					min={field.min}
 					max={field.max}
@@ -507,7 +509,7 @@
 				<SlugField
 					id={controlId}
 					value={String(value ?? '')}
-					placeholder={field.placeholder}
+					placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 					disabled={disabled}
 					required={required}
 					maxLength={field.maxLength}
@@ -523,7 +525,7 @@
 					kind="text"
 					id={controlId}
 					value={String(value ?? '')}
-					placeholder={field.placeholder}
+					placeholder={resolveConfiguredLabel(field.placeholder, translation.i18n.language, translation.i18n.fallbackLanguage, '')}
 					autoComplete={field.autoComplete}
 					maxLength={field.maxLength}
 					disabled={disabled}

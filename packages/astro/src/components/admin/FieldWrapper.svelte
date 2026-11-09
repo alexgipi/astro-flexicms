@@ -9,7 +9,7 @@
 		required?: boolean;
 		readOnlyHint?: boolean;
 		uniqueHint?: boolean;
-		description?: string;
+		description?: ConfiguredLabel;
 		error?: string;
 		/** Layout del control en la misma línea que el label (checkbox). */
 		inline?: boolean;
@@ -30,6 +30,7 @@
 		hideLabel = false,
 	}: Props = $props();
 	const visibleLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, ''));
+	const visibleDescription = $derived(description ? resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, '') : '');
 </script>
 
 <div class="fw">
@@ -53,7 +54,7 @@
 			</label>
 		{/if}
 	{/if}
-	{#if description}<span class="fw-description">{description}</span>{/if}
+	{#if visibleDescription}<span class="fw-description">{visibleDescription}</span>{/if}
 	{#if !inline}<slot />{/if}
 	{#if error}<span class="fw-error">{error}</span>{/if}
 	{#if uniqueHint}<span class="fw-hint">{t('fields.unique')}</span>{/if}

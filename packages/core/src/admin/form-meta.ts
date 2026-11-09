@@ -39,7 +39,7 @@ export interface FormFieldMeta {
 	allowedUpdate: boolean;
 	allowedRead: boolean;
 	/** R2 text/textarea. */
-	placeholder?: string;
+	placeholder?: ConfiguredLabel;
 	/** R2 text. */
 	autoComplete?: string;
 	/** R2 textarea. */
@@ -47,7 +47,7 @@ export interface FormFieldMeta {
 	/** `admin.readOnly` (R2), además de `writeProtected` y access. */
 	readOnly?: boolean;
 	/** `admin.description` (R2). */
-	description?: string;
+	description?: ConfiguredLabel;
 	/** Link HTTPS dinámico definido por el UI field. */
 	link?: UIFieldLink;
 	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
@@ -144,7 +144,7 @@ export interface FormTabsMeta {
 	label: ConfiguredLabel;
 	/** Contenedor de valor: con `name` los campos se guardan bajo esta clave (como `group`). */
 	name?: string;
-	description?: string;
+	description?: ConfiguredLabel;
 	/** `admin.condition` de la pestaña serializada. */
 	condition?: SerializedFieldFunction | null;
 	fields: FormFieldMeta[];
@@ -339,7 +339,7 @@ export async function toNestedFieldMeta(
 	}
 	if (field.type === 'tabs') {
 		const tabsField = field as CollectionField & {
-			tabs?: { label?: string; name?: string; description?: string; admin?: { condition?: unknown }; fields?: CollectionField[] }[];
+			tabs?: { label?: ConfiguredLabel; name?: string; description?: ConfiguredLabel; admin?: { condition?: unknown }; fields?: CollectionField[] }[];
 		};
 		withScalars.tabs = await Promise.all(
 			(tabsField.tabs ?? []).map(async (tab) => {
