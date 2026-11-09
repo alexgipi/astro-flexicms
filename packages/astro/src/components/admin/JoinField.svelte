@@ -1,7 +1,12 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const translation = getTranslation();
+	const { t } = translation;
 
 	interface JoinValue {
 		docs?: unknown[];
@@ -11,7 +16,7 @@
 
 	interface Column {
 		name: string;
-		label: string;
+		label: ConfiguredLabel;
 		useAsTitle?: string;
 	}
 
@@ -178,7 +183,7 @@
 			}
 			optimisticDocs = null;
 			await refreshJoin();
-			reorderMessage = `Orden actualizado. Nueva posición: ${next.findIndex((doc) => String((doc as Record<string, unknown>).id ?? '') === id) + 1}.`;
+		reorderMessage = t('notifications.orderUpdated', { position: next.findIndex((doc) => String((doc as Record<string, unknown>).id ?? '') === id) + 1 });
 		} catch (error) {
 			optimisticDocs = previous;
 			onJoinRefresh?.(path, { ...join, docs: previous });
@@ -242,7 +247,7 @@
 	function formatDate(value: unknown): string {
 		const d = value instanceof Date ? value : new Date(String(value));
 		if (Number.isNaN(d.getTime())) return '';
-		return d.toLocaleString();
+		return d.toLocaleString(translation.i18n.language);
 	}
 
 	function cellText(raw: unknown, col: Column): string {
@@ -271,19 +276,19 @@
 	{#if reorderError}<p class="jf-reorder-error" role="alert">{reorderError}</p>{/if}
 	<span class="jf-sr-only" aria-live="polite">{reorderMessage || reorderError}</span>
 	{#if docs.length === 0}
-		<p class="jf-empty">Sin resultados</p>
+		<p class="jf-empty">{t('fields.noResults')}</p>
 	{:else}
 		<div class="jf-table-wrap">
 			<table class="jf-table">
 				<thead>
 					<tr>
 						{#if manualOrderActive}
-							<th class="jf-order-head" scope="col" aria-label="Orden manual" title="Orden manual">
+						<th class="jf-order-head" scope="col" aria-label={t('fields.manualOrder')} title={t('fields.manualOrder')}>
 								<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 							</th>
 						{/if}
 						{#each columns as col (col.name)}
-							<th>{col.label}</th>
+			<th>{resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}</th>
 						{/each}
 					</tr>
 				</thead>
@@ -301,7 +306,7 @@
 						>
 						{#if manualOrderActive}
 							<td class="jf-order-cell">
-								<span class="jf-drag-handle" aria-hidden="true" title="Arrastra para reordenar">⠿</span>
+								<span class="jf-drag-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
 							</td>
 						{/if}
 							{#each columns as col, idx (col.name)}
@@ -343,7 +348,7 @@
 			{/if}
 		</span>
 		{#if join.hasNextPage && target !== ''}
-			<a class="jf-link" href={`/admin/c/${target}`} target="_blank" rel="noopener noreferrer">Ver todos</a>
+			<a class="jf-link" href={`/admin/c/${target}`} target="_blank" rel="noopener noreferrer">{t('fields.viewAll')}</a>
 		{/if}
 		{#if allowCreate}
 			<button
@@ -353,7 +358,7 @@
 				disabled={checkingActions || !canCreateTarget || !openFormDrawer}
 				onclick={openCreate}
 			>
-				Nuevo {field.joinTypeLabel ?? 'relacionado'}
+				Nuevo {resolveConfiguredLabel(field.joinTypeLabel, translation.i18n.language, translation.i18n.fallbackLanguage, 'relacionado')}
 			</button>
 		{/if}
 	</div>

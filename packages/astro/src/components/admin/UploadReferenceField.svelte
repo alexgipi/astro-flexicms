@@ -3,10 +3,16 @@
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import UploadRequiredField from './UploadRequiredField.svelte';
 	import { serializeRequiredCreateFields, requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
+	const translation = getTranslation();
+	const { t } = translation;
 
 	interface Target {
 		slug: string;
-		label: string;
+		label?: ConfiguredLabel;
+		labels?: CollectionLabels;
 		canCreate: boolean;
 		displayPreview: boolean;
 		adminThumbnail?: string;
@@ -53,6 +59,10 @@
 		ownerCollection,
 		oninput,
 	}: Props = $props();
+
+	function targetLabel(target: Target | undefined): string {
+		return resolveConfiguredLabel(target?.labels?.singular ?? target?.label, translation.i18n.language, translation.i18n.fallbackLanguage, target?.slug ?? '');
+	}
 
 	let targets = $state<Target[]>([]);
 	let docs = $state<Record<string, unknown>[]>([]);
@@ -517,7 +527,7 @@
 	{#if selected.length > 0}
 		<ul
 			class="urf-selected"
-			aria-label="Archivos seleccionados"
+			aria-label={t('fields.selectedFiles')}
 			use:sortableList={{
 				disabled: disabled || !hasMany || !sortable,
 				handle: '.urf-drag-handle',
@@ -529,7 +539,7 @@
 				{@const preview = previewUrl(doc, ref.relationTo)}
 				<li class="urf-selected-item">
 					{#if hasMany && sortable}
-						<button type="button" class="urf-drag-handle" disabled={disabled} aria-label="Arrastrar archivo" title="Arrastrar para reordenar">⠿</button>
+						<button type="button" class="urf-drag-handle" disabled={disabled} aria-label={t('fields.dragRow')} title={t('fields.dragToReorder')}>⠿</button>
 					{/if}
 					{#if preview}
 						<img class="urf-preview" src={preview} alt="" loading="lazy" />
@@ -538,14 +548,14 @@
 					{/if}
 					<span class="urf-selected-name">
 						<strong>{displayName(doc, ref.id)}</strong>
-						{#if polymorphic}<small>{targets.find((target) => target.slug === ref.relationTo)?.label ?? ref.relationTo}</small>{/if}
+						{#if polymorphic}<small>{targetLabel(targets.find((target) => target.slug === ref.relationTo)) || ref.relationTo}</small>{/if}
 					</span>
 					<span class="urf-actions">
 						{#if hasMany && sortable}
-							<button type="button" class="urf-icon-button" aria-label="Subir" disabled={disabled || index === 0} onclick={() => move(index, -1)}>↑</button>
-							<button type="button" class="urf-icon-button" aria-label="Bajar" disabled={disabled || index === selected.length - 1} onclick={() => move(index, 1)}>↓</button>
+						<button type="button" class="urf-icon-button" aria-label={t('fields.moveUp')} disabled={disabled || index === 0} onclick={() => move(index, -1)}>↑</button>
+							<button type="button" class="urf-icon-button" aria-label={t('fields.moveDown')} disabled={disabled || index === selected.length - 1} onclick={() => move(index, 1)}>↓</button>
 						{/if}
-						<button type="button" class="urf-icon-button urf-remove" aria-label="Quitar archivo" disabled={disabled || selected.length <= minRows} onclick={() => remove(index)}>Quitar</button>
+						<button type="button" class="urf-icon-button urf-remove" aria-label={t('form.removeFile')} disabled={disabled || selected.length <= minRows} onclick={() => remove(index)}>{t('form.removeFile')}</button>
 					</span>
 				</li>
 			{/each}
@@ -554,35 +564,35 @@
 
 	<div class="urf-actions-row">
 		<button type="button" class="urf-button" disabled={disabled || !activeTargetMeta || atMaxRows} onclick={() => openModal('existing')}>
-			Seleccionar existente
+			{t('upload.selectExisting')}
 		</button>
 		{#if canCreate}
 			<button type="button" class="urf-button urf-primary" disabled={disabled || atMaxRows} onclick={() => openModal('upload')}>
-				Subir nuevo archivo
+				{t('upload.uploadNew')}
 			</button>
 		{/if}
-		{#if hasMany}<span class="urf-count">{selected.length}{maxRows !== undefined ? ` / ${maxRows}` : ''} seleccionados</span>{/if}
+		{#if hasMany}<span class="urf-count">{t('upload.selectedCount', { count: selected.length })}{maxRows !== undefined ? ` / ${maxRows}` : ''}</span>{/if}
 	</div>
-	{#if hasMany && minRows > 0}<p class="urf-hint">Mínimo: {minRows}</p>{/if}
+	{#if hasMany && minRows > 0}<p class="urf-hint">{t('upload.minimum', { count: minRows })}</p>{/if}
 	{#if error && !modalOpen}<p class="urf-error" role="alert">{error}</p>{/if}
-	{#if targets.length === 0 && !loading}<p class="urf-hint">No hay colecciones disponibles para este campo.</p>{/if}
+	{#if targets.length === 0 && !loading}<p class="urf-hint">{t('fields.noCollectionsAvailable')}</p>{/if}
 
 	{#if modalOpen}
 		<div class="urf-modal-layer">
-			<button type="button" class="urf-backdrop" aria-label="Cerrar diálogo" onclick={() => closeModal()}></button>
+			<button type="button" class="urf-backdrop" aria-label={t('fields.closeDialog')} onclick={() => closeModal()}></button>
 			<dialog open class="urf-modal" aria-labelledby={`urf-modal-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
 				<header class="urf-modal-header">
 					<div>
-						<p class="urf-eyebrow">{field.label}</p>
+						<p class="urf-eyebrow">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</p>
 						<h2 id={`urf-modal-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
-							{modalMode === 'existing' ? 'Seleccionar archivo' : 'Subir nuevo archivo'}
+							{modalMode === 'existing' ? t('upload.selectFileTitle') : t('upload.uploadNewTitle')}
 						</h2>
 					</div>
-					<button type="button" class="urf-close" aria-label="Cerrar" disabled={uploading} onclick={() => closeModal()}>×</button>
+					<button type="button" class="urf-close" aria-label={t('general.close')} disabled={uploading} onclick={() => closeModal()}>×</button>
 				</header>
 
 				{#if polymorphic && targets.length > 1}
-					<label class="urf-label" for={`upload-target-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>Colección</label>
+					<label class="urf-label" for={`upload-target-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>{t('fields.collection')}</label>
 					<select
 						id={`upload-target-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
 						class="urf-control"
@@ -591,7 +601,7 @@
 					onchange={(event) => { activeTargetOverride = event.currentTarget.value; search = ''; selectedFile = null; createData = {}; createFields = []; createFieldsReady = false; }}
 					>
 						{#each targets as target (target.slug)}
-							<option value={target.slug}>{target.label}</option>
+							<option value={target.slug}>{targetLabel(target)}</option>
 						{/each}
 					</select>
 				{/if}
@@ -600,20 +610,20 @@
 
 				{#if modalMode === 'existing'}
 					<label class="urf-search-label">
-						<span class="sr-only">Buscar archivos existentes</span>
+						<span class="sr-only">{t('fields.searchFiles')}</span>
 						<input
 							class="urf-control"
 							type="search"
 							value={search}
-							placeholder="Buscar archivos…"
+							placeholder={t('fields.searchFiles')}
 							disabled={loading || !activeTarget}
 							oninput={(event) => (search = event.currentTarget.value)}
 						/>
 					</label>
-					{#if loading}<p class="urf-status" role="status">Cargando archivos…</p>{/if}
-					{#if !loading && docs.length === 0}<p class="urf-status">No se encontraron archivos.</p>{/if}
+					{#if loading}<p class="urf-status" role="status">{t('upload.loadingFiles')}</p>{/if}
+					{#if !loading && docs.length === 0}<p class="urf-status">{t('upload.noFilesFound')}</p>{/if}
 					{#if docs.length > 0}
-						<ul class="urf-candidates" aria-label="Archivos disponibles">
+						<ul class="urf-candidates" aria-label={t('fields.availableFiles')}>
 							{#each docs as doc (`${activeTarget}:${String(doc.id ?? '')}`)}
 								{@const candidateId = docId(doc)}
 								{@const candidateRef = candidateId ? { relationTo: activeTarget, id: candidateId } : undefined}
@@ -626,19 +636,19 @@
 										onclick={() => selectDoc(doc)}
 									>
 										{#if preview}<img class="urf-candidate-preview" src={preview} alt="" loading="lazy" />{:else}<span class="urf-file-icon" aria-hidden="true">FILE</span>{/if}
-										<span class="urf-candidate-name">{displayName(doc, candidateId ?? 'Archivo')}</span>
-										<span class="urf-add-label">{candidateRef && isSelected(candidateRef) ? 'Seleccionado' : hasMany ? 'Añadir' : 'Seleccionar'}</span>
+										<span class="urf-candidate-name">{displayName(doc, candidateId ?? t('collections.file'))}</span>
+										<span class="urf-add-label">{candidateRef && isSelected(candidateRef) ? t('upload.selectedLabel') : hasMany ? t('upload.add') : t('general.select')}</span>
 									</button>
 								</li>
 							{/each}
 						</ul>
 					{/if}
 				{:else}
-					{#if loading}<p class="urf-status" role="status">Cargando campos requeridos…</p>{/if}
+					{#if loading}<p class="urf-status" role="status">{t('upload.loadingRequiredFields')}</p>{/if}
 						{#if createFields.length > 0}
 						<fieldset class="urf-create-fields" disabled={uploading || loading}>
-							<legend>Datos requeridos</legend>
-							<p class="urf-hint">Completa los datos necesarios para crear el archivo en {activeTargetMeta?.label ?? activeTarget}.</p>
+							<legend>{t('fields.requiredData')}</legend>
+			<p class="urf-hint">{t('upload.requiredForCreate', { label: targetLabel(activeTargetMeta) || activeTarget })}</p>
 							{#each createFields as targetField (targetField.name)}
 								<UploadRequiredField
 									field={targetField}
@@ -651,7 +661,7 @@
 					{/if}
 					<div
 						role="region"
-						aria-label="Zona para soltar el archivo"
+						aria-label={t('upload.dropFile')}
 						class="urf-dropzone"
 						class:urf-dragging={dragging}
 						ondragenter={(event) => { event.preventDefault(); dragging = true; }}
@@ -668,28 +678,28 @@
 							onchange={(event) => acceptFiles((event.currentTarget as HTMLInputElement).files ?? [])}
 						/>
 						<span class="urf-upload-icon" aria-hidden="true">↑</span>
-						<strong>{dragging ? 'Suelta el archivo aquí' : 'Arrastra un archivo aquí'}</strong>
-						<span>o</span>
+						<strong>{dragging ? t('upload.dropFile') : t('upload.dragFile')}</strong>
+						<span>{t('upload.or')}</span>
 						<button type="button" class="urf-button" disabled={uploading || loading || !canCreate} onclick={() => fileInput?.click()}>
-							Elegir archivo
+							{t('upload.chooseFile')}
 						</button>
-						{#if accept}<small>Tipos permitidos: {accept}</small>{/if}
+						{#if accept}<small>{t('upload.allowedTypes', { types: accept })}</small>{/if}
 					</div>
 					{#if selectedFile}
 						<div class="urf-file-summary">
 							{#if visibleFilePreview}
-								<img class="urf-file-preview" src={visibleFilePreview} alt={`Vista previa de ${selectedFile.name}`} />
+								<img class="urf-file-preview" src={visibleFilePreview} alt={t('form.filePreview', { name: selectedFile.name })} />
 							{:else}
 								<span class="urf-file-icon" aria-hidden="true">FILE</span>
 							{/if}
-							<span><strong>{selectedFile.name}</strong><small>{selectedFile.type || 'Tipo desconocido'} · {formatBytes(selectedFile.size)}</small></span>
-							<button type="button" class="urf-remove-file" disabled={uploading} onclick={() => { selectedFile = null; }}>Quitar</button>
+							<span><strong>{selectedFile.name}</strong><small>{selectedFile.type || t('upload.unknownType')} · {formatBytes(selectedFile.size)}</small></span>
+							<button type="button" class="urf-remove-file" disabled={uploading} onclick={() => { selectedFile = null; }}>{t('upload.removeSelectedFile')}</button>
 						</div>
 					{/if}
 					<footer class="urf-modal-footer">
-						<button type="button" class="urf-button" disabled={uploading} onclick={() => closeModal()}>Cancelar</button>
+						<button type="button" class="urf-button" disabled={uploading} onclick={() => closeModal()}>{t('general.cancel')}</button>
 						<button type="button" class="urf-button urf-primary" 							disabled={!selectedFile || uploading || loading || !createFieldsReady || !canCreate || createBlocked || Boolean(atMaxRows)} onclick={uploadNewFile}>
-							{uploading ? 'Subiendo…' : 'Subir archivo'}
+							{uploading ? t('upload.uploading') : t('upload.uploadNewTitle')}
 						</button>
 					</footer>
 				{/if}

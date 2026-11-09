@@ -5,6 +5,7 @@ import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { jsonError } from '@flexicms/core/api/errors';
 import type { APIRoute } from 'astro';
+import { getAdminCollectionLabels, getAdminI18nPageContext, LANGUAGE_KEY } from '../../../../i18n';
 
 export const prerender = false;
 
@@ -21,7 +22,7 @@ const json = (data: unknown, status = 200): Response =>
  * en `slug`/`unique`/`useAsTitle` con reintentos— vive ya en la Local API; aquí
  * solo se resuelve la colección y se envuelve la respuesta en `{ message, doc }`.
  */
-export const POST: APIRoute = async ({ params, locals }) => {
+export const POST: APIRoute = async ({ params, locals, cookies }) => {
 	const { col, id } = params;
 	if (!col || !id) return jsonError('Missing parameters', 400);
 	const collection = getCollection(col);
@@ -37,7 +38,9 @@ export const POST: APIRoute = async ({ params, locals }) => {
 			user: locals.user,
 			context: hookContext,
 		});
-		return json({ message: `${collection.label}: documento duplicado.`, doc }, 201);
+		const { language } = getAdminI18nPageContext(cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+		const labels = getAdminCollectionLabels(collection, language, flexicmsConfig);
+		return json({ message: `${labels.singular}: documento duplicado.`, doc }, 201);
 	} catch (error) {
 		return handleLocalError({
 			error,

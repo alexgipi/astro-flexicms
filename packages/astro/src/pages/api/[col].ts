@@ -16,6 +16,7 @@ import { isJsonBody, overrideSearchParams, wantsGetOverride } from '@flexicms/co
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
+import { getAdminCollectionLabels, getAdminI18nPageContext, LANGUAGE_KEY } from '../../i18n';
 
 export const prerender = false;
 
@@ -186,7 +187,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
  * string). El JSON solo se admite en findByID (`[col]/[id].ts`).
  */
 export const POST: APIRoute = async (context) => {
-	const { request, params, url, locals } = context;
+	const { request, params, url, locals, cookies } = context;
 	const col = params.col;
 	const collection = getCollection(col ?? '');
 	if (!collection || !col) {
@@ -241,7 +242,9 @@ export const POST: APIRoute = async (context) => {
 			req: request,
 			context: hookContext,
 		});
-		return json({ message: `${collection.label} successfully created.`, doc }, 201);
+		const { language } = getAdminI18nPageContext(cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+		const labels = getAdminCollectionLabels(collection, language, flexicmsConfig);
+		return json({ message: `${labels.singular} successfully created.`, doc }, 201);
 	} catch (error) {
 		return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, context: hookContext, flexicms: getFlexicms() });
 	}

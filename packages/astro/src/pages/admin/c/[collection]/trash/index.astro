@@ -25,10 +25,14 @@ import {
 } from "@flexicms/core/preferences";
 import { flattenContainerFields } from "@flexicms/core/layout";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../../i18n";
+import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { parseSortParam } from "@flexicms/core/parse-sort";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 // La vista de papelera solo existe para colecciones con trash:true (S4).
 if (coll && !coll.trash) {
     return Astro.redirect(`/admin/c/${encodeURIComponent(coll.slug)}`, 302);
@@ -36,7 +40,9 @@ if (coll && !coll.trash) {
 const versionsConfig = coll
     ? normalizeVersionsConfig(coll, "collection")
     : null;
-const title = coll?.label ?? (collection ? collection : "No encontrado");
+const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
+const title = collectionLabels?.plural ?? collection;
 
 const user = Astro.locals.user ?? null;
 let canCreate = false;
@@ -174,16 +180,19 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
 
 <AdminLayout
     title={title}
+    titleLabel={coll?.labels?.plural}
+    titleLabelFallback={defaultCollectionLabels?.plural}
+    titleKey={!title ? "admin.notFound" : undefined}
     breadcrumbs={
         coll
-            ? [{ label: coll.label ?? collection ?? "No encontrado" }]
-            : [{ label: "No encontrado" }]
+            ? [{ label: collectionLabels?.plural ?? collection ?? t("admin.notFound"), labelValue: coll.labels?.plural, labelFallback: defaultCollectionLabels?.plural, translationKey: !coll.labels?.plural && !collection ? "admin.notFound" : undefined }]
+            : [{ label: t("admin.notFound"), translationKey: "admin.notFound" }]
     }
 >
     {coll ? (
         <CollectionView
             slug={coll.slug}
-            label={coll.label}
+            labels={coll.labels}
             uploadEnabled={Boolean(coll.upload)}
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             orderable={Boolean(coll.orderable)}
@@ -213,15 +222,16 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             canDeletePermanently={canDeletePermanently}
             trashEnabled={Boolean(coll?.trash)}
             trashView={true}
+            i18n={adminI18nClientConfig}
             client:load
         />
     ) : (
         <section class="admin-notfound gutter--left gutter--right">
-            <h1>No encontrado</h1>
-            <p>
-                No existe la colección <code>{collection}</code>.
+            <h1 {...getAdminI18nTextAttributes("admin.notFound")}>{t("admin.notFound")}</h1>
+            <p {...getAdminI18nTextAttributes("admin.collectionNotFound", { label: collection ?? "" })}>
+                {t("admin.collectionNotFound", { label: collection ?? "" })}
             </p>
-            <a href="/admin">← Volver al dashboard</a>
+            <a href="/admin" {...getAdminI18nTextAttributes("admin.backToDashboard")}>{t("admin.backToDashboard")}</a>
         </section>
     )}
 </AdminLayout>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const { t } = getTranslation();
 	import { getContext } from 'svelte';
 	import { evalFieldCondition, validateFieldMeta, type CollectErrorsArgs } from '@flexicms/core/admin/field-form';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
@@ -414,7 +416,7 @@
 						oninput={(v) => emit(v)}
 					/>
 				{:else}
-					<span class="fr-missing">Falta configurar <code>options</code>.</span>
+					<span class="fr-missing">{t('fields.missingOptions')}</span>
 				{/if}
 			{:else if field.type === 'radio'}
 				{#if field.options !== undefined && field.options !== null}
@@ -429,7 +431,7 @@
 						oninput={(v) => emit(v ?? '')}
 					/>
 				{:else}
-					<span class="fr-missing">Falta configurar <code>options</code>.</span>
+					<span class="fr-missing">{t('fields.missingOptions')}</span>
 				{/if}
 			{:else if field.type === 'json'}
 				<JsonField
@@ -473,7 +475,7 @@
 					inputType="password"
 					id={controlId}
 					value={String(value ?? '')}
-					placeholder={mode === 'edit' ? 'Dejar vacío para mantener la actual' : ''}
+					placeholder={mode === 'edit' ? t('fields.keepCurrentPassword') : ''}
 					autoComplete="new-password"
 					required={required && mode === 'create'}
 					disabled={disabled}

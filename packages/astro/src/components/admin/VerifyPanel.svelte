@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
 
-	let { collection, token }: { collection: string; token: string } = $props();
+	let { collection, token, i18n }: { collection: string; token: string; i18n: AdminI18nClientConfig } = $props();
+	const { t } = provideTranslation(i18n);
 	let status = $state<'loading' | 'success' | 'error'>('loading');
 
 	onMount(async () => {
@@ -17,13 +20,13 @@
 </script>
 
 {#if status === 'loading'}
-	<p class="admin-auth-note" role="status">Verificando tu email…</p>
+	<p class="admin-auth-note" role="status">{t('auth.verifyingEmail')}</p>
 {:else if status === 'success'}
-	<p class="admin-auth-success" role="status">Email verificado correctamente.</p>
-	<p class="admin-auth-link"><a href="/admin/login">Iniciar sesión</a></p>
+	<p class="admin-auth-success" role="status">{t('auth.emailVerified')}</p>
+	<p class="admin-auth-link"><a href="/admin/login">{t('auth.logIn')}</a></p>
 {:else}
 	<p class="admin-auth-error" role="alert">
-		No se pudo verificar el email. El enlace puede no ser válido o haber expirado.
+		{t('auth.verificationFailed')}
 	</p>
-	<p class="admin-auth-link"><a href="/admin/login">Volver a iniciar sesión</a></p>
+	<p class="admin-auth-link"><a href="/admin/login">{t('admin.backToLogin')}</a></p>
 {/if}

@@ -2,6 +2,8 @@
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { sanitizeUiHtml } from '@flexicms/core/admin/ui-html';
 	import { resolveUiFieldLink } from '@flexicms/core/admin/ui-link';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { getTranslation } from '../../svelte-i18n.svelte';
 
 	interface Props {
 		field: FormFieldMeta;
@@ -9,6 +11,8 @@
 	}
 
 	let { field, data }: Props = $props();
+	const translation = getTranslation();
+	const label = $derived(resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name));
 
 	const safeHtml = $derived(field.description ? sanitizeUiHtml(field.description) : '');
 	const link = $derived(field.link ? resolveUiFieldLink(field.link, data) : null);
@@ -35,8 +39,8 @@
 </script>
 
 <div class="ui-field {field.className ?? ''}" style={styleString}>
-	{#if field.label}
-		<h4 class="ui-field-label">{field.label}</h4>
+	{#if label}
+		<h4 class="ui-field-label">{label}</h4>
 	{/if}
 	{#if safeHtml}
 		<div class="ui-field-content">

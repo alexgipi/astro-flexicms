@@ -14,12 +14,15 @@ import type { FormFieldMeta } from "@flexicms/core/admin/form-meta";
 import { injectDraftStatusField } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { resolveAccess } from "@flexicms/core/access";
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../../i18n";
 
 const { global } = Astro.params as { global?: string };
+const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const rawGlobal = global ? getRawGlobal(flexicmsConfig, global) : undefined;
 const g = rawGlobal ? injectDraftStatusField(rawGlobal, "global") : undefined;
 const user = Astro.locals.user ?? null;
-const title = g?.label ?? (global ? global : "No encontrado");
+const title = g?.label ?? global;
 
 let doc: Record<string, unknown> | null = null;
 let notFound = false;
@@ -102,7 +105,13 @@ if (g) {
 }
 ---
 
-<AdminLayout title={title} breadcrumbs={g ? [{ label: g.label ?? (global ?? "No encontrado") }] : [{ label: "No encontrado" }]}>
+<AdminLayout
+	title={title}
+	titleKey={!title ? "admin.notFound" : undefined}
+	breadcrumbs={g
+		? [{ label: g.label ?? (global ?? t("admin.notFound")), translationKey: !g.label && !global ? "admin.notFound" : undefined }]
+		: [{ label: t("admin.notFound"), translationKey: "admin.notFound" }]}
+>
 	{g && doc ? (
 		<GlobalView
 			slug={g.slug}
@@ -116,13 +125,16 @@ if (g) {
 			autosaveOptions={autosaveOptions}
 			revertVersionId={revertVersionId}
 			canUpdate={canUpdate}
+			i18n={adminI18nClientConfig}
 			client:load
 		/>
 	) : (
 		<section class="admin-notfound gutter--left gutter--right">
-			<h1>No encontrado</h1>
-			<p>No existe el global <code>{global}</code> o no tienes permiso para verlo.</p>
-			<a href="/admin">← Volver al dashboard</a>
+			<h1 {...getAdminI18nTextAttributes("admin.notFound")}>{t("admin.notFound")}</h1>
+			<p {...getAdminI18nTextAttributes("admin.globalNotFound", { label: global ?? "" })}>
+				{t("admin.globalNotFound", { label: global ?? "" })}
+			</p>
+			<a href="/admin" {...getAdminI18nTextAttributes("admin.backToDashboard")}>{t("admin.backToDashboard")}</a>
 		</section>
 	)}
 </AdminLayout>

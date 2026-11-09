@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const { t } = getTranslation();
 	interface Props {
 		id: string;
 		value: string;
@@ -50,14 +52,14 @@
 			<button
 				type="button"
 				class="slug-regen-btn"
-				title="Regenerar slug desde el campo fuente"
+				title={t('fields.regenerate')}
 				disabled={disabled}
 				onclick={onRegenerate}
 			>
 				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
 				</svg>
-				<span>Regenerar</span>
+				<span>{t('fields.regenerate')}</span>
 			</button>
 		{/if}
 	</div>
@@ -70,7 +72,7 @@
 					disabled={disabled}
 					onchange={(e) => onAutogenToggle?.((e.currentTarget as HTMLInputElement).checked)}
 				/>
-				<span>Autogenerar desde el campo fuente</span>
+				<span>{t('fields.autogenerateFromSource')}</span>
 			</label>
 		</div>
 	{/if}

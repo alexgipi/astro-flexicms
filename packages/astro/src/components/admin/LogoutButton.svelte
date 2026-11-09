@@ -1,5 +1,8 @@
 <script lang="ts">
-	let { collection, label = 'Cerrar sesión' }: { collection: string; label?: string } = $props();
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
+	let { collection, label, i18n }: { collection: string; label?: string; i18n: AdminI18nClientConfig } = $props();
+	const { t } = provideTranslation(i18n);
 	let busy = $state(false);
 
 	async function logout() {
@@ -15,7 +18,7 @@
 </script>
 
 <button class="admin-logout" type="button" onclick={logout} disabled={busy}>
-	{busy ? 'Saliendo…' : label}
+	{busy ? t('auth.loggingOut') : label ?? t('general.logOut')}
 </button>
 
 <style>

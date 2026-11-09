@@ -95,7 +95,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			const upload = target.upload === true ? {} : target.upload;
 			return {
 				slug,
-				label: target.label,
+				labels: target.labels,
 				canCreate: createAccess === true,
 				displayPreview: typeof field.displayPreview === 'boolean' ? field.displayPreview : upload.displayPreview !== false,
 				...(typeof upload.adminThumbnail === 'string' ? { adminThumbnail: upload.adminThumbnail } : {}),

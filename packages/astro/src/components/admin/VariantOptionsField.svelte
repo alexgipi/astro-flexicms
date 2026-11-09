@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const { t } = getTranslation();
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import {
 		composeVariantTitle,
@@ -159,13 +161,13 @@
 
 <div class="variant-options" data-field={field.name}>
 	{#if !productID}
-		<p class="variant-options-message">Selecciona primero un producto para cargar sus tipos de variante.</p>
+		<p class="variant-options-message">{t('variantOptions.selectProductFirst')}</p>
 	{:else if loading && groups.length === 0}
-		<p class="variant-options-message" role="status">Cargando tipos y opciones…</p>
+		<p class="variant-options-message" role="status">{t('variantOptions.loading')}</p>
 	{:else if error}
 		<p class="variant-options-error" role="alert">{error}</p>
 	{:else if groups.length === 0}
-		<p class="variant-options-message">El producto no tiene tipos de variante configurados.</p>
+		<p class="variant-options-message">{t('variantOptions.noTypes')}</p>
 	{:else}
 		{#each groups as group (group.id)}
 			<div class="variant-option-group">
@@ -183,13 +185,13 @@
 					{/each}
 				</select>
 				{#if group.options.length === 0}
-					<small>Este tipo todavía no tiene opciones.</small>
+					<small>{t('variantOptions.noOptions')}</small>
 				{/if}
 			</div>
 		{/each}
 	{/if}
 	{#if notice}<p class="variant-options-message" role="status">{notice}</p>{/if}
-	{#if loading && groups.length > 0}<p class="variant-options-message" role="status">Actualizando opciones…</p>{/if}
+	{#if loading && groups.length > 0}<p class="variant-options-message" role="status">{t('variantOptions.updating')}</p>{/if}
 </div>
 
 <style>

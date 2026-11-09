@@ -1,9 +1,13 @@
 <script lang="ts">
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const translation = getTranslation();
 
 	interface ColumnDef {
 		name: string;
-		label: string;
+		label: ConfiguredLabel;
 		visible: boolean;
 	}
 
@@ -34,7 +38,7 @@
 				<span class="admin-columns-grip">⠿</span>
 				<label class="admin-columns-toggle">
 					<input type="checkbox" checked={col.visible} onchange={() => ontoggle(col.name)} />
-					<span class="admin-columns-label">{col.label}</span>
+					<span class="admin-columns-label">{resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}</span>
 				</label>
 			</li>
 		{/each}

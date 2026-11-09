@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
 	import { Toaster, toast } from 'svelte-sonner';
 	import ColumnsPanel from './ColumnsPanel.svelte';
 	import ConfirmModal from './ConfirmModal.svelte';
@@ -7,13 +9,13 @@
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
 	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
-	import { documentNotFoundMessage } from '@flexicms/core/admin/trash';
 	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '@flexicms/core/pagination';
-	import type { FieldType } from '@flexicms/core/flexi/types';
+	import type { CollectionLabels, ConfiguredLabel, FieldType } from '@flexicms/core/flexi/types';
+	import { resolveCollectionLabels, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 
 	interface FieldMeta {
 		name: string;
-		label: string;
+		label: ConfiguredLabel;
 		type: FieldType;
 		relationTo?: string | string[];
 		hasMany?: boolean;
@@ -21,7 +23,7 @@
 
 	interface ColumnDef {
 		name: string;
-		label: string;
+		label: ConfiguredLabel;
 		visible: boolean;
 	}
 
@@ -30,8 +32,9 @@
 	}
 
 	let {
+		i18n,
 		slug,
-		label,
+		labels,
 		uploadEnabled = false,
 		draftsEnabled = false,
 		uploadThumbnailSize,
@@ -58,7 +61,7 @@
 		trashView = false,
 	}: {
 		slug: string;
-		label: string;
+		labels?: CollectionLabels;
 		uploadEnabled?: boolean;
 		draftsEnabled?: boolean;
 		uploadThumbnailSize?: string;
@@ -85,14 +88,18 @@
 		manualOrderActive?: boolean;
 		trashEnabled?: boolean;
 		trashView?: boolean;
+		i18n: AdminI18nClientConfig;
 	} = $props();
+	const translation = provideTranslation(i18n);
+	const { t } = translation;
+	const label = $derived(resolveCollectionLabels(slug, labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural);
 
 	function buildAllColumns(): ColumnDef[] {
 		return [
 			{ name: 'id', label: 'ID', visible: false },
 			...fields.map((f) => ({ name: f.name, label: f.label, visible: false })),
-			{ name: 'createdAt', label: 'Creado', visible: false },
-			{ name: 'updatedAt', label: 'Actualizado', visible: false },
+			{ name: 'createdAt', label: t('collections.createdAt'), visible: false },
+			{ name: 'updatedAt', label: t('collections.updatedAt'), visible: false },
 		];
 	}
 
@@ -225,7 +232,7 @@
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ key: columnsKey(slug), value: { visible } }),
 		}).catch(() => {
-			toast.error('No se pudieron guardar las columnas.');
+			toast.error(t('notifications.columnsSaveFailed'));
 		});
 	}
 
@@ -237,7 +244,7 @@
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ key: collectionViewKey(slug), value: next }),
 		}).catch(() => {
-			toast.error('No se pudo guardar la preferencia de vista.');
+			toast.error(t('notifications.viewSaveFailed'));
 		});
 	}
 
@@ -245,7 +252,7 @@
 		const col = columnOrder.find((c) => c.name === name);
 		if (!col) return;
 		if (col.visible && !uploadEnabled && columnOrder.filter((c) => c.visible).length === 1) {
-			toast.error('Debe quedar al menos una columna visible.');
+			toast.error(t('notifications.oneColumnRequired'));
 			return;
 		}
 		col.visible = !col.visible;
@@ -368,7 +375,7 @@
 			}
 			await load();
 			const newPosition = items.findIndex((item) => String(item.id) === id) + 1;
-			toast.success(`Orden actualizado. Nueva posición: ${newPosition}.`);
+			toast.success(t('notifications.orderUpdated', { position: newPosition }));
 		} catch (e) {
 			items = previous;
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -425,7 +432,7 @@
 		updateUrl();
 		selectedIds = [];
 		await load();
-		if (hadSelection) toast.info('Selección limpiada al cambiar de página.');
+		if (hadSelection) toast.info(t('notifications.selectionCleared'));
 	}
 
 	async function changeLimit(next: number) {
@@ -436,7 +443,7 @@
 		updateUrl();
 		selectedIds = [];
 		await load();
-		if (hadSelection) toast.info('Selección limpiada al cambiar de página.');
+		if (hadSelection) toast.info(t('notifications.selectionCleared'));
 	}
 
 	function clearSearchTimer() {
@@ -477,7 +484,7 @@
 				const data = await res.json().catch(() => null);
 				throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 			}
-			toast.success('Documento duplicado.');
+			toast.success(t('notifications.duplicated'));
 			await load();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -510,7 +517,7 @@
 					throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 				}
 				selectedIds = selectedIds.filter((x) => x !== ids[0]);
-				toast.success('Documento eliminado.');
+				toast.success(t('notifications.deleted'));
 				await load();
 			} catch (e) {
 				toast.error(e instanceof Error ? e.message : String(e));
@@ -532,10 +539,10 @@
 			selectedIds = [];
 			const deletedCount = data.docs?.length ?? ids.length;
 			if (deletedCount > 0) {
-				toast.success(deletedCount === 1 ? 'Documento eliminado.' : `${deletedCount} documentos eliminados.`);
+				toast.success(t('notifications.deletedCount', { count: deletedCount }));
 			}
 			if (data.errors?.length) toast.error(data.errors.join('; '));
-			else if (deletedCount === 0) toast.info('No se encontraron documentos para eliminar.');
+			else if (deletedCount === 0) toast.info(t('notifications.noDocumentsToDelete'));
 			await load();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -577,7 +584,7 @@
 			restoring = false;
 			selectedIds = [];
 			if (restored > 0) {
-				toast.success(restored === 1 ? 'Documento restaurado.' : `${restored} documentos restaurados.`);
+				toast.success(t('notifications.restoredCount', { count: restored }));
 			}
 			if (errors.length > 0) toast.error(errors.join('; '));
 			await load();
@@ -604,10 +611,10 @@
 			const deletedCount = data.docs?.length ?? 0;
 			selectedIds = [];
 			if (deletedCount > 0) {
-				toast.success(deletedCount === 1 ? 'Documento eliminado definitivamente.' : `${deletedCount} documentos eliminados definitivamente.`);
+				toast.success(deletedCount === 1 ? t('notifications.deletedPermanently') : t('notifications.deletedCount', { count: deletedCount }));
 			}
 			if (data.errors?.length) toast.error(data.errors.join('; '));
-			else if (deletedCount === 0) toast.info('La papelera ya estaba vacía.');
+			else if (deletedCount === 0) toast.info(t('notifications.trashEmpty'));
 			await load();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -640,7 +647,7 @@
 	function formatDate(value: unknown): string {
 		const d = value instanceof Date ? value : new Date(String(value));
 		if (Number.isNaN(d.getTime())) return '';
-		return d.toLocaleString();
+		return d.toLocaleString(translation.i18n.language);
 	}
 
 	function renderRelation(field: FieldMeta, raw: unknown): string {
@@ -689,7 +696,7 @@
 
 	function renderCell(name: string, item: Record<string, unknown>): string {
 		const field = cellField(name);
-		const label = columnOrder.find((column) => column.name === name)?.label ?? field?.label ?? name;
+		const label = resolveConfiguredLabel(columnOrder.find((column) => column.name === name)?.label ?? field?.label, translation.i18n.language, translation.i18n.fallbackLanguage, name);
 		if (name === 'id') return formatCollectionCellValue(item.id, label);
 		if (name === 'createdAt' || name === 'updatedAt') {
 			return formatCollectionCellValue(formatDate(item[name]), label);
@@ -738,41 +745,41 @@
 					disabled={creatingDraft}
 					onclick={createDraft}
 				>
-					{creatingDraft ? 'Creating…' : 'Create New'}
+					{creatingDraft ? t('form.creating') : t('collections.createNew')}
 				</button>
 			{:else if canCreate}
 				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
-					Create New
+					{t('collections.createNew')}
 				</a>
 			{/if}
 		</div>
 		<div class="admin-collection-header-actions">
 			{#if uploadEnabled}
-				<div class="admin-collection-view-switch" role="group" aria-label="Vista de la colección">
+				<div class="admin-collection-view-switch" role="group" aria-label={viewMode === 'list' ? t('collections.listView') : t('collections.gridView')}>
 					<button
 						type="button"
 						class:active={viewMode === 'list'}
 						aria-pressed={viewMode === 'list'}
 						onclick={() => setViewMode('list')}
-					>Lista</button>
+					>{t('general.list')}</button>
 					<button
 						type="button"
 						class:active={viewMode === 'grid'}
 						aria-pressed={viewMode === 'grid'}
 						onclick={() => setViewMode('grid')}
-					>Cuadrícula</button>
+					>{t('general.grid')}</button>
 				</div>
 			{/if}
 			{#if trashEnabled}
 				{#if trashView}
-					<a class="admin-collection-header-action" href={`/admin/c/${slug}`}>All {label}</a>
-					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">Trash</button>
+					<a class="admin-collection-header-action" href={`/admin/c/${slug}`}>{t('collections.all', { label })}</a>
+					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.trash')}</button>
 					{#if canDeletePermanently}
-						<button class="admin-collection-header-action admin-collection-header-action--danger" type="button" onclick={emptyTrash}>Empty Trash</button>
+						<button class="admin-collection-header-action admin-collection-header-action--danger" type="button" onclick={emptyTrash}>{t('collections.emptyTrash')}</button>
 					{/if}
 				{:else}
-					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">All {label}</button>
-					<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>Trash</a>
+					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.all', { label })}</button>
+					<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>{t('collections.trash')}</a>
 				{/if}
 			{/if}
 		</div>
@@ -798,8 +805,8 @@
 						searchDraft = (e.target as HTMLInputElement).value;
 						onSearchInput();
 					}}
-					placeholder="Buscar en {label}…"
-					aria-label="Buscar en {label}"
+					placeholder={t('collections.searchPlaceholder', { label })}
+					aria-label={t('collections.searchLabel', { label })}
 				/>
 			</form>
 			<button
@@ -808,14 +815,14 @@
 				type="button"
 				onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
 			>
-				Columns
+				{t('general.columns')}
 				<svg class="icon icon--chevron" height="12" viewBox="0 0 20 20" width="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square" fill="none" stroke="currentColor" stroke-width="2"></path></svg>
 			</button>
 		</div>
 		{#if searchTerm !== ''}
 			<span class="admin-collection-search-chip">
-				Filtrando por "{searchTerm}"
-				<button type="button" onclick={() => clearSearch()} aria-label="Limpiar búsqueda">
+				{t('collections.filteringBy', { query: searchTerm })}
+				<button type="button" onclick={() => clearSearch()} aria-label={t('collections.clearSearch')}>
 					✕
 				</button>
 			</span>
@@ -833,12 +840,12 @@
 
 	{#if notFoundId !== ''}
 		<div class="admin-collection-alert" role="alert">
-			<span>{documentNotFoundMessage(notFoundId)}</span>
+			<span>{t('admin.documentNotFound', { id: notFoundId, collection: label })}</span>
 			<button
 				class="admin-collection-alert-dismiss"
 				type="button"
 				onclick={() => dismissNotFound()}
-				aria-label="Cerrar aviso"
+				aria-label={t('collections.closeAlert')}
 			>
 				✕
 			</button>
@@ -849,11 +856,11 @@
 		<div class="admin-collection-toolbar">
 			{#if trashView && canTrash}
 				<button class="admin-collection-restore-batch" type="button" onclick={restoreSelected} disabled={restoring}>
-					{restoring ? 'Restaurando…' : `Restaurar seleccionados (${selectedIds.length})`}
+					{restoring ? t('version.restoring') : t('collections.restoreSelected', { count: selectedIds.length })}
 				</button>
 			{/if}
 			<button class="admin-collection-delete-batch" type="button" onclick={deleteSelected}>
-				{trashView ? `Eliminar definitivamente (${selectedIds.length})` : `Eliminar seleccionados (${selectedIds.length})`}
+				{trashView ? t('collections.deletePermanentlySelected', { count: selectedIds.length }) : t('collections.deleteSelected', { count: selectedIds.length })}
 			</button>
 		</div>
 	{/if}
@@ -868,21 +875,21 @@
 							type="checkbox"
 							checked={allSelected}
 							onchange={() => toggleAll()}
-							aria-label="Seleccionar todas las filas visibles"
+							aria-label={t('collections.selectAllRows')}
 						/>
 					</th>
 					{#if orderable && manualOrderActive}
-						<th class="admin-collection-th-order" scope="col" aria-label="Orden manual" title="Orden manual">
+						<th class="admin-collection-th-order" scope="col" aria-label={t('collections.manualOrder')} title={t('collections.manualOrder')}>
 							<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 						</th>
 					{/if}
 					{#if uploadEnabled}
-						<th class="admin-collection-th admin-collection-th-thumbnail">Archivo</th>
+						<th class="admin-collection-th admin-collection-th-thumbnail">{t('collections.file')}</th>
 					{/if}
 					{#each visibleColumns as col (col.name)}
-						<th class="admin-collection-th">{col.label}</th>
+						<th class="admin-collection-th">{resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}</th>
 					{/each}
-					<th class="admin-collection-th-actions">Acciones</th>
+					<th class="admin-collection-th-actions">{t('collections.actions')}</th>
 				</tr>
 			</thead>
 			<tbody
@@ -903,12 +910,12 @@
 								type="checkbox"
 								checked={isSelected(item.id)}
 								onchange={() => toggleRow(item.id)}
-								aria-label="Seleccionar fila"
+								aria-label={t('collections.selectRow')}
 							/>
 						</td>
 						{#if orderable && manualOrderActive}
 							<td class="admin-collection-td-order">
-								<span class="admin-collection-drag-handle" aria-hidden="true" title="Arrastra para reordenar">⠿</span>
+								<span class="admin-collection-drag-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
 							</td>
 						{/if}
 						{#if uploadEnabled}
@@ -917,7 +924,7 @@
 									{#if thumbnailURL(item)}
 										<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
 									{:else}
-										<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? 'Archivo').split('.').pop()?.toUpperCase()}</span>
+									<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
 									{/if}
 								</a>
 							</td>
@@ -939,14 +946,14 @@
 								type="button"
 								onclick={() => duplicate(item.id)}
 							>
-								Duplicar
+								{t('collections.duplicate')}
 							</button>
 							<button
 								class="admin-collection-action admin-collection-action-danger"
 								type="button"
 								onclick={() => removeOne(item.id)}
 							>
-								Eliminar
+								{t('collections.delete')}
 							</button>
 						</td>
 					</tr>
@@ -958,16 +965,16 @@
 							colspan={visibleColumns.length + 2 + (uploadEnabled ? 1 : 0) + (orderable && manualOrderActive ? 1 : 0)}
 						>
 							{#if searchTerm !== ''}
-								Sin resultados para "{searchTerm}".
+								{t('collections.noSearchResults', { query: searchTerm })}
 								<button
 									class="admin-collection-clear-search"
 									type="button"
 									onclick={() => clearSearch()}
 								>
-									Limpiar búsqueda
+									{t('collections.clearSearch')}
 								</button>
 							{:else}
-								No hay documentos todavía.
+								{t('collections.noDocuments')}
 							{/if}
 						</td>
 					</tr>
@@ -983,17 +990,17 @@
 					<a
 						class="admin-collection-card-preview"
 						href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}
-						aria-label={`Editar ${String(item.filename ?? 'archivo')}`}
+						aria-label={t('collections.selectFile', { label: String(item.filename ?? t('collections.file')) })}
 					>
 						{#if thumbnailURL(item)}
 							<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
 						{:else}
-							<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? 'Archivo').split('.').pop()?.toUpperCase()}</span>
+							<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
 						{/if}
 					</a>
 					<div class="admin-collection-card-body">
 						<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}>
-							{String(item.filename ?? item.alt ?? 'Archivo')}
+							{String(item.filename ?? item.alt ?? t('collections.file'))}
 						</a>
 						{#if typeof item.caption === 'string' && item.caption}
 							<p>{item.caption}</p>
@@ -1005,19 +1012,19 @@
 								type="checkbox"
 								checked={isSelected(item.id)}
 								onchange={() => toggleRow(item.id)}
-								aria-label={`Seleccionar ${String(item.filename ?? 'archivo')}`}
+								aria-label={t('collections.selectFile', { label: String(item.filename ?? t('collections.file')) })}
 							/>
-							Seleccionar
+							{t('collections.select')}
 						</label>
 						<button class="admin-collection-action" type="button" onclick={() => duplicate(item.id)}>
-							Duplicar
+							{t('collections.duplicate')}
 						</button>
 						<button
 							class="admin-collection-action admin-collection-action-danger"
 							type="button"
 							onclick={() => removeOne(item.id)}
 						>
-							Eliminar
+							{t('collections.delete')}
 						</button>
 					</div>
 				</article>
@@ -1025,12 +1032,12 @@
 			{#if items.length === 0 && !loading}
 				<p class="admin-collection-grid-empty">
 					{#if searchTerm !== ''}
-						Sin resultados para "{searchTerm}".
+						{t('collections.noSearchResults', { query: searchTerm })}
 						<button class="admin-collection-clear-search" type="button" onclick={() => clearSearch()}>
-							Limpiar búsqueda
+							{t('collections.clearSearch')}
 						</button>
 					{:else}
-						No hay documentos todavía.
+						{t('collections.noDocuments')}
 					{/if}
 				</p>
 			{/if}
@@ -1040,12 +1047,12 @@
 	{#if totalDocs > 0}
 		<div class="admin-collection-pagination">
 			{#if totalPages > 1}
-				<nav class="admin-collection-pagination-nav" aria-label="Paginación">
+				<nav class="admin-collection-pagination-nav" aria-label={t('general.pageSummary', { start: pagingStart, end: pagingEnd, total: totalDocs })}>
 					<button
 						type="button"
 						class="admin-collection-page-nav"
 						disabled={!hasPrevPage}
-						aria-label="Página anterior"
+						aria-label={t('general.previousPage')}
 						onclick={() => goToPage(page - 1)}
 					>
 						<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -1056,7 +1063,7 @@
 						type="button"
 						class="admin-collection-page-nav"
 						disabled={!hasNextPage}
-						aria-label="Página siguiente"
+						aria-label={t('general.nextPage')}
 						onclick={() => goToPage(page + 1)}
 					>
 						<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -1082,28 +1089,28 @@
 			{/if}
 
 			<div class="admin-collection-pagination-meta">
-				<span class="admin-collection-pagination-info">{pagingStart}-{pagingEnd} of {totalDocs}</span>
+				<span class="admin-collection-pagination-info">{t('general.pageSummary', { start: pagingStart, end: pagingEnd, total: totalDocs })}</span>
 				<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />
 			</div>
 		</div>
 	{/if}
 <ConfirmModal
 		open={deleteModalOpen}
-		title="Confirm deletion"
+		title={t('collections.confirmDeletion')}
 		message={!canTrash || trashView
-			? `You are about to permanently delete ${deleteTargetIds.length} ${label}`
+			? t('collections.confirmDeletePermanently', { count: deleteTargetIds.length, label })
 			: trashEnabled
-				? `You are about to move ${deleteTargetIds.length} ${label} to the trash`
-				: `You are about to delete ${deleteTargetIds.length} ${label}`}
-		checkboxLabel={trashEnabled && !trashView && canTrash && canDeletePermanently ? 'Skip trash and delete permanently' : null}
+				? t('collections.confirmMoveToTrash', { count: deleteTargetIds.length, label })
+				: t('collections.confirmDelete', { count: deleteTargetIds.length, label })}
+		checkboxLabel={trashEnabled && !trashView && canTrash && canDeletePermanently ? t('collections.skipTrash') : null}
 		bind:checked={skipTrash}
 		onCancel={() => (deleteModalOpen = false)}
 		onConfirm={confirmDelete}
 	/>
 	<ConfirmModal
 		open={emptyTrashOpen}
-		title="Confirm empty trash"
-		message={`You are about to permanently delete ${totalDocs} ${label} from the trash. This cannot be undone.`}
+		title={t('collections.confirmEmptyTrash')}
+		message={t('collections.confirmEmptyTrashMessage', { count: totalDocs, label })}
 		onCancel={() => (emptyTrashOpen = false)}
 		onConfirm={confirmEmptyTrash}
 	/>

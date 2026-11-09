@@ -5,6 +5,9 @@
   import StarterKit from '@tiptap/starter-kit';
   import Placeholder from '@tiptap/extension-placeholder';
   import { isTextSelection } from '@tiptap/core';
+  import { getTranslation } from '../../../../svelte-i18n.svelte';
+
+  const { t } = getTranslation();
 
   import { SvelteCounterExtension, SvelteEditableExtension } from './components/SvelteExtension';
   import { H1, H2, H3, H4, H5, H6 } from "./extensions/Headings";
@@ -141,9 +144,9 @@
         shouldShow={shouldShow}
     >
         <div data-test-id="bubble-menu" class="flex">
-              <button type="button" title="Negrita" aria-label="Negrita"
+              <button type="button" title={t('fields.bold')} aria-label={t('fields.bold')}
                   onmousedown={(e) => bubbleCommand(e, 'toggleBold')}>
-                  Bold
+                  {t('fields.bold')}
               </button>
         </div>
     </BubbleMenu>

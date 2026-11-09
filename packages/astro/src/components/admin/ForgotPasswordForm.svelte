@@ -1,5 +1,8 @@
 <script lang="ts">
-	let { collection }: { collection: string } = $props();
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
+	let { collection, i18n }: { collection: string; i18n: AdminI18nClientConfig } = $props();
+	const { t } = provideTranslation(i18n);
 	let email = $state('');
 	let sent = $state(false);
 	let error = $state<string | null>(null);
@@ -17,7 +20,7 @@
 				body: JSON.stringify({ email }),
 			});
 			if (!res.ok) {
-				error = 'No se pudo enviar la solicitud. Inténtalo de nuevo.';
+				error = t('auth.forgotRequestFailed');
 				return;
 			}
 			sent = true;
@@ -30,22 +33,22 @@
 </script>
 
 {#if sent}
-	<p class="admin-auth-success" role="status">
-		Si el email está registrado, recibirás un enlace para restablecer tu contraseña.
+		<p class="admin-auth-success" role="status">
+		{t('auth.forgotSuccess')}
 	</p>
-	<p class="admin-auth-link"><a href="/admin/login">Volver a iniciar sesión</a></p>
+	<p class="admin-auth-link"><a href="/admin/login">{t('admin.backToLogin')}</a></p>
 {:else}
 	<form class="admin-auth-form" onsubmit={onSubmit}>
 		<label class="admin-auth-field">
-			<span>Email</span>
+			<span>{t('auth.email')}</span>
 			<input type="email" name="email" autocomplete="username" required bind:value={email} />
 		</label>
 		{#if error}
 			<p class="admin-auth-error" role="alert">{error}</p>
 		{/if}
 		<button class="admin-auth-submit" type="submit" disabled={busy}>
-			{busy ? 'Enviando…' : 'Enviar enlace'}
+			{busy ? t('auth.sending') : t('auth.sendLink')}
 		</button>
 	</form>
-	<p class="admin-auth-link"><a href="/admin/login">Volver a iniciar sesión</a></p>
+	<p class="admin-auth-link"><a href="/admin/login">{t('admin.backToLogin')}</a></p>
 {/if}

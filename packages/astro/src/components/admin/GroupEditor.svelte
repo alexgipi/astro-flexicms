@@ -1,7 +1,10 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	const translation = getTranslation();
 
 	interface Props {
 		field: FormFieldMeta;
@@ -43,7 +46,7 @@
 
 <div class="ge" class:ge-disabled={disabled}>
 	<fieldset class="ge-box" disabled={disabled}>
-		<div class="ge-title">{field.label}</div>
+		<div class="ge-title">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</div>
 		<div class="ge-body">
 			{#each field.fields ?? [] as nested, i (nested.name || `ge-${i}`)}
 				{#if isFieldRenderable(nested, mode)}

@@ -1,27 +1,36 @@
 <script lang="ts">
-	type Item = {
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
+	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+	import type { CollectionLabels } from '@flexicms/core/flexi/types';
+	type CollectionItem = {
 		slug: string;
-		label: string;
+		labels?: CollectionLabels;
 	};
+	type GlobalItem = { slug: string; label: string };
 
 	let {
 		collections = [],
 		globals = [],
+		i18n,
 	}: {
-		collections: Item[];
-		globals: Item[];
+		collections: CollectionItem[];
+		globals: GlobalItem[];
+		i18n: AdminI18nClientConfig;
 	} = $props();
+	const translation = provideTranslation(i18n);
+	const { t } = translation;
 </script>
 
 <div class="admin-home gutter--left gutter--right">
-	<h1 class="admin-home-title">Dashboard</h1>
+	<h1 class="admin-home-title">{t('navigation.dashboard')}</h1>
 
 	{#if collections.length > 0}
-		<h2 class="admin-home-subtitle">Collections</h2>
+		<h2 class="admin-home-subtitle">{t('navigation.collections')}</h2>
 		<div class="admin-cards">
 			{#each collections as col (col.slug)}
 				<a class="admin-card" href={`/admin/c/${col.slug}`}>
-					<span class="admin-card-label">{col.label}</span>
+					<span class="admin-card-label">{resolveCollectionLabels(col.slug, col.labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural}</span>
 					<span class="admin-card-add" aria-hidden="true">+</span>
 				</a>
 			{/each}
@@ -29,7 +38,7 @@
 	{/if}
 
 	{#if globals.length > 0}
-		<h2 class="admin-home-subtitle">Globals</h2>
+		<h2 class="admin-home-subtitle">{t('navigation.globals')}</h2>
 		<div class="admin-cards">
 			{#each globals as g (g.slug)}
 				<a class="admin-card" href={`/admin/g/${g.slug}`}>

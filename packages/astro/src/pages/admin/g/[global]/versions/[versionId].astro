@@ -7,6 +7,10 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { defaultVersionComparisonID } from '@flexicms/core/versions/admin-state';
+import { getAdminI18nClientConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, LANGUAGE_KEY } from '../../../../../i18n';
+
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
+const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 
 const { global: slug = '', versionId = '' } = Astro.params;
 const global = getGlobal(slug);
@@ -49,16 +53,16 @@ if (global && versionId && global.versions !== undefined) {
 	}
 }
 
-const title = global ? `${global.label} · Compare Versions` : 'Compare Versions';
+const title = global ? `${global.label} · ${t('version.compare')}` : t('version.compare');
 const backURL = `/admin/g/${slug}`;
 const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? selected.createdAt) : "";
 ---
 
 <AdminLayout title={title} breadcrumbs={global && selected ? [
     { label: global.label ?? (slug ?? ""), href: `/admin/g/${encodeURIComponent(slug)}` },
-    { label: "Versions", href: `/admin/g/${encodeURIComponent(slug)}/versions` },
+    { label: t('version.versions'), translationKey: "version.versions", href: `/admin/g/${encodeURIComponent(slug)}/versions` },
     { label: versionStamp },
-] : [{ label: "No encontrado" }]}>
+] : [{ label: t('admin.notFound'), translationKey: "admin.notFound" }]}>
 	{global && selected && versions.length > 1 && againstId ? (
 		<VersionDiff
 			versions={versions}
@@ -72,9 +76,10 @@ const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? sel
 			restoreURL={`/api/globals/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionId)}`}
 			backURL={backURL}
 			canRestore={canRestore}
+			i18n={adminI18nClientConfig}
 			client:load
 		/>
-	) : <section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No tienes permiso para leer estas versiones o no hay otra versión disponible.</p><a href={global ? `/admin/g/${global.slug}/versions` : '/admin'}>← Volver a Versions</a></section>}
+	) : <section class="admin-notfound gutter--left gutter--right"><h1 {...getAdminI18nTextAttributes('admin.notFound')}>{t('admin.notFound')}</h1><p {...getAdminI18nTextAttributes('version.versionUnavailable')}>{t('version.versionUnavailable')}</p><a href={global ? `/admin/g/${global.slug}/versions` : '/admin'} {...getAdminI18nTextAttributes('version.backToVersions')}>{t('version.backToVersions')}</a></section>}
 </AdminLayout>
 
 <style>

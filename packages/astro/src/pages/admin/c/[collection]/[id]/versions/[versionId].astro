@@ -9,9 +9,16 @@ import { createHookContext } from '@flexicms/core/hooks/context';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { defaultVersionComparisonID, formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
 import { documentTitle as computeDocumentTitle } from '@flexicms/core/admin/document-title';
+import { getAdminI18nClientConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from '../../../../../../i18n';
+import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 
 const { collection: slug = '', id = '', versionId = '' } = Astro.params;
 const collection = getCollection(slug);
+const collectionLabels = collection ? getAdminCollectionLabels(collection, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = collection ? resolveCollectionLabels(collection.slug, undefined, language, language) : undefined;
 const user = Astro.locals.user ?? null;
 let selected: VersionDocument | null = null;
 let versions: VersionDocument[] = [];
@@ -54,17 +61,17 @@ if (collection && id && versionId && collection.versions !== undefined) {
 	}
 }
 
-const title = collection ? `${collection.label} · Compare Versions` : 'Compare Versions';
+const title = collection ? `${collectionLabels?.singular ?? collection.slug} · ${t('version.compare')}` : t('version.compare');
 const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? selected.createdAt) : "";
 const parentURL = `/admin/c/${slug}/${id}`;
 ---
 
-<AdminLayout title={title} breadcrumbs={collection && selected ? [
-    { label: collection.label ?? (slug ?? ""), href: `/admin/c/${encodeURIComponent(slug)}` },
+<AdminLayout title={title} titleLabel={collection?.labels?.singular} titleLabelFallback={defaultCollectionLabels?.singular} titleLabelSuffix={collection ? ` · ${t('version.compare')}` : ''} breadcrumbs={collection && selected ? [
+    { label: collectionLabels?.plural ?? slug, labelValue: collection.labels?.plural, labelFallback: defaultCollectionLabels?.plural, href: `/admin/c/${encodeURIComponent(slug)}` },
     { label: documentTitle, href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}` },
-    { label: "Versions", href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}/versions` },
+    { label: t('version.versions'), translationKey: "version.versions", href: `/admin/c/${encodeURIComponent(slug)}/${encodeURIComponent(id)}/versions` },
     { label: versionStamp },
-] : [{ label: "No encontrado" }]}>
+] : [{ label: t('admin.notFound'), translationKey: "admin.notFound" }]}>
 	{collection && selected && versions.length > 1 && againstId ? (
 		<VersionDiff
 			versions={versions}
@@ -78,10 +85,11 @@ const parentURL = `/admin/c/${slug}/${id}`;
 			restoreURL={`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionId)}`}
 			backURL={parentURL}
 			canRestore={canRestore}
+			i18n={adminI18nClientConfig}
 			client:load
 		/>
 	) : (
-		<section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No tienes permiso para leer estas versiones o no hay otra versión disponible.</p><a href={collection ? `/admin/c/${collection.slug}/${id}/versions` : '/admin'}>← Volver a Versions</a></section>
+		<section class="admin-notfound gutter--left gutter--right"><h1 {...getAdminI18nTextAttributes('admin.notFound')}>{t('admin.notFound')}</h1><p {...getAdminI18nTextAttributes('version.versionUnavailable')}>{t('version.versionUnavailable')}</p><a href={collection ? `/admin/c/${collection.slug}/${id}/versions` : '/admin'} {...getAdminI18nTextAttributes('version.backToVersions')}>{t('version.backToVersions')}</a></section>
 	)}
 </AdminLayout>
 

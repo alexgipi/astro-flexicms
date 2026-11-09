@@ -33,10 +33,16 @@ import {
 } from "@flexicms/core/commerce/variant-option-groups";
 import { injectDraftStatusField } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../../i18n";
+import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed } from "@flexicms/core/admin/trash";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
+const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
 const user = Astro.locals.user ?? null;
 
 // La vista de papelera solo existe para colecciones con trash:true (S4).
@@ -274,16 +280,16 @@ const created = !notFound && Astro.url.searchParams.get("created") !== null;
 const announce =
     created && meta
         ? meta.verifyEnabled
-            ? "Documento creado. Pendiente de verificación de email."
-            : "Documento creado."
+            ? t('notifications.createdNeedsVerification')
+            : t('notifications.created')
         : "";
 
 const title =
     coll && !notFound
-        ? `${coll.label} · ${String(doc?.id ?? id)}`
+        ? `${collectionLabels?.singular ?? coll.slug} · ${String(doc?.id ?? id)}`
         : coll
-          ? coll.label
-          : "No encontrado";
+          ? collectionLabels?.singular
+          : undefined;
 
 let safeDoc: Record<string, unknown> = {};
 if (coll && doc) {
@@ -301,11 +307,18 @@ if (coll && doc) {
 
 <AdminLayout
     title={title}
+    titleLabel={coll && !notFound ? coll.labels?.singular : undefined}
+    titleLabelFallback={defaultCollectionLabels?.singular}
+    titleLabelSuffix={coll && !notFound ? ` · ${String(doc?.id ?? id)}` : ""}
+    titleKey={!title ? "admin.notFound" : undefined}
     breadcrumbs={
         coll
             ? [
                   {
-                      label: coll.label ?? collection ?? "No encontrado",
+                      label: collectionLabels?.plural ?? collection ?? t("admin.notFound"),
+                      labelValue: coll.labels?.plural,
+                      labelFallback: defaultCollectionLabels?.plural,
+                      translationKey: !coll.labels?.plural && !collection ? "admin.notFound" : undefined,
                       href: `/admin/c/${encodeURIComponent(collection ?? "")}`,
                   },
                   {
@@ -316,13 +329,13 @@ if (coll && doc) {
                       ),
                   },
               ]
-            : [{ label: "No encontrado" }]
+            : [{ label: "Not found", translationKey: "admin.notFound" }]
     }
 >
     {coll && meta && doc && !notFound ? (
         <DocForm
             slug={coll.slug}
-            label={coll.label}
+            label={coll.labels?.singular ?? defaultCollectionLabels?.singular ?? coll.slug}
             mode="edit"
             useAsTitle={coll.admin?.useAsTitle}
             fields={meta.fields}
@@ -345,16 +358,16 @@ if (coll && doc) {
             revertVersionId={revertVersionId}
             announce={announce}
             generate={generateDefaults}
+            i18n={adminI18nClientConfig}
             client:load
         />
     ) : (
         <section class="admin-notfound gutter--left gutter--right">
-            <h1>No encontrado</h1>
-            <p>
-                No existe el documento <code>{id}</code> en{" "}
-                <code>{collection}</code>, o no tienes permiso para verlo.
+            <h1 {...getAdminI18nTextAttributes("admin.notFound")}>{t("admin.notFound")}</h1>
+            <p {...getAdminI18nTextAttributes("admin.documentNotFound", { id: id ?? "", collection: collection ?? "" })}>
+                {t("admin.documentNotFound", { id: id ?? "", collection: collection ?? "" })}
             </p>
-            <a href={coll ? `/admin/c/${coll.slug}` : "/admin"}>← Volver</a>
+            <a href={coll ? `/admin/c/${coll.slug}` : "/admin"} {...getAdminI18nTextAttributes("admin.back")}>{t("admin.back")}</a>
         </section>
     )}
 </AdminLayout>

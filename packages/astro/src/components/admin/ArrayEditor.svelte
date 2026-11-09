@@ -7,8 +7,12 @@
 		rehydrateFieldFunction,
 	} from '@flexicms/core/flexi/field-functions';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const translation = getTranslation();
+	const { t } = translation;
 
 	interface Props {
 		field: FormFieldMeta;
@@ -41,9 +45,9 @@
 		onvalidate,
 	}: Props = $props();
 
-	const singular = $derived(field.labels?.singular ?? field.label ?? 'Fila');
-	const plural = $derived(field.labels?.plural ?? field.label ?? 'filas');
-	const addLabel = $derived(field.addRowLabel ?? `Añadir ${plural.toLowerCase()}`);
+	const singular = $derived(resolveConfiguredLabel(field.labels?.singular ?? field.label, translation.i18n.language, translation.i18n.fallbackLanguage, 'Fila'));
+	const plural = $derived(resolveConfiguredLabel(field.labels?.plural ?? field.label, translation.i18n.language, translation.i18n.fallbackLanguage, 'filas'));
+	const addLabel = $derived(field.addRowLabel ?? t('fields.addRow', { label: plural.toLowerCase() }));
 	const minRows = $derived(field.minRows ?? 0);
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);
@@ -175,7 +179,7 @@
 >
 	{#if rows.length > 0}
 		<div class="ae-header">
-			<span class="ae-label">{field.label}</span>
+			<span class="ae-label">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</span>
 			<span class="ae-bulk">
 				<button
 					type="button"
@@ -183,7 +187,7 @@
 					disabled={rows.every((row) => isCollapsed(row))}
 					onclick={collapseAll}
 				>
-					Collapse All
+					{t('fields.collapseAll')}
 				</button>
 				<button
 					type="button"
@@ -191,7 +195,7 @@
 					disabled={rows.every((row) => !isCollapsed(row))}
 					onclick={showAll}
 				>
-					Show All
+					{t('fields.showAll')}
 				</button>
 			</span>
 		</div>
@@ -203,13 +207,13 @@
 				<button
 					type="button"
 					class="ae-toggle"
-					aria-label={isCollapsed(row) ? 'Expandir' : 'Colapsar'}
+					aria-label={isCollapsed(row) ? t('fields.expand') : t('fields.collapse')}
 					onclick={() => toggle(i)}
 				>
 					{isCollapsed(row) ? '▸' : '▾'}
 				</button>
 				{#if sortable}
-					<button type="button" class="ae-drag-handle" disabled={disabled} aria-label="Arrastrar fila" title="Arrastrar para reordenar">⠿</button>
+					<button type="button" class="ae-drag-handle" disabled={disabled} aria-label={t('fields.dragRow')} title={t('fields.dragToReorder')}>⠿</button>
 				{/if}
 				<span class="ae-title">
 					{rowLabelFor(row, i) || `${singular} ${i + 1}`}
@@ -220,28 +224,28 @@
 							type="button"
 							class="ae-btn"
 							disabled={i === 0}
-							aria-label="Subir"
+							aria-label={t('fields.moveUp')}
 							onclick={() => moveRow(i, -1)}
 						>↑</button>
 						<button
 							type="button"
 							class="ae-btn"
 							disabled={i === rows.length - 1}
-							aria-label="Bajar"
+							aria-label={t('fields.moveDown')}
 							onclick={() => moveRow(i, 1)}
 						>↓</button>
 					{/if}
 					<button
 						type="button"
 						class="ae-btn"
-						aria-label="Duplicar"
+						aria-label={t('fields.duplicate')}
 						onclick={() => duplicateRow(i)}
 					>⧉</button>
 					<button
 						type="button"
 						class="ae-btn ae-btn-danger"
 						disabled={rows.length <= minRows}
-						aria-label="Eliminar"
+						aria-label={t('fields.delete')}
 						onclick={() => removeRow(i)}
 					>✕</button>
 				</span>
@@ -283,10 +287,10 @@
 			{addLabel}
 		</button>
 		{#if minRows > 0}
-			<span class="ae-hint">mínimo {minRows}</span>
+			<span class="ae-hint">{t('fields.minimum', { count: minRows })}</span>
 		{/if}
 		{#if maxRows !== undefined}
-			<span class="ae-hint">máximo {maxRows}</span>
+			<span class="ae-hint">{t('fields.maximum', { count: maxRows })}</span>
 		{/if}
 	</div>
 </div>
