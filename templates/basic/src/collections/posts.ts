@@ -50,7 +50,18 @@ const postsHooks: CollectionHooks = {
 
 const posts: Collection = {
   slug: "posts",
-  label: "Posts",
+  labels: {
+    singular: {
+      es: "Artículo",
+      en: "Post",
+      ca: "Article",
+    },
+    plural: {
+      es: "Artículos",
+      en: "Posts",
+      ca: "Articles",
+    }
+  },
   access: { read: () => true },
   hooks: postsHooks,
   endpoints: [
@@ -90,7 +101,7 @@ const posts: Collection = {
     {
       name: "subtitle",
       type: "text",
-      label: "Subtitle",
+      label: { en: "Subtitle", es: "Subtítulo", ca: "Subtítol", fr: "Sous-titre" },
       minLength: 3,
       maxLength: 120,
       admin: {

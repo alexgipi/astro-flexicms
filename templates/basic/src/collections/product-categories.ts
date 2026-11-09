@@ -2,7 +2,7 @@ import type { Collection } from "@flexicms/core/flexi/types";
 
 const productCategories: Collection = {
   slug: "product_categories",
-  label: "Product Categories",
+  labels: { singular: "Product Category", plural: "Product Categories" },
   access: {
     read: () => true
   },

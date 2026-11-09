@@ -17,7 +17,7 @@ const validateInventory = (value: unknown): true | string => {
 
 const variants: Collection = {
 	slug: 'variants',
-	label: 'Variants',
+	labels: { singular: 'Variant', plural: 'Variants' },
 	versions: { drafts: { autosave: true } },
 	access: { read: () => true },
 	hooks: { beforeValidate: [prepareVariant] },

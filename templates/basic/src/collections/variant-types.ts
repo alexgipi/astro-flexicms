@@ -3,7 +3,7 @@ import { prepareVariantType, preventDeleteVariantType } from '@flexicms/core/com
 
 const variantTypes: Collection = {
 	slug: 'variantTypes',
-	label: 'Variant types',
+	labels: { singular: 'Variant type', plural: 'Variant types' },
 	access: { read: () => true },
 	hooks: {
 		beforeValidate: [prepareVariantType],

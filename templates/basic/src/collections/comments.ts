@@ -2,7 +2,7 @@ import type { Collection } from "@flexicms/core/flexi/types";
 
 const comments: Collection = {
   slug: "comments",
-  label: "Comments",
+  labels: { singular: "Comment", plural: "Comments" },
   access: { read: () => true },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },
