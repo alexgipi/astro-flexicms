@@ -10,8 +10,8 @@ function makeConfig(includeUsers = true): FlexiCmsConfig {
 		name: 'messages-plugin-test',
 		db: {} as FlexiCmsConfig['db'],
 		collections: [
-			...(includeUsers ? [{ slug: 'users', label: 'Users', fields: [] }] : []),
-			{ slug: 'pages', label: 'Pages', fields: [] },
+			...(includeUsers ? [{ slug: 'users', labels: { singular: 'User', plural: 'Users' }, fields: [] }] : []),
+			{ slug: 'pages', labels: { singular: 'Page', plural: 'Pages' }, fields: [] },
 		],
 	};
 }
@@ -29,7 +29,7 @@ test('defineConfig añade Messages y los campos declarados', () => {
 	const messages = effective.collections.find((collection) => collection.slug === 'messages');
 
 	assert.ok(messages);
-	assert.equal(messages.label, 'Messages');
+	assert.deepEqual(messages.labels, { singular: 'Message', plural: 'Messages' });
 	assert.deepEqual(messages.fields, [
 		{ name: 'sender', type: 'relationship', relationTo: 'users' },
 		{ name: 'receiver', type: 'relationship', relationTo: 'users' },
@@ -65,7 +65,7 @@ test('permite renombrar la colección creada con slugMap.messages', () => {
 	const messages = effective.collections.find((collection) => collection.slug === 'mensajes');
 
 	assert.ok(messages);
-	assert.equal(messages.label, 'Messages');
+	assert.deepEqual(messages.labels, { singular: 'Message', plural: 'Messages' });
 	assert.deepEqual(messages.fields, [
 		{ name: 'sender', type: 'relationship', relationTo: 'users' },
 		{ name: 'receiver', type: 'relationship', relationTo: 'users' },
@@ -90,7 +90,7 @@ test('permite apuntar sender/receiver a otra colección existente con usersSlug'
 test('falla explícitamente si ya existe el slug mapeado', () => {
 	const input: FlexiCmsConfig = {
 		...makeConfig(),
-		collections: [...makeConfig().collections, { slug: 'mensajes', label: 'Custom messages', fields: [] }],
+		collections: [...makeConfig().collections, { slug: 'mensajes', labels: { singular: 'Custom message', plural: 'Custom messages' }, fields: [] }],
 	};
 
 	assert.throws(
@@ -103,7 +103,7 @@ test('falla explícitamente si ya existe el slug mapeado', () => {
 test('falla explícitamente si ya existe el slug messages', () => {
 	const input: FlexiCmsConfig = {
 		...makeConfig(),
-		collections: [...makeConfig().collections, { slug: 'messages', label: 'Custom messages', fields: [] }],
+		collections: [...makeConfig().collections, { slug: 'messages', labels: { singular: 'Custom message', plural: 'Custom messages' }, fields: [] }],
 	};
 
 	assert.throws(

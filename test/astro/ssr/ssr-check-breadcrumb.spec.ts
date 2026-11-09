@@ -7,9 +7,9 @@ import { formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
 it('Breadcrumb: SSR', async () => {
 
 const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
-assert.ok(layout.includes('aria-label="Breadcrumb"'), 'AdminLayout must render breadcrumb nav');
+assert.ok(layout.includes('aria-label={t("admin.breadcrumb")}'), 'AdminLayout must translate breadcrumb nav');
 assert.ok(layout.includes('aria-current="page"'), 'AdminLayout must mark current crumb');
-assert.ok(layout.includes('breadcrumbs?: { label: string; href?: string }[]'), 'AdminLayout must accept breadcrumbs prop');
+assert.ok(layout.includes('labelValue?: ConfiguredLabel; labelFallback?: string'), 'AdminLayout must support localized configured labels in breadcrumbs');
 assert.ok(!layout.includes('admin-header-label'), 'AdminLayout must drop legacy Admin label');
 
 // documentTitle helper

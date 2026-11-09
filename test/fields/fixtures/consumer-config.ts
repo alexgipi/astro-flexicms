@@ -12,7 +12,7 @@ import { MemoryDatabase } from '../../__helpers/memory-db';
  */
 export const consumerPages: Collection = {
 	slug: 'pages',
-	label: 'Pages',
+	labels: { singular: 'Page', plural: 'Pages' },
 	versions: { drafts: { autosave: true } },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },

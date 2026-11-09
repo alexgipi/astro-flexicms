@@ -98,7 +98,7 @@ try {
 	assert.equal((await adapter.delete(table, id))?.id, id);
 	const owner = {
 		slug,
-		label: 'Versions adapter test',
+		labels: { singular: 'Versions adapter test', plural: 'Versions adapter tests' },
 		fields: [],
 		versions: { drafts: { autosave: true } },
 	} as unknown as Collection;

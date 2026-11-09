@@ -31,7 +31,7 @@ export const testEmailAdapter: EmailAdapter = {
 
 const users: Collection = {
 	slug: 'users',
-	label: 'Users',
+	labels: { singular: 'User', plural: 'Users' },
 	auth: {
 		verify: {
 			generateEmailHTML: ({ token }: { token: string }) => `<p>verify ${token}</p>`,
@@ -81,7 +81,7 @@ const users: Collection = {
 
 const posts: Collection = {
 	slug: 'posts',
-	label: 'Posts',
+	labels: { singular: 'Post', plural: 'Posts' },
 	access: { read: () => true },
 	admin: { useAsTitle: 'title', defaultColumns: ['id', 'title', 'published', 'author'] },
 	hooks: {
@@ -194,7 +194,7 @@ const posts: Collection = {
 
 const comments: Collection = {
 	slug: 'comments',
-	label: 'Comments',
+	labels: { singular: 'Comment', plural: 'Comments' },
 	access: { read: () => true },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },
@@ -205,7 +205,7 @@ const comments: Collection = {
 
 const pages: Collection = {
 	slug: 'pages',
-	label: 'Pages',
+	labels: { singular: 'Page', plural: 'Pages' },
 	access: { read: () => true },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },

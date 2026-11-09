@@ -16,7 +16,7 @@ function makeConfig(overrides: Partial<FlexiCmsConfig> = {}): FlexiCmsConfig {
 	return {
 		name: 'stripe-plugin-test',
 		db: {} as FlexiCmsConfig['db'],
-		collections: [{ slug: 'pages', label: 'Pages', fields: [] }],
+		collections: [{ slug: 'pages', labels: { singular: 'Page', plural: 'Pages' }, fields: [] }],
 		endpoints: [],
 		...overrides,
 	};

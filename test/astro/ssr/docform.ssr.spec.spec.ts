@@ -13,7 +13,7 @@ compile(drawer, { filename: "FormDrawer.svelte", generate: "server" });
 if (!compiled.includes("upload.hideRemoveFile")) throw new Error("Compiled DocForm does not apply hideRemoveFile");
 if (!src.includes('class="admin-upload-card"')) throw new Error("DocForm is missing the upload file card");
 if (!src.includes('class="admin-upload-picker"')) throw new Error("DocForm is missing the file replacement picker");
-if (!src.includes('aria-label="Quitar archivo"')) throw new Error("DocForm is missing the remove-file control");
+if (!src.includes("aria-label={t('form.removeFile')}")) throw new Error("DocForm is missing the translated remove-file control");
 if (!src.includes('upload?.hideRemoveFile && hasCurrentUpload')) throw new Error("hideRemoveFile must also hide replacement for an existing file");
 if (!src.includes('href={currentFileUrl}')) throw new Error("File preview link must open the original upload, not its thumbnail");
 if (!src.includes("{#if canDelete}")) throw new Error("hideRemoveFile must not hide document deletion");
@@ -22,7 +22,7 @@ if (!src.includes('const refreshed = await fetch(documentURL)')) throw new Error
 if (!/preserveJoinValues\(\s*fields,\s*current \?\? \{\},\s*refreshedDoc,?\s*\)/.test(src)) throw new Error("DocForm must preserve the previously loaded join if refresh fails");
 if (!src.includes('from "svelte-sonner"') || !src.includes('<Toaster position="bottom-right" richColors />')) throw new Error("DocForm must mount the Sonner toaster");
 if (!src.includes("if (announce) toast.success(announce)")) throw new Error("DocForm must toast the SSR announcement once after mount");
-if (!src.includes('toast.success("Guardado")') || !src.includes('toast.success("Archivo quitado")')) throw new Error("DocForm must toast successful save and file removal");
+if (!src.includes("toast.success(t('notifications.saved'))") || !src.includes("toast.success(t('notifications.fileRemoved'))")) throw new Error("DocForm must toast translated successful save and file removal");
 if ((src.match(/toast\.error\(/g) ?? []).length < 6) throw new Error("DocForm must toast validation and action errors");
 if (src.includes('class="admin-docform-ok"') || src.includes('class="admin-docform-error"')) throw new Error("Global feedback must not be rendered twice inline");
 if (!src.includes("errors={fieldErrors}")) throw new Error("Field validation errors must remain inline");

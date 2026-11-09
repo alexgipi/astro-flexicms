@@ -10,7 +10,7 @@ function makeConfig(): FlexiCmsConfig {
 	return {
 		name: 'plugins-test',
 		db: {} as FlexiCmsConfig['db'],
-		collections: [{ slug: 'pages', label: 'Pages', fields: [] }],
+		collections: [{ slug: 'pages', labels: { singular: 'Page', plural: 'Pages' }, fields: [] }],
 		blocks: [{ slug: 'baseBlock', fields: [] }],
 		hooks: baseHooks,
 		endpoints: [baseEndpoint],

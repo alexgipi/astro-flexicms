@@ -1,3 +1,5 @@
+import type { ConfiguredLabel } from '../flexi/types';
+
 export type FormDrawerFieldType = 'relationship' | 'join';
 export type FormDrawerAction = 'create' | 'edit';
 
@@ -31,7 +33,7 @@ export type OpenFormDrawer = (request: FormDrawerOpenRequest) => void;
 
 export interface RelatedFormResponse {
 	slug: string;
-	label: string;
+	label: ConfiguredLabel;
 	mode: FormDrawerAction;
 	useAsTitle?: string;
 	fields: import('./form-meta').FormFieldMeta[];

@@ -24,7 +24,7 @@ const hydrationBlock = source.slice(hydrationStart, pickerEffectStart);
 assert.ok(source.includes("fetch('/api/admin/relationship-field/options'"), 'hidrata usando el endpoint Admin existente');
 assert.ok(source.includes('selected: unresolved'), 'solicita referencias seleccionadas sin título o metadata de edición');
 assert.ok(source.includes('hydratedDocs = next'), 'guarda los docs para presentación sin mutar el draft');
-assert.ok(source.includes("return hydratingRefs[key] ? 'Cargando…' : ref.id"), 'usa ID como fallback si no puede leer el documento');
+assert.ok(source.includes("return hydratingRefs[key] ? t('fields.loading') : ref.id"), 'usa ID como fallback si no puede leer el documento');
 assert.ok(hydrationBlock.length > 0 && !hydrationBlock.includes('oninput('), 'la hidratación visual no modifica el ID del draft');
 assert.ok(source.includes('class="rf-dropdown"') && source.includes('rf-caret'), 'usa un dropdown flotante abierto con caret');
 assert.ok(source.includes('class="rf-input-trigger"') && source.includes('onclick={togglePicker}'), 'el área de entrada también abre el dropdown');

@@ -351,6 +351,11 @@
       "import": "./src/flexi/field-functions.ts",
       "default": "./src/flexi/field-functions.ts"
     },
+    "./flexi/labels": {
+      "types": "./src/flexi/labels.ts",
+      "import": "./src/flexi/labels.ts",
+      "default": "./src/flexi/labels.ts"
+    },
     "./flexi/index": {
       "types": "./src/flexi/index.ts",
       "import": "./src/flexi/index.ts",

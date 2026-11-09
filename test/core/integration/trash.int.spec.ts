@@ -21,7 +21,7 @@ const hookCalls: { phase: string; data?: unknown; originalDoc?: unknown }[] = []
 
 const posts: Collection = {
 	slug: 'posts',
-	label: 'Posts',
+	labels: { singular: 'Post', plural: 'Posts' },
 	trash: true,
 	fields: [{ name: 'title', type: 'text' }],
 	access: {
@@ -42,7 +42,7 @@ const posts: Collection = {
 
 const notes: Collection = {
 	slug: 'notes',
-	label: 'Notes',
+	labels: { singular: 'Note', plural: 'Notes' },
 	fields: [{ name: 'title', type: 'text' }],
 	access: { read: () => true },
 };
@@ -50,7 +50,7 @@ const notes: Collection = {
 // Colección con Versions + trash: para el contrato de S15/S20.
 const articles: Collection = {
 	slug: 'articles',
-	label: 'Articles',
+	labels: { singular: 'Article', plural: 'Articles' },
 	trash: true,
 	versions: { drafts: true },
 	fields: [{ name: 'title', type: 'text' }],

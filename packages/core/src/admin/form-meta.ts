@@ -1,11 +1,12 @@
 import type { AccessRequest } from '../flexi/types';
-import type { Collection, CollectionField, FieldType, FlexiCmsConfig, SlugFieldType, UIFieldLink } from '../flexi/types';
+import type { Collection, CollectionField, ConfiguredLabel, FieldType, FlexiCmsConfig, SlugFieldType, UIFieldLink } from '../flexi/types';
 import { toClientField, serializeFieldFunction, type SerializedFieldFunction } from '../flexi/client-field';
 import { AUTH_HIDDEN_FIELDS, AUTH_WRITE_PROTECTED_FIELDS, normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { buildAccessRequest, resolveAccess } from '../access';
 import { createHookContext } from '../hooks/context';
 import { generateFieldName } from '../slug';
 import { resolveBlocks } from '../flexi/blocks';
+import { getDefaultCollectionLabels } from '../flexi/labels';
 import { flattenContainerFields } from '../layout';
 import type { BlockConfig } from '../flexi/types';
 import type { SortKey, Where } from '@flexicms/db';
@@ -19,7 +20,7 @@ export interface FormFieldMeta {
 	/** En contenedores solo-presentación (`row`/`collapsible`/`tabs`) es `''`; en `collapsible`, `label` es el header. */
 	name: string;
 	type: FieldType;
-	label: string;
+	label: ConfiguredLabel;
 	required: boolean;
 	unique?: boolean;
 	hasMany?: boolean;
@@ -78,7 +79,7 @@ export interface FormFieldMeta {
 	/** `defaultValue` estático o función serializada (R3.3/R6). */
 	defaultValue?: unknown;
 	/** Labels singular/plural (array/spec R2). */
-	labels?: { singular?: string; plural?: string };
+	labels?: { singular?: ConfiguredLabel; plural?: ConfiguredLabel };
 	/** Mínimo de filas (array/spec R2). */
 	minRows?: number;
 	/** Máximo de filas (array/spec R2). */
@@ -112,9 +113,9 @@ export interface FormFieldMeta {
 	/** `admin.useAsTitle` por colección destino para mostrar referencias ya populadas. */
 	relationTitleFields?: Record<string, string>;
 	/** `relationTo` de `join` (colección objetivo, via client-field/list R2.2). */
-	joinTypeLabel?: string;
+	joinTypeLabel?: ConfiguredLabel;
 	/** Columnas efectivas de la tabla de `join` (join/admin R5). */
-	joinColumns?: { name: string; label: string; useAsTitle?: string }[];
+	joinColumns?: { name: string; label: ConfiguredLabel; useAsTitle?: string }[];
 	/** Ocultar la columna Type de la tabla de `join` (join/admin R5). */
 	disableRowTypes?: boolean;
 	/** Control "crear relacionado" de `join` (join/admin R5, default `true`). */
@@ -129,8 +130,8 @@ export interface FormFieldMeta {
 export interface FormBlocksMeta {
 	slug: string;
 	/** `labels.singular` o fallback a `slug`. */
-	label: string;
-	labels?: { singular?: string; plural?: string };
+	label: ConfiguredLabel;
+	labels?: { singular?: ConfiguredLabel; plural?: ConfiguredLabel };
 	/** `admin.disableBlockName`. */
 	disableBlockName?: boolean;
 	/** `admin.group`. */
@@ -140,7 +141,7 @@ export interface FormBlocksMeta {
 
 /** Meta de una pestaña de `tabs` (tabs/spec R3; solo presentación). */
 export interface FormTabsMeta {
-	label: string;
+	label: ConfiguredLabel;
 	/** Contenedor de valor: con `name` los campos se guardan bajo esta clave (como `group`). */
 	name?: string;
 	description?: string;
@@ -473,12 +474,12 @@ async function blockMeta(
 function resolveJoinMeta(
 	field: CollectionField,
 	config: FlexiCmsConfig,
-): { joinTypeLabel?: string; joinColumns: { name: string; label: string; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean; orderable?: boolean; manualOrderActive?: boolean } {
+): { joinTypeLabel?: ConfiguredLabel; joinColumns: { name: string; label: ConfiguredLabel; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean; orderable?: boolean; manualOrderActive?: boolean } {
 	const joinField = field as { collection?: string; orderable?: boolean; defaultSort?: string; admin?: { defaultColumns?: string[]; allowCreate?: boolean; disableRowTypes?: boolean } };
 	const target = joinField.collection ? config.collections.find((c) => c.slug === joinField.collection) : undefined;
 	const columnName = (name: string) => {
 		const f = flattenContainerFields(target?.fields ?? []).find((x) => x.name === name);
-		const m: { name: string; label: string; useAsTitle?: string } = {
+		const m: { name: string; label: ConfiguredLabel; useAsTitle?: string } = {
 			name,
 			label: f?.label ?? (name === 'id' ? 'ID' : name),
 		};
@@ -502,7 +503,7 @@ function resolveJoinMeta(
 		})();
 
 	return {
-		...(target ? { joinTypeLabel: target.label } : {}),
+		...(target ? { joinTypeLabel: target.labels?.singular ?? getDefaultCollectionLabels(target.slug).singular } : {}),
 		joinColumns: declared.map(columnName),
 		...(joinField.admin?.disableRowTypes === true ? { disableRowTypes: true } : {}),
 		...(joinField.admin?.allowCreate === false ? { allowCreate: false } : {}),

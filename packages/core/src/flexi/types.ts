@@ -115,6 +115,15 @@ export type FieldType =
 	| 'ui'
 	| 'join';
 
+/** Label de configuración: literal o traducciones indexadas por idioma. */
+export type ConfiguredLabel = string | Record<string, string>;
+
+/** Labels identificativos de una colección, singular y plural. */
+export interface CollectionLabels {
+	singular?: ConfiguredLabel;
+	plural?: ConfiguredLabel;
+}
+
 /** Link externo de un `ui` basado en un valor del documento (R2 UI link). */
 export interface UIFieldLink {
 	/** Dot path resuelto sobre el documento draft; solo se recorren own-properties. */
@@ -318,7 +327,7 @@ export interface GlobalHooks {
  */
 export interface FieldBase {
 	name: string;
-	label?: string;
+	label?: ConfiguredLabel;
 	required?: boolean;
 	index?: boolean;
 	unique?: boolean;
@@ -546,7 +555,7 @@ export interface BlockAdminOptions {
 /** Config de un bloque dentro de `blocks`/`richText` (R10, `../blocks/`). */
 export interface BlockConfig {
 	slug: string;
-	labels?: { singular?: string; plural?: string };
+	labels?: CollectionLabels;
 	fields: Field[];
 	/** R3: opciones admin del bloque. */
 	admin?: BlockAdminOptions;
@@ -563,8 +572,8 @@ export type FilterOptionsFunction = (args: {
 }) => string[] | true;
 
 export interface ArrayLabels {
-	singular?: string;
-	plural?: string;
+	singular?: ConfiguredLabel;
+	plural?: ConfiguredLabel;
 }
 
 /** Label de una fila de `array`: función `(row, index) => string` (admin.rowLabel). */
@@ -613,7 +622,7 @@ export interface BlocksFieldType extends FieldBase {
 	/** Máximo de ítems al validar (R2). */
 	maxRows?: number;
 	/** Labels singular/plural para la UI (R2). */
-	labels?: { singular?: string; plural?: string };
+	labels?: CollectionLabels;
 	/** Slugs de bloques definidos a nivel config (`FlexiCmsConfig.blocks`); exige `blocks: []` (R2/paridad). */
 	blockReferences?: string[];
 	/** Slugs disponibles según contexto (`siblingData`); `true` = todos (R2/R4.4). */
@@ -635,7 +644,7 @@ export interface GroupFieldType extends FieldBase {
  * los campos de la pestaña se agrupan bajo esa clave como un `group` (tabs/spec R1.3).
  */
 export interface TabConfig {
-	label?: string;
+	label?: ConfiguredLabel;
 	name?: string;
 	description?: string;
 	fields: Field[];
@@ -663,7 +672,7 @@ export interface RowFieldType extends Omit<FieldBase, 'name'> {
 /** `type: 'collapsible'` (R10, `../collapsible/`). Solo presentación: transparente a datos (collapsible/spec R1.2), sin `name`. */
 export interface CollapsibleFieldType extends Omit<FieldBase, 'name'> {
 	type: 'collapsible';
-	label: string;
+	label: ConfiguredLabel;
 	fields: Field[];
 	admin?: AdminField & CollapsibleAdminOptions;
 }
@@ -678,7 +687,7 @@ export interface CollapsibleFieldType extends Omit<FieldBase, 'name'> {
 export interface UIFieldType extends Omit<FieldBase, 'name'> {
 	type: 'ui';
 	name?: string;
-	label?: string;
+	label?: ConfiguredLabel;
 	admin?: AdminField & { link?: UIFieldLink };
 }
 
@@ -876,7 +885,7 @@ export interface UploadGlobalLimits {
 
 export interface Collection {
 	slug: string;
-	label: string;
+	labels?: CollectionLabels;
 	fields: Field[];
 	/** Opt-in version history and optional drafts/autosave. */
 	versions?: CollectionVersions;
@@ -945,9 +954,25 @@ export interface EmailAdapter {
 	sendEmail: (message: EmailMessage) => Promise<void>;
 }
 
+/** Structural translation node kept framework/package independent in Core. */
+export interface AdminTranslationDictionary {
+	readonly [key: string]: string | AdminTranslationDictionary;
+}
+
+export interface AdminI18nConfig {
+	/** Idioma de fallback de la interfaz Admin. Por defecto es `en`. */
+	fallbackLanguage?: string;
+	/** Idiomas habilitados en el selector, con sus recursos importados por la aplicación. */
+	supportedLanguages?: Record<string, AdminTranslationDictionary>;
+	/** Overrides parciales por idioma; pueden incluir namespaces adicionales. */
+	translations?: Record<string, AdminTranslationDictionary>;
+}
+
 export interface AdminConfig {
 	/** Slug de la colección con `auth` que autentica el Admin Panel. */
 	user?: string;
+	/** Internacionalización de la interfaz Admin. */
+	i18n?: AdminI18nConfig;
 }
 
 export interface FlexiCmsConfig {

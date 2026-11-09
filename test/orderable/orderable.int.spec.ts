@@ -92,13 +92,13 @@ function makeConfig(db: MemoryAdapter, relationHasMany = false): FlexiCmsConfig 
 		db,
 		collections: [
 			{
-				slug: 'parents', label: 'Parents', fields: [
+				slug: 'parents', labels: { singular: 'Parent', plural: 'Parents' }, fields: [
 					{ name: 'title', type: 'text' },
 					{ name: 'children', type: 'join', collection: 'children', on: 'parent', orderable: true, defaultLimit: 0 },
 				],
 			},
 			{
-				slug: 'children', label: 'Children', orderable: true, versions: { drafts: true }, fields: [
+				slug: 'children', labels: { singular: 'Child', plural: 'Children' }, orderable: true, versions: { drafts: true }, fields: [
 					{ name: 'title', type: 'text' },
 					{ name: 'parent', type: 'relationship', relationTo: 'parents', hasMany: relationHasMany },
 				],
@@ -185,7 +185,7 @@ async function main() {
 		name: 'orderable-incomplete-draft-test',
 		db: incompleteDraftDb,
 		collections: [{
-			slug: 'products', label: 'Products', orderable: true,
+			slug: 'products', labels: { singular: 'Product', plural: 'Products' }, orderable: true,
 			versions: { drafts: { validate: true } },
 			fields: [
 				{ name: 'title', type: 'text', required: true },
@@ -253,7 +253,7 @@ async function main() {
 	const backfillConfig = {
 		name: 'backfill-test',
 		db: backfillDb,
-		collections: [{ slug: 'legacy', label: 'Legacy', orderable: true, fields: [{ name: 'title', type: 'text' }] }],
+		collections: [{ slug: 'legacy', labels: { singular: 'Legacy', plural: 'Legacies' }, orderable: true, fields: [{ name: 'title', type: 'text' }] }],
 	} as FlexiCmsConfig;
 	backfillDb.seed('legacy', [
 		{ id: 'later', title: 'Later', createdAt: new Date('2026-01-02') },

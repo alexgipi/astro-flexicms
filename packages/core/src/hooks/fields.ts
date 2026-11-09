@@ -10,6 +10,7 @@ import type {
 	HookRequest,
 } from '../flexi';
 import { resolveBlocks } from '../flexi/blocks';
+import { resolveConfiguredLabel } from '../flexi/labels';
 import { buildHookRequest } from './context';
 
 /**
@@ -146,7 +147,7 @@ async function walkFields(
 							container,
 							previousContainer,
 							dataPath,
-							fieldSchemaPath ? `${fieldSchemaPath}.${tab.label ?? 'tab'}` : (tab.label ?? 'tab'),
+							fieldSchemaPath ? `${fieldSchemaPath}.${resolveConfiguredLabel(tab.label, 'en', 'en', tab.name ?? 'tab')}` : resolveConfiguredLabel(tab.label, 'en', 'en', tab.name ?? 'tab'),
 							accessPath,
 							phase,
 							options,

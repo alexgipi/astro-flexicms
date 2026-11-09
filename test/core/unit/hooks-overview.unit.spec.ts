@@ -27,7 +27,7 @@ const fakeConfig = {
 
 const hooksCollection = {
 	slug: 'hooky',
-	label: 'Hooky',
+	labels: { singular: 'Hooky', plural: 'Hookies' },
 	fields: [],
 	hooks: {},
 } as unknown as Collection;

@@ -31,7 +31,7 @@ const withFields = (fields: CollectionField[], slug = 'opt2'): FlexiCmsConfig =>
 	...fixtureConfig,
 	collections: [
 		...(fixtureConfig.collections.filter((c) => c.slug !== slug) as Collection[]),
-		{ slug, label: 'Option 2', fields } as Collection,
+		{ slug, labels: { singular: 'Option 2', plural: 'Option 2 items' }, fields } as Collection,
 	],
 });
 const pagesFixtureConfig = withFields([
@@ -495,4 +495,3 @@ it('sanitizeUiHtml deja intacto el HTML del fixture de pages', () => {
 });
 
 // ---------------------------------------------------------------------------
-

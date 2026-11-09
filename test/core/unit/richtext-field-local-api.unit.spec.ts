@@ -46,7 +46,7 @@ const config = {
 			// con la config de la app (`resolveNestedWhere` → `getCollection`), igual que
 			// avisa el test de `upload`.
 			slug: 'posts',
-			label: 'RT Posts',
+			labels: { singular: 'RT Post', plural: 'RT Posts' },
 			access: { read: () => true },
 			fields: [
 				{ name: 'title', type: 'text', required: true },

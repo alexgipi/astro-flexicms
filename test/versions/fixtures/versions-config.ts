@@ -12,14 +12,14 @@ import { MemoryDatabase } from '../../__helpers/memory-db';
  */
 export const versionsBase = {
 	name: 'Versions test',
-	collections: [{ slug: 'articles', label: 'Articles', fields: [] }],
+	collections: [{ slug: 'articles', labels: { singular: 'Article', plural: 'Articles' }, fields: [] }],
 	globals: [{ slug: 'settings', label: 'Settings', fields: [] }],
 	db: new MemoryDatabase(),
 } satisfies FlexiCmsConfig;
 
 export const consumerPages: Collection = {
 	slug: 'pages',
-	label: 'Pages',
+	labels: { singular: 'Page', plural: 'Pages' },
 	versions: { drafts: { autosave: true } },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },

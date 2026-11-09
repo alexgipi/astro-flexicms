@@ -60,15 +60,15 @@ const adapter = {
 const config = {
 	name: 'Drafts test', db: adapter, defaultDepth: 0,
 	collections: [{
-		slug: 'articles', label: 'Articles',
+		slug: 'articles', labels: { singular: 'Article', plural: 'Articles' },
 		fields: [{ name: 'title', type: 'text' }, { name: 'requiredField', type: 'text', required: true }],
 		versions: { maxPerDoc: 10, drafts: { autosave: { interval: 800 } } },
 	}, {
-		slug: 'validated-articles', label: 'Validated Articles',
+		slug: 'validated-articles', labels: { singular: 'Validated Article', plural: 'Validated Articles' },
 		fields: [{ name: 'title', type: 'text', required: true }],
 		versions: { drafts: { validate: true } },
 	}, {
-		slug: 'block-pages', label: 'Block Pages',
+		slug: 'block-pages', labels: { singular: 'Block Page', plural: 'Block Pages' },
 		fields: [
 			{ name: 'title', type: 'text' },
 			{ name: 'sections', type: 'blocks', blocks: [{ slug: 'copy', fields: [{ name: 'content', type: 'text' }] }] },
@@ -76,7 +76,7 @@ const config = {
 		],
 		versions: { drafts: true },
 	}, {
-		slug: 'posts', label: 'Public Pages', fields: [{ name: 'title', type: 'text' }],
+		slug: 'posts', labels: { singular: 'Public Page', plural: 'Public Pages' }, fields: [{ name: 'title', type: 'text' }],
 		versions: { drafts: true },
 		access: {
 			read: ({ req }: { req: { user: Record<string, unknown> | null } }) => req.user

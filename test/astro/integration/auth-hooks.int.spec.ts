@@ -10,7 +10,7 @@ function ok(name: string, condition: boolean, detail = ''): void {
 }
 
 const authCollection = (hooks: Record<string, unknown> = {}) =>
-	({ slug: 'users', label: 'Users', fields: [], auth: true, hooks }) as unknown as Collection;
+	({ slug: 'users', labels: { singular: 'User', plural: 'Users' }, fields: [], auth: true, hooks }) as unknown as Collection;
 
 function ctx(over: Partial<APIContext> = {}): APIContext {
 	const { locals: overLocals, ...rest } = over;

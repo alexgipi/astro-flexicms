@@ -158,7 +158,7 @@ async function main(): Promise<void> {
 		// resuelve contra la instancia local, sin depender de la config de la app.
 		const mediaCollection = {
 			slug: 'media',
-			label: 'Media',
+			labels: { singular: 'Media', plural: 'Media' },
 			access: { read: () => true },
 			upload: { staticDir: mediaDir, adminThumbnail: 'thumbnail', imageSizes: { thumbnail: { width: 8, height: 8, fit: 'cover' } } },
 			fields: [
@@ -168,7 +168,7 @@ async function main(): Promise<void> {
 		};
 		const documentsCollection = {
 			slug: 'uploads-http-private-media',
-			label: 'Documents',
+			labels: { singular: 'Document', plural: 'Documents' },
 			// Privada tanto en la config de la app (validación de escritura) como en
 			// `flexicms.config.ts` (populate con `overrideAccess: false`).
 			access: { read: () => false },
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
 		};
 		const postsCollection = {
 			slug: 'posts',
-			label: 'Posts',
+			labels: { singular: 'Post', plural: 'Posts' },
 			access: { read: () => true },
 			fields: [
 				{ name: 'title', type: 'text', required: true },

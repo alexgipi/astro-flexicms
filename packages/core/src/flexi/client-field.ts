@@ -1,4 +1,4 @@
-import type { CollectionField, FieldType, UIFieldLink } from './types';
+import type { CollectionField, ConfiguredLabel, FieldType, UIFieldLink } from './types';
 import type { Where } from '@flexicms/db';
 import { isPlainWhere, validateFieldConfig } from './config-helpers';
 import { effectiveUnique } from '../slug';
@@ -72,7 +72,7 @@ export interface ClientAdminField {
 export interface ClientField {
 	name: string;
 	type: FieldType;
-	label: string;
+	label: ConfiguredLabel;
 	required: boolean;
 	unique?: boolean;
 	hasMany?: boolean;
@@ -92,7 +92,7 @@ export interface ClientField {
 	/** Estático o función serializada (`{ __flexicmsFn }`) (R3.3/R6). */
 	defaultValue?: unknown;
 	/** Labels singular/plural para la UI de `array`/`blocks` (array/spec R2). */
-	labels?: { singular?: string; plural?: string };
+	labels?: { singular?: ConfiguredLabel; plural?: ConfiguredLabel };
 	/** Mínimo de filas de `array` (array/spec R2). */
 	minRows?: number;
 	/** Máximo de filas de `array` (array/spec R2). */
@@ -115,7 +115,7 @@ export interface ClientField {
 /** Pestaña de un campo `tabs` viajando al Admin (tabs/spec R3, serializable). */
 export interface ClientTabConfig {
 	name?: string;
-	label: string;
+	label: ConfiguredLabel;
 	description?: string;
 	/** Solo `condition` del `admin` de la pestaña (serializada). */
 	admin?: ClientAdminField;
@@ -126,8 +126,8 @@ export interface ClientTabConfig {
 export interface ClientBlockConfig {
 	slug: string;
 	/** `labels.singular` o fallback a `slug`. */
-	label: string;
-	labels?: { singular?: string; plural?: string };
+	label: ConfiguredLabel;
+	labels?: { singular?: ConfiguredLabel; plural?: ConfiguredLabel };
 	/** `admin.disableBlockName` (R3). */
 	disableBlockName?: boolean;
 	/** `admin.group` (R3). */
@@ -266,7 +266,7 @@ export function toClientField(field: CollectionField): ClientField {
 	if (maxRows !== undefined) client.maxRows = maxRows;
 
 	if (raw.labels && typeof raw.labels === 'object') {
-		const labels = raw.labels as { singular?: string; plural?: string };
+		const labels = raw.labels as { singular?: ConfiguredLabel; plural?: ConfiguredLabel };
 		if (labels.singular || labels.plural) client.labels = labels;
 	}
 

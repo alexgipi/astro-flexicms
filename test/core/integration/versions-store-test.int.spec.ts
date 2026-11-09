@@ -68,7 +68,7 @@ const config = {
 
 const collection = {
 	slug: 'articles',
-	label: 'Articles',
+	labels: { singular: 'Article', plural: 'Articles' },
 	fields: [],
 	versions: { maxPerDoc: 2 },
 };

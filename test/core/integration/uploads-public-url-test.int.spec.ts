@@ -81,13 +81,13 @@ async function main(): Promise<void> {
 			name: 'public-url-test',
 			db,
 			collections: [
-				{ slug: 'public-media', label: 'Public Media', access: { read: () => true }, upload: { adapter, disableAccessControl: true }, fields: [] },
-				{ slug: 'optin-media', label: 'Optin Media', access: { read: () => true }, upload: { adapter }, fields: [] },
-				{ slug: 'off-media', label: 'Off Media', access: { read: () => true }, upload: { adapter, disableAccessControl: false }, fields: [] },
-				{ slug: 'private-media', label: 'Private Media', upload: { adapter, disableAccessControl: true }, fields: [] },
-				{ slug: 'nourl-media', label: 'No URL Media', access: { read: () => true }, upload: { adapter: plainAdapter, disableAccessControl: true }, fields: [] },
-				{ slug: 'local-media', label: 'Local Media', access: { read: () => true }, upload: { staticDir: join(root, 'local'), disableAccessControl: true }, fields: [] },
-				{ slug: 'async-media', label: 'Async Media', access: { read: () => true }, 			upload: { adapter: asyncAdapter, disableAccessControl: true, imageSizes: { thumbnail: { width: 10, height: 10 } } }, fields: [] },
+				{ slug: 'public-media', labels: { singular: 'Public Media', plural: 'Public Media' }, access: { read: () => true }, upload: { adapter, disableAccessControl: true }, fields: [] },
+				{ slug: 'optin-media', labels: { singular: 'Opt-in Media', plural: 'Opt-in Media' }, access: { read: () => true }, upload: { adapter }, fields: [] },
+				{ slug: 'off-media', labels: { singular: 'Off Media', plural: 'Off Media' }, access: { read: () => true }, upload: { adapter, disableAccessControl: false }, fields: [] },
+				{ slug: 'private-media', labels: { singular: 'Private Media', plural: 'Private Media' }, upload: { adapter, disableAccessControl: true }, fields: [] },
+				{ slug: 'nourl-media', labels: { singular: 'No URL Media', plural: 'No URL Media' }, access: { read: () => true }, upload: { adapter: plainAdapter, disableAccessControl: true }, fields: [] },
+				{ slug: 'local-media', labels: { singular: 'Local Media', plural: 'Local Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'local'), disableAccessControl: true }, fields: [] },
+				{ slug: 'async-media', labels: { singular: 'Async Media', plural: 'Async Media' }, access: { read: () => true }, 			upload: { adapter: asyncAdapter, disableAccessControl: true, imageSizes: { thumbnail: { width: 10, height: 10 } } }, fields: [] },
 			],
 		};
 		const flexicms = createFlexicms(config);
