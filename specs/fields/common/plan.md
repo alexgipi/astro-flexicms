@@ -2,13 +2,14 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-10-13
-- **Estado:** Fases 0–7 de infraestructura común implementadas; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
+- **Última actualización:** 2026-11-08
+- **Estado:** Fases 0–7 de infraestructura común implementadas; labels de campo localizables para el Admin; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Estado actual (implementado)
 
 - `Field` es una unión discriminada con tipos comunes, escalares y contenedores anidados.
 - `sanitizeFields`, `toClientField` y la serialización/rehidratación de funciones están implementados.
+- `Field.label` admite strings o mapas por idioma; `toClientField` conserva la forma serializable y los componentes Admin la resuelven reactivamente con el idioma/fallback de `admin.i18n` (`packages/core/src/flexi/labels.ts`, `packages/astro/src/components/admin/FieldWrapper.svelte`).
 - `FieldRenderer` y `FieldWrapper` renderizan campos planos y anidados en el Admin.
 - `condition`, `validate`, `defaultValue` y el enforcement server-side de `access` están implementados.
 - `array`, `group` y `blocks` reutilizan el renderizador recursivo.

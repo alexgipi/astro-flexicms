@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-13
-- **Estado:** Fases 0–7 de infraestructura común implementadas; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
+- **Última actualización:** 2026-11-08
+- **Estado:** Fases 0–7 de infraestructura común implementadas; labels de campo localizables para el Admin; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Fase 0 — Renombrado de tipos (bloqueante)
 
@@ -24,6 +24,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `FieldBase` con opciones comunes + `AdminField` (title: `description`, `condition`, `readOnly`, `hidden`, `disabled`, `width`, `position`, `style`, `className`)
 - [x] Unión discriminada `Field` (23 tipos; definidos en `spec.md` R1/R10)
 - [x] Opciones admin por tipo: `TextAdminOptions` (`placeholder`, `autoComplete`) y `TextareaAdminOptions` (`placeholder`, `rows`) en `types.ts`
+- [x] `FieldBase.label` acepta un string o un mapa por idioma; se serializa al Admin y se resuelve con el idioma activo/fallback sin afectar datos de documento (`packages/core/src/flexi/labels.ts`, `test/core/unit/collection-labels.unit.spec.ts`)
 - [x] `Collection`/`Global` usan `fields: Field[]`
 - [x] Adaptadores y casting consumen la unión sin fallos (fallback explícito para tipos pendientes; `validateConfig` los bloquea)
 - [x] `validateConfig` actualizado (props de `relationship` solo en ese tipo; regla de `upload.relationTo`; whitelist de tipos implementados) — reglas per-field extraídas a `validateFieldConfig` (reutilizable)

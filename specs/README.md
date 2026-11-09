@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-68 specs en 17 áreas:
+69 specs en 18 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -32,6 +32,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [ecommerce](ecommerce/) | 1 | ✅ Modelo Payload, selector Admin y título dinámico implementados |
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
+| [i18n](i18n/) | 1 | ⚠️ Fases 1–4 completadas, incluidos labels localizados de colecciones/campos; verificación final e interacción/QA visual (F5) pendientes |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave; pendientes i18n/locks/permissions/tipos |
 | [orderable](orderable/) | 1 | ⚠️ Runtime/API/Admin implementados; faltan HTTP E2E, conformance live PostgreSQL/MongoDB y QA visual/teclado |
 | [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
@@ -94,7 +95,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [fields/common](fields/common/) | ✅ Infraestructura común (23 tipos, `condition`/`validate`/`defaultValue`, hooks, `access` recursivo) | Layout (`width`), `localized`, `virtual`, `admin.components.*`, `condition` anidada | `pnpm test:fields:option2`, `pnpm test:select`, `pnpm test:admin-field-sidebar` |
+| [fields/common](fields/common/) | ✅ Infraestructura común (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks, `access` recursivo) | Layout (`width`), localización de valores (`localized`), `virtual`, `admin.components.*`, `condition` anidada | `pnpm test:fields:option2`, `pnpm test:select`, `pnpm test:admin-field-sidebar`, `pnpm --filter flexicms-test-suite exec vitest run core/unit/collection-labels.unit.spec.ts` |
 | [fields/text](fields/text/) | ✅ Banco de pruebas | `hasMany`, layout | `pnpm test:oleada:a` |
 | [fields/slug](fields/slug/) | ✅ Nativo (Opción 2); edit respeta flag guardado/defaults y `disableUnique` limpia índices únicos legados | Cobertura E2E de PATCH y colisión `unique` | `pnpm test:fields:option2`, `pnpm test:local-api`, `pnpm test:versions:adapter` |
 | [fields/checkbox](fields/checkbox/) | ✅ | — | `pnpm test:oleada:a` |
@@ -135,6 +136,12 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct y Versions/Drafts/Autosave | i18n, `overrideLock`, `permissions` en `auth`, tipos generados; falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts` |
+
+### i18n
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [i18n](i18n/) | ⚠️ Fases 1–4 completas; labels de Collection/Field por idioma con fallback; F5 parcial: catálogo Admin `en`/`es`/`ca`/`fr`, contexto por isla, selector y preferencia anónima; SSR/typecheck/build verificados | Falta interacción browser y QA visual; no cubre locale de contenido/API | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-i18n-ssr.spec.ts`, `pnpm test:ssr`, `pnpm --filter @flexicms/translations test`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
 
 ### orderable
 
@@ -194,7 +201,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 Estas features bloquean requisitos ya marcados como pendientes en varias specs. No tienen aún un `spec.md` propio:
 
-- **i18n / localización** — desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos, `localesSuffix`, `addLocalesToRequestFromData` con `req.locale` real.
+- **i18n / localización de contenido y APIs** — desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos, `localesSuffix`, `addLocalesToRequestFromData` con `req.locale` real. La propuesta `i18n/` cubre solo traducción de la interfaz Admin y no cierra estos contratos.
 - **Trash** — `deletedAt` (`fields/default-fields`); sin spec/runtime propio todavía.
 - **Jobs queue/worker** — dependencia pendiente para ejecutar `schedulePublish` en `versions/`.
 - **Document locks** — `overrideLock` (Local API L13).
