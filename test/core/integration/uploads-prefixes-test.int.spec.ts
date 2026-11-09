@@ -69,9 +69,9 @@ function keyChecks(): void {
 }
 
 function injectionChecks(): void {
-	const withPrefix = injectUploadFields({ slug: 'media', label: 'Media', upload: { prefix: 'media' }, fields: [] } as Collection);
-	const withComposite = injectUploadFields({ slug: 'media', label: 'Media', upload: { useCompositePrefixes: true }, fields: [] } as Collection);
-	const withoutPrefix = injectUploadFields({ slug: 'media', label: 'Media', upload: { staticDir: 'uploads' }, fields: [] } as Collection);
+	const withPrefix = injectUploadFields({ slug: 'media', labels: { singular: 'Media', plural: 'Media' }, upload: { prefix: 'media' }, fields: [] } as Collection);
+	const withComposite = injectUploadFields({ slug: 'media', labels: { singular: 'Media', plural: 'Media' }, upload: { useCompositePrefixes: true }, fields: [] } as Collection);
+	const withoutPrefix = injectUploadFields({ slug: 'media', labels: { singular: 'Media', plural: 'Media' }, upload: { staticDir: 'uploads' }, fields: [] } as Collection);
 	const names = (collection: Collection) => flattenContainerFields(collection.fields).map((field) => field.name);
 	ok('injectUploadFields: anade la columna prefix con upload.prefix', names(withPrefix).includes('prefix'));
 	ok('injectUploadFields: anade la columna prefix con useCompositePrefixes', names(withComposite).includes('prefix'));
@@ -86,9 +86,9 @@ async function runtimeChecks(root: string): Promise<void> {
 		name: 'prefix-test',
 		db,
 		collections: [
-			{ slug: 'prefixed-media', label: 'Prefixed Media', access: { read: () => true }, upload: { staticDir: localDir, prefix: 'media' }, fields: [] },
-			{ slug: 'nested-media', label: 'Nested Media', access: { read: () => true }, upload: { staticDir: join(root, 'nested'), prefix: 'media/images' }, fields: [] },
-			{ slug: 'sized-media', label: 'Sized Media', access: { read: () => true }, upload: { staticDir: join(root, 'sized'), prefix: 'media', imageSizes: { thumbnail: { width: 4, height: 4 } } }, fields: [] },
+			{ slug: 'prefixed-media', labels: { singular: 'Prefixed Media', plural: 'Prefixed Media' }, access: { read: () => true }, upload: { staticDir: localDir, prefix: 'media' }, fields: [] },
+			{ slug: 'nested-media', labels: { singular: 'Nested Media', plural: 'Nested Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'nested'), prefix: 'media/images' }, fields: [] },
+			{ slug: 'sized-media', labels: { singular: 'Sized Media', plural: 'Sized Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'sized'), prefix: 'media', imageSizes: { thumbnail: { width: 4, height: 4 } } }, fields: [] },
 		],
 	};
 	const flexicms = createFlexicms(config);

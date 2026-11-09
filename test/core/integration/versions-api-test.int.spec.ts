@@ -84,7 +84,7 @@ const config = {
 	collections: [
 		{
 			slug: 'articles',
-			label: 'Articles',
+			labels: { singular: 'Article', plural: 'Articles' },
 			fields: [{ name: 'title', type: 'text' }],
 			versions: true,
 			access: {

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const { t } = getTranslation();
 
 	interface Props {
 		value: number;
@@ -8,7 +10,7 @@
 		label?: string;
 	}
 
-	let { value, options, onchange, label = 'Per Page' }: Props = $props();
+	let { value, options, onchange, label = t('general.perPage') }: Props = $props();
 
 	const panelId = $props.id();
 	let open = $state(false);

@@ -19,7 +19,7 @@ function ok(name: string, condition: boolean, detail = ''): void {
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const fakeConfig = { name: 'test', db: {}, collections: [] } as unknown as FlexiCmsConfig;
-const fakeCollection = { slug: 'thing', label: 'Thing', fields: [] } as unknown as Collection;
+const fakeCollection = { slug: 'thing', labels: { singular: 'Thing', plural: 'Things' }, fields: [] } as unknown as Collection;
 
 async function typesAndRequest(): Promise<void> {
 	console.log('\n[unit] req: flexicms / user / context');

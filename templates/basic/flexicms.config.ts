@@ -7,6 +7,9 @@ import { mongoAdapter, postgresAdapter } from "@flexicms/db";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";
+import { en } from "@flexicms/translations/languages/en";
+import { es } from "@flexicms/translations/languages/es";
+import { ca } from "@flexicms/translations/languages/ca";
 import posts from "./src/collections/posts";
 import users from "./src/collections/users";
 import comments from "./src/collections/comments";
@@ -31,7 +34,13 @@ if (!flexicmsSecret) {
 
 export default defineConfig({
   name: "FlexiCMS",
-  admin: { user: "users" },
+  admin: {
+    user: "users",
+    i18n: {
+      fallbackLanguage: "en",
+      supportedLanguages: { en, es, ca },
+    },
+  },
   secret: flexicmsSecret,
   serverURL: process.env.SERVER_URL,
   db: process.env.FLEXICMS_DB_TYPE === "mongodb"

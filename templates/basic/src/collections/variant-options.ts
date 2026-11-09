@@ -6,7 +6,7 @@ import {
 
 const variantOptions: Collection = {
 	slug: 'variantOptions',
-	label: 'Variant options',
+	labels: { singular: 'Variant option', plural: 'Variant options' },
 	access: { read: () => true },
 	hooks: {
 		beforeValidate: [prepareVariantOption],

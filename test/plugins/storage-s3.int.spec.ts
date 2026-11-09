@@ -174,8 +174,8 @@ async function main(): Promise<void> {
 				name: 'storage-s3-test',
 				db,
 				collections: [
-					{ slug: 's3-media', label: 'S3 Media', access: { read: () => true }, upload: { adapter }, fields: [] },
-					{ slug: 's3-private-media', label: 'S3 Private Media', access: { create: () => true, read: () => false }, upload: { adapter }, fields: [] },
+					{ slug: 's3-media', labels: { singular: 'S3 Media', plural: 'S3 Media' }, access: { read: () => true }, upload: { adapter }, fields: [] },
+					{ slug: 's3-private-media', labels: { singular: 'S3 Private Media', plural: 'S3 Private Media' }, access: { create: () => true, read: () => false }, upload: { adapter }, fields: [] },
 				],
 			};
 			const flexicms = createFlexicms(config);

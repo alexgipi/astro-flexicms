@@ -29,8 +29,8 @@ assert.ok(
 assert.ok(source.includes("if (draftsEnabled) params.set('draft', 'true')"), 'Interactive draft list refreshes request the latest draft snapshot');
 assert.ok(source.includes("import { Toaster, toast } from 'svelte-sonner'"), 'CollectionView uses Sonner for table feedback');
 assert.ok(source.includes('<Toaster position="bottom-right" richColors />'), 'CollectionView mounts its Sonner toaster');
-assert.ok(source.includes("toast.success('Documento eliminado.')"), 'Single deletion reports success through Sonner');
-assert.ok(source.includes('toast.success(deletedCount === 1'), 'Bulk deletion reports successful documents through Sonner');
+assert.ok(source.includes("toast.success(t('notifications.deleted'))"), 'Single deletion reports translated success through Sonner');
+assert.ok(source.includes("t('notifications.deletedCount', { count: deletedCount })"), 'Bulk deletion reports translated successful documents through Sonner');
 assert.ok(!source.includes('admin-collection-ok') && !source.includes('admin-collection-error'), 'CollectionView no longer renders inline status banners');
 assert.equal(formatCollectionCellValue(null, 'Title'), '<No Title>');
 assert.equal(formatCollectionCellValue(undefined, 'Slug'), '<No Slug>');
@@ -46,7 +46,7 @@ compile(perPageSource, { filename: 'PerPageSelect.svelte', generate: 'server' })
 assert.ok(perPageSource.includes("from '@floating-ui/dom'"), 'PerPageSelect uses the project floating-ui dependency');
 assert.ok(perPageSource.includes('computePosition(reference, floating'), 'PerPageSelect positions its panel with floating-ui');
 assert.ok(source.includes('{#if totalPages > 1}'), 'Page navigation only renders when there is more than one page');
-assert.ok(source.includes('{pagingStart}-{pagingEnd} of {totalDocs}'), 'Pagination summary uses the Payload-style X-Y of Z format');
+assert.ok(source.includes("t('general.pageSummary', { start: pagingStart, end: pagingEnd, total: totalDocs })"), 'Pagination summary is localized with the Payload-style X-Y of Z format');
 assert.ok(
   source.includes('<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />'),
   'Pagination renders the per-page selector with shared options',

@@ -108,8 +108,8 @@ const collectionView = readFileSync(
 );
 compile(collectionView, { filename: 'CollectionView.svelte', generate: 'server' });
 assert.ok(
-  collectionView.includes("import { documentNotFoundMessage } from '@flexicms/core/admin/trash';"),
-  'CollectionView compone el aviso con el helper compartido',
+  collectionView.includes("t('admin.documentNotFound', { id: notFoundId, collection: label })"),
+  'CollectionView compone el aviso con el catálogo de Admin',
 );
 assert.ok(
   collectionView.includes('{#if notFoundId !== \'\'}'),
@@ -120,8 +120,8 @@ assert.ok(
   'el aviso es un role=alert encima de la tabla',
 );
 assert.ok(
-  collectionView.includes('{documentNotFoundMessage(notFoundId)}'),
-  'el aviso muestra el mensaje con el ID solicitado',
+  collectionView.includes("{t('admin.documentNotFound', { id: notFoundId, collection: label })}"),
+  'el aviso muestra el mensaje traducido con el ID solicitado',
 );
 assert.ok(
   collectionView.indexOf('admin-collection-alert')
@@ -211,7 +211,7 @@ assert.ok(
   'Empty Trash borra definitivamente todos los trashed (S11)',
 );
 assert.ok(
-  collectionView.includes('Eliminar definitivamente (${selectedIds.length})'),
+  collectionView.includes("t('collections.deletePermanentlySelected', { count: selectedIds.length })"),
   'el bulk delete de la vista Trash es definitivo, no otro soft delete (S11)',
 );
 

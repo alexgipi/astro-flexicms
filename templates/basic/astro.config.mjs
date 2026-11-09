@@ -23,6 +23,9 @@ export default defineConfig({
   security: { checkOrigin: false },
 
   vite: {
+    ssr: {
+      noExternal: ['@flexicms/translations'],
+    },
     plugins: [tailwindcss(), flexicmsImportMapPlugin(process.cwd())],
   },
 });

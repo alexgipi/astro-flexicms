@@ -4,9 +4,19 @@ import { resolveBlocks, globalBlocks } from './blocks';
 import { flattenContainerFields } from '../layout';
 import { isSafeFieldPath, isSafeLinkPrefix } from '../admin/ui-link';
 import { getJoinOrderFieldName } from '../orderable';
+import { getDefaultCollectionLabels } from './labels';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
-	return config.collections.find((c) => c.slug === slug);
+	const collection = config.collections.find((c) => c.slug === slug);
+	if (!collection) return undefined;
+	const defaults = getDefaultCollectionLabels(collection.slug);
+	return {
+		...collection,
+		labels: {
+			singular: collection.labels?.singular ?? defaults.singular,
+			plural: collection.labels?.plural ?? defaults.plural,
+		},
+	};
 }
 
 export function getGlobal(config: FlexiCmsConfig, slug: string): Global | undefined {
@@ -85,6 +95,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	}
 
 	for (const collection of config.collections) {
+		validateCollectionLabels(collection.slug, collection.labels, errors);
 		if (collection.orderable !== undefined && typeof collection.orderable !== 'boolean') {
 			errors.push(`collection '${collection.slug}'.orderable debe ser boolean`);
 		}
@@ -148,6 +159,27 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	validateGlobalBlocks(config, errors);
 
 	return errors;
+}
+
+function isConfiguredLabel(value: unknown): boolean {
+	if (typeof value === 'string') return value.trim() !== '';
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const entries = Object.entries(value as Record<string, unknown>);
+	return entries.length > 0 && entries.every(([language, text]) => language.trim() !== '' && typeof text === 'string' && text.trim() !== '');
+}
+
+function validateCollectionLabels(owner: string, labels: unknown, errors: string[]): void {
+	if (labels === undefined) return;
+	if (typeof labels !== 'object' || labels === null || Array.isArray(labels)) {
+		errors.push(`collection '${owner}'.labels debe ser un objeto con singular/plural`);
+		return;
+	}
+	const labelRecord = labels as Record<string, unknown>;
+	for (const key of ['singular', 'plural'] as const) {
+		if (labelRecord[key] !== undefined && !isConfiguredLabel(labelRecord[key])) {
+			errors.push(`collection '${owner}'.labels.${key} debe ser un string no vacío o un mapa de idioma a string`);
+		}
+	}
 }
 
 const COLLECTION_ACCESS_OPS = ['create', 'read', 'readVersions', 'update', 'delete', 'admin', 'unlock'];
@@ -486,6 +518,10 @@ export function validateFieldConfig(
 	checkRelationExistence = true,
 ): void {
 	const fieldName = (field as { name?: string }).name ?? `<${field.type}>`;
+	const configuredLabel = (field as { label?: unknown }).label;
+	if (configuredLabel !== undefined && !isConfiguredLabel(configuredLabel)) {
+		errors.push(`${owner}.${fieldName}: 'label' debe ser un string no vacío o un mapa de idioma a string`);
+	}
 	if (!IMPLEMENTED_FIELD_TYPES.includes(field.type)) {
 		errors.push(
 			`${owner}.${fieldName}: type '${field.type}' no está implementado todavía (ver specs/fields/common, Fase 8)`,
@@ -736,8 +772,8 @@ export function validateFieldConfig(
 				);
 			}
 		}
-		if (field.type === 'collapsible' && (typeof containerField.label !== 'string' || containerField.label.trim() === '')) {
-			errors.push(`${owner}.collapsible: requiere 'label' (string no vacío)`);
+		if (field.type === 'collapsible' && !isConfiguredLabel(containerField.label)) {
+			errors.push(`${owner}.collapsible: requiere 'label' (string no vacío o mapa de idioma a string)`);
 		}
 		return;
 	}
@@ -756,7 +792,10 @@ export function validateFieldConfig(
 				return;
 			}
 			const tabName = typeof tab.name === 'string' && tab.name.trim() !== '' ? tab.name : undefined;
-			const hasLabel = typeof tab.label === 'string' && tab.label.trim() !== '';
+			const hasLabel = tab.label !== undefined && isConfiguredLabel(tab.label);
+			if (tab.label !== undefined && !isConfiguredLabel(tab.label)) {
+				errors.push(`${tabOwner}: 'label' debe ser un string no vacío o un mapa de idioma a string`);
+			}
 			if (tabName === undefined && !hasLabel) {
 				errors.push(`${tabOwner}: cada tab requiere 'name' o 'label'`);
 			}

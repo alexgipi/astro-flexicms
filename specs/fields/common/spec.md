@@ -1,9 +1,9 @@
 # Spec Fields (Common) — FlexiCMS
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
-- **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
-- **Última actualización:** 2026-10-13
-- **Estado:** infraestructura común implementada (23 tipos en la unión discriminada, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin/field-sidebar/`. Pendientes transversales: layout (`width`), `localized`, `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
+- **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), labels del Admin localizables, contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
+- **Última actualización:** 2026-11-08
+- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin/field-sidebar/`. Pendientes transversales: layout (`width`), `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
 
 ## Contexto
 
@@ -59,7 +59,7 @@ type Field =
 | BD | `unique` | Índice único a nivel de BD. |
 | BD / validación | `required` | Afecta validación (server + cliente) y el esquema de BD. |
 | Campo | `name` | Clave del campo; requerida en todos los data fields. |
-| Admin / cliente | `label` | Default `name`. |
+| Admin / cliente | `label` | String or language-code-to-string map; default `name`. The Admin resolves the active language, configured fallback language, then the field name. |
 | Admin / cliente | `defaultValue` (plano) | Valor por defecto estático; se aplica en `create` (server) y como prefill del form (cliente). |
 | Admin / cliente | `admin` | `description`, `condition`, `readOnly`, `hidden`, `disabled`, `width`, `position`, `style`, `className` + opciones por tipo. |
 | Cliente + server | `validate` | Función serializada a string; se ejecuta en cliente (onChange/submit) y server (create/update). |
@@ -167,8 +167,8 @@ Todas las specs per-field comparten la infraestructura de `common/` y los mismos
 ## Criterios de aceptación (Definition of Done)
 
 - [x] R1: unión discriminada completa (23 tipos) en `types.ts`; adaptadores y helpers actualizados.
-- [x] R2: opciones comunes tipadas en `FieldBase` y `AdminField`; opciones admin por tipo (`TextAdminOptions`/`TextareaAdminOptions`).
-- [x] R3: `sanitizeFields` + `toClientField` + serialización/rehidratación de funciones (`src/lib/flexi/client-field.ts`); wiring en `form-meta.ts` y página global.
+- [x] R2: opciones comunes tipadas en `FieldBase` y `AdminField`; `label` admite strings o mapas por idioma y el Admin aplica idioma/fallback. Opciones admin por tipo (`TextAdminOptions`/`TextareaAdminOptions`). Evidencia: `packages/core/src/flexi/types.ts`, `packages/core/src/flexi/labels.ts`.
+- [x] R3: `sanitizeFields` + `toClientField` conservan labels localizados JSON-serializables junto a serialización/rehidratación de funciones (`packages/core/src/flexi/client-field.ts`); wiring en `form-meta.ts` y Admin. Evidencia adicional: `test/core/unit/collection-labels.unit.spec.ts`.
 - [x] R4: `condition` reactiva en el Admin para campos planos (colección y global). ⚠️ Anidada pendiente del renderizador de `array`/`blocks`/`group`.
 - [x] R5: `validate` cliente + servidor (default por tipo + custom, con `event`). Server = fuente de verdad (`/api/*`).
 - [x] R6: `defaultValue` estático/función en create y en el form.

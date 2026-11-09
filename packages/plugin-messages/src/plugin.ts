@@ -20,7 +20,7 @@ function resolveSlug(candidate: unknown, fallback: string): string {
 function createMessagesCollection(messagesSlug: string, participantsSlug: string): Collection {
 	return {
 		slug: messagesSlug,
-		label: 'Messages',
+		labels: { singular: 'Message', plural: 'Messages' },
 		fields: [
 			{ name: 'sender', type: 'relationship', relationTo: participantsSlug },
 			{ name: 'receiver', type: 'relationship', relationTo: participantsSlug },

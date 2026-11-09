@@ -22,7 +22,7 @@ const syncConfig: StripeSyncConfig = {
 
 function makeConfig(collections: Collection[] = [{
 	slug: 'products',
-	label: 'Products',
+	labels: { singular: 'Product', plural: 'Products' },
 	fields: [
 		{ name: 'name', type: 'text', label: 'Name' },
 		{ name: 'details', type: 'group', label: 'Details', fields: [{ name: 'summary', type: 'textarea' }] },
@@ -95,7 +95,7 @@ async function run(): Promise<void> {
 
 		const conflict = makeConfig([{
 			slug: 'products',
-			label: 'Products',
+			labels: { singular: 'Product', plural: 'Products' },
 			fields: [
 				{ name: 'name', type: 'text' },
 				{ name: 'details', type: 'group', fields: [{ name: 'summary', type: 'textarea' }] },
@@ -335,7 +335,7 @@ async function run(): Promise<void> {
 
 	await test('collection auth sync requiere email mapeado', () => {
 		const authConfig = makeConfig([{
-			slug: 'customers', label: 'Customers', auth: true,
+			slug: 'customers', labels: { singular: 'Customer', plural: 'Customers' }, auth: true,
 			fields: [{ name: 'email', type: 'email' }],
 		}]);
 		assert.throws(() => defineConfig({
@@ -351,7 +351,7 @@ async function run(): Promise<void> {
 	await test('sync entrante de auth crea password aleatoria y desactiva verify email', async () => {
 		const authCollection: Collection = {
 			slug: 'customers',
-			label: 'Customers',
+			labels: { singular: 'Customer', plural: 'Customers' },
 			auth: true,
 			fields: [{ name: 'name', type: 'text' }],
 		};
@@ -403,7 +403,7 @@ async function run(): Promise<void> {
 
 	await test('evento de customer sin email no crea una cuenta auth ni provoca retry', async () => {
 		const authCollection: Collection = {
-			slug: 'customers', label: 'Customers', auth: true,
+			slug: 'customers', labels: { singular: 'Customer', plural: 'Customers' }, auth: true,
 			fields: [{ name: 'email', type: 'email' }, { name: 'name', type: 'text' }],
 		};
 		let creates = 0;

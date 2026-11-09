@@ -160,13 +160,13 @@ async function main(): Promise<void> {
 			name: 'upload-test',
 			db,
 			collections: [
-				{ slug: 'media', label: 'Media', access: { read: () => true }, upload: { staticDir: join(root, 'storage') }, fields: [] },
-				{ slug: 'tracked-media', label: 'Tracked Media', access: { read: () => true }, upload: { adapter: trackingAdapter }, fields: [] },
-				{ slug: 'image-media', label: 'Image Media', access: { read: () => true }, upload: { staticDir: join(root, 'image-storage'), imageSizes: { thumbnail: { width: 10, height: 10 }, card: { width: 20, height: 20 }, cover: { width: 10, height: 10, fit: 'cover' } }, adminThumbnail: 'thumbnail' }, fields: [] },
-				{ slug: 'failing-image-media', label: 'Failing Image Media', access: { read: () => true }, upload: { adapter: trackingAdapter, imageSizes: { thumbnail: { width: 10, height: 10 }, card: { width: 20, height: 20 } } }, fields: [] },
-				{ slug: 'private-media', label: 'Private Media', upload: { staticDir: join(root, 'private') }, access: { read: () => false }, fields: [] },
-				{ slug: 'optional-media', label: 'Optional Media', access: { read: () => true }, upload: { staticDir: join(root, 'optional-storage'), filesRequiredOnCreate: false, hideRemoveFile: true }, fields: [{ name: 'title', type: 'text' }] },
-				{ slug: 'plain', label: 'Plain', fields: [{ name: 'filename', type: 'text' }] },
+				{ slug: 'media', labels: { singular: 'Media', plural: 'Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'storage') }, fields: [] },
+				{ slug: 'tracked-media', labels: { singular: 'Tracked Media', plural: 'Tracked Media' }, access: { read: () => true }, upload: { adapter: trackingAdapter }, fields: [] },
+				{ slug: 'image-media', labels: { singular: 'Image Media', plural: 'Image Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'image-storage'), imageSizes: { thumbnail: { width: 10, height: 10 }, card: { width: 20, height: 20 }, cover: { width: 10, height: 10, fit: 'cover' } }, adminThumbnail: 'thumbnail' }, fields: [] },
+				{ slug: 'failing-image-media', labels: { singular: 'Failing Image Media', plural: 'Failing Image Media' }, access: { read: () => true }, upload: { adapter: trackingAdapter, imageSizes: { thumbnail: { width: 10, height: 10 }, card: { width: 20, height: 20 } } }, fields: [] },
+				{ slug: 'private-media', labels: { singular: 'Private Media', plural: 'Private Media' }, upload: { staticDir: join(root, 'private') }, access: { read: () => false }, fields: [] },
+				{ slug: 'optional-media', labels: { singular: 'Optional Media', plural: 'Optional Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'optional-storage'), filesRequiredOnCreate: false, hideRemoveFile: true }, fields: [{ name: 'title', type: 'text' }] },
+				{ slug: 'plain', labels: { singular: 'Plain', plural: 'Plain' }, fields: [{ name: 'filename', type: 'text' }] },
 			],
 		};
 		const flexicms = createFlexicms(config);

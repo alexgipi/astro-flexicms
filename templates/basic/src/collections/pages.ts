@@ -2,7 +2,7 @@ import type { Collection } from "@flexicms/core/flexi/types";
 
 const pages: Collection = {
   slug: "pages",
-  label: "Pages",
+  labels: { singular: "Page", plural: "Pages" },
   versions: { drafts: { autosave: true } },
   access: {
     read: ({ req }) => req.user

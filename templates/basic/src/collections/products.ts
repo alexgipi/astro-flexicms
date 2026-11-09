@@ -9,7 +9,7 @@ import {
 
 const products: Collection = {
   slug: "products",
-  label: "Products",
+  labels: { singular: "Product", plural: "Products" },
   versions: { drafts: { autosave: true } },
   trash: true,
   orderable: true,

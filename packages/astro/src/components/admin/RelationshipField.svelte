@@ -3,10 +3,16 @@
 	import { sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
+	const translation = getTranslation();
+	const { t } = translation;
 
 	interface Target {
 		slug: string;
-		label: string;
+		label?: ConfiguredLabel;
+		labels?: CollectionLabels;
 		canCreate?: boolean;
 	}
 
@@ -52,6 +58,10 @@
 		openFormDrawer = undefined,
 		oninput,
 	}: Props = $props();
+
+	function targetLabel(target: Target | undefined): string {
+		return resolveConfiguredLabel(target?.labels?.singular ?? target?.label, translation.i18n.language, translation.i18n.fallbackLanguage, target?.slug ?? '');
+	}
 
 	let targets = $state<Target[]>([]);
 	let targetOptionsLoaded = $state(false);
@@ -156,7 +166,7 @@
 		const [item] = next.splice(from, 1);
 		next.splice(to, 0, item);
 		emitRefs(next);
-		reorderAnnouncement = `${selectedTitle(item)} movido a la posición ${to + 1} de ${selected.length}.`;
+		reorderAnnouncement = t('notifications.selectionMoved', { label: selectedTitle(item), position: to + 1, count: selected.length });
 	}
 
 	function onSortableEnd(event: SortableEvent) {
@@ -220,7 +230,7 @@
 		const key = refKey(ref);
 		const title = docTitle(selectedDoc(ref), '', ref.relationTo);
 		if (title.trim()) return title;
-		return hydratingRefs[key] ? 'Cargando…' : ref.id;
+		return hydratingRefs[key] ? t('fields.loading') : ref.id;
 	}
 
 	async function togglePicker() {
@@ -452,7 +462,7 @@
 				{#if selected.length > 0}
 					<ul
 						class="rf-tags"
-						aria-label="Documentos seleccionados"
+						aria-label={t('fields.selectedDocuments')}
 						use:sortableList={{
 							disabled: !hasMany || !sortable || disabled,
 							handle: '.rf-tag',
@@ -463,26 +473,26 @@
 					>
 						{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
 							{@const title = selectedTitle(ref)}
-							{@const collectionLabel = targets.find((item) => item.slug === ref.relationTo)?.label ?? ref.relationTo}
+							{@const collectionLabel = targetLabel(targets.find((item) => item.slug === ref.relationTo)) || ref.relationTo}
 							<li
 								class="rf-tag"
 								class:rf-sortable={hasMany && sortable && !disabled}
 								class:disabled={disabled}
 								tabindex={hasMany && sortable && !disabled ? 0 : undefined}
 								aria-label={title}
-								aria-roledescription={hasMany && sortable ? 'Elemento arrastrable' : undefined}
+								aria-roledescription={hasMany && sortable ? t('fields.dragToReorder') : undefined}
 								onkeydown={(event) => onTagKeydown(event, index)}
 							>
 								{#if hasMany && sortable}
-									<span class="rf-sort-handle" aria-hidden="true" title="Arrastrar para reordenar">⠿</span>
+									<span class="rf-sort-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
 								{/if}
 								<span class="rf-tag-title" title={polymorphic ? `${title} · ${collectionLabel}` : title}>{title}</span>
 					<button
 						type="button"
 						class="rf-icon-button"
 						disabled={disabled || !openFormDrawer || !canEdit(ref)}
-						aria-label={`Editar ${title}`}
-						title="Editar documento"
+						aria-label={`${t('fields.editDocument')}: ${title}`}
+						title={t('fields.editDocument')}
 						onclick={(event) => openEdit(ref, event, index)}
 					>
 						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2 13.8 5.2M2.5 13.5l2.7-.5 7.7-7.7a1.4 1.4 0 0 0-2-2l-7.7 7.7-.7 2.5Z"/><path d="M8.5 13.5h5"/></svg>
@@ -491,8 +501,8 @@
 									type="button"
 									class="rf-icon-button rf-remove"
 									disabled={disabled}
-									aria-label={`Quitar ${title}`}
-									title="Quitar documento"
+									aria-label={`${t('fields.removeDocument')}: ${title}`}
+									title={t('fields.removeDocument')}
 									onclick={() => remove(index)}
 								>×</button>
 							</li>
@@ -504,20 +514,20 @@
 					class="rf-input-trigger"
 					disabled={disabled}
 					tabindex={-1}
-					aria-label="Buscar o seleccionar un documento relacionado"
+					aria-label={t('fields.searchOrSelectRelated')}
 					aria-haspopup="listbox"
 					aria-expanded={dropdownOpen}
 					aria-controls={pickerId}
 					onclick={togglePicker}
-				>{selected.length === 0 ? 'Seleccionar documento…' : ''}</button>
+				>{selected.length === 0 ? t('fields.selectDocument') : ''}</button>
 				{#if selected.length > 0}
-					<button type="button" class="rf-icon-button rf-clear" disabled={disabled} aria-label="Limpiar selección" title="Limpiar selección" onclick={() => emitRefs([])}>×</button>
+					<button type="button" class="rf-icon-button rf-clear" disabled={disabled} aria-label={t('general.clear')} title={t('general.clear')} onclick={() => emitRefs([])}>×</button>
 				{/if}
 				<button
 					type="button"
 					class="rf-icon-button rf-caret"
 					disabled={disabled}
-					aria-label={dropdownOpen ? 'Cerrar selector' : 'Abrir selector'}
+					aria-label={dropdownOpen ? t('fields.closeSelector') : t('fields.openSelector')}
 					aria-haspopup="listbox"
 					aria-expanded={dropdownOpen}
 					aria-controls={pickerId}
@@ -529,31 +539,31 @@
 			{#if dropdownOpen}
 				<div class="rf-dropdown" id={pickerId}>
 					{#if polymorphic && targets.length > 1}
-						<label class="rf-target-label">Colección
+						<label class="rf-target-label">{t('fields.collection')}
 							<select class="rf-target" bind:value={activeTarget}>
-								{#each targets as item (item.slug)}<option value={item.slug}>{item.label}</option>{/each}
+								{#each targets as item (item.slug)}<option value={item.slug}>{targetLabel(item)}</option>{/each}
 							</select>
 						</label>
 					{/if}
 					<label class="rf-search-label">
-						<span class="sr-only">Buscar documentos</span>
-						<input bind:this={searchElement} type="search" bind:value={search} placeholder="Buscar…" />
+						<span class="sr-only">{t('fields.searchDocuments')}</span>
+						<input bind:this={searchElement} type="search" bind:value={search} placeholder={t('general.search')} />
 					</label>
 					{#if error}
 						<p class="rf-error" role="alert">{error}</p>
 					{:else if loading}
-						<p class="rf-muted">Cargando…</p>
+						<p class="rf-muted">{t('fields.loading')}</p>
 					{:else if availableDocs.length === 0}
-						<p class="rf-muted">{docs.length > 0 ? 'No hay más documentos disponibles.' : 'No se encontraron documentos.'}</p>
+						<p class="rf-muted">{docs.length > 0 ? t('fields.noMoreDocuments') : t('fields.noDocumentsFound')}</p>
 					{:else}
-						<ul class="rf-options" role="listbox" aria-label="Documentos disponibles">
+						<ul class="rf-options" role="listbox" aria-label={t('fields.availableDocuments')}>
 							{#each availableDocs as doc (String(doc.id))}
 								{@const docId = idFrom(doc.id) ?? ''}
 								{@const title = docTitle(doc, docId, target)}
 								<li role="presentation">
 									<button type="button" role="option" aria-selected="false" onclick={() => selectDoc(doc)}>
 										<span>{title}</span>
-										{#if polymorphic}<small>{targets.find((item) => item.slug === target)?.label ?? target}</small>{/if}
+									{#if polymorphic}<small>{targetLabel(targets.find((item) => item.slug === target)) || target}</small>{/if}
 									</button>
 								</li>
 							{/each}
@@ -563,7 +573,7 @@
 			{/if}
 		</div>
 		{#if target && targets.find((item) => item.slug === target)?.canCreate}
-			<button type="button" class="rf-create" disabled={disabled || !openFormDrawer} onclick={openCreate} aria-label={`Crear documento en ${targets.find((item) => item.slug === target)?.label ?? target}`} title="Crear documento relacionado">+</button>
+							<button type="button" class="rf-create" disabled={disabled || !openFormDrawer} onclick={openCreate} aria-label={`${t('fields.createRelatedDocument')}: ${targetLabel(targets.find((item) => item.slug === target)) || target}`} title={t('fields.createRelatedDocument')}>+</button>
 		{/if}
 	</div>
 	{#if error && !dropdownOpen}<p class="rf-error" role="alert">{error}</p>{/if}

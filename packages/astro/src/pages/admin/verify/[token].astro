@@ -2,22 +2,26 @@
 import AuthLayout from '../../../layouts/AuthLayout.astro';
 import VerifyPanel from '../../../components/admin/VerifyPanel.svelte';
 import { getAdminUserCollection } from "@flexicms/core/collections";
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../../i18n";
 
 const adminCollection = getAdminUserCollection();
+const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const token = Astro.params.token ?? "";
 const canVerify = Boolean(adminCollection && token);
 ---
 
-<AuthLayout title="Verificar email">
+<AuthLayout titleKey="auth.verifyEmailTitle">
 	{canVerify ? (
-		<VerifyPanel client:load collection={adminCollection!.slug} token={token} />
+		<VerifyPanel client:load collection={adminCollection!.slug} token={token} i18n={adminI18nClientConfig} />
 	) : (
 		<Fragment>
-			<p class="admin-auth-error" role="alert">
-				El enlace de verificación no es válido.
+			<p class="admin-auth-error" role="alert" {...getAdminI18nTextAttributes("admin.invalidVerificationLink")}>
+				{t("admin.invalidVerificationLink")}
 			</p>
 			<p class="admin-auth-link">
-				<a href="/admin/login">Volver a iniciar sesión</a>
+				<a href="/admin/login" {...getAdminI18nTextAttributes("admin.backToLogin")}>{t("admin.backToLogin")}</a>
 			</p>
 		</Fragment>
 	)}

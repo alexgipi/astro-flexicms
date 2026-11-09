@@ -17,7 +17,7 @@ function ok(name: string, condition: boolean, detail = ''): void {
 const fakeConfig = { name: 'test', db: {}, collections: [], hooks: {} } as unknown as FlexiCmsConfig;
 
 const cols = (hooks: Record<string, unknown> = {}) =>
-	({ slug: 'posts', label: 'Posts', fields: [], hooks, auth: false }) as unknown as Collection;
+	({ slug: 'posts', labels: { singular: 'Post', plural: 'Posts' }, fields: [], hooks, auth: false }) as unknown as Collection;
 
 async function phaseArgs(): Promise<void> {
 	console.log('\n[unit] collectionHookArgs: campos por fase');

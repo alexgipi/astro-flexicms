@@ -6,7 +6,7 @@ export const fieldsTestConfig: FlexiCmsConfig = {
 	collections: [
 		{
 			slug: 'pages',
-			label: 'Pages',
+			labels: { singular: 'Page', plural: 'Pages' },
 			fields: [
 				{ name: 'title', type: 'text', label: 'Title', required: true },
 				{ name: 'slug', type: 'text', label: 'Slug', unique: true },

@@ -1,0 +1,59 @@
+import type { CollectionLabels, ConfiguredLabel } from './types';
+
+/** Resolves a configured label without tying Core to the Admin translation runtime. */
+export function resolveConfiguredLabel(
+	label: ConfiguredLabel | undefined,
+	language: string,
+	fallbackLanguage: string,
+	fallback: string,
+): string {
+	if (typeof label === 'string') return label;
+	if (!label || typeof label !== 'object') return fallback;
+	return label[language] ?? label[fallbackLanguage] ?? fallback;
+}
+
+function humanizeSlug(slug: string): string {
+	return slug
+		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+		.replace(/[-_]+/g, ' ')
+		.replace(/\b\w/g, (character) => character.toUpperCase())
+		.trim();
+}
+
+function generatedPlural(singular: string): string {
+	if (/[^aeiou]y$/i.test(singular)) return `${singular.slice(0, -1)}ies`;
+	if (/(s|x|z|ch|sh)$/i.test(singular)) return `${singular}es`;
+	return `${singular}s`;
+}
+
+function generatedSingular(plural: string): string {
+	if (/^(media|news|series|species)$/i.test(plural)) return plural;
+	if (/ies$/i.test(plural)) return `${plural.slice(0, -3)}y`;
+	if (/(sses|shes|ches|xes|zes)$/i.test(plural)) return plural.slice(0, -2);
+	if (/s$/i.test(plural) && !/(ss|us|is)$/i.test(plural)) return plural.slice(0, -1);
+	return plural;
+}
+
+export function getDefaultCollectionLabels(slug: string): { singular: string; plural: string } {
+	const plural = humanizeSlug(slug);
+	const singular = generatedSingular(plural);
+	const invariant = /^(media|news|series|species)$/i.test(singular);
+	return { singular, plural: singular === plural && !invariant ? generatedPlural(singular) : plural };
+}
+
+/**
+ * Returns localized labels for Admin contexts. Missing configured values are
+ * generated from the collection slug, with the fallback language taking priority.
+ */
+export function resolveCollectionLabels(
+	slug: string,
+	labels: CollectionLabels | undefined,
+	language: string,
+	fallbackLanguage: string,
+): { singular: string; plural: string } {
+	const defaults = getDefaultCollectionLabels(slug);
+	return {
+		singular: resolveConfiguredLabel(labels?.singular, language, fallbackLanguage, defaults.singular),
+		plural: resolveConfiguredLabel(labels?.plural, language, fallbackLanguage, defaults.plural),
+	};
+}

@@ -2,7 +2,10 @@
 	import type { FormFieldMeta, FormTabsMeta } from '@flexicms/core/admin/form-meta';
 	import { evalFieldCondition } from '@flexicms/core/admin/field-form';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	const translation = getTranslation();
 
 	interface Props {
 		field: FormFieldMeta;
@@ -94,12 +97,12 @@
 				aria-selected={active === i}
 				onclick={() => (active = i)}
 			>
-				{tab.label}
+				{resolveConfiguredLabel(tab.label, translation.i18n.language, translation.i18n.fallbackLanguage, tab.name ?? '')}
 			</button>
 		{/each}
 	</div>
 	<div class="tf-panels">
-		{#each visibleTabs as tab, i (tab.name || tab.label)}
+		{#each visibleTabs as tab, i (tab.name || `tab-${i}`)}
 			<div class="tf-panel" class:tf-panel-active={active === i} hidden={active !== i} role="tabpanel">
 				{#if tab.description}<p class="tf-desc">{tab.description}</p>{/if}
 				{#each tab.fields ?? [] as nested, j (nested.name || `tf-${i}-${j}`)}

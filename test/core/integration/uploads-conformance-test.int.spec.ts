@@ -55,10 +55,10 @@ async function main(): Promise<void> {
 			name: 'conformance-test',
 			db,
 			collections: [
-				{ slug: 'local-media', label: 'Local Media', access: { read: () => true }, upload: { staticDir: join(root, 'local'), prefix: 'bucket' }, fields: [] },
-				{ slug: 'composite-media', label: 'Composite Media', access: { read: () => true }, upload: { staticDir: join(root, 'composite'), prefix: 'tenant-a', useCompositePrefixes: true }, fields: [] },
-				{ slug: 'adapter-media', label: 'Adapter Media', access: { read: () => true }, upload: { adapter, prefix: 'bucket' }, fields: [] },
-				{ slug: 'plain-adapter-media', label: 'Plain Adapter Media', access: { read: () => true }, upload: { adapter }, fields: [] },
+				{ slug: 'local-media', labels: { singular: 'Local Media', plural: 'Local Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'local'), prefix: 'bucket' }, fields: [] },
+				{ slug: 'composite-media', labels: { singular: 'Composite Media', plural: 'Composite Media' }, access: { read: () => true }, upload: { staticDir: join(root, 'composite'), prefix: 'tenant-a', useCompositePrefixes: true }, fields: [] },
+				{ slug: 'adapter-media', labels: { singular: 'Adapter Media', plural: 'Adapter Media' }, access: { read: () => true }, upload: { adapter, prefix: 'bucket' }, fields: [] },
+				{ slug: 'plain-adapter-media', labels: { singular: 'Plain Adapter Media', plural: 'Plain Adapter Media' }, access: { read: () => true }, upload: { adapter }, fields: [] },
 			],
 		};
 		const flexicms = createFlexicms(config);

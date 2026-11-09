@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, setContext } from 'svelte';
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
 	import { Toaster, toast } from 'svelte-sonner';
 	import {
 		collectErrors,
@@ -19,6 +21,7 @@
 	import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '@flexicms/core/versions/admin-state';
 
 	let {
+		i18n,
 		slug,
 		label,
 		fields = [],
@@ -42,7 +45,10 @@
 		autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
 		revertVersionId?: string | null;
 		canUpdate?: boolean;
+		i18n: AdminI18nClientConfig;
 	} = $props();
+	const translation = provideTranslation(i18n);
+	const { t } = translation;
 
 	setContext('flexicms:ownerGlobal', () => slug);
 	let relatedDrawer = $state<FormDrawerOpenRequest | null>(null);
@@ -165,7 +171,7 @@
 			});
 			fieldErrors = nextErrors;
 			if (Object.keys(nextErrors).length > 0) {
-				error = 'Corrige los errores marcados en el formulario.';
+				error = t('validation.correctFormErrors');
 				return;
 			}
 		}
@@ -230,7 +236,7 @@
 				lastFailedAutosaveFingerprint = '';
 				autosaveStatus = 'saved';
 			}
-			message = saveAction === 'autosave' ? '' : saveAction === 'draft' ? 'Borrador guardado' : 'Guardado';
+			message = saveAction === 'autosave' ? '' : saveAction === 'draft' ? t('notifications.draftSaved') : t('notifications.saved');
 			error = '';
 			if (saveAction !== 'autosave') toast.success(message);
 		} catch (e) {
@@ -246,14 +252,14 @@
 	}
 
 	async function revertToPublished() {
-		if (!revertVersionId || !confirm('¿Descartar el borrador activo y volver a la publicación vigente?')) return;
+		if (!revertVersionId || !confirm(t('form.revertConfirm'))) return;
 		try {
 			const response = await fetch(`/api/globals/${encodeURIComponent(slug)}/versions/${encodeURIComponent(revertVersionId)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 			});
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			toast.success('Se revirtió a la versión publicada');
+			toast.success(t('notifications.revertedToPublished'));
 			window.location.reload();
 		} catch (e) {
 			const message = e instanceof Error ? e.message : String(e);
@@ -294,9 +300,9 @@
 	<Toaster position="bottom-right" richColors />
 	<h1 class="admin-global-title">{label}</h1>
 	<div class="admin-global-actions" aria-live="polite">
-		<span>Status: {adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId))}</span>
-		{#if autosaveOptions.enabled}<span>{autosaveStatus === 'saving' ? 'Guardando…' : autosaveStatus === 'error' ? 'Error al guardar' : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString()}` : 'Pendiente'}</span>{/if}
-		{#if versionsHref}<a href={versionsHref}>Versions ({currentVersionsCount})</a>{/if}
+		<span>{t('form.status')} {adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId)) === 'Draft' ? t('form.statusDraft') : adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId)) === 'Changed' ? t('form.statusChanged') : t('form.statusPublished')}</span>
+		{#if autosaveOptions.enabled}<span>{autosaveStatus === 'saving' ? t('form.saving') : autosaveStatus === 'error' ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>{/if}
+		{#if versionsHref}<a href={versionsHref}>{t('form.versions', { count: currentVersionsCount })}</a>{/if}
 	</div>
 
 	<form
@@ -328,14 +334,14 @@
 			{/if}
 		{/each}
 		<div class="admin-global-actions__buttons">
-			{#if draftsEnabled && (!autosaveOptions.enabled || autosaveOptions.showSaveDraftButton)}<button type="button" onclick={() => save('draft')} disabled={!canUpdate || activeSave}>Save as draft</button>{/if}
-			{#if draftsEnabled && doc._status === 'published'}<button type="button" onclick={() => save('unpublish')} disabled={!canUpdate || activeSave}>Unpublish</button>{/if}
-			{#if doc._status === 'draft' && revertVersionId}<button type="button" onclick={revertToPublished} disabled={!canUpdate || activeSave}>Revert to published</button>{/if}
-			<button type="submit" disabled={!canUpdate || activeSave || publishUnchanged}>{draftsEnabled ? 'Publish' : 'Guardar'}</button>
+			{#if draftsEnabled && (!autosaveOptions.enabled || autosaveOptions.showSaveDraftButton)}<button type="button" onclick={() => save('draft')} disabled={!canUpdate || activeSave}>{t('form.saveAsDraft')}</button>{/if}
+			{#if draftsEnabled && doc._status === 'published'}<button type="button" onclick={() => save('unpublish')} disabled={!canUpdate || activeSave}>{t('form.unpublish')}</button>{/if}
+			{#if doc._status === 'draft' && revertVersionId}<button type="button" onclick={revertToPublished} disabled={!canUpdate || activeSave}>{t('form.revertToPublished')}</button>{/if}
+			<button type="submit" disabled={!canUpdate || activeSave || publishUnchanged}>{draftsEnabled ? t('form.publish') : t('general.save')}</button>
 		</div>
 	</form>
 
-	{#if error}<p class="admin-global-error">Error: {error}</p>{/if}
+	{#if error}<p class="admin-global-error">{error}</p>{/if}
 	{#if message}<p class="admin-global-ok">{message}</p>{/if}
 	{#if relatedDrawer}<FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />{/if}
 </section>

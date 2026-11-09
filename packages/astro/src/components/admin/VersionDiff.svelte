@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
 	import { toast } from 'svelte-sonner';
 	import {
 		MISSING,
@@ -31,6 +33,7 @@
 	};
 
 	let {
+		i18n,
 		versions,
 		selectedId,
 		initialAgainstId,
@@ -54,7 +57,10 @@
 		restoreURL: string;
 		backURL: string;
 		canRestore?: boolean;
+		i18n: AdminI18nClientConfig;
 	} = $props();
+	const translation = provideTranslation(i18n);
+	const { t } = translation;
 
 	let againstId = $state(initialAgainstId);
 	let modifiedOnly = $state(true);
@@ -116,30 +122,43 @@
 		return modifiedOnly ? modifiedOnlyRows(lineDiff.rows) : lineDiff.rows;
 	});
 
+	function translateVersionLabel(label: string): string {
+		switch (label) {
+			case 'Currently Published': return t('version.currentlyPublished');
+			case 'Previously Published': return t('version.previouslyPublished');
+			case 'Current Draft': return t('version.currentDraft');
+			case 'Draft': return t('version.draft');
+			case 'Autosave': return t('version.autosave');
+			default: return t('version.previousVersion');
+		}
+	}
+
 	function statusLabelsFor(version: VersionItem): string[] {
-		return adminVersionStatusLabels(statusRecord(version), currentDraftId, currentlyPublishedId);
+		return adminVersionStatusLabels(statusRecord(version), currentDraftId, currentlyPublishedId).map(translateVersionLabel);
 	}
 
 	function choiceLabels(version: VersionItem, roles: string[] = []): string[] {
-		return [...roles, ...statusLabelsFor(version).filter((label) => !roles.includes(label))];
+		const translatedRoles = roles.map(translateVersionLabel);
+		return [...translatedRoles, ...statusLabelsFor(version).filter((label) => !translatedRoles.includes(label))];
 	}
 
 	function badgeClass(label: string): string {
 		switch (label) {
-			case 'Currently Published': return 'badge--currently-published';
-			case 'Previously Published': return 'badge--previously-published';
-			case 'Current Draft': return 'badge--current-draft';
-			case 'Autosave': return 'badge--autosave';
-			case 'Previous Version': return 'badge--previous-version';
+			case t('version.currentlyPublished'): return 'badge--currently-published';
+			case t('version.previouslyPublished'): return 'badge--previously-published';
+			case t('version.currentDraft'): return 'badge--current-draft';
+			case t('version.draft'): return 'badge--draft';
+			case t('version.autosave'): return 'badge--autosave';
+			case t('version.previousVersion'): return 'badge--previous-version';
 			default: return 'badge--draft';
 		}
 	}
 
 	function formatVersionDate(version: VersionItem): string {
 		const value = version.updatedAt ?? version.createdAt;
-		if (value === undefined) return 'Fecha desconocida';
+		if (value === undefined) return t('version.unknownDate');
 		const date = new Date(value);
-		return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+		return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(translation.i18n.language);
 	}
 
 	function selectComparison(id: string) {
@@ -157,7 +176,7 @@
 
 	async function restoreSelected() {
 		if (!selected || restoring || !canRestore) return;
-		if (!confirm('¿Restaurar esta versión? Se conservará el historial existente.')) return;
+		if (!confirm(t('version.confirmRestore'))) return;
 		restoring = true;
 		errorMessage = '';
 		try {
@@ -170,7 +189,7 @@
 				const message = body?.errors?.[0]?.message ?? body?.error ?? `HTTP ${response.status}`;
 				throw new Error(String(message));
 			}
-			toast.success('Versión restaurada');
+			toast.success(t('version.restored'));
 			window.location.assign(backURL);
 		} catch (error) {
 			errorMessage = error instanceof Error ? error.message : String(error);
@@ -185,19 +204,19 @@
 <section class="version-diff" aria-labelledby="version-diff-title">
 	<header class="version-diff__record-header gutter--left gutter--right">
 		<h1>{recordTitle}</h1>
-		<nav aria-label="Document actions">
-			<a href={editURL}>Edit</a>
+		<nav aria-label={t('general.actions')}>
+			<a href={editURL}>{t('version.edit')}</a>
 			<a class="active" href={versionsURL} aria-current="page">
-				Versions <span>{versionsCount}</span>
+				{t('version.versions')} <span>{versionsCount}</span>
 			</a>
 		</nav>
 	</header>
 	<div class="version-diff__content">
 		<header class="version-diff__titlebar gutter--left gutter--right">
-			<h2 id="version-diff-title">Compare Versions</h2>
+			<h2 id="version-diff-title">{t('version.compare')}</h2>
 			<label class="version-diff__checkbox">
 				<input type="checkbox" bind:checked={modifiedOnly} />
-				Modified only
+				{t('version.modifiedOnly')}
 			</label>
 		</header>
 
@@ -205,11 +224,11 @@
 			<p class="version-diff__error" role="alert">{errorMessage}</p>
 		{/if}
 
-		<div class="version-diff__comparison-grid" aria-label="JSON version comparison">
-			<section class="version-diff__side-header version-diff__side-header--compare" aria-label="Comparing against">
-				<h2>Comparing against</h2>
+		<div class="version-diff__comparison-grid" aria-label={t('version.compare')}>
+			<section class="version-diff__side-header version-diff__side-header--compare" aria-label={t('version.comparingAgainst')}>
+				<h2>{t('version.comparingAgainst')}</h2>
 				<details class="version-diff__menu" bind:this={comparisonMenu}>
-					<summary aria-label="Elegir versión de comparación">
+					<summary aria-label={t('version.chooseComparison')}>
 						{#if selectedComparison}
 							<span class="version-diff__badges">
 								{#each choiceLabels(selectedComparison, quickChoices.find((choice) => choice.version.id === selectedComparison.id)?.roles ?? []) as label (label)}
@@ -218,12 +237,12 @@
 							</span>
 							<span class="version-diff__choice-meta">{formatVersionDate(selectedComparison)}</span>
 						{:else}
-							Seleccionar versión
+							{t('version.chooseComparison')}
 						{/if}
 					</summary>
 					<div class="version-diff__menu-panel">
 						{#if quickChoices.length > 0}
-							<p class="version-diff__menu-heading">Comparaciones recomendadas</p>
+							<p class="version-diff__menu-heading">{t('version.recommendedComparisons')}</p>
 							{#each quickChoices as choice (choice.version.id)}
 								<button
 									type="button"
@@ -248,10 +267,10 @@
 								aria-expanded={showMoreVersions}
 								onclick={() => (showMoreVersions = !showMoreVersions)}
 							>
-								{showMoreVersions ? 'Ocultar versiones adicionales' : `Más versiones (${moreChoices.length})…`}
+								{showMoreVersions ? t('version.hideMore') : t('version.moreVersions', { count: moreChoices.length })}
 							</button>
 							{#if showMoreVersions}
-								<p class="version-diff__menu-heading">Historial completo</p>
+								<p class="version-diff__menu-heading">{t('version.fullHistory')}</p>
 								{#each moreChoices as version (version.id)}
 									<button
 										type="button"
@@ -273,8 +292,8 @@
 					</div>
 				</details>
 			</section>
-			<section class="version-diff__side-header version-diff__side-header--current" aria-label="Currently viewing">
-				<h2>Currently viewing</h2>
+			<section class="version-diff__side-header version-diff__side-header--current" aria-label={t('version.currentlyViewing')}>
+				<h2>{t('version.currentlyViewing')}</h2>
 				<div class="version-diff__current-summary">
 					{#if selected}
 						<span class="version-diff__badges">
@@ -286,12 +305,12 @@
 					{/if}
 					{#if canRestore}
 						<button class="version-diff__restore" type="button" onclick={restoreSelected} disabled={restoring}>
-							{restoring ? 'Restoring…' : 'Restore this version'}
+							{restoring ? t('version.restoring') : t('version.restoreThisVersion')}
 						</button>
 					{/if}
 				</div>
 			</section>
-			<section class="version-diff__panel version-diff__panel--compare" aria-label="Comparing against JSON">
+			<section class="version-diff__panel version-diff__panel--compare" aria-label={`${t('version.comparingAgainst')} JSON`}>
 				<h3>JSON</h3>
 				<div class="version-diff__code" bind:this={beforePane} onscroll={() => scrollSync(beforePane, afterPane)}>
 					{#each rows as row (row.id)}
@@ -302,7 +321,7 @@
 					{/each}
 				</div>
 			</section>
-			<section class="version-diff__panel version-diff__panel--current" aria-label="Currently viewing JSON">
+			<section class="version-diff__panel version-diff__panel--current" aria-label={`${t('version.currentlyViewing')} JSON`}>
 				<h3>JSON</h3>
 				<div class="version-diff__code" bind:this={afterPane} onscroll={() => scrollSync(afterPane, beforePane)}>
 					{#each rows as row (row.id)}

@@ -1,12 +1,19 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import Dashboard from '../../components/admin/Dashboard.svelte';
+import { getAdminI18nClientConfig, LANGUAGE_KEY } from '../../i18n';
 const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 ---
 
-<AdminLayout title="Dashboard" breadcrumbs={[{ label: "Dashboard" }]}>
+<AdminLayout
+	titleKey="navigation.dashboard"
+	breadcrumbs={[{ label: "Dashboard", translationKey: "navigation.dashboard" }]}
+>
 	<Dashboard
-		collections={flexicmsConfig.collections.map((c) => ({ slug: c.slug, label: c.label }))}
+		client:load
+		collections={flexicmsConfig.collections.map((c) => ({ slug: c.slug, labels: c.labels }))}
 		globals={(flexicmsConfig.globals ?? []).map((g) => ({ slug: g.slug, label: g.label }))}
+		i18n={adminI18nClientConfig}
 	/>
 </AdminLayout>

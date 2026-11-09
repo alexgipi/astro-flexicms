@@ -5,8 +5,12 @@
 	import type { SerializedFieldFunction } from '@flexicms/core/flexi/field-functions';
 	import type { FormFieldMeta, FormBlocksMeta } from '@flexicms/core/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const translation = getTranslation();
+	const { t } = translation;
 
 	interface Props {
 		field: FormFieldMeta;
@@ -42,8 +46,8 @@
 		onvalidate,
 	}: Props = $props();
 
-	const plural = $derived(field.labels?.plural ?? field.label ?? 'bloques');
-	const addLabel = $derived(`Añadir ${plural.toLowerCase()}`);
+	const plural = $derived(resolveConfiguredLabel(field.labels?.plural ?? field.label, translation.i18n.language, translation.i18n.fallbackLanguage, 'bloques'));
+	const addLabel = $derived(t('fields.addRow', { label: plural.toLowerCase() }));
 	const minRows = $derived(field.minRows ?? 0);
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);
@@ -193,21 +197,21 @@
 				<button
 					type="button"
 					class="be-toggle"
-					aria-label={isCollapsed(row) ? 'Expandir' : 'Colapsar'}
+					aria-label={isCollapsed(row) ? t('fields.expand') : t('fields.collapse')}
 					onclick={() => toggle(i)}
 				>
 					{isCollapsed(row) ? '▸' : '▾'}
 				</button>
 				{#if sortable}
-					<button type="button" class="be-drag-handle" disabled={disabled} aria-label="Arrastrar bloque" title="Arrastrar para reordenar">⠿</button>
+					<button type="button" class="be-drag-handle" disabled={disabled} aria-label={t('fields.dragBlock')} title={t('fields.dragToReorder')}>⠿</button>
 				{/if}
-				<span class="be-title">{block?.label ?? String(row.blockType ?? 'bloque')}</span>
+				<span class="be-title">{block ? resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug) : String(row.blockType ?? 'bloque')}</span>
 				{#if block && !block.disableBlockName}
 					<input
 						class="be-name"
 						type="text"
 						value={String(row.blockName ?? '')}
-						placeholder="Nombre del bloque"
+						placeholder={t('fields.blockName')}
 						disabled={disabled}
 						oninput={(e) => handleRowInput(i, 'blockName', (e.currentTarget as HTMLInputElement).value)}
 					/>
@@ -218,28 +222,28 @@
 							type="button"
 							class="be-btn"
 							disabled={i === 0}
-							aria-label="Subir"
+							aria-label={t('fields.moveUp')}
 							onclick={() => moveBlock(i, -1)}
 						>↑</button>
 						<button
 							type="button"
 							class="be-btn"
 							disabled={i === rows.length - 1}
-							aria-label="Bajar"
+							aria-label={t('fields.moveDown')}
 							onclick={() => moveBlock(i, 1)}
 						>↓</button>
 					{/if}
 					<button
 						type="button"
 						class="be-btn"
-						aria-label="Duplicar"
+						aria-label={t('fields.duplicate')}
 						onclick={() => duplicateBlock(i)}
 					>⧉</button>
 					<button
 						type="button"
 						class="be-btn be-btn-danger"
 						disabled={rows.length <= minRows}
-						aria-label="Eliminar"
+						aria-label={t('fields.delete')}
 						onclick={() => removeBlock(i)}
 					>✕</button>
 				</span>
@@ -282,10 +286,10 @@
 				{addLabel}
 			</button>
 			{#if minRows > 0}
-				<span class="be-hint">mínimo {minRows}</span>
+				<span class="be-hint">{t('fields.minimum', { count: minRows })}</span>
 			{/if}
 			{#if maxRows !== undefined}
-				<span class="be-hint">máximo {maxRows}</span>
+				<span class="be-hint">{t('fields.maximum', { count: maxRows })}</span>
 			{/if}
 		</div>
 		{#if drawerOpen && addable.length > 0}
@@ -297,7 +301,7 @@
 								type="button"
 								class="be-item"
 								onclick={() => addBlock(block.slug)}
-							>{block.label}</button>
+							>{resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug)}</button>
 						{/each}
 					{:else}
 						<div class="be-group">
@@ -307,7 +311,7 @@
 									type="button"
 									class="be-item"
 									onclick={() => addBlock(block.slug)}
-								>{block.label}</button>
+								>{resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug)}</button>
 							{/each}
 						</div>
 					{/if}

@@ -1,7 +1,10 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	const translation = getTranslation();
 
 	interface Props {
 		field: FormFieldMeta;
@@ -43,7 +46,7 @@
 </script>
 
 <details class="cf" class:cf-disabled={disabled} open={open} ontoggle={(e) => (open = (e.currentTarget as HTMLDetailsElement).open)}>
-	<summary class="cf-summary">{field.label}</summary>
+	<summary class="cf-summary">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</summary>
 	<div class="cf-body">
 		{#each field.fields ?? [] as nested, i (nested.name || `cf-${i}`)}
 			{#if isFieldRenderable(nested, mode)}

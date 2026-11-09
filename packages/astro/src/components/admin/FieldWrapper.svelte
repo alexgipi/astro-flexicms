@@ -1,6 +1,11 @@
 <script lang="ts">
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
+	const translation = getTranslation();
+	const { t } = translation;
 	interface Props {
-		label: string;
+		label: ConfiguredLabel;
 		required?: boolean;
 		readOnlyHint?: boolean;
 		uniqueHint?: boolean;
@@ -24,6 +29,7 @@
 		htmlFor = undefined,
 		hideLabel = false,
 	}: Props = $props();
+	const visibleLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, ''));
 </script>
 
 <div class="fw">
@@ -32,25 +38,25 @@
 			<slot />
 			{#if !hideLabel}
 				<label class="fw-label" for={htmlFor}>
-					{label}
+					{visibleLabel}
 					{#if required}<span class="fw-required">*</span>{/if}
-					{#if readOnlyHint}<span class="fw-hint">solo lectura</span>{/if}
+					{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
 				</label>
 			{/if}
 		</div>
 	{:else}
 		{#if !hideLabel}
 			<label class="fw-label" for={htmlFor}>
-				{label}
+				{visibleLabel}
 				{#if required}<span class="fw-required">*</span>{/if}
-				{#if readOnlyHint}<span class="fw-hint">solo lectura</span>{/if}
+				{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
 			</label>
 		{/if}
 	{/if}
 	{#if description}<span class="fw-description">{description}</span>{/if}
 	{#if !inline}<slot />{/if}
 	{#if error}<span class="fw-error">{error}</span>{/if}
-	{#if uniqueHint}<span class="fw-hint">debe ser único</span>{/if}
+	{#if uniqueHint}<span class="fw-hint">{t('fields.unique')}</span>{/if}
 </div>
 
 <style>

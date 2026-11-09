@@ -3,6 +3,8 @@ import AdminLayout from '../../../../layouts/AdminLayout.astro';
 import DocForm from '../../../../components/admin/DocForm.svelte';
 const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import { getCollection } from "@flexicms/core/collections";
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminI18nLocalizedVariableAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../i18n";
+import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { buildFormMeta } from "@flexicms/core/admin/form-meta";
 import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
 import { getCollection as getRawCollection } from "@flexicms/core/flexi/config-helpers";
@@ -14,8 +16,12 @@ import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const user = Astro.locals.user ?? null;
 const versionsConfig = coll ? normalizeVersionsConfig(coll, "collection") : null;
+const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
 
 let canCreate = false;
 let meta: Awaited<ReturnType<typeof buildFormMeta>> | null = null;
@@ -89,19 +95,32 @@ if (coll) {
     }
 }
 
-const title =
-    coll && canCreate
-        ? `Nuevo ${coll.label}`
-        : coll
-          ? "No autorizado"
-          : "No encontrado";
+const titleKey = coll && canCreate
+    ? "admin.createDocument"
+    : coll
+      ? "admin.unauthorized"
+      : "admin.notFound";
+const titleVariables = coll && canCreate ? { label: collectionLabels?.singular ?? coll.slug } : undefined;
+const titleLocalizedVariables = coll && canCreate
+    ? { label: { label: coll.labels?.singular, fallback: defaultCollectionLabels?.singular ?? coll.slug } }
+    : undefined;
 ---
 
-<AdminLayout title={title} breadcrumbs={coll ? [{ label: coll.label ?? (collection ?? "No encontrado"), href: `/admin/c/${encodeURIComponent(collection ?? "")}` }, { label: "Crear" }] : [{ label: "No encontrado" }]}>
+<AdminLayout
+    titleKey={titleKey}
+    titleVariables={titleVariables}
+    titleLocalizedVariables={titleLocalizedVariables}
+    breadcrumbs={coll
+        ? [
+              { label: collectionLabels?.plural ?? (collection ?? t("admin.notFound")), labelValue: coll.labels?.plural, labelFallback: defaultCollectionLabels?.plural, translationKey: !coll.labels?.plural && !collection ? "admin.notFound" : undefined, href: `/admin/c/${encodeURIComponent(collection ?? "")}` },
+              { label: t("admin.create"), translationKey: "admin.create" },
+          ]
+        : [{ label: t("admin.notFound"), translationKey: "admin.notFound" }]}
+>
     {coll && meta ? (
         <DocForm
             slug={coll.slug}
-            label={coll.label}
+            label={coll.labels?.singular ?? defaultCollectionLabels?.singular ?? coll.slug}
             mode="create"
             useAsTitle={coll.admin?.useAsTitle}
             initial={initial}
@@ -113,24 +132,26 @@ const title =
             generate={{}}
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             draftsValidate={versionsConfig?.drafts.validate ?? false}
+            i18n={adminI18nClientConfig}
             client:load
         />
     ) : coll ? (
         <section class="admin-denied">
-            <h1>No autorizado</h1>
-            <p>
-                No tienes permiso para crear documentos en{" "}
-                <code>{coll.label}</code>.
+            <h1 {...getAdminI18nTextAttributes("admin.unauthorized")}>{t("admin.unauthorized")}</h1>
+            <p {...getAdminI18nTextAttributes("admin.createPermissionDenied", { collection: collectionLabels?.singular ?? coll.slug })} {...getAdminI18nLocalizedVariableAttributes({ collection: { label: coll.labels?.singular, fallback: defaultCollectionLabels?.singular ?? coll.slug } })}>
+                {t("admin.createPermissionDenied", { collection: collectionLabels?.singular ?? coll.slug })}
             </p>
-            <a href={`/admin/c/${coll.slug}`}>← Volver a {coll.label}</a>
+            <a href={`/admin/c/${coll.slug}`} {...getAdminI18nTextAttributes("admin.backToCollection", { label: collectionLabels?.plural ?? coll.slug })} {...getAdminI18nLocalizedVariableAttributes({ label: { label: coll.labels?.plural, fallback: defaultCollectionLabels?.plural ?? coll.slug } })}>
+                {t("admin.backToCollection", { label: collectionLabels?.plural ?? coll.slug })}
+            </a>
         </section>
     ) : (
         <section class="admin-notfound gutter--left gutter--right">
-            <h1>No encontrado</h1>
-            <p>
-                No existe la colección <code>{collection ?? ""}</code>.
+            <h1 {...getAdminI18nTextAttributes("admin.notFound")}>{t("admin.notFound")}</h1>
+            <p {...getAdminI18nTextAttributes("admin.collectionNotFound", { label: collection ?? "" })}>
+                {t("admin.collectionNotFound", { label: collection ?? "" })}
             </p>
-            <a href="/admin">← Volver al dashboard</a>
+            <a href="/admin" {...getAdminI18nTextAttributes("admin.backToDashboard")}>{t("admin.backToDashboard")}</a>
         </section>
     )}
 </AdminLayout>

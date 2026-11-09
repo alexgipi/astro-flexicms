@@ -12,8 +12,8 @@ const fixtureConfig: FlexiCmsConfig = {
 	name: 'upload-field-config-test',
 	db: {} as FlexiCmsConfig['db'],
 	collections: [
-		{ slug: 'posts', label: 'Posts', fields: [] } as Collection,
-		{ slug: 'media', label: 'Media', upload: true, fields: [] } as Collection,
+		{ slug: 'posts', labels: { singular: 'Post', plural: 'Posts' }, fields: [] } as Collection,
+		{ slug: 'media', labels: { singular: 'Media', plural: 'Media' }, upload: true, fields: [] } as Collection,
 	],
 };
 const posts = fixtureConfig.collections.find((collection) => collection.slug === 'posts');

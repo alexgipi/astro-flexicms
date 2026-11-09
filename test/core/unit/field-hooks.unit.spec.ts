@@ -11,7 +11,7 @@ function ok(name: string, condition: boolean, detail = ''): void {
 const fakeConfig = { name: 'test', db: {}, collections: [], globals: [], hooks: {} } as unknown as FlexiCmsConfig;
 
 const col = (fields: CollectionField[]) =>
-	({ slug: 'posts', label: 'Posts', fields, auth: false }) as unknown as Collection;
+	({ slug: 'posts', labels: { singular: 'Post', plural: 'Posts' }, fields, auth: false }) as unknown as Collection;
 
 async function textDateTransformation(): Promise<void> {
 	console.log('\n[unit] transformación: text antes de validar y date en afterRead');

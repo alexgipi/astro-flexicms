@@ -23,7 +23,7 @@ const fixtureConfig: FlexiCmsConfig = {
 };
 const withFields = (fields: CollectionField[]): FlexiCmsConfig => ({
 	...fixtureConfig,
-	collections: [{ slug, label: 'Admin sidebar test', fields } as Collection],
+	collections: [{ slug, labels: { singular: 'Admin sidebar test', plural: 'Admin sidebar tests' }, fields } as Collection],
 });
 
 const fields = [

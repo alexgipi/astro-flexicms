@@ -1,7 +1,21 @@
 ---
+import {
+    getAdminI18nPageContext,
+    getAdminI18nTextAttributes,
+    getAdminI18nAttributeAttributes,
+    getAdminI18nClientConfig,
+    getAdminI18nConfig,
+    getAdminConfiguredLabelAttributes,
+    getAdminI18nLocalizedVariableAttributes,
+    LANGUAGE_KEY,
+} from "../i18n";
+import type { TranslationKey } from "@flexicms/translations";
+import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
+import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
 const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 import Sidebar from "../components/admin/Sidebar.svelte";
 import LogoutButton from "../components/admin/LogoutButton.svelte";
+import LanguageSelector from "../components/admin/LanguageSelector.svelte";
 import {
     getAdminUserCollection,
     type Collection,
@@ -12,14 +26,20 @@ import "../styles/admin.css";
 
 interface Props {
     title?: string;
-    breadcrumbs?: { label: string; href?: string }[];
+    titleLabel?: ConfiguredLabel;
+    titleLabelFallback?: string;
+    titleLabelSuffix?: string;
+    titleKey?: TranslationKey;
+    titleVariables?: Record<string, string | number>;
+    titleLocalizedVariables?: Record<string, { label: ConfiguredLabel; fallback: string }>;
+    breadcrumbs?: { label: string; href?: string; translationKey?: TranslationKey; labelValue?: ConfiguredLabel; labelFallback?: string }[];
 }
 
-const { title, breadcrumbs = [] } = Astro.props;
+const { title, titleLabel, titleLabelFallback = "", titleLabelSuffix = "", titleKey, titleVariables, titleLocalizedVariables, breadcrumbs = [] } = Astro.props;
 
 const collections = flexicmsConfig.collections.map((c: Collection) => ({
     slug: c.slug,
-    label: c.label,
+    labels: c.labels,
 }));
 const globals = (flexicmsConfig.globals ?? []).map((g: Global) => ({
     slug: g.slug,
@@ -52,8 +72,31 @@ const initialGlobalsOpen =
 const initialNavOpen =
     typeof sidebarPrefs.navOpen === "boolean" ? sidebarPrefs.navOpen : true;
 
-const pageTitle = title
-    ? `${title} · ${flexicmsConfig.name}`
+const { language: adminLanguage, t } = getAdminI18nPageContext(
+    Astro.cookies.get(LANGUAGE_KEY)?.value,
+    flexicmsConfig,
+);
+const { fallbackLanguage } = getAdminI18nConfig(flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(
+    Astro.cookies.get(LANGUAGE_KEY)?.value,
+    flexicmsConfig,
+    Astro.locals,
+);
+const resolvedTitleVariables = {
+    ...titleVariables,
+    ...Object.fromEntries(Object.entries(titleLocalizedVariables ?? {}).map(([key, value]) => [
+        key,
+        resolveConfiguredLabel(value.label, adminLanguage, fallbackLanguage, value.fallback),
+    ])),
+};
+const visibleTitle = titleKey
+    ? t(titleKey, resolvedTitleVariables)
+    : titleLabel !== undefined
+      ? `${resolveConfiguredLabel(titleLabel, adminLanguage, fallbackLanguage, titleLabelFallback)}${titleLabelSuffix}`
+      : title;
+
+const pageTitle = visibleTitle
+    ? `${visibleTitle} · ${flexicmsConfig.name}`
     : flexicmsConfig.name;
 
 const adminCollection = getAdminUserCollection(flexicmsConfig);
@@ -67,11 +110,16 @@ if (currentUser) {
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={adminLanguage} data-flexicms-i18n-lang data-flexicms-i18n-instance={adminI18nClientConfig.instanceId}>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{pageTitle}</title>
+        <title
+            {...(titleKey ? getAdminI18nTextAttributes(titleKey, resolvedTitleVariables) : {})}
+            {...(titleKey && titleLocalizedVariables ? getAdminI18nLocalizedVariableAttributes(titleLocalizedVariables) : {})}
+            {...(titleLabel !== undefined ? getAdminConfiguredLabelAttributes(titleLabel, titleLabelFallback, `${titleLabelSuffix} · ${flexicmsConfig.name}`) : {})}
+            data-flexicms-i18n-suffix={titleKey ? ` · ${flexicmsConfig.name}` : undefined}
+        >{pageTitle}</title>
     </head>
     <body class="admin-page">
         <div
@@ -86,12 +134,19 @@ if (currentUser) {
                     initialCollectionsOpen={initialCollectionsOpen}
                     initialGlobalsOpen={initialGlobalsOpen}
                     initialNavOpen={initialNavOpen}
+                    i18n={adminI18nClientConfig}
                 />
             </div>
 
             <div class="admin-shell-content">
                 <header class="admin-header gutter--left gutter--right">
-                    <nav class="admin-breadcrumb" aria-label="Breadcrumb">
+                    <nav
+                        class="admin-breadcrumb"
+                        aria-label={t("admin.breadcrumb")}
+                        {...getAdminI18nAttributeAttributes({
+                            "aria-label": { key: "admin.breadcrumb" },
+                        })}
+                    >
                         <a class="admin-header-brand" href="/admin">
                             {flexicmsConfig.name}
                         </a>
@@ -100,22 +155,41 @@ if (currentUser) {
                         </span>
                         {breadcrumbs.map((crumb, i) => {
                             const isLast = i === breadcrumbs.length - 1;
+                            const label = crumb.translationKey ? t(crumb.translationKey) : crumb.labelValue !== undefined
+                                ? resolveConfiguredLabel(crumb.labelValue, adminLanguage, fallbackLanguage, crumb.labelFallback ?? crumb.label)
+                                : crumb.label;
+                            const configuredLabelAttributes = crumb.labelValue !== undefined
+                                ? getAdminConfiguredLabelAttributes(crumb.labelValue, crumb.labelFallback ?? crumb.label)
+                                : {};
+                            const textAttributes = crumb.translationKey
+                                ? getAdminI18nTextAttributes(crumb.translationKey)
+                                : {};
+                            const titleAttributes = crumb.translationKey
+                                ? getAdminI18nAttributeAttributes({
+                                      title: { key: crumb.translationKey },
+                                  })
+                                : {};
                             return (
                                 <>
                                     {crumb.href && !isLast ? (
                                         <a
                                             class="admin-breadcrumb-link"
                                             href={crumb.href}
+                                            {...textAttributes}
+                                            {...configuredLabelAttributes}
                                         >
-                                            {crumb.label}
+                                            {label}
                                         </a>
                                     ) : (
                                         <span
                                             class="admin-breadcrumb-current"
                                             aria-current="page"
-                                            title={crumb.label}
+                                            title={label}
+                                            {...textAttributes}
+                                            {...titleAttributes}
+                                            {...configuredLabelAttributes}
                                         >
-                                            {crumb.label}
+                                            {label}
                                         </span>
                                     )}
                                     {!isLast && (
@@ -141,10 +215,12 @@ if (currentUser) {
                                 <LogoutButton
                                     client:load
                                     collection={adminCollection.slug}
+                                    i18n={adminI18nClientConfig}
                                 />
                             )}
                         </div>
                     )}
+                    <LanguageSelector client:load i18n={adminI18nClientConfig} />
                 </header>
                 <main class="admin-shell-main">
                     <slot />

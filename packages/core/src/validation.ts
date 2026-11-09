@@ -1,6 +1,7 @@
 import type { CollectionField, ValidateContext } from './flexi/types';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields } from './layout';
+import { resolveConfiguredLabel } from './flexi/labels';
 
 export interface FieldError {
 	field: string;
@@ -36,7 +37,7 @@ export function email(value: unknown): boolean {
 	return typeof value === 'string' && value.trim() !== '' && EMAIL_REGEX.test(value.trim());
 }
 
-const label = (field: CollectionField): string => field.label ?? (field as { name?: string }).name ?? 'campo';
+const label = (field: CollectionField): string => resolveConfiguredLabel(field.label, 'en', 'en', (field as { name?: string }).name ?? 'campo');
 const requiredMsg = (field: CollectionField): string =>
 	`El campo ${label(field)} es obligatorio`;
 const emptyString = (value: unknown): boolean =>
@@ -324,7 +325,7 @@ export function validateFieldValue(
 	if (field.validate !== undefined) {
 		const result = field.validate(value, ctx);
 		if (result === true || typeof result === 'string') return result;
-		return `El campo ${field.label ?? (field as { name?: string }).name ?? 'campo'} no es válido`;
+		return `El campo ${label(field)} no es válido`;
 	}
 	return defaultValidateType(field, value, options);
 }
@@ -366,7 +367,7 @@ export function validateFieldsData(
 			if (args.operation === 'create' && field.required === true && args.skipRequired !== true) {
 				errors.push({
 					field: field.name,
-					message: `El campo ${field.label ?? field.name} es obligatorio`,
+					message: `El campo ${label(field)} es obligatorio`,
 				});
 			}
 			continue;

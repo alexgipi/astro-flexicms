@@ -13,7 +13,7 @@ import { postgresAdapter } from '@flexicms/db/postgres';
  */
 const geoPosts: Collection = {
 	slug: 'posts',
-	label: 'Posts',
+	labels: { singular: 'Post', plural: 'Posts' },
 	access: { read: () => true },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },

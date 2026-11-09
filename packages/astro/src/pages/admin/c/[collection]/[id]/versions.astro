@@ -8,6 +8,9 @@ import { createHookContext } from '@flexicms/core/hooks/context';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { adminVersionStatusLabels, currentDraftVersionID } from '@flexicms/core/versions/admin-state';
 import { documentTitle } from '@flexicms/core/admin/document-title';
+import { getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminI18nAttributeAttributes, getAdminCollectionLabels } from '../../../../../i18n';
+import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+import { LANGUAGE_KEY } from '@flexicms/core/preferences';
 
 const { collection: slug = '', id = '' } = Astro.params;
 const collection = getCollection(slug);
@@ -15,6 +18,9 @@ const user = Astro.locals.user ?? null;
 const requestedPage = Number(Astro.url.searchParams.get('page') ?? 1);
 const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 const sortDirection = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const collectionLabels = collection ? getAdminCollectionLabels(collection, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = collection ? resolveCollectionLabels(collection.slug, undefined, language, language) : undefined;
 let versions: VersionDocument[] = [];
 let totalDocs = 0;
 let allowed = false;
@@ -80,57 +86,68 @@ const documentState = currentDoc?._status === 'published'
 	? currentDraftId ? 'Changed' : 'Published'
 	: currentDraftId ? 'Draft' : 'Draft';
 const totalPages = Math.ceil(totalDocs / 10);
-const title = collection ? `${collection.label} · Versions` : 'Versions';
+const title = collection ? `${collectionLabels?.singular ?? collection.slug} · ${t('version.versions')}` : t('version.versions');
 const docTitle = collection ? documentTitle(collection.admin?.useAsTitle, currentDoc, id) : (id ?? "");
 
 function statusFor(version: VersionDocument): string[] {
 	return adminVersionStatusLabels(version, currentDraftId, currentlyPublishedId);
 }
+
+function statusTranslationKey(status: string) {
+	switch (status) {
+		case 'Currently Published': return 'version.currentlyPublished' as const;
+		case 'Previously Published': return 'version.previouslyPublished' as const;
+		case 'Current Draft': return 'version.currentDraft' as const;
+		case 'Draft': return 'version.draft' as const;
+		case 'Autosave': return 'version.autosave' as const;
+		default: return 'version.previousVersion' as const;
+	}
+}
 ---
 
-<AdminLayout title={title} breadcrumbs={collection ? [
-    { label: collection.label ?? (collection.slug ?? ""), href: `/admin/c/${encodeURIComponent(collection.slug)}` },
+<AdminLayout title={title} titleLabel={collection?.labels?.singular} titleLabelFallback={defaultCollectionLabels?.singular} titleLabelSuffix={collection ? ` · ${t('version.versions')}` : ''} breadcrumbs={collection ? [
+    { label: collectionLabels?.plural ?? collection.slug, labelValue: collection.labels?.plural, labelFallback: defaultCollectionLabels?.plural, href: `/admin/c/${encodeURIComponent(collection.slug)}` },
     { label: docTitle, href: `/admin/c/${encodeURIComponent(collection.slug)}/${encodeURIComponent(id)}` },
-    { label: "Versions" },
-] : [{ label: "No encontrado" }]}>
+    { label: t('version.versions'), translationKey: "version.versions" },
+] : [{ label: t('admin.notFound'), translationKey: "admin.notFound" }]}>
 	{collection && allowed ? (
 		<section class="versions-page gutter--left gutter--right">
 			<header>
 				<div>
-					<a href={`/admin/c/${collection.slug}/${id}`}>← Volver al documento</a>
-					<h1>Versions</h1>
-					<p>{totalDocs} versions · Estado del documento: <strong>{documentState}</strong></p>
+					<a href={`/admin/c/${collection.slug}/${id}`} {...getAdminI18nTextAttributes('version.backToDocument')}>{t('version.backToDocument')}</a>
+					<h1 {...getAdminI18nTextAttributes('version.versions')}>{t('version.versions')}</h1>
+					<p><span {...getAdminI18nTextAttributes('version.totalVersions', { count: totalDocs })}>{t('version.totalVersions', { count: totalDocs })}</span> · <span {...getAdminI18nTextAttributes('version.documentStatus')}>{t('version.documentStatus')}</span> <strong {...getAdminI18nTextAttributes(documentState === 'Changed' ? 'form.statusChanged' : documentState === 'Draft' ? 'form.statusDraft' : 'form.statusPublished')}>{t(documentState === 'Changed' ? 'form.statusChanged' : documentState === 'Draft' ? 'form.statusDraft' : 'form.statusPublished')}</strong></p>
 				</div>
 			</header>
 			{versions.length > 0 ? (
 				<div class="table-wrap">
 					<table>
-					<thead><tr><th><a href={`?page=1&sort=${sortDirection === 'desc' ? 'asc' : 'desc'}`}>Updated {sortDirection === 'desc' ? '↓' : '↑'}</a></th><th>Version ID</th><th>Status</th><th>Updated by</th><th></th></tr></thead>
+					<thead><tr><th><a href={`?page=1&sort=${sortDirection === 'desc' ? 'asc' : 'desc'}`}><span {...getAdminI18nTextAttributes('version.updated')}>{t('version.updated')}</span> {sortDirection === 'desc' ? '↓' : '↑'}</a></th><th {...getAdminI18nTextAttributes('version.versionId')}>{t('version.versionId')}</th><th {...getAdminI18nTextAttributes('version.status')}>{t('version.status')}</th><th {...getAdminI18nTextAttributes('version.updatedBy')}>{t('version.updatedBy')}</th><th></th></tr></thead>
 						<tbody>
 							{versions.map((version) => (
 								<tr>
-									<td>{new Date(String(version.updatedAt ?? version.createdAt)).toLocaleString()}</td>
+									<td>{new Date(String(version.updatedAt ?? version.createdAt)).toLocaleString(language)}</td>
 									<td><code>{version.id}</code></td>
 									<td>{statusFor(version).map((status) => (
-										<span class={`badge ${status === 'Currently Published' ? 'badge--currently-published' : ''}`}>{status}</span>
+										<span class={`badge ${status === 'Currently Published' ? 'badge--currently-published' : ''}`} {...getAdminI18nTextAttributes(statusTranslationKey(status))}>{t(statusTranslationKey(status))}</span>
 									))}</td>
-									<td>{version.createdBy?.type === 'user' ? `${version.createdBy.id}${version.createdBy.collection ? ` · ${version.createdBy.collection}` : ''}` : 'Sistema'}</td>
-									<td><a href={`/admin/c/${collection.slug}/${id}/versions/${version.id}`}>Compare</a></td>
+								<td>{version.createdBy?.type === 'user' ? `${version.createdBy.id}${version.createdBy.collection ? ` · ${version.createdBy.collection}` : ''}` : t('version.system')}</td>
+									<td><a href={`/admin/c/${collection.slug}/${id}/versions/${version.id}`} {...getAdminI18nTextAttributes('version.compareAction')}>{t('version.compareAction')}</a></td>
 								</tr>
 							))}
 						</tbody>
 					</table>
 				</div>
-			) : <p>No versions are available.</p>}
-			<nav aria-label="Versions pages">
-				{page > 1 && <a href={`?page=${page - 1}&sort=${sortDirection}`}>← Previous</a>}
-				<span>Page {page} of {Math.max(1, totalPages)}</span>
-				{page < totalPages && <a href={`?page=${page + 1}&sort=${sortDirection}`}>Next →</a>}
+			) : <p {...getAdminI18nTextAttributes('version.noVersionsAvailable')}>{t('version.noVersionsAvailable')}</p>}
+			<nav aria-label={t('version.pages')} {...getAdminI18nAttributeAttributes({ 'aria-label': { key: 'version.pages' } })}>
+				{page > 1 && <a href={`?page=${page - 1}&sort=${sortDirection}`} {...getAdminI18nTextAttributes('general.previousPage')}>{t('general.previousPage')}</a>}
+				<span {...getAdminI18nTextAttributes('version.pageOf', { page, total: Math.max(1, totalPages) })}>{t('version.pageOf', { page, total: Math.max(1, totalPages) })}</span>
+				{page < totalPages && <a href={`?page=${page + 1}&sort=${sortDirection}`} {...getAdminI18nTextAttributes('general.nextPage')}>{t('general.nextPage')}</a>}
 			</nav>
-			{canRestore && <p class="muted">You can restore any version from its comparison page.</p>}
+			{canRestore && <p class="muted" {...getAdminI18nTextAttributes('version.restoreAdvice')}>{t('version.restoreAdvice')}</p>}
 		</section>
 	) : (
-		<section class="admin-notfound gutter--left gutter--right"><h1>No encontrado</h1><p>No existe el documento o no tienes permiso para ver sus versiones.</p><a href={collection ? `/admin/c/${collection.slug}` : '/admin'}>← Volver</a></section>
+		<section class="admin-notfound gutter--left gutter--right"><h1 {...getAdminI18nTextAttributes('admin.notFound')}>{t('admin.notFound')}</h1><p {...getAdminI18nTextAttributes('version.noDocumentPermission')}>{t('version.noDocumentPermission')}</p><a href={collection ? `/admin/c/${collection.slug}` : '/admin'} {...getAdminI18nTextAttributes('version.back')}>{t('version.back')}</a></section>
 	)}
 </AdminLayout>
 

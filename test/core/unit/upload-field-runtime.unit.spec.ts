@@ -76,7 +76,7 @@ const popConfig = {
 	name: 'upload-field-runtime-test',
 	db,
 	collections: [
-		{ slug: 'media', label: 'Media', upload: true, fields: [{ name: 'alt', type: 'text' }, { name: 'filename', type: 'text' }] },
+		{ slug: 'media', labels: { singular: 'Media', plural: 'Media' }, upload: true, fields: [{ name: 'alt', type: 'text' }, { name: 'filename', type: 'text' }] },
 		owner,
 	],
 } as unknown as FlexiCmsConfig;

@@ -2,7 +2,7 @@ import type { Collection } from "@flexicms/core/flexi/types";
 
 const media: Collection = {
   slug: "media",
-  label: "Media",
+  labels: { singular: "Media file", plural: "Media" },
   access: { read: () => true },
   upload: {
     // hideRemoveFile: true,

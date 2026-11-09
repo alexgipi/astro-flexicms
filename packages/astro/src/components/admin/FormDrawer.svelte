@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { getTranslation } from '../../svelte-i18n.svelte';
 	import { toast } from 'svelte-sonner';
 	import DocForm from './DocForm.svelte';
 	import type { FormDrawerOpenRequest, FormDrawerRequest, RelatedFormResponse } from '@flexicms/core/admin/form-drawer';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 
 	let { request, onClose }: { request: FormDrawerOpenRequest | null; onClose: () => void } = $props();
+	const translation = getTranslation();
+	const { t } = translation;
+	const relatedCollectionLabel = $derived(form ? resolveConfiguredLabel(form.label, translation.i18n.language, translation.i18n.fallbackLanguage, form.slug) : '');
 
 	let activeRequest = $state<FormDrawerOpenRequest | null>(null);
 	let isOpen = $state(false);
@@ -29,7 +34,7 @@
 				if (typeof first?.message === 'string') return first.message;
 			}
 		}
-		return `No se pudo abrir el formulario (HTTP ${status}).`;
+		return t('form.relatedFormError', { status });
 	}
 
 	async function fetchForm(value: FormDrawerOpenRequest, signal?: AbortSignal): Promise<RelatedFormResponse> {
@@ -70,7 +75,7 @@
 			})
 			.catch((cause: unknown) => {
 				if (!controller.signal.aborted && currentGeneration === generation) {
-					error = cause instanceof Error ? cause.message : 'No se pudo abrir el formulario relacionado.';
+					error = cause instanceof Error ? cause.message : t('form.relatedFormFailed');
 				}
 			})
 			.finally(() => {
@@ -140,18 +145,18 @@
 				activeRequest = editRequest;
 				form = nextForm;
 				current.callbacks?.onCreated?.(doc, action);
-				toast.success('Borrador creado');
+				toast.success(t('notifications.draftSaved'));
 				await tick();
 				closeButton?.focus();
 			} catch (cause) {
-				error = cause instanceof Error ? cause.message : 'No se pudo cargar el draft creado.';
+				error = cause instanceof Error ? cause.message : t('form.draftLoadFailed');
 			} finally {
 				loading = false;
 			}
 			return;
 		}
 		current.callbacks?.onCreated?.(doc, action);
-		toast.success('Documento creado');
+		toast.success(t('notifications.created'));
 		close();
 	}
 
@@ -178,7 +183,7 @@
 			await tick();
 			closeButton?.focus();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo abrir el documento duplicado.';
+			error = cause instanceof Error ? cause.message : t('form.duplicateOpenFailed');
 		} finally {
 			loading = false;
 		}
@@ -187,22 +192,22 @@
 
 {#if request && isOpen}
 	<div class="fd-layer">
-		<button type="button" class="fd-backdrop" aria-label="Cerrar formulario relacionado" onclick={close}></button>
+		<button type="button" class="fd-backdrop" aria-label={t('fields.closeRelatedForm')} onclick={close}></button>
 		<section
 			bind:this={panel}
 			class="fd-panel"
 			role="dialog"
 			aria-modal="true"
-			aria-label={form ? `${form.mode === 'edit' ? 'Editar' : 'Crear'} ${form.label}` : 'Formulario relacionado'}
+			aria-label={form ? `${form.mode === 'edit' ? t('fields.editDocument') : t('admin.create')} ${relatedCollectionLabel}` : t('fields.relatedForm')}
 			onkeydown={handleKeydown}
 		>
-			<button bind:this={closeButton} type="button" class="fd-close" aria-label="Cerrar drawer" onclick={close}>×</button>
+		<button bind:this={closeButton} type="button" class="fd-close" aria-label={t('general.close')} onclick={close}>×</button>
 			{#if loading}
 				<!-- loading indicator removed: form renders once data arrives -->
 			{:else if error}
 				<div class="fd-error" role="alert">
 					<p>{error}</p>
-					<button type="button" onclick={close}>Cerrar</button>
+					<button type="button" onclick={close}>{t('general.close')}</button>
 				</div>
 			{:else if form && activeRequest}
 				{#key `${form.slug}:${form.mode}:${String(form.initial?.id ?? 'new')}`}

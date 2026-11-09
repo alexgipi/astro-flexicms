@@ -12,8 +12,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@flexicms/astro": "workspace:*",
     "@flexicms/core": "workspace:*",
-    "@flexicms/astro": "workspace:*"
+    "@flexicms/translations": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",

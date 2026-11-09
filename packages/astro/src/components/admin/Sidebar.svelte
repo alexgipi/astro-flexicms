@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { SIDEBAR_KEY } from '@flexicms/core/preferences';
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
+	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+	import type { CollectionLabels } from '@flexicms/core/flexi/types';
 
-	type Item = {
+	type CollectionItem = {
 		slug: string;
-		label: string;
+		labels?: CollectionLabels;
 	};
+	type GlobalItem = { slug: string; label: string };
 
 	let {
 		collections = [],
@@ -12,13 +17,24 @@
 		initialCollectionsOpen = true,
 		initialGlobalsOpen = true,
 		initialNavOpen = true,
+		i18n,
 	}: {
-		collections: Item[];
-		globals: Item[];
+		collections: CollectionItem[];
+		globals: GlobalItem[];
 		initialCollectionsOpen?: boolean;
 		initialGlobalsOpen?: boolean;
 		initialNavOpen?: boolean;
+		i18n: AdminI18nClientConfig;
 	} = $props();
+	const translation = provideTranslation(i18n);
+	const { t } = translation;
+
+	const collectionLabels = $derived(
+		collections.map((col) => ({
+			slug: col.slug,
+			label: resolveCollectionLabels(col.slug, col.labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural,
+		})),
+	);
 
 	type SectionKey = 'collections' | 'globals';
 
@@ -81,7 +97,7 @@
 	class="admin-sidebar-toggle"
 	type="button"
 	onclick={toggleNav}
-	aria-label={navOpen ? 'Collapse navigation' : 'Expand navigation'}
+	aria-label={navOpen ? t('general.collapseNavigation') : t('general.expandNavigation')}
 	aria-expanded={navOpen}
 	aria-controls="admin-sidebar-nav"
 >
@@ -109,7 +125,7 @@
 						onclick={() => toggleSection('collections')}
 						aria-expanded={collectionsOpen}
 					>
-						<span>Collections</span>
+						<span>{t('navigation.collections')}</span>
 						<span class="admin-sidebar-chevron" data-open={collectionsOpen}>▾</span>
 					</button>
 				</h2>
@@ -121,8 +137,9 @@
 									class="admin-sidebar-link"
 									class:active={isActive(`/admin/c/${col.slug}`)}
 									href={`/admin/c/${col.slug}`}
+									data-flexicms-admin-label={JSON.stringify({ label: col.labels?.plural, fallback: col.slug })}
 								>
-									{col.label}
+									{collectionLabels.find((item) => item.slug === col.slug)?.label ?? col.slug}
 								</a>
 							</li>
 						{/each}
@@ -140,7 +157,7 @@
 						onclick={() => toggleSection('globals')}
 						aria-expanded={globalsOpen}
 					>
-						<span>Globals</span>
+						<span>{t('navigation.globals')}</span>
 						<span class="admin-sidebar-chevron" data-open={globalsOpen}>▾</span>
 					</button>
 				</h2>

@@ -164,7 +164,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			if (!targetCollection) return null;
 			const targetReq = buildAccessRequest(targetCollection, user, flexicmsConfig, context, flexicms);
 			const createAccess = await resolveAccess({ owner: targetCollection, operation: 'create', req: targetReq });
-			return { slug, label: targetCollection.label, canCreate: ownerFieldCanUse && createAccess === true };
+			return { slug, labels: targetCollection.labels, canCreate: ownerFieldCanUse && createAccess === true };
 		}));
 		const targets = targetResults.filter((target): target is NonNullable<typeof target> => target !== null);
 		let docs: Record<string, unknown>[] = [];

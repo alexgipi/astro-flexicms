@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getTranslation } from '../../svelte-i18n.svelte';
+	const { t } = getTranslation();
 	interface Props {
 		/** Punto como `[lng, lat]` (números), o `null`/`undefined` si está vacío. */
 		value?: [number, number] | null;
@@ -59,24 +61,24 @@
 </script>
 
 <div class="pf">
-	<label class="pf-label" for={id ? `${id}-lng` : undefined}>Longitud</label>
+	<label class="pf-label" for={id ? `${id}-lng` : undefined}>{t('fields.longitude')}</label>
 	<input
 		id={id ? `${id}-lng` : undefined}
 		class="pf-input"
 		type="number"
 		step="any"
-		placeholder="Ej. 2.1734"
+		placeholder={t('fields.exampleLongitude')}
 		value={lngTxt}
 		disabled={disabled}
 		oninput={(e) => handleNumberInput(e, 'lng')}
 	/>
-	<label class="pf-label" for={id ? `${id}-lat` : undefined}>Latitud</label>
+	<label class="pf-label" for={id ? `${id}-lat` : undefined}>{t('fields.latitude')}</label>
 	<input
 		id={id ? `${id}-lat` : undefined}
 		class="pf-input"
 		type="number"
 		step="any"
-		placeholder="Ej. 41.3851"
+		placeholder={t('fields.exampleLatitude')}
 		value={latTxt}
 		disabled={disabled}
 		oninput={(e) => handleNumberInput(e, 'lat')}

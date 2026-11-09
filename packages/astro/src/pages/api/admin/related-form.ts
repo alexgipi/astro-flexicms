@@ -12,6 +12,7 @@ import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '@
 import type { Collection, CollectionField } from '@flexicms/core/flexi/types';
 import type { Where } from '@flexicms/db';
 import { getFlexicms } from '@flexicms/core/local-api';
+import { getDefaultCollectionLabels } from '@flexicms/core/flexi/labels';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { resolveJoins } from '@flexicms/core/local-api/operations';
 import { populate } from '@flexicms/core/populate';
@@ -342,7 +343,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	}
 	const targetMetaBase: Omit<RelatedFormResponse, 'fields' | 'initial' | 'upload' | 'isAuth' | 'verifyEnabled'> = {
 		slug: target.slug,
-		label: target.label,
+		label: target.labels?.singular ?? getDefaultCollectionLabels(target.slug).singular,
 		mode: operationMode,
 		...(target.admin?.useAsTitle ? { useAsTitle: target.admin.useAsTitle } : {}),
 		canSave: false,

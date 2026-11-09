@@ -1,5 +1,7 @@
 <script lang="ts">
     import { onMount, setContext, untrack } from "svelte";
+    import { provideTranslation } from "../../svelte-i18n.svelte";
+    import type { AdminI18nClientConfig } from "../../i18n";
     import { Toaster, toast } from "svelte-sonner";
     import { defaultSlugify } from "@flexicms/core/slugify";
     import {
@@ -33,8 +35,11 @@
     import type { FormDrawerOpenRequest, OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
     import { AUTOSAVE_REVISION_HEADER } from "@flexicms/core/versions/rest";
     import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from "@flexicms/core/versions/admin-state";
+    import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
+    import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
 
     let {
+        i18n,
         slug,
         label,
         mode,
@@ -68,7 +73,7 @@
         onDuplicated = undefined,
     }: {
         slug: string;
-        label: string;
+        label: ConfiguredLabel;
         mode: "create" | "edit";
         fields: FormFieldMeta[];
         useAsTitle?: string;
@@ -99,7 +104,12 @@
         onSaved?: (doc: Record<string, unknown>, action: string) => void;
         onDeleted?: (id: string) => void;
         onDuplicated?: (doc: Record<string, unknown>) => void;
+        i18n?: AdminI18nClientConfig;
     } = $props();
+
+    const translation = provideTranslation(i18n);
+    const { t } = translation;
+    const collectionLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, slug));
 
     setContext("flexicms:ownerCollection", () => slug);
     setContext("flexicms:ownerGlobal", () => "");
@@ -121,6 +131,11 @@
     let skipTrash = $state(false);
     /** En la vista trash, sin permiso de trash o con el checkbox, el borrado es definitivo. */
     const permanentDelete = $derived(trashed || skipTrash || !canTrash);
+    const statusText = $derived.by(() => {
+        const status = adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create");
+        const translated = status === "Draft" ? t('form.statusDraft') : status === "Changed" ? t('form.statusChanged') : t('form.statusPublished');
+        return trashed ? t('form.previously', { status: current?._status === 'draft' ? t('form.statusDraft') : t('form.statusPublished') }) : translated;
+    });
     let restoreModalOpen = $state(false);
     let restoreAsPublished = $state(false);
     let selectedPreviewUrl = $state<string | null>(null);
@@ -620,7 +635,7 @@
             });
             fieldErrors = nextErrors;
             if (Object.keys(nextErrors).length > 0) {
-                toast.error("Corrige los errores marcados en el formulario.");
+                toast.error(t('validation.correctFormErrors'));
                 return;
             }
         }
@@ -636,7 +651,7 @@
             const draftFilename = String(body.filename ?? "");
             if (filenameEdited && draftFilename !== currentFilename) {
                 toast.error(
-                    "No puedes renombrar y reemplazar el archivo en la misma operación.",
+                    t('form.cannotRenameAndReplace'),
                 );
                 return;
             }
@@ -773,8 +788,8 @@
             clearSelectedFiles();
             filenameEdited = false;
             if (saveAction !== "autosave") {
-                if (saveAction === "draft") toast.success("Borrador guardado");
-                else toast.success("Guardado");
+                if (saveAction === "draft") toast.success(t('notifications.draftSaved'));
+                else toast.success(t('notifications.saved'));
             }
         } catch (e) {
             const reason = e instanceof Error ? e.message : String(e);
@@ -784,7 +799,7 @@
             }
             toast.error(
                 completedUploads > 0
-                    ? `${reason} Se crearon ${completedUploads} archivo(s) antes del error.`
+                    ? t('notifications.fileUploadPartial', { reason, count: completedUploads })
                     : reason,
             );
         } finally {
@@ -830,11 +845,11 @@
             });
             const result = await res.json().catch(() => null);
             if (!res.ok) {
-                toast.error(result?.errors?.[0]?.message ?? result?.error ?? `Restore failed (HTTP ${res.status})`);
+                toast.error(result?.errors?.[0]?.message ?? result?.error ?? t('form.restoreFailed', { status: res.status }));
                 return;
             }
             if (result?.doc?.deletedAt != null) {
-                toast.error("Restore response did not clear deletedAt.");
+                toast.error(t('form.restoreDidNotClear'));
                 return;
             }
             restoreModalOpen = false;
@@ -845,7 +860,7 @@
     }
 
     async function revertToPublished() {
-        if (!revertVersionId || !confirm("¿Descartar el borrador activo y volver a la publicación vigente?")) return;
+        if (!revertVersionId || !confirm(t('form.revertConfirm'))) return;
         try {
             const res = await fetch(`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(revertVersionId)}`, {
                 method: "POST",
@@ -855,7 +870,7 @@
                 const data = await res.json().catch(() => null);
                 throw new Error(errorFrom(data, res.status));
             }
-            toast.success("Se revirtió a la versión publicada");
+            toast.success(t('notifications.revertedToPublished'));
             if (embedded) {
                 const refreshed = await refreshEmbeddedDoc();
                 if (refreshed) onSaved?.(refreshed, "revert");
@@ -870,7 +885,7 @@
     async function removeUploadFile() {
         if (
             !confirm(
-                "¿Quitar el archivo de este documento? El documento se conservará.",
+                t('form.removeFileConfirm'),
             )
         )
             return;
@@ -900,7 +915,7 @@
                 return;
             }
             if (embedded && current) onSaved?.(current, "removeUpload");
-            toast.success("Archivo quitado");
+            toast.success(t('notifications.fileRemoved'));
         } catch (e) {
             toast.error(e instanceof Error ? e.message : String(e));
         }
@@ -943,10 +958,10 @@
             {#if mode === "edit" && initial?.id !== undefined && initial?.id !== null}
                 <span class="admin-docform-id">ID: {String(initial.id)}</span>
             {:else if mode === "create"}
-                <span class="admin-docform-create-context">Creating new {label}</span>
+                <span class="admin-docform-create-context">{t('form.creatingNew', { label: collectionLabel })}</span>
             {/if}
         {:else}
-            <a class="admin-docform-back" href={`/admin/c/${slug}`}>← Volver a {label}</a>
+            <a class="admin-docform-back" href={`/admin/c/${slug}`}>{t('form.backTo', { label: collectionLabel })}</a>
         {/if}
     </div>
 
@@ -965,68 +980,68 @@
         <div class="admin-docform-actions" class:gutter--left={!embedded} class:gutter--right={!embedded}>
             <div class="admin-docform-actions__left">
                 <div>
-                        <span class="status-label">Status:</span>
-                        <span class="status-value">{trashed ? `Previously a ${current?._status === 'draft' ? 'Draft' : 'Published'}` : adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create")}</span>
+                        <span class="status-label">{t('form.status')}</span>
+                        <span class="status-value">{statusText}</span>
                     </div>
                     {#if creatingInitialDraft}
-                        <div role="status" aria-live="polite">Creating draft…</div>
+                        <div role="status" aria-live="polite">{t('form.creatingDraft')}</div>
                     {/if}
 
                 {#if !trashed}
                 <div>
-                    <span class="status-label">Last Modified:</span> <span class="status-value">{current?.updatedAt ? new Date(String(current.updatedAt)).toLocaleString() : "-"}</span>
+                    <span class="status-label">{t('form.lastModified')}</span> <span class="status-value">{current?.updatedAt ? new Date(String(current.updatedAt)).toLocaleString(translation.i18n.language) : "-"}</span>
                 </div>
                 {/if}
 
                 {#if trashed}
                     <div>
-                        <span class="status-label">Deleted:</span> <span class="status-value">{deletedAt ? new Date(String(deletedAt)).toLocaleString() : "-"}</span>
+                        <span class="status-label">{t('form.deleted')}</span> <span class="status-value">{deletedAt ? new Date(String(deletedAt)).toLocaleString(translation.i18n.language) : "-"}</span>
                     </div>
                 {/if}
                 <div>
-                    <span class="status-label">Created:</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString() : "-"}</span>
+                    <span class="status-label">{t('form.created')}</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString(translation.i18n.language) : "-"}</span>
                 </div>
                 {#if autosaveOptions.enabled && mode === "edit" && !trashed}
                     <div aria-live="polite">
-                        <span class="status-label">Autosave:</span>
-                        <span class="status-value">{autosaveStatus === "saving" ? "Guardando…" : autosaveStatus === "error" ? "Error al guardar" : lastSavedAt ? `Guardado ${new Date(lastSavedAt).toLocaleTimeString()}` : "Pendiente"}</span>
+                        <span class="status-label">{t('form.autosave')}</span>
+                        <span class="status-value">{autosaveStatus === "saving" ? t('form.saving') : autosaveStatus === "error" ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>
                     </div>
                 {/if}
                 {#if versionsHref}
-                    <a class="admin-docform-versions" href={versionsHref} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Versions ({currentVersionsCount})</a>
+                    <a class="admin-docform-versions" href={versionsHref} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>{t('form.versions', { count: currentVersionsCount })}</a>
                 {/if}
             </div>
 
             <div class="admin-docform-actions__right">
                 {#if trashed}
                     {#if canDelete}
-                        <button type="button" class="admin-docform-secondary" onclick={() => (deleteModalOpen = true)}>Permanently Delete</button>
+                        <button type="button" class="admin-docform-secondary" onclick={() => (deleteModalOpen = true)}>{t('form.permanentlyDelete')}</button>
                     {/if}
                     {#if canTrash}
-                        <button type="button" class="admin-docform-save" onclick={() => (restoreModalOpen = true)}>Restore</button>
+                        <button type="button" class="admin-docform-save" onclick={() => (restoreModalOpen = true)}>{t('general.restore')}</button>
                     {/if}
                 {:else if draftsEnabled}
                     {#if mode === "create" || !autosaveOptions.enabled || autosaveOptions.showSaveDraftButton}
                         <button type="button" class="admin-docform-secondary" onclick={() => save("draft")} disabled={activeSave || (!canSave && mode === "edit")}>
-                            Save as draft
+                            {t('form.saveAsDraft')}
                         </button>
                     {/if}
                     <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || publishUnchanged}>
-                        Publish
+                        {t('form.publish')}
                     </button>
                     {#if mode === "edit" && current?._status === "published"}
                         <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave}>
-                            Unpublish
+                            {t('form.unpublish')}
                         </button>
                     {/if}
                     {#if mode === "edit" && current?._status === "draft" && revertVersionId}
                         <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave}>
-                            Revert to published
+                            {t('form.revertToPublished')}
                         </button>
                     {/if}
                 {:else}
                     <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit")}>
-                        Publish changes
+                        {t('form.publishChanges')}
                     </button>
                 {/if}
 
@@ -1042,7 +1057,7 @@
                             class="admin-docform-secondary"
                             onclick={duplicate}
                         >
-                            Duplicar
+                            {t('general.duplicate')}
                         </button>
                     {/if}
                     {#if canDelete || canTrash}
@@ -1051,7 +1066,7 @@
                             class="admin-docform-danger"
                             onclick={remove}
                         >
-                            Eliminar
+                            {t('general.delete')}
                         </button>
                     {/if}
                 {/if}
@@ -1067,11 +1082,11 @@
                     {#if upload.displayPreview && selectedPreviewUrl && String(selectedFiles[0]?.type ?? "").startsWith("image/")}
                         <img
                             src={selectedPreviewUrl}
-                            alt={`Preview: ${selectedFiles[0]?.name ?? "archivo seleccionado"}`}
+                            alt={t('form.filePreview', { name: selectedFiles[0]?.name ?? t('collections.file') })}
                         />
                     {:else}
                         <span aria-hidden="true"
-                            >{String(selectedFiles[0]?.name ?? "FILE")
+                            >{String(selectedFiles[0]?.name ?? t('collections.file'))
                                 .split(".")
                                 .pop()
                                 ?.slice(0, 5)
@@ -1092,22 +1107,21 @@
                             >{/if}
                     </div>
                     {#if selectedFiles.length > 1}<small
-                            >{selectedFiles.length} archivos seleccionados para carga
-                            masiva</small
+                            >{t('form.bulkFilesSelected', { count: selectedFiles.length })}</small
                         >{/if}
                     {#if selectedPreviewUrl && !String(selectedFiles[0]?.type ?? "").startsWith("image/")}
                         <a
                             href={selectedPreviewUrl}
                             target="_blank"
-                            rel="noreferrer">Vista previa</a
+                            rel="noreferrer">{t('upload.preview')}</a
                         >
                     {/if}
                 </div>
                 <button
                     type="button"
                     class="admin-upload-remove"
-                    aria-label="Cancelar selección de archivo"
-                    title="Cancelar selección"
+                    aria-label={t('form.cancelFileSelection')}
+                    title={t('form.cancelFileSelection')}
                     onclick={clearSelectedFiles}>×</button
                 >
             </div>
@@ -1117,7 +1131,7 @@
                     {#if upload.displayPreview && currentPreviewUrl && String(current?.mimeType ?? "").startsWith("image/")}
                         <img
                             src={currentPreviewUrl}
-                            alt={`Preview: ${current.filename}`}
+                            alt={t('form.filePreview', { name: current.filename })}
                         />
                     {:else}
                         <span aria-hidden="true"
@@ -1146,7 +1160,7 @@
                         <a
                             href={currentFileUrl}
                             target="_blank"
-                            rel="noreferrer">Vista previa</a
+                            rel="noreferrer">{t('upload.preview')}</a
                         >
                     {/if}
                 </div>
@@ -1154,8 +1168,8 @@
                     <button
                         type="button"
                         class="admin-upload-remove"
-                        aria-label="Quitar archivo"
-                        title="Quitar archivo"
+                        aria-label={t('form.removeFile')}
+                        title={t('form.removeFile')}
                         onclick={removeUploadFile}>×</button
                     >
                 {/if}
@@ -1165,10 +1179,10 @@
             <label class="admin-upload-picker">
                 <span
                     >{selectedFiles.length > 0
-                        ? "Cambiar selección"
+                        ? t('form.changeSelection')
                         : current?.filename
-                          ? "Reemplazar archivo"
-                          : "Seleccionar archivo"}</span
+                          ? t('upload.replaceFile')
+                          : t('upload.selectFile')}</span
                 >
                 <input
                     bind:this={fileInput}
@@ -1232,7 +1246,7 @@
         >
             <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
                 {#if trashed}
-                    <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {label} is trashed and is read-only. Restore it to edit it again.</p></div>
+                    <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {collectionLabel} is trashed and is read-only. Restore it to edit it again.</p></div>
                 {/if}
                 {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
                     {@render renderField(f)}
@@ -1241,7 +1255,7 @@
             {#if hasRenderableSidebarFields}
                 <aside
                     class="admin-docform-sidebar"
-                    aria-label="Campos de la barra lateral"
+                    aria-label={t('fields.sidebarFields')}
                 >
                     {#each sidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
                         {@render renderField(f)}
@@ -1258,22 +1272,22 @@
 
 <ConfirmModal
     open={deleteModalOpen}
-    title="Confirm deletion"
+    title={t('form.confirmDeletion')}
     message={!canTrash || trashed
-        ? `You are about to permanently delete ${String(current?.title ?? initial?.title ?? 'this document')}. Are you sure?`
+        ? t('form.confirmDeletePermanent', { title: String(current?.title ?? initial?.title ?? t('form.thisDocument')) })
         : trashEnabled
-            ? `You are about to move ${String(current?.title ?? initial?.title ?? 'this document')} to the trash`
-            : `You are about to delete ${String(current?.title ?? initial?.title ?? 'this document')}`}
-    checkboxLabel={!trashed && trashEnabled && canTrash && canDelete ? "Skip trash and delete permanently" : null}
+            ? t('form.confirmMoveToTrash', { title: String(current?.title ?? initial?.title ?? t('form.thisDocument')) })
+            : t('form.confirmDelete', { title: String(current?.title ?? initial?.title ?? t('form.thisDocument')) })}
+    checkboxLabel={!trashed && trashEnabled && canTrash && canDelete ? t('form.skipTrash') : null}
     bind:checked={skipTrash}
     onCancel={() => (deleteModalOpen = false)}
     onConfirm={confirmRemove}
 />
 <ConfirmModal
     open={restoreModalOpen}
-    title="Confirm restoration"
-    message={`You are about to restore ${String(current?.title ?? initial?.title ?? 'this document')}. It will come back with the status it had before being trashed.`}
-    checkboxLabel="Mark it as published when restoring"
+    title={t('form.confirmRestoration')}
+    message={t('form.confirmRestore', { title: String(current?.title ?? initial?.title ?? t('form.thisDocument')) })}
+    checkboxLabel={t('form.restoreAsPublished')}
     bind:checked={restoreAsPublished}
     onCancel={() => (restoreModalOpen = false)}
     onConfirm={confirmRestore}

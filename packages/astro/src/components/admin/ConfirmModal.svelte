@@ -1,7 +1,9 @@
 <script lang="ts">
+    import { getTranslation } from '../../svelte-i18n.svelte';
+    const { t } = getTranslation();
     let {
         open = false,
-        title = 'Confirm',
+        title = '',
         message = '',
         checkboxLabel = null,
         checked = $bindable(false),
@@ -27,8 +29,8 @@
                 <label><input type="checkbox" bind:checked={checked} /> {checkboxLabel}</label>
             {/if}
             <div class="delete-modal-actions">
-                <button type="button" onclick={onCancel}>Cancel</button>
-                <button type="button" onclick={onConfirm}>Confirm</button>
+                <button type="button" onclick={onCancel}>{t('general.cancel')}</button>
+                <button type="button" onclick={onConfirm}>{t('general.confirm')}</button>
             </div>
         </div>
     </div>

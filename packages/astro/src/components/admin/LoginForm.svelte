@@ -1,5 +1,8 @@
 <script lang="ts">
-	let { collection, redirect }: { collection: string; redirect: string } = $props();
+	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import type { AdminI18nClientConfig } from '../../i18n';
+	let { collection, redirect, i18n }: { collection: string; redirect: string; i18n: AdminI18nClientConfig } = $props();
+	const { t } = provideTranslation(i18n);
 	let email = $state('');
 	let password = $state('');
 	let error = $state<string | null>(null);
@@ -22,12 +25,12 @@
 			}
 			error =
 				res.status === 401
-					? 'Credenciales inválidas.'
+					? t('auth.invalidCredentials')
 					: res.status === 403
-						? 'Debes verificar tu email antes de iniciar sesión.'
+						? t('auth.verifyEmail')
 						: res.status === 423
-							? 'Cuenta bloqueada por demasiados intentos.'
-							: 'No se pudo iniciar sesión. Inténtalo de nuevo.';
+							? t('auth.accountLocked')
+							: t('auth.logInFailed');
 		} catch {
 			error = 'No se pudo conectar con el servidor.';
 		} finally {
@@ -38,21 +41,21 @@
 
 <form class="admin-auth-form" onsubmit={onSubmit}>
 	<label class="admin-auth-field">
-		<span>Email</span>
+			<span>{t('auth.email')}</span>
 		<input type="email" name="email" autocomplete="username" required bind:value={email} />
 	</label>
 	<label class="admin-auth-field">
-		<span>Contraseña</span>
+			<span>{t('auth.password')}</span>
 		<input type="password" name="password" autocomplete="current-password" required bind:value={password} />
 	</label>
 	{#if error}
 		<p class="admin-auth-error" role="alert">{error}</p>
 	{/if}
 	<button class="admin-auth-submit" type="submit" disabled={busy}>
-		{busy ? 'Entrando…' : 'Entrar'}
+		{busy ? t('auth.loggingIn') : t('auth.logIn')}
 	</button>
 </form>
 
 <p class="admin-auth-link">
-	<a href="/admin/forgot-password">¿Olvidaste tu contraseña?</a>
+	<a href="/admin/forgot-password">{t('auth.forgotPassword')}</a>
 </p>

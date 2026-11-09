@@ -47,7 +47,7 @@ export const globalBlocks: Block[] = [
 
 export const fixturePosts: Collection = {
 	slug: 'posts',
-	label: 'Posts',
+	labels: { singular: 'Post', plural: 'Posts' },
 	access: { read: () => true },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },
@@ -209,7 +209,7 @@ export const fixturePosts: Collection = {
 
 export const fixturePages: Collection = {
 	slug: 'pages',
-	label: 'Pages',
+	labels: { singular: 'Page', plural: 'Pages' },
 	access: { read: () => true },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },
