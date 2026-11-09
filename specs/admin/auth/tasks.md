@@ -2,7 +2,7 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-11-09
 - **Estado:** completado.
 
 ## Fase 0 — Docs de la spec ✅
@@ -20,7 +20,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 2 — Guarda `/admin/*` (R2) ✅
 
 - [x] `src/middleware.ts`: resolver usuario admin en rutas `/admin`
-- [x] Rutas públicas: `/admin/login`, `/admin/forgot-password`, `/admin/reset/*`, `/admin/verify/*`
+- [x] Rutas públicas: `/admin/login`, `/admin/logout`, `/admin/forgot-password`, `/admin/reset/*`, `/admin/verify/*`
 - [x] Sin sesión → 302 a `/admin/login?redirect=<path+search>`
 - [x] Con sesión en `/admin/login` → 302 a destino seguro o `/admin`
 - [x] Sin colección admin → no aplicar guarda
@@ -29,14 +29,14 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 3 — Layouts (R8/R9) ✅
 
 - [x] `src/layouts/AuthLayout.astro` (tarjeta centrada, marca, `admin.css`)
-- [x] `src/layouts/AdminLayout.astro`: usuario actual (useAsTitle/email) + logout en el header
+- [x] `src/layouts/AdminLayout.astro`: usuario actual en header; selector de idioma y logout en footer del sidebar
 - [x] `src/components/admin/LogoutButton.svelte`
 
 ## Fase 4 — Login/logout (R3/R4) ✅
 
 - [x] `src/pages/admin/login.astro` con saneo de `redirect`
 - [x] `src/components/admin/LoginForm.svelte` (email/password, 401/403/423, link a forgot)
-- [x] Logout navega a `/admin/login`
+- [x] `GET /admin/logout` ejecuta logout en servidor y redirige a `/admin/login`; enlace desde el sidebar
 
 ## Fase 5 — Forgot/reset/verify (R5/R6/R7) ✅
 
@@ -54,7 +54,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Forgot: mensaje genérico para email existente e inexistente
 - [x] Reset: token válido auto-loguea → `/admin`; token inválido → 400 (página muestra error)
 - [x] Verify: página 200 con token (API devuelve 404 si `verify` no está habilitado)
-- [x] Header muestra el usuario ("Alex", via `admin.useAsTitle: name`) y el botón de logout
+- [x] Header muestra el usuario; el footer del sidebar incluye selector de idioma y enlace de logout
 - [x] `/api/*` sin regresión (login/me/logout/reset/forgot por API funcionando)
 - [x] `pnpm astro build` y `pnpm exec tsc --noEmit` limpios
 

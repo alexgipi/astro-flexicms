@@ -2,14 +2,14 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-06-02
+- **Última actualización:** 2026-11-09
 - **Estado:** completado (verificación de los 6 gaps en `tasks.md`, Fase 6).
 
 ## Estado actual (implementado)
 
 - Endpoints de auth completos y verificados en `src/lib/auth/operations.ts`: `login` (200 con cookie `flexicms-token`; 401 `Invalid Credentials`, 403 `Email not verified.`, 423 `Account locked…`), `logout` (200 + limpia cookie), `forgot-password` (siempre `{ message: 'Success' }`), `reset-password` (auto-loguea y setea cookie; 400 si token inválido), `verify/[token]` (200/400) y `me`.
 - `src/middleware.ts` resuelve `locals.user/strategy/sid` solo en `/api/*`; las rutas `/admin/*` no pasan por resolución ni guarda.
-- Shell del admin: `AdminLayout.astro` (header con marca + label, sidebar, slot), `Sidebar.svelte`, `Dashboard.svelte`, `CollectionView.svelte`, `GlobalView.svelte`; páginas `src/pages/admin/{index,c/[collection],c/[collection]/[id],g/[global]}.astro`.
+- Shell del admin: `AdminLayout.astro` (header con marca + usuario, sidebar, slot), `Sidebar.svelte` (selector de idioma y logout en el footer), `Dashboard.svelte`, `CollectionView.svelte`, `GlobalView.svelte`; páginas `src/pages/admin/{index,c/[collection],c/[collection]/[id],g/[global]}.astro`.
 - `FlexiCmsConfig` (`src/lib/flexi/types.ts`) no tiene clave `admin`; `validateConfig` (`config-helpers.ts`) no valida usuario admin.
 - `getCollection(slug)` (`src/lib/collections.ts`) resuelve los campos de auth (email/username/password, etc.); `getDb()` devuelve el adaptador.
 - Emails por defecto enlazan a `${serverURL}/admin/verify/${token}` y `${serverURL}/admin/reset/${token}` (`src/lib/auth/email.ts`).
@@ -30,7 +30,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 - **G1**: `src/lib/flexi/types.ts` → `FlexiCmsConfig.admin?: { user?: string }`. En `src/lib/collections.ts`, `getAdminUserCollection()`: usa `getCollection(config.admin?.user)` si está definido; si no, `config.collections.find(c => c.auth)`; devuelve `undefined` si no hay auth. En `config-helpers.ts`, dentro de `validateConfig`, validar `admin.user` (existe + `auth`).
 - **G2**: en `src/middleware.ts`, antes del retorno temprano por `/api`, añadir rama `/admin`:
-  - `PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/forgot-password']` + prefijos `/admin/reset/`, `/admin/verify/`.
+  - `PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/logout', '/admin/forgot-password']` + prefijos `/admin/reset/`, `/admin/verify/`.
   - Si `adminCol` existe y el path no es público: `resolveRequestUser(request, adminCol, flexicmsConfig, getDb())`; si `resolution.user` → asignar `locals` y `next()`; si no → `Response.redirect(new URL('/admin/login?redirect=' + encodeURIComponent(path+search), url), 302)`.
   - Si el path es público, `next()` (y en `/admin/login` con usuario → redirect a destino seguro o `/admin`).
   - Mantener la rama `/api` intacta.
@@ -39,8 +39,8 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
   - `src/pages/admin/forgot-password.astro` → `ForgotPasswordForm.svelte`.
   - `src/pages/admin/reset/[token].astro` → `ResetPasswordForm.svelte` con `token`.
   - `src/pages/admin/verify/[token].astro` → `VerifyPanel.svelte` con `token`.
-- **G4/G6**: `src/layouts/AdminLayout.astro` calcula `adminCol` y `userLabel` (useAsTitle/email) desde `Astro.locals.user` y renderiza `LogoutButton.svelte` en `.admin-header`.
-- **UI**: componentes Svelte 5 con estados `loading`/`error`/`success`, `fetch` same-origin (la cookie viaja sola). `LogoutButton` en `AdminLayout`.
+- **G4/G6**: `AdminLayout.astro` pasa el estado autenticado al sidebar; `LogoutButton.svelte` enlaza con `/admin/logout`, que invoca la operación de logout y redirige a login.
+- **UI**: componentes Svelte 5 con estados `loading`/`error`/`success`; el logout del Admin se realiza en servidor mediante navegación a `/admin/logout`.
 - **AuthLayout**: `src/layouts/AuthLayout.astro` centra una tarjeta con la marca; importa `admin.css`.
 
 ## Orden sugerido
