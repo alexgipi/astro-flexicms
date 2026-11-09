@@ -1,25 +1,13 @@
 <script lang="ts">
 	import { provideTranslation } from '../../svelte-i18n.svelte';
 	import type { AdminI18nClientConfig } from '../../i18n';
-	let { collection, label, i18n }: { collection: string; label?: string; i18n: AdminI18nClientConfig } = $props();
+	let { label, i18n }: { label?: string; i18n: AdminI18nClientConfig } = $props();
 	const { t } = provideTranslation(i18n);
-	let busy = $state(false);
-
-	async function logout() {
-		if (busy) return;
-		busy = true;
-		try {
-			await fetch(`/api/${collection}/logout`, { method: 'POST' });
-		} catch {
-			// si falla la petición, redirigimos igualmente al login
-		}
-		window.location.assign('/admin/login');
-	}
 </script>
 
-<button class="admin-logout" type="button" onclick={logout} disabled={busy}>
-	{busy ? t('auth.loggingOut') : label ?? t('general.logOut')}
-</button>
+<a class="admin-logout" href="/admin/logout" data-astro-prefetch="false">
+	{label ?? t('general.logOut')}
+</a>
 
 <style>
 	.admin-logout {
@@ -29,16 +17,11 @@
 		background: var(--admin-bg);
 		color: var(--admin-fg);
 		font-size: 0.85rem;
-		cursor: pointer;
+		text-decoration: none;
 	}
 
-	.admin-logout:hover:not(:disabled) {
+	.admin-logout:hover {
 		border-color: var(--admin-accent);
 		color: var(--admin-accent);
-	}
-
-	.admin-logout:disabled {
-		cursor: default;
-		opacity: 0.6;
 	}
 </style>

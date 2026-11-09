@@ -46,7 +46,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
 
-		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/forgot-password']);
+		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout', '/admin/forgot-password']);
 		const PUBLIC_ADMIN_PREFIXES = ['/admin/reset/', '/admin/verify/'];
 		const isPublic = PUBLIC_ADMIN_PATHS.has(pathname) || PUBLIC_ADMIN_PREFIXES.some((p) => pathname.startsWith(p));
 

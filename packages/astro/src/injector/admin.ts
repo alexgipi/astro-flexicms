@@ -9,6 +9,7 @@ export function injectAdminRoutes(injectRoute: InjectRoute) {
     injectRoute({ pattern, entrypoint: new URL(entrypoint, import.meta.url), prerender: false });
 
   r('/admin', '../pages/admin/index.astro');
+  r('/admin/logout', '../pages/admin/logout.ts');
   r('/admin/login', '../pages/admin/login.astro');
   r('/admin/forgot-password', '../pages/admin/forgot-password.astro');
   r('/admin/reset/[token]', '../pages/admin/reset/[token].astro');

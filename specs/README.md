@@ -56,7 +56,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [admin/dashboard](admin/dashboard/) | ✅ Shell del admin | — | `pnpm test:ssr` |
 | [admin/breadcrumb](admin/breadcrumb/) | ✅ Breadcrumb en header del Admin | — | `pnpm test:breadcrumb`, `pnpm test:ssr` |
-| [admin/auth](admin/auth/) | ✅ Login/logout/forgot/reset/verify + guard | — | `pnpm test:auth-hooks` |
+| [admin/auth](admin/auth/) | ✅ Login/logout/forgot/reset/verify + guard; logout del Admin vía `/admin/logout` | — | `pnpm test:auth-hooks`, `pnpm --filter @flexicms/astro typecheck` |
 | [admin/first-user-setup](admin/first-user-setup/) | 📐 Propuesta; pendiente de implementación | Ruta `/admin/setup`, creación segura y atómica del primer usuario | Tests de bootstrap (pendientes) |
 | [admin/collection-list](admin/collection-list/) | ✅ Tabla configurable, placeholders `<No {label}>` y lectura del snapshot draft activo | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |
 | [admin/collection-list-server-data](admin/collection-list-server-data/) | ✅ SSR-first, sin flicker; snapshot activo cuando Drafts está habilitado | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |

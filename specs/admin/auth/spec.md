@@ -2,7 +2,7 @@
 
 - **Referencia:** autenticación del Admin Panel de Payload CMS (login, logout, forgot/reset password, verify email y protección de `/admin`).
 - **Ámbito:** UI de autenticación del Admin Panel: página de login, logout, forgot-password, reset-password y verify, menú de usuario en el header, y guarda de las rutas `/admin/*`. Incluye la opción de config `admin.user` para designar la colección de autenticación del panel.
-- **Última actualización:** 2026-09-17
+- **Última actualización:** 2026-11-09
 - **Dependencias:** `specs/authentication` (endpoints REST de auth ya implementados y verificados) y `specs/admin/dashboard` (shell del admin: `AdminLayout`, `Sidebar`, `Dashboard`).
 
 ## Contexto
@@ -25,7 +25,7 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 
 - **R2.1** En `src/middleware.ts`, cuando el pathname empieza por `/admin` y existe colección admin (`getAdminUserCollection()`), resolver el usuario con `resolveRequestUser` y rellenar `context.locals.user/strategy/sid`.
 - **R2.2** Si no hay usuario autenticado y la ruta no es pública → `302` a `/admin/login?redirect=<pathname + search>`.
-- **R2.3** Rutas públicas (no requieren sesión): `/admin/login`, `/admin/forgot-password`, `/admin/reset/[token]`, `/admin/verify/[token]`. El resto de `/admin/*` queda protegido.
+- **R2.3** Rutas públicas (no requieren sesión): `/admin/login`, `/admin/logout`, `/admin/forgot-password`, `/admin/reset/[token]`, `/admin/verify/[token]`. El resto de `/admin/*` queda protegido.
 - **R2.4** Si ya hay sesión y se visita `/admin/login` → `302` al `redirect` local o a `/admin`.
 - **R2.5** Si no hay colección admin (ninguna colección con `auth`), la guarda no se aplica: el panel queda accesible (auth es opcional).
 - **R2.6** La rama de `/api/*` del middleware no cambia (resolución, CSRF y CORS intactos).
@@ -41,8 +41,8 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 
 ### R4 — Logout
 
-- **R4.1** Componente `LogoutButton.svelte` en el header de `AdminLayout.astro`.
-- **R4.2** Hace `POST /api/{adminCol}/logout` y, al completar (éxito o error), navega a `/admin/login`.
+- **R4.1** `LogoutButton.svelte` es un enlace a `/admin/logout`, situado en el footer de `Sidebar.svelte` y visible para usuarios autenticados.
+- **R4.2** La ruta `GET /admin/logout` ejecuta el logout del servidor para la colección admin, limpia cookie/sesión y redirige a `/admin/login`; el endpoint REST `POST /api/{adminCol}/logout` permanece disponible.
 
 ### R5 — Página de forgot-password `/admin/forgot-password`
 
@@ -83,7 +83,7 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 - [x] R5: forgot muestra siempre el mensaje genérico.
 - [x] R6: reset válido auto-loguea y entra a `/admin`; token inválido muestra error (400).
 - [x] R7: verify muestra éxito o error (página servida; API 404 si `verify` no está habilitado).
-- [x] R8: el header muestra el usuario y permite logout.
+- [x] R8: el header muestra el usuario; el footer del sidebar permite cambiar idioma y cerrar sesión.
 - [x] R9: layout de auth centrado y coherente; `pnpm astro build` y `pnpm exec tsc --noEmit` limpios.
 
 ## Fuera de alcance
