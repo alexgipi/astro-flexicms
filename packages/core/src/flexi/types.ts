@@ -137,7 +137,7 @@ export interface UIFieldLink {
 /** Opciones específicas del Admin (R2 common). */
 export interface AdminField {
 	/** Descripción que se muestra bajo el label (R2). */
-	description?: string;
+	description?: ConfiguredLabel;
 	/** Visibilidad reactiva del campo: se muestra/oculta según `data`/`siblingData` (R4). */
 	condition?: (
 		data: Record<string, unknown>,
@@ -361,7 +361,7 @@ export interface FieldBase {
 
 export interface TextAdminOptions {
 	/** Placeholder del input (R2 text). */
-	placeholder?: string;
+	placeholder?: ConfiguredLabel;
 	/** Autocompletado del navegador (R2 text). */
 	autoComplete?: string;
 }
@@ -376,7 +376,7 @@ export interface TextFieldType extends FieldBase {
 
 export interface TextareaAdminOptions {
 	/** Placeholder del textarea (R2 textarea). */
-	placeholder?: string;
+	placeholder?: ConfiguredLabel;
 	/** Filas visibles del textarea (R2, default 2). */
 	rows?: number;
 }
@@ -430,7 +430,7 @@ export interface CheckboxFieldType extends FieldBase {
 
 export interface NumberAdminOptions {
 	/** Placeholder del input (number/spec R2). */
-	placeholder?: string;
+	placeholder?: ConfiguredLabel;
 	/** Incremento para `<input type="number">` (number/spec R2). */
 	step?: number;
 	/** Autocompletado del navegador (number/spec R2). */
@@ -524,7 +524,7 @@ export interface SelectAdminOptions {
 	/** Dropdown con búsqueda (select/spec R2; pendiente hasta el select react). */
 	isSearchable?: boolean;
 	/** Placeholder del dropdown (select/spec R2). */
-	placeholder?: string;
+	placeholder?: ConfiguredLabel;
 }
 
 /** `type: 'select'` (R10, `../select/`). */
@@ -646,9 +646,9 @@ export interface GroupFieldType extends FieldBase {
 export interface TabConfig {
 	label?: ConfiguredLabel;
 	name?: string;
-	description?: string;
+	description?: ConfiguredLabel;
 	fields: Field[];
-	admin?: { description?: string; condition?: AdminField['condition'] };
+	admin?: { description?: ConfiguredLabel; condition?: AdminField['condition'] };
 }
 
 /** Opciones admin específicas de `type: 'collapsible'` (collapsible/spec R2). */
