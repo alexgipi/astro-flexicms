@@ -4,6 +4,8 @@
 	import type { AdminI18nClientConfig } from '../../i18n';
 	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
 	import type { CollectionLabels } from '@flexicms/core/flexi/types';
+	import LanguageSelector from './LanguageSelector.svelte';
+	import LogoutButton from './LogoutButton.svelte';
 
 	type CollectionItem = {
 		slug: string;
@@ -17,6 +19,7 @@
 		initialCollectionsOpen = true,
 		initialGlobalsOpen = true,
 		initialNavOpen = true,
+		showLogout = false,
 		i18n,
 	}: {
 		collections: CollectionItem[];
@@ -24,6 +27,7 @@
 		initialCollectionsOpen?: boolean;
 		initialGlobalsOpen?: boolean;
 		initialNavOpen?: boolean;
+		showLogout?: boolean;
 		i18n: AdminI18nClientConfig;
 	} = $props();
 	const translation = provideTranslation(i18n);
@@ -179,6 +183,13 @@
 			</section>
 		{/if}
 	</div>
+
+	<footer class="admin-sidebar-footer">
+		<LanguageSelector i18n={i18n} />
+		{#if showLogout}
+			<LogoutButton i18n={i18n} />
+		{/if}
+	</footer>
 </nav>
 
 <style>
@@ -193,6 +204,14 @@
 		border-right: 1px solid var(--admin-border);
 		background: var(--admin-bg-subtle);
 		transition: transform 0.2s ease, visibility 0s;
+		overflow-y: auto;
+	}
+
+	.admin-sidebar-footer {
+		display: grid;
+		gap: var(--admin-space-2);
+		margin-top: auto;
+		padding-top: var(--admin-space-3);
 	}
 
 	.admin-sidebar-toggle {
