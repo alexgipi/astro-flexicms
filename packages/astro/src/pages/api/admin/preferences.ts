@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, LANGUAGE_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
+import { getAdminI18nConfig } from '../../../i18n';
 
 export const prerender = false;
 
@@ -66,6 +67,26 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen, navOpen }), {
 			path: '/',
 			maxAge: 60 * 60 * 24 * 365,
+		});
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	if (key === LANGUAGE_KEY) {
+		if (typeof value !== 'string') {
+			return jsonError('value debe ser un código de idioma habilitado', 400);
+		}
+		const config = (globalThis as any).__flexicmsConfig;
+		const { supportedLanguages } = getAdminI18nConfig(config);
+		if (!Object.hasOwn(supportedLanguages, value)) {
+			return jsonError('El idioma no está habilitado para el Admin', 400);
+		}
+		cookies.set(LANGUAGE_KEY, value, {
+			path: '/',
+			sameSite: 'lax',
+			maxAge: 60 * 60 * 24 * 365,
+			httpOnly: true,
 		});
 		return new Response(JSON.stringify({ ok: true }), {
 			headers: { 'Content-Type': 'application/json' },

@@ -1,26 +1,56 @@
 ---
 import "../styles/admin.css";
+import {
+	getAdminI18nPageContext,
+	getAdminI18nClientConfig,
+	getAdminI18nTextAttributes,
+	LANGUAGE_KEY,
+} from "../i18n";
+import type { TranslationKey } from "@flexicms/translations";
+import LanguageSelector from "../components/admin/LanguageSelector.svelte";
 
 interface Props {
 	title?: string;
+	titleKey?: TranslationKey;
 }
 
 const flexicmsConfig = (globalThis as any).__flexicmsConfig;
-const { title } = Astro.props;
-const pageTitle = title ? `${title} · ${flexicmsConfig.name}` : flexicmsConfig.name;
+const { title, titleKey } = Astro.props;
+const { language: adminLanguage, t } = getAdminI18nPageContext(
+	Astro.cookies.get(LANGUAGE_KEY)?.value,
+	flexicmsConfig,
+);
+const adminI18nClientConfig = getAdminI18nClientConfig(
+	Astro.cookies.get(LANGUAGE_KEY)?.value,
+	flexicmsConfig,
+	Astro.locals,
+);
+const visibleTitle = titleKey ? t(titleKey) : title;
+const pageTitle = visibleTitle ? `${visibleTitle} · ${flexicmsConfig.name}` : flexicmsConfig.name;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={adminLanguage} data-flexicms-i18n-lang data-flexicms-i18n-instance={adminI18nClientConfig.instanceId}>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>{pageTitle}</title>
+		<title
+			{...(titleKey ? getAdminI18nTextAttributes(titleKey) : {})}
+			data-flexicms-i18n-suffix={titleKey ? ` · ${flexicmsConfig.name}` : undefined}
+		>{pageTitle}</title>
 	</head>
 	<body class="admin-auth-page">
 		<main class="admin-auth-card">
 			<a class="admin-auth-brand" href="/admin">{flexicmsConfig.name}</a>
-			{title && <h1 class="admin-auth-title">{title}</h1>}
+			{visibleTitle && (
+				<h1
+					class="admin-auth-title"
+					{...(titleKey ? getAdminI18nTextAttributes(titleKey) : {})}
+				>
+					{visibleTitle}
+				</h1>
+			)}
+			<LanguageSelector client:load i18n={adminI18nClientConfig} />
 			<slot />
 		</main>
 	</body>
