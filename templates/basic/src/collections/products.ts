@@ -9,7 +9,18 @@ import {
 
 const products: Collection = {
   slug: "products",
-  labels: { singular: "Product", plural: "Products" },
+  labels: {
+    singular: {
+      en: "Product",
+      es: "Producto",
+      ca: "Producte",
+    },
+    plural: {
+      en: "Products",
+      es: "Productos",
+      ca: "Productes",
+    }
+  },
   versions: { drafts: { autosave: true } },
   trash: true,
   orderable: true,
@@ -25,10 +36,20 @@ const products: Collection = {
   fields: [
     { name: "title", type: "text", label: "Title", required: true },
     {
+      name: "test_field",
+      type: "text",
+      label: "Test field",
+      admin: {
+        placeholder: "This is a test field",
+        description: "This is a test field for demonstration purposes",
+      }
+    },
+    {
       name: "slug",
       type: "slug",
       label: "Slug",
       required: true,
+      unique: true,
       admin: {
         position: "sidebar",
       }
