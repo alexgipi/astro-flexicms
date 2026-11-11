@@ -63,7 +63,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [admin/collection-search](admin/collection-search/) | ✅ `?search=` deep-linked | — | `pnpm test:ssr` |
 | [admin/collection-form](admin/collection-form/) | ✅ create/edit/delete/duplicate | `condition`/`validate` anidados | `pnpm test:ssr`, `pnpm test:access` |
 | [admin/collection-form-toasts](admin/collection-form-toasts/) | ✅ Svelte Sonner en `DocForm`; éxitos y errores globales como toast | — | `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` |
-| [admin/form-drawer](admin/form-drawer/) | ⚠️ Drawers inline Relationship/Join, edición/creación contextual, permisos, Drafts y refresh implementados | QA visual/teclado y prueba E2E específica del fallback `drafts.validate` | `pnpm test:joins`, `pnpm test:relationship`, `pnpm test:ssr`, `pnpm test:versions`, `pnpm typecheck`, `pnpm build` |
+| [admin/form-drawer](admin/form-drawer/) | ⚠️ Drawers inline Relationship/Join, permisos, Drafts; Join conserva el snapshot más reciente tras guardar/cerrar y descarta refrescos obsoletos | QA visual/teclado y prueba E2E específica del fallback `drafts.validate` | `pnpm test:joins`, `pnpm test:relationship`, `pnpm test:ssr`, `pnpm test:versions`, `pnpm typecheck`, `pnpm build` |
 | [admin/field-sidebar](admin/field-sidebar/) | ⚠️ Implementado; pendiente QA visual en navegador | `admin.position?: 'main' \| 'sidebar'` en formularios de colección | `pnpm test:admin-field-sidebar`, `pnpm test:ssr`, `pnpm typecheck`, `pnpm build`; QA visual pendiente |
 
 ### authentication
