@@ -12,7 +12,8 @@ import {
 import type { TranslationKey } from "@flexicms/translations";
 import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
 import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+// const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from "@flexicms/config";
 import Sidebar from "../components/admin/Sidebar.svelte";
 import { type Collection, type Global } from "@flexicms/core/collections";
 import { SIDEBAR_KEY } from "@flexicms/core/preferences";
