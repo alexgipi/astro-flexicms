@@ -317,20 +317,33 @@ function createAdapter(
 						const existing = await db.execute<{ indexdef: string }>(
 							sql`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ${name} AND indexname = ${indexName}`,
 						);
-						if (!existing.rows[0]?.indexdef.toLowerCase().includes(' where ')) {
+						const existingDef = existing.rows[0]?.indexdef?.toLowerCase() ?? '';
+						const alreadyPartial = existingDef.includes(' where ');
+						if (!alreadyPartial) {
 							// Migrate the former full unique index: blank drafts should not
 							// reserve the empty string, but non-empty values stay unique.
-							await db.transaction(async (tx) => {
-								await tx.execute(sql`DROP INDEX IF EXISTS ${sql.identifier(indexName)}`);
-								await tx.execute(
-									sql`CREATE UNIQUE INDEX ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)}) WHERE ${sql.identifier(field.name)} <> ''`,
-								);
-							});
+							try {
+								await db.transaction(async (tx) => {
+									await tx.execute(sql`DROP INDEX IF EXISTS ${sql.identifier(indexName)}`);
+									await tx.execute(
+										sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)}) WHERE ${sql.identifier(field.name)} <> ''`,
+									);
+								});
+							} catch (error) {
+								const message = error instanceof Error ? error.message : String(error);
+								// Best-effort: no romper la carga admin; dejar traza clara.
+								console.warn(`[flexicms] No se pudo crear el índice único parcial "${indexName}" en "${name}": ${message}`);
+							}
 						}
 					} else {
-						await db.execute(
-							sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
-						);
+						try {
+							await db.execute(
+								sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${sql.identifier(field.name)})`,
+							);
+						} catch (error) {
+							const message = error instanceof Error ? error.message : String(error);
+							console.warn(`[flexicms] No se pudo crear el índice único "${indexName}" en "${name}": ${message}`);
+						}
 					}
 				} else if (field.index) {
 					if (orderableRank) {
