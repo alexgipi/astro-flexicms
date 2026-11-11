@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import GlobalView from '../../../components/admin/GlobalView.svelte';
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { getGlobal as getRawGlobal } from "@flexicms/core/flexi/config-helpers";
 import { sanitizeFields } from "@flexicms/core/flexi/client-field";
 import { toNestedFieldMeta } from "@flexicms/core/admin/form-meta";

@@ -1,11 +1,11 @@
 import type { APIRoute } from 'astro';
 import { getAdminUserCollection } from '@flexicms/core/collections';
 import { logoutOperation } from '@flexicms/core/auth/operations';
+import flexicmsConfig from '@flexicms/config';
 
 export const prerender = false;
 
 export const GET: APIRoute = async (context) => {
-	const flexicmsConfig = (globalThis as any).__flexicmsConfig;
 	const collection = getAdminUserCollection(flexicmsConfig);
 
 	if (!collection?.auth) {

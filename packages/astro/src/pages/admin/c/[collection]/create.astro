@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 import DocForm from '../../../../components/admin/DocForm.svelte';
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { getCollection } from "@flexicms/core/collections";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminI18nLocalizedVariableAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../i18n";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";

@@ -1,4 +1,4 @@
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { getCollection } from '@flexicms/core/collections';
 import { getFlexicms } from '@flexicms/core/local-api/instance';
 import { handleLocalError } from '@flexicms/core/local-api/errors';

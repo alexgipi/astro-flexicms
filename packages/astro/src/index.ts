@@ -37,14 +37,16 @@ function configFingerprint(config: any): string {
 }
 
 export default function flexicmsIntegration(options?: { config?: any }): AstroIntegration {
+  let currentConfig: any = options?.config;
+  let currentFingerprint: string = options?.config ? configFingerprint(options.config) : '';
   return {
     name: '@flexicms/astro',
     hooks: {
       'astro:config:setup': ({ injectRoute, addMiddleware, updateConfig }) => {
         if (options?.config) {
-          (globalThis as any).__flexicmsConfig = options.config;
+          currentConfig = options.config;
           getFlexicms({ config: options.config });
-          (globalThis as any).__flexicmsConfigFingerprint = configFingerprint(options.config);
+          currentFingerprint = configFingerprint(options.config);
         }
 
         // Ensure importMap.js exists (empty if no custom components)
@@ -86,10 +88,10 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             const mod: any = await server.ssrLoadModule(configPath + '?t=' + Date.now());
             const fresh = mod?.default ?? mod;
             const nextFp = configFingerprint(fresh);
-            const prevFp = (globalThis as any).__flexicmsConfigFingerprint ?? '';
+            const prevFp = currentFingerprint ?? '';
             if (nextFp && nextFp === prevFp) return; // sin cambios reales
-            (globalThis as any).__flexicmsConfig = fresh;
-            (globalThis as any).__flexicmsConfigFingerprint = nextFp;
+            currentConfig = fresh;
+            currentFingerprint = nextFp;
             try { setFlexicmsConfig(fresh); } catch { /* ignore */ }
             getFlexicms({ config: fresh });
           } catch {

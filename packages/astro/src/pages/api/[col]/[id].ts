@@ -1,4 +1,4 @@
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import type { APIRoute } from 'astro';
 import type { Document } from '@flexicms/core/local-api/types';
 import { ensureSchema, getCollection } from '@flexicms/core/collections';

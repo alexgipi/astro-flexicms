@@ -1,15 +1,14 @@
 import { defineMiddleware } from 'astro/middleware';
+import flexicmsConfig from '@flexicms/config';
 import { getAdminUserCollection, getCollection, getDb, setFlexicmsConfig } from '@flexicms/core/collections';
 import { resolveRequestUser } from '@flexicms/core/auth/strategies';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
 
-function cfg() { return (globalThis as any).__flexicmsConfig; }
-
 function applyCors(response: Response, request: Request): Response {
 	const origin = request.headers.get('origin');
-	const allowed = cfg()?.cors?.includes(origin ?? '');
+	const allowed = flexicmsConfig?.cors?.includes(origin ?? '');
 	if (!allowed) return response;
 	const headers = new Headers(response.headers);
 	headers.set('Access-Control-Allow-Origin', origin!);
@@ -31,8 +30,7 @@ function isApiPath(pathname: string): boolean {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-	const __cfg = (globalThis as any).__flexicmsConfig;
-	const config = cfg();
+	const config = flexicmsConfig;
 	if (config) setFlexicmsConfig(config);
 	const { pathname } = context.url;
 

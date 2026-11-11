@@ -14,7 +14,7 @@ interface Props {
 	titleKey?: TranslationKey;
 }
 
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 const { title, titleKey } = Astro.props;
 const { language: adminLanguage, t } = getAdminI18nPageContext(
 	Astro.cookies.get(LANGUAGE_KEY)?.value,
