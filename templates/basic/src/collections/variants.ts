@@ -54,9 +54,9 @@ const variants: Collection = {
 			required: true,
 			maxDepth: 1,
 			admin: {
-			  components: {
-					Field: "/src/custom-fields/CustomField.svelte"
-			  }
+			  // components: {
+					// Field: "/src/custom-fields/CustomField.svelte"
+			  // }
 			}
 		},
 		{
