@@ -35,9 +35,12 @@ if (!joinField.includes("let checkingActions = $state(true)")) throw new Error("
 if (!joinField.includes("{#if allowCreate}")) throw new Error("Join create action must render before permissions resolve");
 if (!joinField.includes("disabled={checkingActions || !canCreateTarget || !openFormDrawer}")) throw new Error("Join create action must stay disabled until permissions resolve");
 if (!joinField.includes("disabled={checkingActions || !openFormDrawer || !editableIds.includes(String((doc as Record<string, unknown>).id))}")) throw new Error("Join edit action must render disabled until permissions resolve");
+if (!joinField.includes("createLatestRequestTracker") || !joinField.includes("refreshRequests.isLatest(requestSequence)")) throw new Error("Join refresh must discard responses older than a newer refresh request");
+if (!joinField.includes("onClosed: () => refreshJoin(lastRelatedDoc)")) throw new Error("Closing a related-document drawer must refresh the Join using its latest known document");
 if (!joinField.includes("border: 1px solid #ebebeb")) throw new Error("Join table cells must have the requested border color");
 if (!joinField.includes("background: #f5f5f5")) throw new Error("Join table header and zebra rows must use the requested gray");
 if (!joinField.includes(".jf-table tbody tr:nth-child(odd) td")) throw new Error("Join table must start zebra striping with a white first row");
 if (!drawer.includes('role="dialog"') || !drawer.includes('aria-modal="true"')) throw new Error("Related form drawer must expose modal dialog semantics");
+if (!drawer.includes("activeRequest?.callbacks?.onClosed?.()")) throw new Error("Related form drawer must notify its owner before closing");
 if (!drawer.includes('isOpen = false') || !drawer.includes('class="fd-backdrop"') || !drawer.includes('class="fd-close"') || (drawer.match(/onclick=\{close\}/g) ?? []).length < 2) throw new Error("Backdrop and close button must both close the related form drawer");
 });
