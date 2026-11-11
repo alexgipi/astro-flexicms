@@ -9,7 +9,7 @@ export function injectApiRoutes(injectRoute: InjectRoute) {
   injectRoute({ pattern: '/api/[col]', entrypoint: new URL('../pages/api/[col].ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/[id]', entrypoint: new URL('../pages/api/[col]/[id].ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/count', entrypoint: new URL('../pages/api/[col]/count.ts', import.meta.url), prerender: false });
-  injectRoute({ pattern: '/api/[col]/duplicate', entrypoint: new URL('../pages/api/[col]/[id]/duplicate.ts', import.meta.url), prerender: false });
+  injectRoute({ pattern: '/api/[col]/[id]/duplicate', entrypoint: new URL('../pages/api/[col]/[id]/duplicate.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/[id]/file', entrypoint: new URL('../pages/api/[col]/[id]/file.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/[id]/file/[filename]', entrypoint: new URL('../pages/api/[col]/[id]/file/[filename].ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/forgot-password', entrypoint: new URL('../pages/api/[col]/forgot-password.ts', import.meta.url), prerender: false });
