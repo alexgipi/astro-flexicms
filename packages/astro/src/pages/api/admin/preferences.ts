@@ -3,6 +3,7 @@ import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
 import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, LANGUAGE_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
 import { getAdminI18nConfig } from '../../../i18n';
+import flexicmsConfig from '@flexicms/config';
 
 export const prerender = false;
 
@@ -77,7 +78,7 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 		if (typeof value !== 'string') {
 			return jsonError('value debe ser un código de idioma habilitado', 400);
 		}
-		const config = (globalThis as any).__flexicmsConfig;
+		const config = flexicmsConfig;
 		const { supportedLanguages } = getAdminI18nConfig(config);
 		if (!Object.hasOwn(supportedLanguages, value)) {
 			return jsonError('El idioma no está habilitado para el Admin', 400);

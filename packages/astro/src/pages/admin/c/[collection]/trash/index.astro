@@ -1,7 +1,7 @@
 ---
 import AdminLayout from "../../../../../layouts/AdminLayout.astro";
 import CollectionView from "../../../../../components/admin/CollectionView.svelte";
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { getCollection, listCollection } from "@flexicms/core/collections";
 import {
     hiddenFieldNames,

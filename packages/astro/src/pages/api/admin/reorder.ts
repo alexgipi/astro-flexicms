@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { jsonError } from '@flexicms/core/api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';

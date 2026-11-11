@@ -5,6 +5,7 @@ import type { TranslationDictionary, TranslationKey, TranslationVariables } from
 import type { AdminI18nConfig, AdminTranslationDictionary, Collection, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
 import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+import flexicmsConfig from '@flexicms/config';
 
 const BUILTIN_RESOURCES: Record<string, TranslationDictionary> = { en };
 const DEFAULT_SUPPORTED_LANGUAGES: Record<string, AdminTranslationDictionary> = { en };
@@ -194,5 +195,5 @@ export function getAdminI18nLocalizedVariableAttributes(
 }
 
 export function getFlexicmsConfig(): FlexiCmsConfig | undefined {
-	return (globalThis as any).__flexicmsConfig as FlexiCmsConfig | undefined;
+	return flexicmsConfig as FlexiCmsConfig | undefined;
 }

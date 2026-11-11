@@ -14,6 +14,7 @@ import {
 } from '@flexicms/astro/i18n';
 import { PUT as savePreference } from '../../../packages/astro/src/pages/api/admin/preferences';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
+import { setFlexicmsConfig as setTestConfig, flexicmsConfig as testConfig } from '../../__helpers__/flexicms-config';
 
 const makeConfig = (i18n: Record<string, unknown> = {}) => ({
 	name: 'Test Admin',
@@ -75,8 +76,8 @@ it('creates request-isolated client config while keeping fallback out of the sel
 });
 
 it('persists only enabled UI languages in an anonymous cookie', async () => {
-	const previousConfig = (globalThis as any).__flexicmsConfig;
-	(globalThis as any).__flexicmsConfig = makeConfig({ supportedLanguages: { es } });
+	const previousConfig = testConfig;
+	setTestConfig(makeConfig({ supportedLanguages: { es } }));
 	const cookies: Array<[string, string, Record<string, unknown>]> = [];
 	const call = (value: unknown) => savePreference({
 		request: new Request('http://localhost/api/admin/preferences', {
@@ -100,7 +101,7 @@ it('persists only enabled UI languages in an anonymous cookie', async () => {
 		assert.equal((await call(42)).status, 400);
 		assert.equal(cookies.length, 1);
 	} finally {
-		(globalThis as any).__flexicmsConfig = previousConfig;
+		setTestConfig(previousConfig);
 	}
 });
 

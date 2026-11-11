@@ -1,7 +1,7 @@
 ---
 import AdminLayout from "../../../../../layouts/AdminLayout.astro";
 import DocForm from "../../../../../components/admin/DocForm.svelte";
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { getCollection, getDb, ensureSchema } from "@flexicms/core/collections";
 import { buildFormMeta } from "@flexicms/core/admin/form-meta";
 import { documentTitle } from "@flexicms/core/admin/document-title";

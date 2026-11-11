@@ -1,6 +1,12 @@
 import { defineConfig } from 'vitest/config';
+import path from 'node:path';
 
 export default defineConfig({
+	resolve: {
+		alias: {
+			'@flexicms/config': path.resolve(__dirname, '__helpers__/flexicms-config.ts'),
+		},
+	},
 	test: {
 		watch: false,
 		projects: [

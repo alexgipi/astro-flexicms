@@ -1,6 +1,6 @@
 ---
 import AdminLayout from '../../../../../layouts/AdminLayout.astro';
-const flexicmsConfig = (globalThis as any).__flexicmsConfig;
+import flexicmsConfig from '@flexicms/config';
 import { getCollection, getDb, ensureSchema } from '@flexicms/core/collections';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
