@@ -38,7 +38,7 @@ import { resolveGeoWhere } from '../geo-where';
 import { isIncludeSelect, knownColumns, projectNestedDocs, resolveSelectColumns } from '../select';
 import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from '../search';
 import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
-import { injectSlugFields, applySlugAutogenerate } from '../slug';
+import { injectSlugFields, applySlugAutogenerate, effectiveUnique } from '../slug';
 import { defaultSlugify } from '../slugify';
 import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from '../auth/fields';
 import { generateUsername } from '../auth/usernames';
@@ -942,19 +942,73 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (isUploadCollection(collection) && options.data.filename !== undefined) {
 		throw new APIError('filename is derived from the uploaded file and cannot be set during create.', 400);
 	}
-	// L14 `duplicateFromID`: parte del documento origen y aplica `data` encima, en
-	// lugar de crear desde cero. Sin él, el cuerpo es el que pasó el llamante.
-	const baseData =
-		options.duplicateFromID === undefined
-			? options.data
-			: await readDuplicateSource(config.db, collection, options.duplicateFromID, options.data, config);
-	const inputData = isUploadCollection(collection) ? stripManagedUploadInput(baseData) : baseData;
 	const override = options.overrideAccess ?? true;
 	const hasVerify = Boolean(collection.auth && normalizeAuth(collection.auth).verify);
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+
+	// L14 `duplicateFromID`: parte del documento origen, ejecuta `beforeDuplicate`
+	// por campo y aplica el sufijo ` (Duplicated)` a los campos únicos (con
+	// reintento ` (Duplicated N)`), aplicando `data` encima al final.
+	let baseData: Record<string, unknown>;
+	if (options.duplicateFromID === undefined) {
+		baseData = options.data;
+	} else {
+		if (collection.disableDuplicate) {
+			throw new APIError('Duplicating is disabled for this collection.', 403);
+		}
+		const source = await config.db.get(collection.slug, options.duplicateFromID);
+		if (!source) throw notFoundError();
+		const base: Record<string, unknown> = { ...source };
+		for (const key of DUPLICATE_RESET_FIELDS) delete base[key];
+		for (const definition of getOrderRankDefinitions(config, collection.slug)) delete base[definition.field];
+
+		await runFieldHooks('beforeDuplicate', {
+			fields: collection.fields,
+			data: base,
+			config,
+			context: ctx.context,
+			operation: 'duplicate',
+			collection,
+			user: options.user ?? null,
+			overrideAccess: override,
+			flexicms,
+		});
+
+		const suffixFields = duplicateSuffixFields(collection);
+		const suffixNames = suffixFields.map((f) => f.name);
+		let candidate: Record<string, unknown> = { ...base };
+		let found = false;
+		for (let attempt = 1; attempt <= DUPLICATE_MAX_ATTEMPTS; attempt++) {
+			const c: Record<string, unknown> = { ...base };
+			let modified = false;
+			for (const { name, isSlug, ownHook } of suffixFields) {
+				if (ownHook) continue;
+				const value = c[name];
+				if (typeof value === 'string' && value.trim().length > 0) {
+					c[name] = isSlug
+						? defaultSlugify(`${value}${duplicateSuffix(attempt)}`)
+						: `${value}${duplicateSuffix(attempt)}`;
+					modified = true;
+				}
+			}
+			if (!modified || !(await collides(config.db, collection.slug, suffixNames, c))) {
+				candidate = c;
+				found = true;
+				break;
+			}
+		}
+		if (!found) {
+			throw new APIError(
+				'No se pudo duplicar el documento: los valores generados colisionan con documentos existentes',
+				409,
+			);
+		}
+		baseData = { ...candidate, ...options.data };
+	}
+	const inputData = isUploadCollection(collection) ? stripManagedUploadInput(baseData) : baseData;
 	const writeBody = override
 		? inputData
 		: await filterFieldsByAccess({
@@ -1055,6 +1109,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 			data: record,
 			explicitFields: options.duplicateFromID === undefined ? new Set(Object.keys(options.data)) : new Set(),
 			resetFields: options.duplicateFromID !== undefined,
+			prepend: options.duplicateFromID !== undefined && duplicatePrepend(collection),
 		});
 	} catch (error) {
 		throw new APIError(error instanceof Error ? error.message : String(error), 400);
@@ -1110,6 +1165,17 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
 	const invalid = await findInvalidRelations(collection, data, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
+
+	// App-layer unique validation (defensa en profundidad sobre el índice de BD).
+	for (const field of flattenContainerFields(collection.fields)) {
+		if (!effectiveUnique(field)) continue;
+		const value = (record as Record<string, unknown>)[field.name];
+		if (value === undefined || value === null || value === '') continue;
+		const existing = await config.db.list(collection.slug, { where: { [field.name]: { equals: value as any } }, limit: 1 });
+		if (existing.length > 0) {
+			throw new APIError(`A document with this ${field.name} already exists.`, 409);
+		}
+	}
 
 	let storedUpload: StoredUpload | undefined;
 	if (uploadFile) {
@@ -1286,6 +1352,15 @@ export async function removeUploadFileOperation(
 /** Campos que `duplicate` regenera y nunca copia (parity Payload). */
 const DUPLICATE_RESET_FIELDS = ['id', 'createdAt', 'updatedAt'] as const;
 
+function duplicatePrepend(collection: Collection): boolean {
+	if (collection.orderable) return true;
+	const ds = collection.defaultSort;
+	if (!ds) return true;
+	const parsed = ds.trim();
+	if (parsed.startsWith('-')) return true;
+	return /desc/i.test(parsed);
+}
+
 /** Intentos de sufijo antes de agotar el duplicado: ` (Duplicated)` … ` (Duplicated 10)`. */
 const DUPLICATE_MAX_ATTEMPTS = 10;
 
@@ -1300,8 +1375,12 @@ interface DuplicateSuffixField {
 }
 
 /**
- * Campos que reciben el sufijo de duplicado: los `slug` y los `unique` (en
- * cualquier nivel de contenedor) más `admin.useAsTitle` si no está ya incluido.
+ * Campos que reciben el sufijo de duplicado: únicamente los campos con
+ * unicidad efectiva (`unique: true`, respetando `disableUnique` en slugs).
+ *
+ * `admin.useAsTitle` solo se sufija cuando el campo que lo implementa ya es
+ * único; no se añade como excepción, porque sufijar un título no único no
+ * evita ninguna colisión (y rompe el nombre original, como el usuario reportó).
  */
 function duplicateSuffixFields(collection: Collection): DuplicateSuffixField[] {
 	const flat = flattenContainerFields(collection.fields);
@@ -1310,13 +1389,9 @@ function duplicateSuffixFields(collection: Collection): DuplicateSuffixField[] {
 	const seen = new Set<string>();
 	const fields: DuplicateSuffixField[] = [];
 	for (const field of flat) {
-		if (field.type !== 'slug' && !field.unique) continue;
+		if (!effectiveUnique(field)) continue;
 		fields.push({ name: field.name, isSlug: field.type === 'slug', ownHook: ownHookFor(field.name) });
 		seen.add(field.name);
-	}
-	const useAsTitle = collection.admin?.useAsTitle;
-	if (useAsTitle && !seen.has(useAsTitle)) {
-		fields.push({ name: useAsTitle, isSlug: false, ownHook: ownHookFor(useAsTitle) });
 	}
 	return fields;
 }
@@ -1456,6 +1531,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 				collection,
 				data: writeBody,
 				resetFields: true,
+				prepend: duplicatePrepend(collection),
 			}));
 		} catch (error) {
 			throw new APIError(error instanceof Error ? error.message : String(error), 400);

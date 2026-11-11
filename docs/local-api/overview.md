@@ -137,7 +137,7 @@ const post = await payload.create({
   file: uploadedFile,
 
   // If you want to create a document that is a duplicate of another document
-  duplicateFromID: 'document-id-to-duplicate',
+  duplicateFromID: 'document-id-to-duplicate', // ejecuta beforeDuplicate y sufija campos únicos
 })
 ```
 

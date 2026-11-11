@@ -239,14 +239,17 @@ export interface RestoreOptions extends CommonOperationOptions, ReadOperationOpt
 
 /**
  * L14 — `duplicate`: copia el documento de `id` en uno nuevo, añadiendo el sufijo
- * ` (Duplicated)` a los campos `slug`/`unique` y a `admin.useAsTitle` (con
- * reintentos ` (Duplicated N)` hasta 10 antes de fallar con 409). El acceso es
+ * ` (Duplicated)` únicamente a los campos con unicidad efectiva (`unique`,
+ * respetando `disableUnique` en slugs). `admin.useAsTitle` solo se sufija si el
+ * campo correspondiente ya es único. Reintentos ` (Duplicated N)` hasta 10
+ * antes de fallar con 409). El acceso es
  * `read` sobre el documento origen y `create` sobre el resultante; los hooks
  * corren con `operation: 'duplicate'`, incluido `beforeDuplicate` por campo.
  */
 export interface DuplicateOptions extends CommonOperationOptions {
 	collection: string;
 	id: string | number;
+	disableVerificationEmail?: boolean;
 }
 
 export interface RemoveUploadFileOptions extends CommonOperationOptions {

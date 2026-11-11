@@ -217,8 +217,9 @@ export async function assignOrderKeys(args: {
 	data: Record<string, unknown>;
 	explicitFields?: ReadonlySet<string>;
 	resetFields?: boolean;
+	prepend?: boolean;
 }): Promise<Record<string, unknown>> {
-	const { db, config, collection, explicitFields = new Set<string>(), resetFields = false } = args;
+	const { db, config, collection, explicitFields = new Set<string>(), resetFields = false, prepend = false } = args;
 	const data = { ...args.data };
 	const definitions = getOrderRankDefinitions(config, collection.slug);
 	for (const definition of definitions) {
@@ -240,7 +241,9 @@ export async function assignOrderKeys(args: {
 				parentId,
 				sort: [{ field: definition.field, direction: 'asc' }, { field: 'id', direction: 'asc' }],
 			});
-			data[definition.field] = generateKeyBetween((rows.at(-1)?.[definition.field] as string | undefined) ?? null, null);
+			data[definition.field] = prepend
+				? generateKeyBetween(null, (rows.at(0)?.[definition.field] as string | undefined) ?? null)
+				: generateKeyBetween((rows.at(-1)?.[definition.field] as string | undefined) ?? null, null);
 		} else {
 			await ensureOrderBackfill({ db, config, definition });
 			if (explicitFields.has(definition.field) && !resetFields) {
@@ -248,7 +251,9 @@ export async function assignOrderKeys(args: {
 				continue;
 			}
 			const rows = await db.list(collection.slug, { sort: [{ field: definition.field, direction: 'asc' }, { field: 'id', direction: 'asc' }], limit: 0 });
-			data[definition.field] = generateKeyBetween((rows.at(-1)?.[definition.field] as string | undefined) ?? null, null);
+			data[definition.field] = prepend
+				? generateKeyBetween(null, (rows.at(0)?.[definition.field] as string | undefined) ?? null)
+				: generateKeyBetween((rows.at(-1)?.[definition.field] as string | undefined) ?? null, null);
 		}
 	}
 	return data;

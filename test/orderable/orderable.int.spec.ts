@@ -173,8 +173,8 @@ async function main() {
 	assert(!db.rows.has('_parents_versions'), 'Join reorder does not create or update a parent version store');
 	const duplicate = await flexicms.duplicate({ collection: 'children', id: String(second.id) });
 	const duplicateDoc = await flexicms.findByID({ collection: 'children', id: String(duplicate.id), depth: 0, joins: false, showHiddenFields: true });
-	assert(String(duplicateDoc![joinOrderField]) > String(secondDoc![joinOrderField]), 'duplicate receives a fresh Join rank');
-	assert(String(duplicateDoc!._order) > String(secondDoc!._order), 'duplicate receives a fresh Collection rank');
+	assert(String(duplicateDoc![joinOrderField]) < String(secondDoc![joinOrderField]), 'duplicate receives a fresh Join rank at the beginning');
+	assert(String(duplicateDoc!._order) < String(secondDoc!._order), 'duplicate receives a fresh Collection rank at the beginning');
 	await assert.rejects(
 		() => flexicms.create({ collection: 'children', data: { title: 'Invalid', parent: parentA.id, _order: 'INVALID' } }),
 		/clave de orden válida/i,

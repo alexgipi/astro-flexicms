@@ -194,38 +194,64 @@ describe('local API: find / findByID / count', () => {
 });
 
 describe('local API: duplicate', () => {
-	it('duplica con sufijo de useAsTitle, slug y afterChange, reintentando por colisión', async () => {
+	it('sufija solo los campos únicos (useAsTitle único) y reintenta por colisión', async () => {
 		const source = await flexicms.create({
-			collection: 'posts',
-			data: postData({ title: `Dup ${randomUUID()}` }),
+			collection: 'users',
+			data: {
+				name: `Dup ${randomUUID()}`,
+				email: `dup-${randomUUID()}@example.com`,
+				username: `dup-${randomUUID()}`,
+				password: 'FlexiTest-2026!',
+			},
+			disableVerificationEmail: true,
 		});
-		const dupSource = track('posts', source as { id: string; title: string; slug: string });
+		const dupSource = track('users', source as { id: string; email: string });
 
 		const dup1 = track(
-			'posts',
-			(await flexicms.duplicate({ collection: 'posts', id: dupSource.id })) as {
+			'users',
+			(await flexicms.duplicate({ collection: 'users', id: dupSource.id, disableVerificationEmail: true })) as {
 				id: string;
-				title: string;
-				slug: string;
-				hooked_after_change?: boolean;
+				email: string;
+				name: string;
 			},
 		);
 		expect(dup1.id).not.toBe(dupSource.id);
-		expect(dup1.title).toBe(`${dupSource.title} (Duplicated)`);
-		expect(dup1.slug).toBe(slugify(`${dupSource.title} (Duplicated)`));
-		expect(dup1.hooked_after_change).toBe(true);
+		// `email` es único y es useAsTitle → recibe el sufijo.
+		expect(dup1.email).toBe(`${dupSource.email} (Duplicated)`);
+		// `name` no es único → queda intacto (no se sufija).
+		expect(dup1.name).toBe((source as { name: string }).name);
 
 		const dup2 = track(
+			'users',
+			(await flexicms.duplicate({ collection: 'users', id: dupSource.id, disableVerificationEmail: true })) as {
+				id: string;
+				email: string;
+			},
+		);
+		expect(dup2.email).toBe(`${dupSource.email} (Duplicated 2)`);
+		expect(Boolean(await flexicms.findByID({ collection: 'users', id: dup1.id }))).toBe(true);
+		expect(Boolean(await flexicms.findByID({ collection: 'users', id: dup2.id }))).toBe(true);
+	});
+
+	it('no sufija campos no únicos ni el slug no único', async () => {
+		const source = track(
 			'posts',
-			(await flexicms.duplicate({ collection: 'posts', id: dupSource.id })) as {
+			(await flexicms.create({ collection: 'posts', data: postData({ title: `NoUnique ${randomUUID()}` }) })) as {
 				id: string;
 				title: string;
 				slug: string;
 			},
 		);
-		expect(dup2.title).toBe(`${dupSource.title} (Duplicated 2)`);
-		expect(Boolean(await flexicms.findByID({ collection: 'posts', id: dup1.id }))).toBe(true);
-		expect(Boolean(await flexicms.findByID({ collection: 'posts', id: dup2.id }))).toBe(true);
+		const copy = track(
+			'posts',
+			(await flexicms.duplicate({ collection: 'posts', id: source.id })) as {
+				id: string;
+				title: string;
+				slug: string;
+			},
+		);
+		expect(copy.title).toBe(source.title);
+		expect(copy.slug).toBe(source.slug);
 	});
 
 	it('devuelve 404 al duplicar un id inexistente', async () => {

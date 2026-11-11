@@ -907,6 +907,8 @@ export interface Collection {
 	endpoints?: Endpoint[];
 	/** Soft delete: documentos marcados con deletedAt en lugar de eliminarse. */
 	trash?: boolean;
+	/** Deshabilita la acción de duplicar (botón admin y duplicateFromID). */
+	disableDuplicate?: boolean;
 }
 
 export interface Global {
