@@ -1,5 +1,6 @@
 import { flexicmsConfig } from '../collections';
 import type { FlexiCmsConfig } from '../flexi/types';
+import { createHash } from 'node:crypto';
 import { ensureSchema as ensureSchemaFor } from '../collections';
 import { sendEmail as sendEmailWithConfig } from '../auth/email';
 import {
@@ -39,12 +40,22 @@ import type { FlexiCms } from './types';
  * `flexicms`). `ensureSchema` corre perezosamente y se memoiza por instancia
  * (spec local-api L1).
  */
+function configFingerprint(config: FlexiCmsConfig): string {
+	return createHash('sha256')
+		.update(JSON.stringify(config, (_k, v) => (typeof v === 'function' ? '[fn]' : v)))
+		.digest('hex');
+}
+
 export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms {
 	let schemaReady = eager;
+	let schemaFingerprint = eager ? configFingerprint(config) : '';
+	const isProd = process.env.NODE_ENV === 'production';
 	const ensure = async (): Promise<void> => {
-		if (schemaReady) return;
+		const next = configFingerprint(config);
+		if (schemaReady && (isProd || next === schemaFingerprint)) return;
 		await ensureSchemaFor(config);
 		schemaReady = true;
+		schemaFingerprint = next;
 	};
 
 	/**
