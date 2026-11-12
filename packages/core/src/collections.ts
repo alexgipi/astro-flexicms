@@ -1,7 +1,23 @@
 import defaultConfig from './flexicms.config';
-let flexicmsConfig: FlexiCmsConfig = defaultConfig;
-export function setFlexicmsConfig(cfg: FlexiCmsConfig) { flexicmsConfig = cfg; }
 import type { Collection, CollectionField, FlexiCmsConfig, Global } from './flexi';
+
+let flexicmsConfig: FlexiCmsConfig = defaultConfig;
+// Vite may evaluate workspace packages in separate SSR module caches; the active
+// app config must still be visible to every copy of the Local API in this process.
+const sharedConfigKey = Symbol.for('@flexicms/core/active-config');
+
+function sharedConfigStore(): Record<PropertyKey, unknown> {
+	return globalThis as unknown as Record<PropertyKey, unknown>;
+}
+
+export function getFlexicmsConfig(): FlexiCmsConfig {
+	return (sharedConfigStore()[sharedConfigKey] as FlexiCmsConfig | undefined) ?? flexicmsConfig;
+}
+
+export function setFlexicmsConfig(cfg: FlexiCmsConfig): void {
+	flexicmsConfig = cfg;
+	sharedConfigStore()[sharedConfigKey] = cfg;
+}
 import {
 	getCollection as getCollectionFromConfig,
 	getGlobal as getGlobalFromConfig,
@@ -119,7 +135,7 @@ export async function findInvalidRelations(
 	return problems;
 }
 
-export const getCollection = (slug: string, config: FlexiCmsConfig = flexicmsConfig): Collection | undefined => {
+export const getCollection = (slug: string, config: FlexiCmsConfig = getFlexicmsConfig()): Collection | undefined => {
 	const collection = getCollectionFromConfig(config, slug);
 	if (!collection) return undefined;
 	return injectOrderFields(injectDraftStatusField(
@@ -129,7 +145,7 @@ export const getCollection = (slug: string, config: FlexiCmsConfig = flexicmsCon
 };
 
 export const getGlobal = (slug: string): Global | undefined => {
-	const global = getGlobalFromConfig(flexicmsConfig, slug);
+	const global = getGlobalFromConfig(getFlexicmsConfig(), slug);
 	return global ? injectDraftStatusField(global, 'global') : undefined;
 };
 
@@ -137,15 +153,15 @@ export const getGlobal = (slug: string): Global | undefined => {
  * Colección con `auth` que autentica el Admin Panel (R1):
  * `admin.user` si está definido, si no la primera colección con `auth`.
  */
-export const getAdminUserCollection = (config: FlexiCmsConfig = flexicmsConfig): Collection | undefined => {
+export const getAdminUserCollection = (config: FlexiCmsConfig = getFlexicmsConfig()): Collection | undefined => {
 	const slug =
 		config?.admin?.user ?? config?.collections?.find((c: any) => c?.auth)?.slug;
 	return slug ? getCollection(slug, config) : undefined;
 };
 
-export const validateConfig = (): string[] => validateConfigFromConfig(flexicmsConfig);
+export const validateConfig = (): string[] => validateConfigFromConfig(getFlexicmsConfig());
 
-export function getDb(config: FlexiCmsConfig = flexicmsConfig): DatabaseAdapter {
+export function getDb(config: FlexiCmsConfig = getFlexicmsConfig()): DatabaseAdapter {
 	return config.db;
 }
 
@@ -220,7 +236,8 @@ export async function listCollection(
 			await latestVersionSnapshot(getDb(), collection, 'collection', row.id as string | number) ?? row,
 		))
 		: rows;
-	const docs = await populate(collection, visibleRows, flexicmsConfig.defaultDepth ?? 2, {}, getDb(), flexicmsConfig);
+	const config = getFlexicmsConfig();
+	const docs = await populate(collection, visibleRows, config.defaultDepth ?? 2, {}, getDb(config), config);
 
 	return {
 		docs,
@@ -241,7 +258,7 @@ function schemaFields(fields: readonly CollectionField[]): FlattenedField[] {
 		.map((f) => withEffectiveUnique(f));
 }
 
-export async function ensureSchema(config: FlexiCmsConfig = flexicmsConfig) {
+export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig()) {
 	const errors = validateConfigFromConfig(config);
 	if (errors.length > 0) {
 		throw new Error(`Configuración de flexicms inválida:\n${errors.map((e) => `  - ${e}`).join('\n')}`);

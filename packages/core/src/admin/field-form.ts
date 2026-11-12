@@ -293,6 +293,85 @@ export function formatDraftValue(
 	}
 }
 
+/**
+ * Preserves ephemeral Admin row keys while reconciling a formatted server
+ * snapshot into the current draft. Autosave responses may contain values
+ * transformed by hooks; keeping these keys prevents array/block inputs from
+ * remounting when those values are applied to the active form.
+ */
+export function preserveDraftKeys(
+	field: CollectionField | FormFieldMeta,
+	previous: unknown,
+	next: unknown,
+): unknown {
+	if (field.type === 'group') {
+		if (!isDraftRecord(previous) || !isDraftRecord(next)) return next;
+		const reconciled = { ...next };
+		for (const nested of effectiveFields(field.fields ?? [])) {
+			const name = fieldName(nested);
+			reconciled[name] = preserveDraftKeys(nested, previous[name], next[name]);
+		}
+		return reconciled;
+	}
+
+	if (field.type === 'array') {
+		if (!Array.isArray(next)) return next;
+		const previousRows = Array.isArray(previous) ? previous : [];
+		const nestedFields = effectiveFields(field.fields ?? []);
+		return next.map((row, index) => reconcileDraftRow(previousRows[index], row, nestedFields));
+	}
+
+	if (field.type === 'blocks') {
+		if (!Array.isArray(next)) return next;
+		const previousRows = Array.isArray(previous) ? previous : [];
+		const blocksField = field as FormFieldMeta & {
+			blocks?: Array<{ slug: string; fields: (CollectionField | FormFieldMeta)[] }>;
+		};
+		return next.map((row, index) => {
+			const previousRow = previousRows[index];
+			if (!isDraftRecord(row)) return row;
+			const previousBlock = isDraftRecord(previousRow) ? previousRow : undefined;
+			const block = blocksField.blocks?.find((candidate) => candidate.slug === String(row.blockType ?? ''));
+			const sameBlockType = previousBlock?.blockType === row.blockType;
+			const reconciled: Record<string, unknown> = { ...row };
+			if (sameBlockType && typeof previousBlock?._key === 'string') {
+				reconciled._key = previousBlock._key;
+			}
+			for (const nested of effectiveFields(block?.fields ?? [])) {
+				const name = fieldName(nested);
+				reconciled[name] = preserveDraftKeys(
+					nested,
+					previousBlock?.[name],
+					row[name],
+				);
+			}
+			return reconciled;
+		});
+	}
+
+	return next;
+}
+
+function reconcileDraftRow(
+	previousRow: unknown,
+	row: unknown,
+	nestedFields: readonly FormFieldMeta[],
+): unknown {
+	if (!isDraftRecord(row)) return row;
+	const previous = isDraftRecord(previousRow) ? previousRow : undefined;
+	const reconciled: Record<string, unknown> = { ...row };
+	if (typeof previous?._key === 'string') reconciled._key = previous._key;
+	for (const nested of nestedFields) {
+		const name = fieldName(nested);
+		reconciled[name] = preserveDraftKeys(nested, previous?.[name], row[name]);
+	}
+	return reconciled;
+}
+
+function isDraftRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function formatArrayRow(
 	field: { fields?: (CollectionField | FormFieldMeta)[] },
 	row: unknown,

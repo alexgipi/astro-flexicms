@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { APIContext } from 'astro';
-import { flexicmsConfig } from '../collections';
+import { getFlexicmsConfig } from '../collections';
 import type { Collection, CollectionAuthHookArgs, HookContext } from '../flexi/types';
 import { getDb } from '../collections';
 import { normalizeAuth, stripHiddenFields } from './fields';
@@ -34,7 +34,7 @@ async function withHookContext(
 	try {
 		return await run(context);
 	} catch (error) {
-		return handleRestError({ error, config: flexicmsConfig, collection, user: user ?? null, context, flexicms: getFlexicms() });
+		return handleRestError({ error, config: getFlexicmsConfig(), collection, user: user ?? null, context, flexicms: getFlexicms() });
 	}
 }
 
@@ -44,7 +44,7 @@ function authHookReq(
 	context: HookContext,
 	user?: Record<string, unknown> | null,
 ): import('../flexi/types').HookRequest {
-	return buildHookRequest({ config: flexicmsConfig, collection, user, context, flexicms: getFlexicms() });
+	return buildHookRequest({ config: getFlexicmsConfig(), collection, user, context, flexicms: getFlexicms() });
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
@@ -188,7 +188,7 @@ export async function refreshOperation(ctx: APIContext, collection: Collection):
 			user,
 			tokenExpiration: auth.tokenExpiration,
 			sid,
-			config: flexicmsConfig,
+			config: getFlexicmsConfig(),
 		});
 		const exp = Math.floor(Date.now() / 1000) + auth.tokenExpiration;
 		const [visible] = stripHiddenFields([user], collection);
@@ -230,7 +230,7 @@ export async function verifyOperation(ctx: APIContext, collection: Collection): 
 		});
 		return json({ message: 'Email verified successfully.' }, 200);
 	} catch (error) {
-		return handleRestError({ error, config: flexicmsConfig, collection, user: ctx.locals.user, context: createHookContext(), flexicms });
+		return handleRestError({ error, config: getFlexicmsConfig(), collection, user: ctx.locals.user, context: createHookContext(), flexicms });
 	}
 }
 
@@ -277,7 +277,7 @@ export async function meOperation(ctx: APIContext, collection: Collection): Prom
 				user,
 				tokenExpiration: auth.tokenExpiration,
 				sid,
-				config: flexicmsConfig,
+				config: getFlexicmsConfig(),
 			});
 			const exp = Math.floor(Date.now() / 1000) + auth.tokenExpiration;
 			if (!auth.removeTokenFromResponses) {
