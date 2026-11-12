@@ -2,7 +2,8 @@
 import AdminLayout from "../../../../../layouts/AdminLayout.astro";
 import CollectionView from "../../../../../components/admin/CollectionView.svelte";
 import flexicmsConfig from '@flexicms/config';
-import { getCollection, listCollection } from "@flexicms/core/collections";
+import { getCollection } from "@flexicms/core/collections";
+import { getFlexicms } from "@flexicms/core/local-api";
 import {
     hiddenFieldNames,
     stripHiddenFields,
@@ -87,19 +88,34 @@ const manualOrderActive = Boolean(
     coll?.orderable && !coll.defaultSort && sortRaw.length === 0,
 );
 
-const initial = coll
-    ? await listCollection(coll, {
-          page: initialPage,
-          limit: initialLimit,
-          search: initialSearch,
-          ...(initialSort ? { sort: initialSort } : {}),
-          draft: versionsConfig?.drafts.enabled ?? false,
-          trash: true,
-          where: { deletedAt: { exists: true } },
-      })
-    : null;
+let initial: { docs: Record<string, unknown>[]; totalDocs: number; totalPages: number; page: number; hasPrevPage: boolean; hasNextPage: boolean } | null = null;
+let readDenied = false;
+if (coll) {
+    try {
+        const flexicms = getFlexicms();
+        initial = await flexicms.find({
+            collection: coll.slug,
+            page: initialPage,
+            limit: initialLimit,
+            search: initialSearch || undefined,
+            sort: initialSort,
+            draft: versionsConfig?.drafts.enabled ?? false,
+            trash: true,
+            where: { deletedAt: { exists: true } },
+            overrideAccess: false,
+            user,
+        }) as typeof initial;
+    } catch (error) {
+        if (error instanceof Error && (error as { status?: number }).status === 403) {
+            readDenied = true;
+            initial = null;
+        } else {
+            throw error;
+        }
+    }
+}
 const initialDocs =
-    coll && initial
+    coll && initial && !readDenied
         ? await Promise.all(
               initial.docs.map(async (doc) => {
                   const withURLs = coll.upload
