@@ -24,7 +24,11 @@ const products: Collection = {
   versions: { drafts: { autosave: true } },
   trash: true,
   orderable: true,
-	access: { read: () => true },
+	access: {
+  	read: ({req}) => {
+ 	    return false;
+  	},
+	},
 	hooks: {
 		beforeValidate: [validateProductVariantTypes, validateProductPricing],
 		beforeDelete: [preventDeleteProductWithVariants],
