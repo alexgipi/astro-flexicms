@@ -3,11 +3,11 @@
 
 import type { AstroIntegration } from 'astro';
 import { existsSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { getFlexicms } from '@flexicms/core/local-api';
-import { setFlexicmsConfig } from '@flexicms/core/collections';
 import { injectAdminRoutes } from './injector/admin';
 import { injectApiRoutes } from './injector/api';
+import { watchFlexicmsConfig } from './dev-config-reload';
 
 // Resuelve la ruta convencional del archivo de config del usuario, si existe.
 function resolveConfigPath(): string | null {
@@ -26,27 +26,13 @@ function resolveConfigPath(): string | null {
   return null;
 }
 
-function configFingerprint(config: any): string {
-  try {
-    return createHash('sha256')
-      .update(JSON.stringify(config, (_k, v) => (typeof v === 'function' ? '[fn]' : v)))
-      .digest('hex');
-  } catch {
-    return '';
-  }
-}
-
 export default function flexicmsIntegration(options?: { config?: any }): AstroIntegration {
-  let currentConfig: any = options?.config;
-  let currentFingerprint: string = options?.config ? configFingerprint(options.config) : '';
   return {
     name: '@flexicms/astro',
     hooks: {
       'astro:config:setup': ({ injectRoute, addMiddleware, updateConfig }) => {
         if (options?.config) {
-          currentConfig = options.config;
           getFlexicms({ config: options.config });
-          currentFingerprint = configFingerprint(options.config);
         }
 
         // Ensure importMap.js exists (empty if no custom components)
@@ -78,34 +64,16 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
 
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
-      'astro:server:setup': ({ server }) => {
+      'astro:server:setup': async ({ server }) => {
         const configPath = resolveConfigPath();
         if (!configPath) return;
 
-        let timer: NodeJS.Timeout | null = null;
-        const reload = async () => {
-          try {
-            const mod: any = await server.ssrLoadModule(configPath + '?t=' + Date.now());
-            const fresh = mod?.default ?? mod;
-            const nextFp = configFingerprint(fresh);
-            const prevFp = currentFingerprint ?? '';
-            if (nextFp && nextFp === prevFp) return; // sin cambios reales
-            currentConfig = fresh;
-            currentFingerprint = nextFp;
-            try { setFlexicmsConfig(fresh); } catch { /* ignore */ }
-            getFlexicms({ config: fresh });
-          } catch {
-            // evitamos ruido en consola
-          }
-        };
-
-        server.watcher.on('change', (file: string) => {
-          const normalized = file.replace(/\\/g, '/');
-          if (normalized.includes('/node_modules/')) return;
-          if (normalized.endsWith('importMap.js')) return;
-          if (!/\.(ts|tsx|js|jsx|mjs|astro)$/.test(normalized)) return;
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => { void reload(); }, 200);
+        const runtimeConfigPath = fileURLToPath(new URL('./runtime-config.ts', import.meta.url));
+        await watchFlexicmsConfig(server, configPath, async (fresh) => {
+          const runtimeConfig = await server.ssrLoadModule(runtimeConfigPath) as {
+            applyFlexicmsConfig: (config: any) => void;
+          };
+          runtimeConfig.applyFlexicmsConfig(fresh);
         });
       },
     },
