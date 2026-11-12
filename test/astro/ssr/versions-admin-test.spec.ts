@@ -144,8 +144,9 @@ for (const form of [docForm, globalView]) {
 	assert(form.includes('adminDocumentStatus'), 'status badge derives from the active version status');
 	assert(form.includes('await refreshVersionsCount()'), 'version counter refreshes after successful saves');
 }
-assert(docForm.includes('formUnchanged && saveAction !== "autosave"'), 'collection autosave does not rebuild the active draft and lose nested input focus');
-assert(globalView.includes("formUnchanged && saveAction !== 'autosave'"), 'global autosave does not rebuild the active draft and lose nested input focus');
+assert(docForm.includes('if (saveAction === "autosave") syncDraftFromServer()'), 'collection autosave applies hook-transformed values to the visible draft');
+assert(globalView.includes("if (saveAction === 'autosave') syncDraftFromServer()"), 'global autosave applies hook-transformed values to the visible draft');
+assert(docForm.includes('preserveDraftKeys') && globalView.includes('preserveDraftKeys'), 'autosave reconciliation preserves nested row keys');
 assert(docForm.includes('/versions?${params}'), 'collection count refresh is scoped to the current document');
 assert(globalView.includes('/versions?limit=1'), 'global count refresh queries the global history');
 assert(docForm.includes('current?._status === "draft" && revertVersionId'), 'revert action is hidden after publication');

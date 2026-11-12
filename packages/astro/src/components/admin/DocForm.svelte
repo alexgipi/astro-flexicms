@@ -10,6 +10,7 @@
         evalFieldCondition,
         formatDraftValue,
         partitionFormFieldsByPosition,
+        preserveDraftKeys,
         serializeDraftValue,
         validateFieldMeta,
         validationFieldErrorsFromResponse,
@@ -222,6 +223,8 @@
     let lastPersistedFingerprint = $state("");
     let lastAutosaveRevision = 0;
     let activeSave = $state(false);
+    let activeSavePromise: Promise<void> | null = null;
+    let resolveActiveSave: (() => void) | null = null;
     let creatingInitialDraft = $state(false);
     const publishUnchanged = $derived(
         draftsEnabled && isUnchangedPublished(current?._status, toBody(), lastPersistedFingerprint),
@@ -457,6 +460,13 @@
         return d;
     }
 
+    function syncDraftFromServer() {
+        const serverDraft = initDraft();
+        for (const f of effectiveFields(fields)) {
+            draft[f.name] = preserveDraftKeys(f, draft[f.name], serverDraft[f.name]);
+        }
+    }
+
     function containsJoinField(fieldList: readonly FormFieldMeta[]): boolean {
         return fieldList.some(
             (field) =>
@@ -519,7 +529,7 @@
         );
     }
 
-    function refreshJoinDraft(path: string, value: unknown) {
+    function updateDraftPath(path: string, value: unknown) {
         const parts = path.split(".").filter(Boolean);
         if (parts.length === 0) return;
         const next = { ...draft };
@@ -555,6 +565,19 @@
             current[last] = value;
         }
         draft = next;
+        fieldErrors[path] = "";
+    }
+
+    // Context makes the general custom-field update API available even when a
+    // custom component is rendered inside a nested field editor.
+    setContext("flexicms:updateDraftPath", updateDraftPath);
+    // Keep the populated server document available to custom fields separately
+    // from the editable draft, which stores relationship values as IDs.
+    setContext("flexicms:initialData", () => current);
+    setContext("flexicms:flushDraft", flushDraft);
+
+    function refreshJoinDraft(path: string, value: unknown) {
+        updateDraftPath(path, value);
     }
 
     const fieldColumns = $derived(partitionFormFieldsByPosition(fields));
@@ -659,6 +682,9 @@
         }
         let completedUploads = 0;
         const autosaveRevision = saveAction === "autosave" ? nextAutosaveRevision() : undefined;
+        activeSavePromise = new Promise<void>((resolve) => {
+            resolveActiveSave = resolve;
+        });
         activeSave = true;
         if (saveAction === "autosave") autosaveStatus = "saving";
         try {
@@ -763,9 +789,10 @@
                 }
                 formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
                 current = refreshedDoc;
-                // Autosave must not rebuild the active form tree: serialization strips
-                // synthetic row keys, so reformatting blocks/arrays remounts their inputs.
-                if (formUnchanged && saveAction !== "autosave") draft = initDraft();
+                if (formUnchanged) {
+                    if (saveAction === "autosave") syncDraftFromServer();
+                    else draft = initDraft();
+                }
             }
             if (embedded && current && updatedDoc) onSaved?.(current, saveAction);
             lastSavedAt = typeof updatedDoc?.updatedAt === "string"
@@ -804,6 +831,23 @@
             );
         } finally {
             activeSave = false;
+            resolveActiveSave?.();
+            resolveActiveSave = null;
+            activeSavePromise = null;
+        }
+    }
+
+    /** Ensure custom actions operate on the latest persisted draft snapshot. */
+    async function flushDraft(): Promise<void> {
+        if (!draftsEnabled) return;
+        if (activeSave && activeSavePromise) await activeSavePromise;
+
+        const fingerprint = autosaveFingerprint(toBody());
+        if (fingerprint === lastAutosaveFingerprint) return;
+
+        await save(autosaveOptions.enabled ? "autosave" : "draft");
+        if (fingerprint !== lastAutosaveFingerprint) {
+            throw new Error("No se pudo guardar el borrador del producto. Espera a que termine el guardado e inténtalo de nuevo.");
         }
     }
 

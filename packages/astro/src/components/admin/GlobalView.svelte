@@ -7,6 +7,7 @@
 		collectErrors,
 		effectiveFields,
 		formatDraftValue,
+		preserveDraftKeys,
 		serializeDraftValue,
 		validationFieldErrorsFromResponse,
 		type DraftFmt,
@@ -107,6 +108,13 @@
 
 	function initDraft() {
 		draft = formatDraft(doc);
+	}
+
+	function syncDraftFromServer() {
+		const serverDraft = formatDraft(doc);
+		for (const field of effectiveFields(fields)) {
+			draft[field.name] = preserveDraftKeys(field, draft[field.name], serverDraft[field.name]);
+		}
 	}
 
 	function resetMessage() {
@@ -220,9 +228,10 @@
 			const updatedDoc = (await res.json()) as Record<string, unknown>;
 			const formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
 			doc = updatedDoc;
-			// Keep the active form tree intact during autosave; rebuilding it regenerates
-			// synthetic row keys and can remount nested array/block inputs.
-			if (formUnchanged && saveAction !== 'autosave') initDraft();
+			if (formUnchanged) {
+				if (saveAction === 'autosave') syncDraftFromServer();
+				else initDraft();
+			}
 			lastSavedAt = typeof updatedDoc.updatedAt === 'string'
 				? updatedDoc.updatedAt
 				: new Date().toISOString();

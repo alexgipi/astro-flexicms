@@ -37,7 +37,7 @@
 		value: unknown;
 		/** Valor original del documento antes de convertir referencias a IDs de draft. */
 		initialValue?: unknown;
-		/** Documento raíz completo (data de condition). */
+		/** Datos del draft completo; para actualizarlos, usar `oninput`. */
 		data: Record<string, unknown>;
 		/** Objeto padre del campo (draft para top-level, fila para anidados). */
 		sibling: Record<string, unknown>;
@@ -46,7 +46,7 @@
 		mode: 'create' | 'edit';
 		id?: unknown;
 		disabled: boolean;
-		/** Actualiza el draft en `path`. */
+		/** Actualiza el draft en un path; los custom components pueden usar cualquier path. */
 		oninput: (path: string, value: unknown) => void;
 		/** Extra (top-level): campo slug autogenerado, checkbox "Autogenerar". */
 		autogenActive?: boolean;
@@ -97,6 +97,10 @@
 	const getOwnerGlobal = getContext<(() => string) | undefined>('flexicms:ownerGlobal');
 	const ownerGlobal = getOwnerGlobal?.() ?? '';
 	const openFormDrawer = getContext<OpenFormDrawer | undefined>('flexicms:openFormDrawer');
+	const updateDraftPath = getContext<((path: string, value: unknown) => void) | undefined>('flexicms:updateDraftPath');
+	const getInitialData = getContext<(() => Record<string, unknown> | null) | undefined>('flexicms:initialData');
+	const flushDraft = getContext<(() => Promise<void>) | undefined>('flexicms:flushDraft');
+	const initialData = $derived(getInitialData?.() ?? data);
 	const operation = $derived(mode === 'create' ? 'create' : 'update');
 
 	const visible = $derived(evalFieldCondition(field, data, sibling, operation, path));
@@ -132,6 +136,20 @@
 		if (field.type === 'array') validateRows();
 		if (field.type === 'blocks') validateBlocks();
 		if (field.type === 'group') validateGroup();
+	}
+
+	/**
+	 * API general para componentes personalizados: su propio campo pasa por la
+	 * validación normal; cualquier otro path se actualiza en el draft raíz.
+	 */
+	function handleCustomInput(targetPath: string, newValue: unknown) {
+		if (targetPath === path) {
+			emit(newValue);
+		} else if (updateDraftPath) {
+			updateDraftPath(targetPath, newValue);
+		} else {
+			oninput(targetPath, newValue);
+		}
 	}
 
 	/** Valida recursivamente `fields` por path aplicando contenedores layout (transparentes). */
@@ -206,7 +224,7 @@
 		<UIField {field} {data} />
 	{:else}
 	{#each (Array.isArray(field?.components?.beforeInput) ? field.components.beforeInput : field?.components?.beforeInput ? [field.components.beforeInput] : []) as ref}
-		<svelte:component this={(importMap as Record<string, any>)[ref]} {field} {path} {value} {initialValue} {data} {sibling} {errors} {mode} {id} {disabled} oninput={(p, v) => emit(v)} />
+		<svelte:component this={(importMap as Record<string, any>)[ref]} {field} {path} {value} {initialValue} {data} {initialData} {sibling} {errors} {mode} {id} {disabled} {draftsEnabled} {flushDraft} {onJoinRefresh} oninput={handleCustomInput} />
 	{/each}
 	{#if CustomComponent}
 		<CustomComponent
@@ -215,12 +233,16 @@
 			{value}
 			{initialValue}
 			{data}
+			{initialData}
 			{sibling}
 			{errors}
 			{mode}
 			{id}
 			{disabled}
-			oninput={(p, v) => emit(v)}
+			{draftsEnabled}
+			{flushDraft}
+			{onJoinRefresh}
+			oninput={handleCustomInput}
 		/>
 	{:else}
 	<div class="fr">
@@ -536,7 +558,7 @@
 	</div>
 	{/if}
 	{#each (Array.isArray(field?.components?.afterInput) ? field.components.afterInput : field?.components?.afterInput ? [field.components.afterInput] : []) as ref}
-		<svelte:component this={(importMap as Record<string, any>)[ref]} {field} {path} {value} {initialValue} {data} {sibling} {errors} {mode} {id} {disabled} oninput={(p, v) => emit(v)} />
+		<svelte:component this={(importMap as Record<string, any>)[ref]} {field} {path} {value} {initialValue} {data} {initialData} {sibling} {errors} {mode} {id} {disabled} {draftsEnabled} {flushDraft} {onJoinRefresh} oninput={handleCustomInput} />
 	{/each}
 	{/if}
 {/if}
