@@ -58,7 +58,7 @@ Las brechas G1–G9 están resueltas. La implementación está verificada con ty
 - **Field read en populate**: populate lee las relaciones directamente desde BD (sin access). Para filtrar bien, el `access.read` de campos debe aplicarse en la respuesta final (sobre el doc ya poblado), no durante el populate. Aceptado como comportamiento (las relaciones pobladas se cortan por la puerta de colección).
 - **Bulk + constraints**: PATCH/DELETE bulk ya iteran docs matcheados; al AND-mergear access en el where, docs no permitidos quedan fuera (C3/C4) — sin cambios de código de bucle.
 - **`Where` de access mal formado**: si una access fn devuelve un `Where` con campos inexistentes, fallaría la query. Decisión: envolver errores en 500 con mensaje claro en desarrollo (mismo patrón que el resto del API).
-- **Admin sin evaluar (F3)**: el panel sigue leyendo BD directo; la reflexión de permisos se posterga. No es una regresión, es el estado conocido.
+- **Admin (F3)**: el listado SSR ahora consulta `access.read` vía Local API (`overrideAccess: false`); las colecciones con `read === false` se ocultan del sidebar y del Dashboard y su listado muestra la pantalla localizada de "Not found". La reflexión de permisos completa (`/api/access`) sigue postergada.
 
 ## Notas de verificación
 

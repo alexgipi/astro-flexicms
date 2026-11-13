@@ -48,7 +48,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [access-control](access-control/) | ✅ Fases 1–9 completas, field access recursivo y reflejo en el Admin | Endpoint `POST /api/access` y gate CRUD del listado (diferidos a `admin/`) | `pnpm test:access`, `pnpm test:access:http` |
+| [access-control](access-control/) | ✅ Fases 1–9 completas, field access recursivo y reflejo en el Admin; `access.read` aplicado al listado SSR, sidebar y Dashboard | Endpoint `POST /api/access` y `access.update`/`delete` en el listado (diferidos a `admin/`) | `pnpm test:access`, `pnpm test:access:http`, `pnpm test:ssr` |
 
 ### admin
 
