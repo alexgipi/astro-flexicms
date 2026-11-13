@@ -20,7 +20,16 @@ const variants: Collection = {
 	labels: { singular: 'Variant', plural: 'Variants' },
 	versions: { drafts: { autosave: true } },
 	access: { read: () => true },
-	hooks: { beforeValidate: [prepareVariant] },
+	hooks: {
+	  beforeValidate: [prepareVariant],
+		beforeChange: [
+      ({ data }:any) => {
+        data.inventory = 100
+        console.log({data: data})
+        return data;
+      },
+    ],
+	},
 	admin: {
 		useAsTitle: 'title',
 		defaultColumns: ['title', 'product', 'options', 'inventory', 'priceInEUR', 'active'],
@@ -54,9 +63,9 @@ const variants: Collection = {
 			required: true,
 			maxDepth: 1,
 			admin: {
-			  components: {
-					Field: "/src/custom-fields/CustomField.svelte"
-			  }
+			  // components: {
+					// Field: "/src/custom-fields/CustomField.svelte"
+			  // }
 			}
 		},
 		{

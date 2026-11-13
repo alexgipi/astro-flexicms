@@ -2,17 +2,17 @@
 
 Brechas frente al contrato de [`spec.md`](spec.md) y enfoque propuesto.
 
-- **Última actualización:** 2026-10-20
+- **Última actualización:** 2026-11-11
 - **Estado:** ⚠️ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`.
 
 ## Estado actual
 
 - `src/components/admin/DocForm.svelte` conserva create/edit standalone y ahora soporta modo embebido: callbacks de operaciones, cierre sin navegación y host de drawers para campos relacionados.
 - `src/components/admin/RelationshipField.svelte` abre edit/create en el drawer. `POST /api/admin/relationship-field/options` provee capacidades create/edit para cada target/selección.
-- `src/components/admin/JoinField.svelte` ya no muestra `Type` ni enlaces de edición: la primera columna tiene Edit, y create/edit refrescan el Join sin guardar el padre.
+- `src/components/admin/JoinField.svelte` ya no muestra `Type` ni enlaces de edición: la primera columna tiene Edit; create/edit/cierre refrescan el Join sin guardar el padre, ignoran respuestas antiguas y conservan los snapshots relacionados más recientes.
 - `POST /api/admin/related-form` resuelve metadata/documentos con access y valida el campo propietario, destino permitido, pertenencia a Join, target ID y permisos.
 - El prefill de Join sigue usando `buildJoinCreatePrefill`; Drafts crea el hijo a través de la escritura normal y el drawer reabre el ID creado en modo edit.
-- Las pruebas `test/fields/joins-test.int.spec.ts`, `test/astro/ssr/relationship-field-hydration-check.spec.ts` y `scripts/ssr-check-docform.ts` cubren API/SSR principales. No hay browser conectado para QA visual/teclado ni prueba de UI del fallback `drafts.validate`.
+- Las pruebas `test/fields/joins-test.int.spec.ts`, `test/astro/admin/join-refresh.spec.ts`, `test/astro/ssr/relationship-field-hydration-check.spec.ts` y `scripts/ssr-check-docform.ts` cubren API/SSR y la protección contra refrescos obsoletos. No hay browser conectado para QA visual/teclado ni prueba de UI del fallback `drafts.validate`.
 
 ## Brechas frente al contrato
 
@@ -21,7 +21,7 @@ Brechas frente al contrato de [`spec.md`](spec.md) y enfoque propuesto.
 | G1 | Contenedor modal y montaje seguro del formulario completo, sin formularios anidados | FD2 | ✅ Implementado; QA visual/teclado pendiente |
 | G2 | Reutilizar `DocForm` sin navegación y cargar metadata/documento target con autorización | FD2–FD3 | ✅ `related-form.ts` y modo embebido |
 | G3 | Acciones Edit/create de Relationship conectadas al drawer | FD1, FD4–FD5 | ✅ Callbacks conservan ref y título |
-| G4 | Tabla Join sin Type, con Edit y actualización tras create/edit | FD1, FD4, FD6 | ✅ `JoinField.svelte`, permisos batch y refresco virtual |
+| G4 | Tabla Join sin Type, con Edit y actualización tras create/edit/cierre sin regresiones por respuestas obsoletas | FD1, FD4, FD6 | ✅ `JoinField.svelte`, permisos batch, secuenciación de refrescos y snapshots activos |
 | G5 | Bootstrap contextual de draft cuando `versions.drafts` está activo | FD5–FD7 | ✅ Bootstrap estándar; prueba dedicada del fallback `drafts.validate` pendiente |
 | G6 | Cobertura de acceso, errores, teclado, responsividad y regresiones | FD3, FD7 | ✅ API/SSR/typecheck/build; falta QA visual/teclado y E2E fallback |
 

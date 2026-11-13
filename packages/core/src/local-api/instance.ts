@@ -1,4 +1,4 @@
-import { flexicmsConfig } from '../collections';
+import { getFlexicmsConfig, setFlexicmsConfig } from '../collections';
 import type { FlexiCmsConfig } from '../flexi/types';
 import { createHash } from 'node:crypto';
 import { ensureSchema as ensureSchemaFor } from '../collections';
@@ -143,11 +143,13 @@ let singleton: FlexiCms | null = null;
  */
 export function getFlexicms(options: { config?: FlexiCmsConfig } = {}): FlexiCms {
 	if (options.config) {
+		setFlexicmsConfig(options.config);
 		singleton = createFlexicms(options.config);
 		return singleton;
 	}
-	if (!singleton) {
-		singleton = createFlexicms(flexicmsConfig);
+	const config = getFlexicmsConfig();
+	if (!singleton || singleton.config !== config) {
+		singleton = createFlexicms(config);
 	}
 	return singleton;
 }

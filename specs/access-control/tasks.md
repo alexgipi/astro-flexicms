@@ -55,7 +55,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Admin: los editores anidados (`GroupEditor`, `ArrayEditor`, `BlockEditor`, `RowField`, `CollapsibleField`, `TabsField`, `GlobalView`) ocultan/deshabilitan según esos flags vía `src/lib/admin/field-access.ts` (E8)
 - [x] Admin: la página de globals evaluaba cero access; ahora construye la meta con `buildAccessRequest` del global y el doc cargado (E8)
 - [x] Admin: el listado aplica `stripFieldAccess` a las filas y excluye columnas denegadas en read (E8)
-- [x] Confirmar que el gate CRUD de la colección del Admin sigue sin evaluar (F3, brecha documentada)
+- [x] Admin: el listado SSR consulta `access.read` vía Local API (`overrideAccess: false`); las colecciones con `read === false` se ocultan del sidebar y del Dashboard y su listado muestra la pantalla localizada de "Not found" (F3)
 
 ## Fase 7 — Middleware user en colecciones sin auth (G4, G8)
 

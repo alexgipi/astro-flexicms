@@ -73,7 +73,7 @@
 
 - **F1** `unlock` (`POST /api/{col}/unlock`): `unlockOperation` consulta `access.unlock` con `{ req }` del usuario actual; deny → `403`. (Cumple lo diferido en `specs/authentication/spec.md` D3.)
 - **F2** `admin`: `access.admin` de la colección admin (`admin.user` o la primera con auth) decide el acceso a `/admin/*`. Evaluado en `src/middleware.ts` tras el login gate. Default `Boolean(user)` → sin cambio para configs sin `access`.
-- **F3** El Admin **sí** aplica field access a los formularios (E8) y al listado, pero **no** al gate CRUD de la colección: las páginas SSR del Admin leen BD directo (`listCollection`) y no consultan `access.read` de la colección para filtrar filas. Brecha documentada (coincide con `specs/admin/auth/spec.md:91`); la reflexión de permisos (`/api/access`) queda como seguimiento.
+- **F3** El Admin aplica field access a los formularios (E8) y al listado. El gate CRUD de la colección: las páginas SSR del Admin consultan `access.read` vía la Local API con `overrideAccess: false`; las colecciones con `read === false` se ocultan del sidebar y del Dashboard, y su listado muestra la pantalla localizada de "Not found" (sin datos). La reflexión de permisos (`/api/access`) sigue como seguimiento.
 
 ### 7. Infraestructura común (G)
 
@@ -113,7 +113,7 @@
 ## Fuera de alcance
 
 - Access Operation endpoint (`POST /api/access` / reflexión de permisos para el Admin) — seguimiento (admin spec).
-- Aplicar el `access.read`/`update`/`delete` de la **colección** a las filas del listado del Admin (hoy lee BD directo; solo se aplica el field access, E8).
+- Aplicar el `access.update`/`delete` de la **colección** a las filas/acciones del listado del Admin (solo `read` se evalúa ahora vía Local API; `update`/`delete` siguen controlando las acciones del formulario).
 - Local API (`flexicms`/`getFlexicms`, `flexicms.sendEmail`) — próximo spec; este access será su puerta por defecto (`overrideAccess`).
 - Flags de field access **por fila** en la meta del Admin: en `array`/`blocks` la meta es un esquema único, así que se evalúa sin `siblingData` (caso estático). El access real por fila lo aplica el servidor en cada petición (E5).
 - `readVersions` y su enforcement en almacenes/vistas de versiones — delegado a `../versions/spec.md`; trash/soft-delete, locale (`req.locale`), GraphQL.

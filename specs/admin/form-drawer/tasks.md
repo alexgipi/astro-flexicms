@@ -2,7 +2,7 @@
 
 Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.md`](spec.md) para el contrato.
 
-- **Última actualización:** 2026-10-20
+- **Última actualización:** 2026-11-11
 - **Estado:** ⚠️ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`.
 
 ## Fase 1 — Resolución autorizada del formulario (FD3)
@@ -38,6 +38,7 @@ Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.
 - [x] **Nuevo {target}** abre create en el drawer y mantiene el prefill `on` validado por servidor.
 - [x] Con Drafts, crear el primer draft con el prefill en la escritura inicial; sin Drafts, crear solo al guardar.
 - [x] Refrescar Join tras create/edit/Publish exitosos y respetar access, orden, filtros, límite y `allowCreate`.
+- [x] Al cerrar, refrescar con el último documento conocido; descartar respuestas antiguas y conservar snapshots activos al releer las filas base (`test/astro/admin/join-refresh.spec.ts`).
 - [x] Actualizar `specs/fields/join/` y el índice `specs/README.md`.
 
 ## Fase 5 — Verificación integrada (FD7)

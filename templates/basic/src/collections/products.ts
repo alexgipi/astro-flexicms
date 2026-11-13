@@ -24,7 +24,11 @@ const products: Collection = {
   versions: { drafts: { autosave: true } },
   trash: true,
   orderable: true,
-	access: { read: () => true },
+	access: {
+  	read: ({req}) => {
+ 	    return false;
+  	},
+	},
 	hooks: {
 		beforeValidate: [validateProductVariantTypes, validateProductPricing],
 		beforeDelete: [preventDeleteProductWithVariants],
@@ -111,6 +115,9 @@ const products: Collection = {
 			admin: {
 				defaultColumns: ["title", "options", "inventory", "priceInEUR", "active"],
 				condition: (data) => Boolean(data.enableVariants) && Array.isArray(data.variantTypes) && data.variantTypes.length > 0,
+				components: {
+				  beforeInput: ["/src/custom-fields/CreateAllVariants.svelte"]
+  		  }
 			},
 		},
 		{

@@ -2,7 +2,8 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import CollectionView from '../../../components/admin/CollectionView.svelte';
 import flexicmsConfig from '@flexicms/config';
-import { getCollection, listCollection } from "@flexicms/core/collections";
+import { getCollection } from "@flexicms/core/collections";
+import { getFlexicms } from "@flexicms/core/local-api";
 import { hiddenFieldNames, stripHiddenFields } from "@flexicms/core/auth/fields";
 import { addUploadURL, adminThumbnailURL } from "@flexicms/core/uploads/runtime";
 import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
@@ -30,6 +31,7 @@ const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefi
 const title = collectionLabels?.plural ?? collection;
 
 const user = Astro.locals.user ?? null;
+let readDenied = false;
 let canCreate = false;
 // Permisos de borrado separados: trashear vs borrar definitivamente (S19).
 // El access `delete` distingue por `data` (`deletedAt` al trashear, undefined al
@@ -71,16 +73,31 @@ const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
 const initialSort = parsedSort && !("error" in parsedSort) ? parsedSort.sort : undefined;
 const manualOrderActive = Boolean(coll?.orderable && !coll.defaultSort && sortRaw.length === 0);
 
-const initial = coll
-    ? await listCollection(coll, {
-          page: initialPage,
-          limit: initialLimit,
-          search: initialSearch,
-          ...(initialSort ? { sort: initialSort } : {}),
-          draft: versionsConfig?.drafts.enabled ?? false,
-      })
-    : null;
-const initialDocs = coll && initial
+let initial: { docs: Record<string, unknown>[]; totalDocs: number; totalPages: number; page: number; hasPrevPage: boolean; hasNextPage: boolean } | null = null;
+if (coll) {
+    try {
+        const flexicms = getFlexicms();
+        initial = await flexicms.find({
+            collection: coll.slug,
+            page: initialPage,
+            limit: initialLimit,
+            search: initialSearch || undefined,
+            sort: initialSort,
+            draft: versionsConfig?.drafts.enabled ?? false,
+            trash: false,
+            overrideAccess: false,
+            user,
+        }) as typeof initial;
+    } catch (error) {
+        if (error instanceof Error && (error as { status?: number }).status === 403) {
+            readDenied = true;
+            initial = null;
+        } else {
+            throw error;
+        }
+    }
+}
+const initialDocs = coll && initial && !readDenied
     ? await Promise.all(initial.docs.map(async (doc) => {
           const withURLs = coll.upload ? await addUploadURL(coll, doc, flexicmsConfig) : doc;
           const [safeDoc] = stripHiddenFields([withURLs], coll);
@@ -149,15 +166,23 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
 ---
 
 <AdminLayout
-    title={title}
-    titleLabel={coll?.labels?.plural}
+    title={readDenied ? undefined : title}
+    titleLabel={readDenied ? undefined : coll?.labels?.plural}
     titleLabelFallback={defaultCollectionLabels?.plural}
-    titleKey={!title ? "admin.notFound" : undefined}
+    titleKey={readDenied || !title ? "admin.notFound" : undefined}
     breadcrumbs={coll
-        ? [{ label: collectionLabels?.plural ?? collection ?? t("admin.notFound"), labelValue: coll.labels?.plural, labelFallback: defaultCollectionLabels?.plural, translationKey: !coll.labels?.plural && !collection ? "admin.notFound" : undefined }]
+        ? (readDenied
+            ? [{ label: t("admin.notFound"), translationKey: "admin.notFound" }]
+            : [{ label: collectionLabels?.plural ?? collection ?? t("admin.notFound"), labelValue: coll.labels?.plural, labelFallback: defaultCollectionLabels?.plural, translationKey: !coll.labels?.plural && !collection ? "admin.notFound" : undefined }])
         : [{ label: t("admin.notFound"), translationKey: "admin.notFound" }]}
 >
-    {coll ? (
+    {coll && readDenied ? (
+        <section class="admin-notfound gutter--left gutter--right">
+            <h1 {...getAdminI18nTextAttributes("admin.nothingFound")}>{t("admin.nothingFound")}</h1>
+            <p {...getAdminI18nTextAttributes("admin.nothingFoundDescription")}>{t("admin.nothingFoundDescription")}</p>
+            <a href="/admin" {...getAdminI18nTextAttributes("admin.backToDashboardButton")}>{t("admin.backToDashboardButton")}</a>
+        </section>
+    ) : coll ? (
         <CollectionView
             slug={coll.slug}
             labels={coll.labels}

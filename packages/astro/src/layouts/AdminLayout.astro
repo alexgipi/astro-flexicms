@@ -15,6 +15,7 @@ import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
 import flexicmsConfig from "@flexicms/config";
 import Sidebar from "../components/admin/Sidebar.svelte";
 import { type Collection, type Global } from "@flexicms/core/collections";
+import { accessibleCollections } from "../lib/admin-collections";
 import { SIDEBAR_KEY } from "@flexicms/core/preferences";
 import "../styles/admin.css";
 
@@ -49,10 +50,8 @@ const {
     breadcrumbs = [],
 } = Astro.props;
 
-const collections = flexicmsConfig.collections.map((c: Collection) => ({
-    slug: c.slug,
-    labels: c.labels,
-}));
+const currentUser = Astro.locals.user ?? null;
+const collections = await accessibleCollections(flexicmsConfig, currentUser);
 const globals = (flexicmsConfig.globals ?? []).map((g: Global) => ({
     slug: g.slug,
     label: g.label,
@@ -118,7 +117,6 @@ const pageTitle = visibleTitle
     ? `${visibleTitle} · ${flexicmsConfig.name}`
     : flexicmsConfig.name;
 
-const currentUser = Astro.locals.user ?? null;
 ---
 
 <!doctype html>

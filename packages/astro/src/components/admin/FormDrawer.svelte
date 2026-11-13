@@ -93,6 +93,7 @@
 
 	function close() {
 		const returnFocus = activeRequest?.returnFocus;
+		activeRequest?.callbacks?.onClosed?.();
 		isOpen = false;
 		form = null;
 		activeRequest = null;

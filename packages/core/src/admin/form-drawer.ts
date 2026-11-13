@@ -22,6 +22,7 @@ export interface FormDrawerCallbacks {
 	onSaved?: (doc: Record<string, unknown>, action: string) => void;
 	onDeleted?: (id: string) => void;
 	onDuplicated?: (doc: Record<string, unknown>) => void;
+	onClosed?: () => void;
 }
 
 export interface FormDrawerOpenRequest extends FormDrawerRequest {

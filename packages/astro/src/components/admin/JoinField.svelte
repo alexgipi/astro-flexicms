@@ -4,6 +4,7 @@
 	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
+	import { createLatestRequestTracker, mergeJoinRowsWithLatestDocs } from '../../lib/admin/join-refresh';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	const translation = getTranslation();
 	const { t } = translation;
@@ -69,6 +70,8 @@
 	let reordering = $state(false);
 	let reorderMessage = $state('');
 	let reorderError = $state('');
+	const refreshRequests = createLatestRequestTracker();
+	const latestRelatedDocs = new Map<string, Record<string, unknown>>();
 	const manualOrderActive = $derived(field.orderable === true && field.manualOrderActive === true);
 
 	$effect(() => {
@@ -125,14 +128,18 @@
 
 	async function refreshJoin(updatedDoc?: Record<string, unknown>) {
 		if (!parentCollection || !parentID) return;
+		const requestSequence = refreshRequests.next();
+		const updatedId = updatedDoc?.id;
+		if (updatedId !== undefined && updatedId !== null) {
+			latestRelatedDocs.set(String(updatedId), updatedDoc);
+		}
 		try {
 			const url = `/api/${encodeURIComponent(parentCollection)}/${encodeURIComponent(parentID)}${draftsEnabled ? '?draft=true' : ''}`;
 			const response = await fetch(url);
 			if (!response.ok) return;
 			const parent = await response.json() as Record<string, unknown> | null;
-			if (!parent) return;
+			if (!parent || !refreshRequests.isLatest(requestSequence)) return;
 			let refreshedValue = nestedValue(parent, path);
-			const updatedId = updatedDoc?.id;
 			const joinValue = refreshedValue && typeof refreshedValue === 'object' && !Array.isArray(refreshedValue)
 				? refreshedValue as JoinValue
 				: undefined;
@@ -140,17 +147,15 @@
 				const docResponse = await fetch(`/api/${encodeURIComponent(target)}/${encodeURIComponent(String(updatedId))}?draft=true&depth=1`);
 				if (docResponse.ok) {
 					const freshest = await docResponse.json() as Record<string, unknown> | null;
-					if (freshest) {
-						const rows = joinValue.docs.map((row) => {
-							if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
-						return String((row as Record<string, unknown>).id ?? '') === String(updatedId)
-							? { ...(row as Record<string, unknown>), ...freshest }
-							: row;
-					});
-						refreshedValue = { ...joinValue, docs: rows };
-					}
+					if (!refreshRequests.isLatest(requestSequence)) return;
+					if (freshest) latestRelatedDocs.set(String(updatedId), freshest);
 				}
 			}
+			if (joinValue && Array.isArray(joinValue.docs)) {
+				const rows = mergeJoinRowsWithLatestDocs(joinValue.docs, latestRelatedDocs);
+				refreshedValue = { ...joinValue, docs: rows };
+			}
+			if (!refreshRequests.isLatest(requestSequence)) return;
 			onJoinRefresh?.(path, refreshedValue);
 		} catch {
 			// El formulario conserva la tabla actual si no se puede refrescar el Join.
@@ -207,6 +212,7 @@
 	function openEdit(doc: Record<string, unknown>, event: MouseEvent) {
 		const id = doc.id;
 		if (disabled || !openFormDrawer || id === undefined || id === null || !editableIds.includes(String(id))) return;
+		let lastRelatedDoc: Record<string, unknown> = doc;
 		openFormDrawer({
 			ownerCollection: parentCollection,
 			ownerId: parentID,
@@ -220,15 +226,17 @@
 			siblingData: sibling,
 			returnFocus: event.currentTarget as HTMLElement,
 			callbacks: {
-				onSaved: refreshJoin,
-				onDeleted: () => refreshJoin(),
-				onDuplicated: refreshJoin,
+				onSaved: (savedDoc) => { lastRelatedDoc = savedDoc; return refreshJoin(savedDoc); },
+				onDeleted: (deletedId) => { latestRelatedDocs.delete(deletedId); return refreshJoin(); },
+				onDuplicated: (duplicatedDoc) => { lastRelatedDoc = duplicatedDoc; return refreshJoin(duplicatedDoc); },
+				onClosed: () => refreshJoin(lastRelatedDoc),
 			},
 		});
 	}
 
 	function openCreate(event: MouseEvent) {
 		if (disabled || !openFormDrawer || !allowCreate || !canCreateTarget) return;
+		let lastRelatedDoc: Record<string, unknown> | undefined;
 		openFormDrawer({
 			ownerCollection: parentCollection,
 			ownerId: parentID,
@@ -240,7 +248,11 @@
 			data,
 			siblingData: sibling,
 			returnFocus: event.currentTarget as HTMLElement,
-			callbacks: { onCreated: refreshJoin },
+			callbacks: {
+				onCreated: (createdDoc) => { lastRelatedDoc = createdDoc; return refreshJoin(createdDoc); },
+				onSaved: (savedDoc) => { lastRelatedDoc = savedDoc; return refreshJoin(savedDoc); },
+				onClosed: () => refreshJoin(lastRelatedDoc),
+			},
 		});
 	}
 

@@ -2,7 +2,7 @@
 
 - **Referencia:** capturas de referencia proporcionadas por el usuario (tabla Join, drawer de edición/creación de Join y campo Relationship con sus drawers); formularios de colección definidos en [`../collection-form/`](../collection-form/).
 - **Ámbito:** abrir en un drawer el formulario normal del documento relacionado desde acciones de los campos `relationship` y `join`, en lugar de navegar a otra página. Incluye crear, editar, permisos, versiones/drafts y refresco del campo anfitrión.
-- **Última actualización:** 2026-10-20
+- **Última actualización:** 2026-11-11
 - **Estado:** ⚠️ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`.
 - **Depende de:** [`../collection-form/`](../collection-form/), [`../field-sidebar/`](../field-sidebar/), [`../../fields/relationship/`](../../fields/relationship/), [`../../fields/join/`](../../fields/join/) y [`../../versions/`](../../versions/).
 - **Fuera de alcance deliberado:** el flujo especializado del campo `upload` (selección/subida de archivos) no se convierte en un drawer de formulario relacionado.
@@ -68,6 +68,7 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 - **FD6.5** Con Drafts habilitado, se crea el documento inicial draft al abrir el formulario mediante el flujo FD5.2. La relación padre se incluye en ese primer create validado, por lo que el Join puede reflejar el nuevo draft. Sin Drafts se presenta un create no persistido y la fila aparece solo después de guardar con éxito.
 - **FD6.6** Al completar create, edit o una operación de guardar/publicar que actualice el documento destino, el Join vuelve a consultar su valor con los mismos límites, orden, columnas y access existentes. No se modifica ni persiste el documento padre para refrescar la tabla.
 - **FD6.7** Si `allowCreate` es `false`, el padre no tiene ID persistido o create/update está denegado, la acción correspondiente no se presenta y no puede invocarse el flujo por una petición manipulada.
+- **FD6.8** Al cerrar el Drawer, el Join vuelve a refrescarse con el último documento conocido. Una respuesta de refresco anterior no puede sobrescribir una posterior; los snapshots draft/autosave o publicados ya recibidos se conservan al aplicar lecturas posteriores del Join.
 
 ### FD7 — Integración con Versions/Drafts y regresiones
 
@@ -84,6 +85,7 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 - [x] FD4: editar documentos relacionados conserva la referencia/Join y refresca etiquetas/filas tras guardar.
 - [x] FD5: creación desde Relationship respeta Drafts, selección posterior y create normal sin Drafts, incluido el fallback de validación en la implementación.
 - [x] FD6: tabla Join sin Type, acción Edit y creación contextual en drawer con refresh inline.
+- [x] FD6.8: cierre refresca la fila y se descartan respuestas antiguas; `test/astro/admin/join-refresh.spec.ts` verifica orden de solicitudes y overlay de snapshots sobre las filas base.
 - [x] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` no cambia.
 - [ ] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `test/fields/joins-test.int.spec.ts`.
 - [ ] QA visual/teclado en navegador para capturas, focus trap y viewport ancho/estrecho.

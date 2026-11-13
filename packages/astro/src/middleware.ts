@@ -1,14 +1,15 @@
 import { defineMiddleware } from 'astro/middleware';
-import flexicmsConfig from '@flexicms/config';
-import { getAdminUserCollection, getCollection, getDb, setFlexicmsConfig } from '@flexicms/core/collections';
+import { getAdminUserCollection, getCollection, getDb } from '@flexicms/core/collections';
 import { resolveRequestUser } from '@flexicms/core/auth/strategies';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { getRuntimeFlexicmsConfig } from './runtime-config';
 
-function applyCors(response: Response, request: Request): Response {
+function applyCors(response: Response, request: Request, config: FlexiCmsConfig): Response {
 	const origin = request.headers.get('origin');
-	const allowed = flexicmsConfig?.cors?.includes(origin ?? '');
+	const allowed = config?.cors?.includes(origin ?? '');
 	if (!allowed) return response;
 	const headers = new Headers(response.headers);
 	headers.set('Access-Control-Allow-Origin', origin!);
@@ -30,8 +31,7 @@ function isApiPath(pathname: string): boolean {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-	const config = flexicmsConfig;
-	if (config) setFlexicmsConfig(config);
+	const config = getRuntimeFlexicmsConfig();
 	const { pathname } = context.url;
 
 	// Admin paths: resolve admin user
@@ -83,13 +83,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	const colSlug = pathname === '/api' ? null : pathname.split('/')[2] ?? null;
 	if (colSlug === null) return next();
 
-	const collection = colSlug ? getCollection(colSlug) : undefined;
+	const collection = colSlug ? getCollection(colSlug, config) : undefined;
 	if (colSlug && !collection && colSlug !== 'admin') {
-		return applyCors(jsonError(`Unknown collection: ${colSlug}`, 404), context.request);
+		return applyCors(jsonError(`Unknown collection: ${colSlug}`, 404), context.request, config);
 	}
 
 	if (context.request.method === 'OPTIONS') {
-		return applyCors(new Response(null, { status: 204 }), context.request);
+		return applyCors(new Response(null, { status: 204 }), context.request, config);
 	}
 
 	const adminCol = getAdminUserCollection(config);
@@ -99,9 +99,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
-		if (resolution.blocked) return applyCors(jsonError(resolution.blocked.message, resolution.blocked.status), context.request);
+		if (resolution.blocked) return applyCors(jsonError(resolution.blocked.message, resolution.blocked.status), context.request, config);
 	}
 
 	const response = await next();
-	return applyCors(response, context.request);
+	return applyCors(response, context.request, config);
 });
