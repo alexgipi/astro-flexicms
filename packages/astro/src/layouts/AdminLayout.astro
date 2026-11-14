@@ -14,8 +14,9 @@ import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
 import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
 import flexicmsConfig from "@flexicms/config";
 import Sidebar from "../components/admin/Sidebar.svelte";
-import { type Collection, type Global } from "@flexicms/core/collections";
+import { type Collection } from "@flexicms/core/collections";
 import { accessibleCollections } from "../lib/admin-collections";
+import { visibleGlobals } from "../lib/admin-navigation";
 import { SIDEBAR_KEY } from "@flexicms/core/preferences";
 import "../styles/admin.css";
 
@@ -51,16 +52,14 @@ const {
 } = Astro.props;
 
 const currentUser = Astro.locals.user ?? null;
-const collections = await accessibleCollections(flexicmsConfig, currentUser);
-const globals = (flexicmsConfig.globals ?? []).map((g: Global) => ({
-    slug: g.slug,
-    label: g.label,
-}));
+const collections = await accessibleCollections(flexicmsConfig, currentUser, Astro.locals);
+const globals = visibleGlobals(flexicmsConfig, currentUser, Astro.locals);
 
 const sidebarRaw = Astro.cookies.get(SIDEBAR_KEY)?.value;
 let sidebarPrefs: {
     collections?: boolean;
     globals?: boolean;
+    groups?: Record<string, unknown>;
     navOpen?: boolean;
 } = {};
 if (sidebarRaw) {
@@ -68,6 +67,7 @@ if (sidebarRaw) {
         sidebarPrefs = JSON.parse(sidebarRaw) as {
             collections?: boolean;
             globals?: boolean;
+            groups?: Record<string, unknown>;
             navOpen?: boolean;
         };
     } catch {
@@ -80,6 +80,12 @@ const initialCollectionsOpen =
         : true;
 const initialGlobalsOpen =
     typeof sidebarPrefs.globals === "boolean" ? sidebarPrefs.globals : true;
+const savedGroupPreferences = sidebarPrefs.groups && typeof sidebarPrefs.groups === "object" && !Array.isArray(sidebarPrefs.groups)
+    ? sidebarPrefs.groups
+    : {};
+const initialGroupOpen = Object.fromEntries(
+    Object.entries(savedGroupPreferences).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"),
+);
 const initialNavOpen =
     typeof sidebarPrefs.navOpen === "boolean" ? sidebarPrefs.navOpen : true;
 
@@ -161,6 +167,7 @@ const pageTitle = visibleTitle
                     globals={globals}
                     initialCollectionsOpen={initialCollectionsOpen}
                     initialGlobalsOpen={initialGlobalsOpen}
+                    initialGroupOpen={initialGroupOpen}
                     initialNavOpen={initialNavOpen}
                     i18n={adminI18nClientConfig}
                     showLogout={Boolean(currentUser)}

@@ -2,7 +2,7 @@
 
 - **Referencia:** Admin Panel de Payload (concepto; layout sidebar + cards de entidades).
 - **Ámbito:** shell del Admin: layout con sidebar, página de inicio con cards y rutas funcionales mínimas para colecciones y globals.
-- **Última actualización:** 2026-09-11
+- **Última actualización:** 2026-11-14
 - **Dependencias:** rutas colgadas del documento del Admin; las vistas de listado/edición se refactorizan aquí solo para mantener el comportamiento actual (su espec completa vive en specs posteriores).
 
 ## Contexto
@@ -34,6 +34,7 @@ Esta spec define el **shell** sobre el que crecerá el admin: un layout con side
   - Globals: el "+" lleva a la edición del global. Clic en la card → edición del global.
 - **R3.3** Secciones separadas en el home: bloque **Collections** y bloque **Globals**.
 - **R3.4** Grid responsive de cards (auto-fill con ancho mínimo).
+- **R3.5** Los recursos con `admin.group` se presentan en secciones propias, tituladas con el grupo localizado y con cards para sus recursos; colecciones y globals con el mismo grupo resuelto comparten sección. Los recursos sin grupo permanecen en las secciones predeterminadas **Collections**/**Globals** y `group: false` no genera una card.
 
 ### R4 — Rutas funcionales
 
@@ -56,7 +57,7 @@ Esta spec define el **shell** sobre el que crecerá el admin: un layout con side
 
 - [x] R1: `AdminLayout` operativo y usado por todas las rutas `/admin`.
 - [x] R2: sidebar con `Collections`/`Globals` colapsables, independientes, con persistencia en `localStorage` y item activo.
-- [x] R3: home con cards de collections y globals, con "+" funcional y layout responsive.
+- [x] R3: home con cards de collections/globals y secciones adicionales por grupo localizado, con "+" funcional y layout responsive.
 - [x] R4: `/admin/c/[collection]` y `/admin/g/[global]` funcionales (comportamiento actual conservado) y manejo de slugs inexistentes.
 - [x] R5: `admin.css` con variables del tema aplicadas.
 - [x] R6: comportamiento responsive mínimo.

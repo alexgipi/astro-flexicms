@@ -36,6 +36,11 @@ const products: Collection = {
   admin: {
     useAsTitle: "title",
     defaultColumns: ["title", "slug"],
+    group: {
+      en: "Shop",
+      es: "Tienda",
+      ca: "Botiga",
+    },
   },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },

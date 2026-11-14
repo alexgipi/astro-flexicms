@@ -57,7 +57,7 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 	}
 
 	if (key === SIDEBAR_KEY) {
-		const record = value as { collections?: unknown; globals?: unknown; navOpen?: unknown } | null;
+		const record = value as { collections?: unknown; globals?: unknown; groups?: unknown; navOpen?: unknown } | null;
 		if (record === null || typeof record !== 'object') {
 			return jsonError('value debe ser un objeto con preferencias del sidebar', 400);
 		}
@@ -65,7 +65,11 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 			record.collections === true || record.collections === false ? record.collections : true;
 		const globalsOpen = record.globals === true || record.globals === false ? record.globals : true;
 		const navOpen = record.navOpen === true || record.navOpen === false ? record.navOpen : true;
-		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen, navOpen }), {
+		const groups = typeof record.groups === 'object' && record.groups !== null && !Array.isArray(record.groups)
+			? Object.fromEntries(Object.entries(record.groups).filter((entry): entry is [string, boolean] =>
+				typeof entry[0] === 'string' && entry[1] === false))
+			: {};
+		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen, groups, navOpen }), {
 			path: '/',
 			maxAge: 60 * 60 * 24 * 365,
 		});

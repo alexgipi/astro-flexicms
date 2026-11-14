@@ -6,6 +6,7 @@ import { createHookContext } from '@flexicms/core/hooks/context';
 import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getRuntimeFlexicmsConfig } from './runtime-config';
+import { isHiddenAdminResourcePath } from './lib/admin-navigation';
 
 function applyCors(response: Response, request: Request, config: FlexiCmsConfig): Response {
 	const origin = request.headers.get('origin');
@@ -26,6 +27,11 @@ function isAdminPath(pathname: string): boolean {
 	return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
+function isCollectionListPath(pathname: string): boolean {
+	const segments = pathname.split('/').filter(Boolean);
+	return segments.length === 3 && segments[0] === 'admin' && segments[1] === 'c';
+}
+
 function isApiPath(pathname: string): boolean {
 	return pathname === '/api' || pathname.startsWith('/api/');
 }
@@ -37,12 +43,27 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// Admin paths: resolve admin user
 	if (isAdminPath(pathname)) {
 		const adminCol = getAdminUserCollection(config);
-		if (!adminCol) return next();
+		if (!adminCol) {
+			if (
+				isHiddenAdminResourcePath(config, pathname, context.locals.user ?? null, context.locals) &&
+				!isCollectionListPath(pathname)
+			) {
+				return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+			}
+			return next();
+		}
 
 		const resolution = await resolveRequestUser(context.request, adminCol, config, getDb(config));
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
+
+		if (
+			isHiddenAdminResourcePath(config, pathname, context.locals.user ?? null, context.locals) &&
+			!isCollectionListPath(pathname)
+		) {
+			return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+		}
 
 		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout', '/admin/forgot-password']);
 		const PUBLIC_ADMIN_PREFIXES = ['/admin/reset/', '/admin/verify/'];

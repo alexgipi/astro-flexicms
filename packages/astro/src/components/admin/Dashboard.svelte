@@ -2,12 +2,14 @@
 	import { provideTranslation } from '../../svelte-i18n.svelte';
 	import type { AdminI18nClientConfig } from '../../i18n';
 	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
-	import type { CollectionLabels } from '@flexicms/core/flexi/types';
+	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
+	import { buildGroupedAdminNavigation } from '../../lib/admin-navigation-model';
 	type CollectionItem = {
 		slug: string;
 		labels?: CollectionLabels;
+		admin?: { group?: ConfiguredLabel | false };
 	};
-	type GlobalItem = { slug: string; label: string };
+	type GlobalItem = { slug: string; label: string; admin?: { group?: ConfiguredLabel | false } };
 
 	let {
 		collections = [],
@@ -20,15 +22,23 @@
 	} = $props();
 	const translation = provideTranslation(i18n);
 	const { t } = translation;
+	const groupedSections = $derived(buildGroupedAdminNavigation(
+		collections,
+		globals,
+		translation.i18n.language,
+		translation.i18n.fallbackLanguage,
+	));
+	const defaultCollections = $derived(collections.filter((collection) => collection.admin?.group === undefined));
+	const defaultGlobals = $derived(globals.filter((global) => global.admin?.group === undefined));
 </script>
 
 <div class="admin-home gutter--left gutter--right">
 	<h1 class="admin-home-title">{t('navigation.dashboard')}</h1>
 
-	{#if collections.length > 0}
+	{#if defaultCollections.length > 0}
 		<h2 class="admin-home-subtitle">{t('navigation.collections')}</h2>
 		<div class="admin-cards">
-			{#each collections as col (col.slug)}
+			{#each defaultCollections as col (col.slug)}
 				<a class="admin-card" href={`/admin/c/${col.slug}`}>
 					<span class="admin-card-label">{resolveCollectionLabels(col.slug, col.labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural}</span>
 					<span class="admin-card-add" aria-hidden="true">+</span>
@@ -37,10 +47,10 @@
 		</div>
 	{/if}
 
-	{#if globals.length > 0}
+	{#if defaultGlobals.length > 0}
 		<h2 class="admin-home-subtitle">{t('navigation.globals')}</h2>
 		<div class="admin-cards">
-			{#each globals as g (g.slug)}
+			{#each defaultGlobals as g (g.slug)}
 				<a class="admin-card" href={`/admin/g/${g.slug}`}>
 					<span class="admin-card-label">{g.label}</span>
 					<span class="admin-card-add" aria-hidden="true">+</span>
@@ -48,6 +58,18 @@
 			{/each}
 		</div>
 	{/if}
+
+	{#each groupedSections as section (section.label)}
+		<h2 class="admin-home-subtitle">{section.label}</h2>
+		<div class="admin-cards">
+			{#each section.entries as entry (`${entry.kind}:${entry.slug}`)}
+				<a class="admin-card" href={entry.href}>
+					<span class="admin-card-label">{entry.label}</span>
+					<span class="admin-card-add" aria-hidden="true">+</span>
+				</a>
+			{/each}
+		</div>
+	{/each}
 </div>
 
 <style>

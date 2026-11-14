@@ -1,53 +1,27 @@
 # Plan Admin Dashboard — FlexiCMS
 
-Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
+Implementación y evidencia frente al contrato de `spec.md`.
 
-- **Última actualización:** 2026-09-11
-- **Estado:** completado. Shell del admin implementado: `AdminLayout`, sidebar colapsable con persistencia, home de cards y rutas `c/[slug]`/`g/[slug]`.
+- **Última actualización:** 2026-11-14
+- **Estado:** Fases 1–5 completas; Dashboard con secciones predeterminadas y agrupadas.
 
-> **Resultado de la ejecución (2026-09-11):** implementado según el enfoque descrito abajo y verificado — `astro build` OK y smoke test en dev (`/admin`, `/admin/c/posts`, `/admin/g/site_settings` responden 200; slugs inexistentes muestran "No encontrado" dentro del `AdminLayout`). Se conserva el comportamiento de listado/edición previo sin regresión.
+## Estado actual
 
-## Estado actual (implementado)
+- `packages/astro/src/pages/admin/index.astro` deriva los recursos visibles desde la configuración y pasa `group` al Dashboard; `group: false` se excluye.
+- `packages/astro/src/components/admin/Dashboard.svelte` conserva las secciones por tipo para recursos sin grupo y renderiza una sección de cards por cada grupo configurado.
+- `packages/astro/src/lib/admin-navigation-model.ts` resuelve la etiqueta localizada y combina colecciones y globals bajo el mismo encabezado, compartiendo las reglas del sidebar.
+- Evidencia: `test/astro/ssr/admin-dashboard-groups.spec.ts`, `test/core/unit/admin-navigation.unit.spec.ts`, typecheck de `@flexicms/astro` y build del template SSR.
 
-- `src/pages/admin/index.astro` monta `Layout` (genérico, `src/layouts/Layout.astro`) + `Dashboard.svelte`.
-- `src/components/Dashboard.svelte` contiene TODO el admin:
-  - Selector inline por botones (`Colecciones` / `Globals`).
-  - Sección colección: formulario de create (solo campo `title` + slug derivado) y listado `JSON.stringify` de docs vía `GET /api/{collection}`.
-  - Sección global: formulario de edición con inputs según tipo (`text/textarea/boolean/datetime/relation` con IDs por coma), fetch de `GET /api/globals/{slug}` y guardado `PUT`.
-  - Estilos inline en el `<style>` del componente.
-- El config (`flexicms.config.ts`) se importa en `index.astro` y solo se pasan slugs (colecciones) y un subconjunto de campos (globals).
-- No hay `localStorage`, ni layout compartido, ni estilos por variables CSS.
+## Enfoque implementado
 
-## Brechas frente al contrato
+1. La fuente de recursos sigue siendo `flexicms.config`; solo las colecciones accesibles y los globals visibles llegan a la home.
+2. Los recursos sin grupo se muestran bajo **Collections**/**Globals**; `group: false` no produce una card.
+3. Los recursos agrupados reutilizan `buildGroupedAdminNavigation`, por lo que la etiqueta activa y el fallback localizado son iguales a los del sidebar.
+4. Cada sección agrupada contiene cards mixtas de colección/global, con los enlaces existentes.
+5. La vista responde a cambios de idioma mediante el contexto reactivo de i18n.
 
-| # | Brecha | Requisito | Impacto |
-| --- | --- | --- | --- |
-| G1 | Sin layout de admin (no existe `AdminLayout`) | R1 | Todas las rutas futuras del admin carecen de shell |
-| G2 | Navegación inline por estado, no por rutas | R2/R4 | No hay URLs por entidad, ni item activo |
-| G3 | Sin sidebar colapsable ni persistencia | R2 | Sin estructura de navegación del admin |
-| G4 | Sin home de cards | R3 | La entrada del admin no lista las entidades |
-| G5 | Sin sistema de estilos compartido (uso de estilos inline) | R5 | Incoherencia y sin tema común |
-| G6 | Sin manejo responsive | R6 | Insuficiente en pantallas estrechas |
+## Decisiones
 
-## Enfoque de implementación (futuro)
-
-- **G1/G5**: crear `AdminLayout.astro` (header + sidebar + `<slot/>`) y `src/styles/admin.css` con variables `--admin-*`. Las páginas `/admin` pasan a usarlo.
-- **G2/G3**: nuevo `Sidebar.svelte` (island `client:load`) que recibe collections + globals (slug + label), secciones colapsables con estado en `localStorage`, y marcado del item activo comparando `window.location.pathname`.
-- **G4**: refactor del `Dashboard.svelte` actual → `src/components/admin/Dashboard.svelte`, que solo renderiza las cards de home (con enlaces y botón "+").
-- **G3/G4 (migración)**: el comportamiento actual de listado/edición se mueve a dos rutas: `src/pages/admin/c/[collection].astro` (listado + create) y `src/pages/admin/g/[global].astro` (edición de global), reutilizando la lógica extraída del `Dashboard.svelte` original. Son vistas de transición; su rediseño es de specs posteriores.
-- **R4.3**: si el slug no existe en el config, las rutas renderizan un estado "no encontrado" dentro del `AdminLayout`.
-
-## Orden sugerido
-
-1. `admin.css` (variables) + `AdminLayout.astro`.
-2. Migrar `/admin` (index) al nuevo layout con las cards (`Dashboard.svelte` home).
-3. `Sidebar.svelte` con colapso + persistencia + item activo.
-4. Rutas `c/[collection]` y `g/[global]` con el comportamiento actual extraído.
-5. Responsive mínimo + verificación final.
-
-## Riesgos
-
-- **Regresión de globals:** al mover el formulario de edición a su propia ruta hay que conservar el cast por tipo (boolean/datetime/relation) y el `PUT /api/globals/{slug}`. Verificar guardado manualmente.
-- **Create de colecciones** solo cubre `title` hoy; no compensar con un rediseño de formulario en esta spec (la edición general viene después).
-- El `localStorage` puede guardar estado de colapso con una clave por versión del schema del admin; mantener una clave estable (`flexicms-admin-sidebar`).
-- Mantener la fuente de datos única: collections/globals siempre derivados de `flexicms.config` en las páginas Astro, nunca duplicados en el componente Svelte.
+- El Dashboard no crea un modelo de agrupación paralelo: usa el mismo builder del sidebar.
+- Las cards mantienen el diseño responsive y su navegación actual; únicamente cambia la sección que las contiene.
+- Las opciones de configuración no cubiertas por `configuration/admin-navigation` siguen fuera de alcance.

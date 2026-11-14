@@ -3,21 +3,24 @@
 	import { provideTranslation } from '../../svelte-i18n.svelte';
 	import type { AdminI18nClientConfig } from '../../i18n';
 	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
-	import type { CollectionLabels } from '@flexicms/core/flexi/types';
+	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
+	import { buildGroupedAdminNavigation } from '../../lib/admin-navigation-model';
 	import LanguageSelector from './LanguageSelector.svelte';
 	import LogoutButton from './LogoutButton.svelte';
 
 	type CollectionItem = {
 		slug: string;
 		labels?: CollectionLabels;
+		admin?: { group?: ConfiguredLabel | false };
 	};
-	type GlobalItem = { slug: string; label: string };
+	type GlobalItem = { slug: string; label: string; admin?: { group?: ConfiguredLabel | false } };
 
 	let {
 		collections = [],
 		globals = [],
 		initialCollectionsOpen = true,
 		initialGlobalsOpen = true,
+		initialGroupOpen = {},
 		initialNavOpen = true,
 		showLogout = false,
 		i18n,
@@ -26,6 +29,7 @@
 		globals: GlobalItem[];
 		initialCollectionsOpen?: boolean;
 		initialGlobalsOpen?: boolean;
+		initialGroupOpen?: Record<string, boolean>;
 		initialNavOpen?: boolean;
 		showLogout?: boolean;
 		i18n: AdminI18nClientConfig;
@@ -39,6 +43,14 @@
 			label: resolveCollectionLabels(col.slug, col.labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural,
 		})),
 	);
+	const groupedSections = $derived(buildGroupedAdminNavigation(
+		collections,
+		globals,
+		translation.i18n.language,
+		translation.i18n.fallbackLanguage,
+	));
+	const defaultCollections = $derived(collections.filter((col) => col.admin?.group === undefined));
+	const defaultGlobals = $derived(globals.filter((global) => global.admin?.group === undefined));
 
 	type SectionKey = 'collections' | 'globals';
 
@@ -52,6 +64,20 @@
 
 	let collectionsOpen = $state(initialCollectionsValue());
 	let globalsOpen = $state(initialGlobalsValue());
+	function initialGroupState(): Record<string, boolean> {
+		const stableIDs = new Set(groupedSections.flatMap((section) => section.preferenceIDs));
+		const state = Object.fromEntries(
+			Object.entries(initialGroupOpen).filter(([key, value]) => stableIDs.has(key) && typeof value === 'boolean'),
+		) as Record<string, boolean>;
+		for (const section of groupedSections) {
+			if (section.preferenceIDs.some((id) => Object.hasOwn(state, id))) continue;
+			const legacyLabel = section.legacyLabels.find((label) => Object.hasOwn(initialGroupOpen, label));
+			if (legacyLabel === undefined) continue;
+			for (const id of section.preferenceIDs) state[id] = initialGroupOpen[legacyLabel];
+		}
+		return state;
+	}
+	let groupOpen = $state(initialGroupState());
 	let navOpen = $state(initialNavOpen);
 	let pathname = $state('');
 
@@ -60,12 +86,15 @@
 	});
 
 	function persist() {
+		const collapsedGroups = Object.fromEntries(
+			Object.entries(groupOpen).filter(([, isOpen]) => isOpen === false),
+		);
 		fetch('/api/admin/preferences', {
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				key: SIDEBAR_KEY,
-				value: { collections: collectionsOpen, globals: globalsOpen, navOpen },
+				value: { collections: collectionsOpen, globals: globalsOpen, groups: collapsedGroups, navOpen },
 			}),
 		}).catch(() => {
 			// sin persistencia si la petición falla
@@ -89,6 +118,19 @@
 		} else {
 			globalsOpen = !globalsOpen;
 		}
+		persist();
+	}
+
+	function isGroupOpen(section: (typeof groupedSections)[number]): boolean {
+		return section.preferenceIDs.every((id) => !Object.hasOwn(groupOpen, id) || groupOpen[id] !== false);
+	}
+
+	function toggleGroup(section: (typeof groupedSections)[number]) {
+		const nextOpen = !isGroupOpen(section);
+		groupOpen = {
+			...groupOpen,
+			...Object.fromEntries(section.preferenceIDs.map((id) => [id, nextOpen])),
+		};
 		persist();
 	}
 
@@ -120,7 +162,7 @@
 
 <nav class="admin-sidebar" class:collapsed={!navOpen} id="admin-sidebar-nav">
 	<div class="admin-sidebar-body">
-		{#if collections.length > 0}
+		{#if defaultCollections.length > 0}
 			<section class="admin-sidebar-section">
 				<h2 class="admin-sidebar-heading">
 					<button
@@ -135,7 +177,7 @@
 				</h2>
 				{#if collectionsOpen}
 					<ul class="admin-sidebar-list">
-						{#each collections as col (col.slug)}
+						{#each defaultCollections as col (col.slug)}
 							<li>
 								<a
 									class="admin-sidebar-link"
@@ -152,7 +194,7 @@
 			</section>
 		{/if}
 
-		{#if globals.length > 0}
+		{#if defaultGlobals.length > 0}
 			<section class="admin-sidebar-section">
 				<h2 class="admin-sidebar-heading">
 					<button
@@ -167,7 +209,7 @@
 				</h2>
 				{#if globalsOpen}
 					<ul class="admin-sidebar-list">
-						{#each globals as g (g.slug)}
+						{#each defaultGlobals as g (g.slug)}
 							<li>
 								<a
 									class="admin-sidebar-link"
@@ -182,6 +224,33 @@
 				{/if}
 			</section>
 		{/if}
+
+		{#each groupedSections as section (section.label)}
+			<section class="admin-sidebar-section admin-sidebar-group">
+				<h2 class="admin-sidebar-heading">
+					<button
+						class="admin-sidebar-title"
+						type="button"
+						onclick={() => toggleGroup(section)}
+						aria-expanded={isGroupOpen(section)}
+					>
+						<span>{section.label}</span>
+						<span class="admin-sidebar-chevron" data-open={isGroupOpen(section)}>▾</span>
+					</button>
+				</h2>
+				{#if isGroupOpen(section)}
+					<ul class="admin-sidebar-list">
+						{#each section.entries as entry (`${entry.kind}:${entry.slug}`)}
+							<li>
+								<a class="admin-sidebar-link" class:active={isActive(entry.href)} href={entry.href}>
+									{entry.label}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/each}
 	</div>
 
 	<footer class="admin-sidebar-footer">

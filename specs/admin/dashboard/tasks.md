@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-11
-- **Estado:** completado.
+- **Última actualización:** 2026-11-14
+- **Estado:** Fases 1–5 completas; Dashboard con secciones predeterminadas y agrupadas.
 
 ## Fase 1 — Layout y estilos (R1, R5)
 
@@ -18,6 +18,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Card por colección: `label` + botón "+" → `/admin/c/[slug]`
 - [x] Card por global: `label` + botón "+" → `/admin/g/[slug]`
 - [x] Bloques separados "Collections" y "Globals"
+- [x] Bloques por grupo localizado, compartidos entre cards de colecciones y globals; recursos sin grupo conservan sus bloques predeterminados y `group: false` se omite
 - [x] Grid responsive de cards (auto-fill)
 
 ## Fase 3 — Sidebar (R2)

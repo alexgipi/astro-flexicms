@@ -4,8 +4,12 @@ import Dashboard from '../../components/admin/Dashboard.svelte';
 import { getAdminI18nClientConfig, LANGUAGE_KEY } from '../../i18n';
 import flexicmsConfig from '@flexicms/config';
 import { accessibleCollections } from '../../lib/admin-collections';
+import { visibleGlobals } from '../../lib/admin-navigation';
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
-const accessible = await accessibleCollections(flexicmsConfig, Astro.locals.user ?? null);
+const accessible = await accessibleCollections(flexicmsConfig, Astro.locals.user ?? null, Astro.locals);
+const visible = visibleGlobals(flexicmsConfig, Astro.locals.user ?? null, Astro.locals);
+const dashboardCollections = accessible.filter((collection) => collection.admin?.group !== false);
+const dashboardGlobals = visible.filter((global) => global.admin?.group !== false);
 ---
 
 <AdminLayout
@@ -14,8 +18,8 @@ const accessible = await accessibleCollections(flexicmsConfig, Astro.locals.user
 >
 	<Dashboard
 		client:load
-		collections={accessible}
-		globals={(flexicmsConfig.globals ?? []).map((g) => ({ slug: g.slug, label: g.label }))}
+		collections={dashboardCollections}
+		globals={dashboardGlobals}
 		i18n={adminI18nClientConfig}
 	/>
 </AdminLayout>

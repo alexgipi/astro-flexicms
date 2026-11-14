@@ -138,6 +138,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		}
 	}
 	for (const global of config.globals ?? []) {
+		validateAdminNavigation(`global '${global.slug}'`, global.admin, errors);
 		validateFields(global.slug, global.fields, collections, errors);
 		if (flattenContainerFields(global.fields).some((field) => field.type === 'join' && field.orderable === true)) {
 			errors.push(`global '${global.slug}': Join orderable no está soportado en Globals`);
@@ -417,11 +418,37 @@ function validateAuth(collection: Collection, errors: string[]): void {
 	}
 }
 
+function validateAdminNavigation(owner: string, admin: unknown, errors: string[]): void {
+	if (admin === undefined) return;
+	if (typeof admin !== 'object' || admin === null || Array.isArray(admin)) {
+		errors.push(`${owner}.admin debe ser un objeto`);
+		return;
+	}
+	const options = admin as Record<string, unknown>;
+	const group = options.group;
+	if (group !== undefined && group !== false) {
+		if (typeof group === 'string') {
+			if (group.trim() === '') errors.push(`${owner}.admin.group debe ser un string no vacío, un mapa de idioma a string o false`);
+		} else if (typeof group === 'object' && group !== null && !Array.isArray(group)) {
+			const entries = Object.entries(group);
+			if (entries.length === 0 || entries.some(([language, label]) => language.trim() === '' || typeof label !== 'string' || label.trim() === '')) {
+				errors.push(`${owner}.admin.group debe ser un mapa no vacío de idioma a string no vacío`);
+			}
+		} else {
+			errors.push(`${owner}.admin.group debe ser un string no vacío, un mapa de idioma a string o false`);
+		}
+	}
+	if (options.hidden !== undefined && typeof options.hidden !== 'boolean' && typeof options.hidden !== 'function') {
+		errors.push(`${owner}.admin.hidden debe ser boolean o una función`);
+	}
+}
+
 function validateAdmin(
 	collection: Collection,
 	errors: string[],
 ): void {
 	const admin = collection.admin;
+	validateAdminNavigation(`collection '${collection.slug}'`, admin, errors);
 	if (!admin) return;
 
 	const fields = flattenContainerFields(resolveAuthFields(collection));
