@@ -26,7 +26,7 @@ const products: Collection = {
   orderable: true,
 	access: {
   	read: ({req}) => {
- 	    return false;
+ 	    return true;
   	},
 	},
 	hooks: {
