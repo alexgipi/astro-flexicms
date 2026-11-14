@@ -33,6 +33,7 @@ export type {
 	CollectionVersions,
 	CollectionVersionsOptions,
 	CollectionAdmin,
+	CollectionAdminPagination,
 	AdminNavigationOptions,
 	CollectionAuthConfig,
 	AuthStrategy,

@@ -41,6 +41,11 @@ const products: Collection = {
       es: "Tienda",
       ca: "Botiga",
     },
+    description: "Products are the items you sell in your store. They can have multiple variants, each with its own options, inventory, and pricing.",
+    pagination: {
+      defaultLimit: 20,
+      limits: [5, 10, 20, 50, 100],
+    }
   },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },

@@ -1,7 +1,41 @@
+import type { CollectionAdminPagination } from './flexi/types';
+
 export const DEFAULT_LIMIT = 10;
 
 /** Opciones de filas por página disponibles en el listado del Admin. */
 export const PER_PAGE_OPTIONS = [5, 10, 25, 50, 100] as const;
+
+export interface ResolvedAdminListPagination {
+	defaultLimit: number;
+	limits: readonly number[];
+}
+
+/** Resolves only the collection Admin list defaults; public APIs keep their own pagination contract. */
+export function resolveAdminListPagination(
+	pagination?: CollectionAdminPagination,
+): ResolvedAdminListPagination {
+	const configuredLimits = pagination?.limits;
+	const limits: readonly number[] = Array.isArray(configuredLimits) && configuredLimits.length > 0
+		? configuredLimits
+		: PER_PAGE_OPTIONS;
+	const configuredDefault = pagination?.defaultLimit;
+	const validConfiguredDefault = Number.isSafeInteger(configuredDefault) && (configuredDefault as number) > 0;
+	const defaultLimit = configuredLimits === undefined
+		? validConfiguredDefault ? configuredDefault as number : DEFAULT_LIMIT
+		: validConfiguredDefault && limits.includes(configuredDefault as number)
+			? configuredDefault as number
+			: limits.includes(DEFAULT_LIMIT) ? DEFAULT_LIMIT : limits[0];
+
+	return { defaultLimit, limits };
+}
+
+/** Normalizes a collection Admin list query limit without affecting API pagination. */
+export function resolveAdminListLimit(
+	limit: number,
+	pagination: ResolvedAdminListPagination,
+): number {
+	return pagination.limits.includes(limit) ? limit : pagination.defaultLimit;
+}
 
 export interface PaginationMeta {
 	totalDocs: number;

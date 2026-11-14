@@ -450,6 +450,7 @@ function validateAdmin(
 	const admin = collection.admin;
 	validateAdminNavigation(`collection '${collection.slug}'`, admin, errors);
 	if (!admin) return;
+	validateCollectionListAdmin(collection.slug, admin, errors);
 
 	const fields = flattenContainerFields(resolveAuthFields(collection));
 
@@ -474,6 +475,42 @@ function validateAdmin(
 				errors.push(
 					`${collection.slug}.admin.searchFields: campo '${name}' debe ser de tipo string (text/textarea/slug/upload/email/code)`,
 				);
+			}
+		}
+	}
+}
+
+function validateCollectionListAdmin(
+	slug: string,
+	admin: unknown,
+	errors: string[],
+): void {
+	if (typeof admin !== 'object' || admin === null || Array.isArray(admin)) return;
+	const options = admin as Record<string, unknown>;
+	const owner = `collection '${slug}'`;
+	if (options.description !== undefined && !isConfiguredLabel(options.description)) {
+		errors.push(`${owner}.admin.description debe ser un string no vacío o un mapa de idioma a string no vacío`);
+	}
+	if (options.pagination === undefined) return;
+	if (typeof options.pagination !== 'object' || options.pagination === null || Array.isArray(options.pagination)) {
+		errors.push(`${owner}.admin.pagination debe ser un objeto`);
+		return;
+	}
+	const pagination = options.pagination as Record<string, unknown>;
+	const defaultLimit = pagination.defaultLimit;
+	const limits = pagination.limits;
+	if (defaultLimit !== undefined && (!Number.isSafeInteger(defaultLimit) || (defaultLimit as number) <= 0)) {
+		errors.push(`${owner}.admin.pagination.defaultLimit debe ser un entero positivo`);
+	}
+	if (limits !== undefined) {
+		if (!Array.isArray(limits) || limits.length === 0) {
+			errors.push(`${owner}.admin.pagination.limits debe ser una lista no vacía de enteros positivos sin duplicados`);
+		} else {
+			const validLimits = limits.every((limit) => Number.isSafeInteger(limit) && (limit as number) > 0);
+			if (!validLimits || new Set(limits).size !== limits.length) {
+				errors.push(`${owner}.admin.pagination.limits debe ser una lista no vacía de enteros positivos sin duplicados`);
+			} else if (defaultLimit !== undefined && !limits.includes(defaultLimit)) {
+				errors.push(`${owner}.admin.pagination.defaultLimit debe pertenecer a admin.pagination.limits`);
 			}
 		}
 	}

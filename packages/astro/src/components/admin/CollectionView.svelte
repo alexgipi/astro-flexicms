@@ -35,6 +35,7 @@
 		i18n,
 		slug,
 		labels,
+		description,
 		uploadEnabled = false,
 		draftsEnabled = false,
 		uploadThumbnailSize,
@@ -48,6 +49,8 @@
 		initialHasNextPage = false,
 		initialPage = 1,
 		initialLimit = DEFAULT_LIMIT,
+		defaultLimit = DEFAULT_LIMIT,
+		paginationLimits = PER_PAGE_OPTIONS,
 		initialSearch = '',
 		initialNotFound = '',
 		initialColumns = null,
@@ -62,6 +65,7 @@
 	}: {
 		slug: string;
 		labels?: CollectionLabels;
+		description?: ConfiguredLabel;
 		uploadEnabled?: boolean;
 		draftsEnabled?: boolean;
 		uploadThumbnailSize?: string;
@@ -75,6 +79,8 @@
 		initialHasNextPage?: boolean;
 		initialPage?: number;
 		initialLimit?: number;
+		defaultLimit?: number;
+		paginationLimits?: readonly number[];
 		initialSearch?: string;
 		initialNotFound?: string;
 		initialColumns?: ColumnPrefs | null;
@@ -93,6 +99,9 @@
 	const translation = provideTranslation(i18n);
 	const { t } = translation;
 	const label = $derived(resolveCollectionLabels(slug, labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural);
+	const resolvedDescription = $derived(
+		resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, ''),
+	);
 
 	function buildAllColumns(): ColumnDef[] {
 		return [
@@ -138,9 +147,9 @@
 	}
 
 	function initialLimitValue(): number {
-		return (PER_PAGE_OPTIONS as readonly number[]).includes(initialLimit)
+		return paginationLimits.includes(initialLimit)
 			? initialLimit
-			: DEFAULT_LIMIT;
+		: defaultLimit;
 	}
 
 	function initialItemsValue(): Record<string, unknown>[] {
@@ -281,7 +290,7 @@
 			} else {
 				url.searchParams.set('page', String(page));
 			}
-			if (limit === DEFAULT_LIMIT) {
+			if (limit === defaultLimit) {
 				url.searchParams.delete('limit');
 			} else {
 				url.searchParams.set('limit', String(limit));
@@ -436,7 +445,7 @@
 	}
 
 	async function changeLimit(next: number) {
-		if (next === limit) return;
+		if (next === limit || !paginationLimits.includes(next)) return;
 		const hadSelection = selectedIds.length > 0;
 		limit = next;
 		page = 1;
@@ -736,53 +745,60 @@
 
 <section class="admin-collection gutter--left gutter--right">
 	<div class="admin-collection-header">
-		<div class="admin-collection-title-row">
-			<h1 class="admin-collection-title">{label}</h1>
-			{#if canCreate && draftsEnabled && !uploadEnabled}
-				<button
-					class="admin-collection-create-button"
-					type="button"
-					disabled={creatingDraft}
-					onclick={createDraft}
-				>
-					{creatingDraft ? t('form.creating') : t('collections.createNew')}
-				</button>
-			{:else if canCreate}
-				<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
-					{t('collections.createNew')}
-				</a>
-			{/if}
-		</div>
-		<div class="admin-collection-header-actions">
-			{#if uploadEnabled}
-				<div class="admin-collection-view-switch" role="group" aria-label={viewMode === 'list' ? t('collections.listView') : t('collections.gridView')}>
+		<div class="admin-collection-header__content">
+			<div class="admin-collection-heading">
+				<h1 class="admin-collection-title">{label}</h1>
+				{#if canCreate && draftsEnabled && !uploadEnabled}
 					<button
+						class="admin-collection-create-button"
 						type="button"
-						class:active={viewMode === 'list'}
-						aria-pressed={viewMode === 'list'}
-						onclick={() => setViewMode('list')}
-					>{t('general.list')}</button>
-					<button
-						type="button"
-						class:active={viewMode === 'grid'}
-						aria-pressed={viewMode === 'grid'}
-						onclick={() => setViewMode('grid')}
-					>{t('general.grid')}</button>
-				</div>
-			{/if}
-			{#if trashEnabled}
-				{#if trashView}
-					<a class="admin-collection-header-action" href={`/admin/c/${slug}`}>{t('collections.all', { label })}</a>
-					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.trash')}</button>
-					{#if canDeletePermanently}
-						<button class="admin-collection-header-action admin-collection-header-action--danger" type="button" onclick={emptyTrash}>{t('collections.emptyTrash')}</button>
-					{/if}
-				{:else}
-					<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.all', { label })}</button>
-					<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>{t('collections.trash')}</a>
+						disabled={creatingDraft}
+						onclick={createDraft}
+					>
+						{creatingDraft ? t('form.creating') : t('collections.createNew')}
+					</button>
+				{:else if canCreate}
+					<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
+						{t('collections.createNew')}
+					</a>
 				{/if}
-			{/if}
+			</div>
+			<div class="admin-collection-header-actions">
+				{#if uploadEnabled}
+					<div class="admin-collection-view-switch" role="group" aria-label={viewMode === 'list' ? t('collections.listView') : t('collections.gridView')}>
+						<button
+							type="button"
+							class:active={viewMode === 'list'}
+							aria-pressed={viewMode === 'list'}
+							onclick={() => setViewMode('list')}
+						>{t('general.list')}</button>
+						<button
+							type="button"
+							class:active={viewMode === 'grid'}
+							aria-pressed={viewMode === 'grid'}
+							onclick={() => setViewMode('grid')}
+						>{t('general.grid')}</button>
+					</div>
+				{/if}
+				{#if trashEnabled}
+					{#if trashView}
+						<a class="admin-collection-header-action" href={`/admin/c/${slug}`}>{t('collections.all', { label })}</a>
+						<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.trash')}</button>
+						{#if canDeletePermanently}
+							<button class="admin-collection-header-action admin-collection-header-action--danger" type="button" onclick={emptyTrash}>{t('collections.emptyTrash')}</button>
+						{/if}
+					{:else}
+						<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.all', { label })}</button>
+						<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>{t('collections.trash')}</a>
+					{/if}
+				{/if}
+			</div>
 		</div>
+		{#if resolvedDescription}
+			<div class="admin-collection-header__after-header-content">
+				<p class="admin-collection-description">{resolvedDescription}</p>
+			</div>
+		{/if}
 	</div>
 
 	<div class="admin-collection-list-controls">
@@ -1090,7 +1106,7 @@
 
 			<div class="admin-collection-pagination-meta">
 				<span class="admin-collection-pagination-info">{t('general.pageSummary', { start: pagingStart, end: pagingEnd, total: totalDocs })}</span>
-				<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />
+				<PerPageSelect value={limit} options={paginationLimits} onchange={changeLimit} />
 			</div>
 		</div>
 	{/if}
@@ -1124,17 +1140,28 @@
 	}
 
 	.admin-collection-header {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: var(--admin-space-3);
-        margin-block-end: 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 15px;
+		margin-block-end: 20px;
 	}
 
-	.admin-collection-title-row {
+	.admin-collection-header__content {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: var(--admin-space-3);
+		width: 100%;
+	}
+
+	.admin-collection-heading {
 		display: flex;
 		align-items: flex-end;
 		gap: 10px;
+	}
+
+	.admin-collection-header__after-header-content {
+		width: 100%;
 	}
 
 	.admin-collection-title {
@@ -1142,6 +1169,13 @@
 		font-size: 2rem;
 		line-height: 36px;
 		font-weight: 500;
+	}
+
+	.admin-collection-description {
+		margin: 0;
+        color: #2f2f2f;
+        font-size: 13px;
+		line-height: 1.5;
 	}
 
 	.admin-collection-header-actions {

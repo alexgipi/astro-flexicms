@@ -740,6 +740,13 @@ export interface CollectionAdmin extends AdminNavigationOptions {
 	useAsTitle?: string;
 	defaultColumns?: string[];
 	searchFields?: string[];
+	description?: ConfiguredLabel;
+	pagination?: CollectionAdminPagination;
+}
+
+export interface CollectionAdminPagination {
+	defaultLimit?: number;
+	limits?: number[];
 }
 
 /** Shared navigation options accepted by Collection and Global Admin config. */
@@ -747,6 +754,7 @@ export interface AdminNavigationOptions {
 	group?: string | Record<string, string> | false;
 	hidden?: boolean | ((user: Record<string, unknown> | null) => boolean);
 }
+
 export interface CookieAuthConfig {
 	secure?: boolean;
 	sameSite?: 'lax' | 'strict' | 'none';

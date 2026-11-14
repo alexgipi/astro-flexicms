@@ -48,8 +48,8 @@ assert.ok(perPageSource.includes('computePosition(reference, floating'), 'PerPag
 assert.ok(source.includes('{#if totalPages > 1}'), 'Page navigation only renders when there is more than one page');
 assert.ok(source.includes("t('general.pageSummary', { start: pagingStart, end: pagingEnd, total: totalDocs })"), 'Pagination summary is localized with the Payload-style X-Y of Z format');
 assert.ok(
-  source.includes('<PerPageSelect value={limit} options={PER_PAGE_OPTIONS} onchange={changeLimit} />'),
-  'Pagination renders the per-page selector with shared options',
+  source.includes('<PerPageSelect value={limit} options={paginationLimits} onchange={changeLimit} />'),
+  'Pagination renders the per-page selector with the collection options',
 );
 const collectionPage = readFileSync('../packages/astro/src/pages/admin/c/[collection].astro', 'utf8');
 assert.ok(collectionPage.includes('draft: versionsConfig?.drafts.enabled ?? false'), 'The SSR collection list requests draft snapshots only when Drafts are enabled');

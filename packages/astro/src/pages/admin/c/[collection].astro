@@ -8,7 +8,7 @@ import { hiddenFieldNames, stripHiddenFields } from "@flexicms/core/auth/fields"
 import { addUploadURL, adminThumbnailURL } from "@flexicms/core/uploads/runtime";
 import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
 import { deniedFieldNames, stripFieldAccess } from "@flexicms/core/access/fields";
-import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from "@flexicms/core/pagination";
+import { resolveAdminListLimit, resolveAdminListPagination } from "@flexicms/core/pagination";
 import {
     collectionViewKey,
     columnsKey,
@@ -30,6 +30,8 @@ const versionsConfig = coll ? normalizeVersionsConfig(coll, "collection") : null
 const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
 const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
 const title = collectionLabels?.plural ?? collection;
+const listPagination = resolveAdminListPagination(coll?.admin?.pagination);
+const description = coll?.admin?.description;
 
 const user = Astro.locals.user ?? null;
 let readDenied = Boolean(coll && isAdminResourceHidden(coll, user, Astro.locals));
@@ -62,9 +64,7 @@ if (coll && req && !readDenied) {
 const pageRaw = Number(Astro.url.searchParams.get("page"));
 const initialPage = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
 const limitRaw = Number(Astro.url.searchParams.get("limit"));
-const initialLimit = (PER_PAGE_OPTIONS as readonly number[]).includes(limitRaw)
-    ? limitRaw
-    : DEFAULT_LIMIT;
+const initialLimit = resolveAdminListLimit(limitRaw, listPagination);
 const initialSearch = Astro.url.searchParams.get("search") ?? "";
 // Aviso de documento no encontrado (p.ej. abrir un documento en papelera desde
 // el form normal): el ID viaja en `?notFound={id}` y el listado lo muestra.
@@ -187,6 +187,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
         <CollectionView
             slug={coll.slug}
             labels={coll.labels}
+            description={description}
             uploadEnabled={Boolean(coll.upload)}
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             orderable={Boolean(coll.orderable)}
@@ -208,6 +209,8 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             initialHasNextPage={initial?.hasNextPage ?? false}
             initialPage={initial?.page ?? 1}
             initialLimit={initialLimit}
+            defaultLimit={listPagination.defaultLimit}
+            paginationLimits={listPagination.limits}
             initialSearch={initialSearch}
             initialNotFound={initialNotFound}
             initialColumns={initialColumns}
