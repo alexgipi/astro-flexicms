@@ -160,25 +160,25 @@ describe.skipIf(!LIVE)('local API ↔ REST parity (live)', () => {
 	});
 
 	it('resuelve joins por REST con sus query options', async () => {
-		const commentIds: string[] = [];
+		const articleIds: string[] = [];
 		for (const title of ['R1', 'R2']) {
-			const comment = (await flexicms.create({
-				collection: 'comments',
+			const article = (await flexicms.create({
+				collection: 'articles',
 				data: { title, body: title, author: userId },
 			})) as { id: string };
-			commentIds.push(track('comments', comment.id));
+			articleIds.push(track('articles', article.id));
 		}
 
 		const joined = await http(`/api/users/${userId}`, withAuth());
 		expect(joined.status).toBe(200);
-		const join = joined.body?.user_comments as { docs: unknown[] } | undefined;
+		const join = joined.body?.user_articles as { docs: unknown[] } | undefined;
 		expect(join?.docs.length).toBe(2);
 
 		const limited = await http(
-			`/api/users/${userId}?joins[user_comments][limit]=1&joins[user_comments][count]=true`,
+			`/api/users/${userId}?joins[user_articles][limit]=1&joins[user_articles][count]=true`,
 			withAuth(),
 		);
-		const limitedJoin = limited.body?.user_comments as
+		const limitedJoin = limited.body?.user_articles as
 			| { docs: unknown[]; hasNextPage: boolean; totalDocs: number }
 			| undefined;
 		expect(limitedJoin?.docs.length).toBe(1);
@@ -186,7 +186,7 @@ describe.skipIf(!LIVE)('local API ↔ REST parity (live)', () => {
 		expect(limitedJoin?.totalDocs).toBe(2);
 
 		const off = await http(`/api/users/${userId}?joins=false`, withAuth());
-		expect(off.body?.user_comments).toBeUndefined();
+		expect(off.body?.user_articles).toBeUndefined();
 	});
 
 	it('niega el doc de users a un guest', async () => {

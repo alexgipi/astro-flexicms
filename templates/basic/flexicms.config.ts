@@ -12,7 +12,6 @@ import { es } from "@flexicms/translations/languages/es";
 import { ca } from "@flexicms/translations/languages/ca";
 import posts from "./src/collections/posts";
 import users from "./src/collections/users";
-import comments from "./src/collections/comments";
 import media from "./src/collections/media";
 import pages from "./src/collections/pages";
 import products from "./src/collections/products";
@@ -53,7 +52,7 @@ export default defineConfig({
       }),
   defaultDepth: 2,
   plugins: [
-    messagesPlugin(),
+    // messagesPlugin(),
     stripePlugin({})
   ],
   blocks: [
@@ -128,16 +127,15 @@ export default defineConfig({
     },
   ],
   collections: [
-    posts,
     users,
-    comments,
-    media,
     pages,
-    products,
+    posts,
     productCategories,
+    media,
+    variants,
     variantTypes,
     variantOptions,
-    variants,
+    products,
   ],
   globals: [
     {

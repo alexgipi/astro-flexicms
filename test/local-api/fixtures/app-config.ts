@@ -66,10 +66,10 @@ const users: Collection = {
 		},
 		{ name: 'marketingOptIn', type: 'checkbox', label: 'Marketing opt-in', defaultValue: false },
 		{
-			name: 'user_comments',
+			name: 'user_articles',
 			type: 'join',
-			label: 'User Comments',
-			collection: 'comments',
+			label: 'User Articles',
+			collection: 'articles',
 			on: 'author',
 			defaultLimit: 5,
 			maxDepth: 0,
@@ -192,9 +192,9 @@ const posts: Collection = {
 	],
 };
 
-const comments: Collection = {
-	slug: 'comments',
-	labels: { singular: 'Comment', plural: 'Comments' },
+const articles: Collection = {
+	slug: 'articles',
+	labels: { singular: 'Article', plural: 'Articles' },
 	access: { read: () => true },
 	fields: [
 		{ name: 'title', type: 'text', label: 'Title', required: true },
@@ -215,7 +215,7 @@ const pages: Collection = {
 	],
 };
 
-export const localApiCollections: Collection[] = [posts, users, comments, pages];
+export const localApiCollections: Collection[] = [posts, users, articles, pages];
 
 export const siteSettingsGlobal: Global = {
 	slug: 'site_settings',

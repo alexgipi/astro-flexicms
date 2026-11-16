@@ -769,7 +769,7 @@ describe('local API: select anidado en populate', () => {
 
 describe('local API: join field', () => {
 	let userId: string;
-	let commentIds: string[];
+	let articleIds: string[];
 	let verificationToken: string;
 
 	beforeAll(async () => {
@@ -789,28 +789,28 @@ describe('local API: join field', () => {
 		userId = user.id;
 		verificationToken = user._verificationToken as string;
 		await flexicms.verifyEmail({ collection: 'users', token: verificationToken });
-		commentIds = [];
+		articleIds = [];
 		for (const title of ['C1', 'C2']) {
 			// `defaultSort: '-createdAt'` necesita timestamps distintos: la escritura en
 			// memoria comparte milisegundo y el orden quedaría indefinido.
-			if (commentIds.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
-			const comment = track(
-				'comments',
-				(await flexicms.create({ collection: 'comments', data: { title, body: title, author: userId } })) as {
+			if (articleIds.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
+			const article = track(
+				'articles',
+				(await flexicms.create({ collection: 'articles', data: { title, body: title, author: userId } })) as {
 					id: string;
 				},
 			);
-			commentIds.push(comment.id);
+			articleIds.push(article.id);
 		}
 	});
 
 	it('resuelve los documentos que apuntan al doc con defaultSort y hasNextPage', async () => {
 		const joinUser = await flexicms.findByID({ collection: 'users', id: userId });
-		const join = joinUser?.user_comments as { docs: Array<{ id: string }>; hasNextPage: boolean; totalDocs?: unknown };
+		const join = joinUser?.user_articles as { docs: Array<{ id: string }>; hasNextPage: boolean; totalDocs?: unknown };
 		expect(join.docs.length).toBe(2);
-		expect(join.docs.every((doc) => commentIds.includes(doc.id))).toBe(true);
+		expect(join.docs.every((doc) => articleIds.includes(doc.id))).toBe(true);
 		expect(join.hasNextPage).toBe(false);
-		expect(join.docs[0]?.id).toBe(commentIds[1]);
+		expect(join.docs[0]?.id).toBe(articleIds[1]);
 		expect(join.totalDocs).toBeUndefined();
 	});
 
@@ -818,9 +818,9 @@ describe('local API: join field', () => {
 		const limited = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			joins: { user_comments: { limit: 1 } },
+			joins: { user_articles: { limit: 1 } },
 		})) as Record<string, unknown>;
-		const limitedJoin = limited.user_comments as { docs: unknown[]; hasNextPage: boolean; totalDocs?: number };
+		const limitedJoin = limited.user_articles as { docs: unknown[]; hasNextPage: boolean; totalDocs?: number };
 		expect(limitedJoin.docs.length).toBe(1);
 		expect(limitedJoin.hasNextPage).toBe(true);
 		expect(limitedJoin.totalDocs).toBeUndefined();
@@ -828,62 +828,62 @@ describe('local API: join field', () => {
 		const counted = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			joins: { user_comments: { count: true } },
+			joins: { user_articles: { count: true } },
 		})) as Record<string, unknown>;
-		const countedJoin = counted.user_comments as { docs: unknown[]; totalDocs?: number };
+		const countedJoin = counted.user_articles as { docs: unknown[]; totalDocs?: number };
 		expect(countedJoin.totalDocs).toBe(2);
 		expect(countedJoin.docs.length).toBe(2);
 
 		const sorted = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			joins: { user_comments: { sort: 'createdAt' } },
+			joins: { user_articles: { sort: 'createdAt' } },
 		})) as Record<string, unknown>;
-		expect((sorted.user_comments as { docs: Array<{ id: string }> }).docs[0]?.id).toBe(commentIds[0]);
+		expect((sorted.user_articles as { docs: Array<{ id: string }> }).docs[0]?.id).toBe(articleIds[0]);
 
 		const filtered = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			joins: { user_comments: { where: { title: { equals: 'C1' } } } },
+			joins: { user_articles: { where: { title: { equals: 'C1' } } } },
 		})) as Record<string, unknown>;
-		const filteredDocs = (filtered.user_comments as { docs: Array<{ id: string }> }).docs;
+		const filteredDocs = (filtered.user_articles as { docs: Array<{ id: string }> }).docs;
 		expect(filteredDocs.length).toBe(1);
-		expect(filteredDocs[0]?.id).toBe(commentIds[0]);
+		expect(filteredDocs[0]?.id).toBe(articleIds[0]);
 
 		const unlimited = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			joins: { user_comments: { limit: 0 } },
+			joins: { user_articles: { limit: 0 } },
 		})) as Record<string, unknown>;
-		expect((unlimited.user_comments as { docs: unknown[] }).docs.length).toBe(2);
+		expect((unlimited.user_articles as { docs: unknown[] }).docs.length).toBe(2);
 	});
 
 	it('joins:false no resuelve el join', async () => {
 		const off = (await flexicms.findByID({ collection: 'users', id: userId, joins: false })) as Record<string, unknown>;
-		expect(off.user_comments).toBeUndefined();
+		expect(off.user_articles).toBeUndefined();
 	});
 
 	it('respeta select include/exclude alrededor del join', async () => {
 		const includeJoin = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			select: { id: true, user_comments: true },
+			select: { id: true, user_articles: true },
 		})) as Record<string, unknown>;
-		expect((includeJoin.user_comments as { docs: unknown[] }).docs.length).toBe(2);
+		expect((includeJoin.user_articles as { docs: unknown[] }).docs.length).toBe(2);
 
 		const includeOnlyId = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
 			select: { id: true },
 		})) as Record<string, unknown>;
-		expect(includeOnlyId.user_comments).toBeUndefined();
+		expect(includeOnlyId.user_articles).toBeUndefined();
 
 		const excludeJoin = (await flexicms.findByID({
 			collection: 'users',
 			id: userId,
-			select: { user_comments: false },
+			select: { user_articles: false },
 		})) as Record<string, unknown>;
-		expect(excludeJoin.user_comments).toBeUndefined();
+		expect(excludeJoin.user_articles).toBeUndefined();
 	});
 
 	it('resuelve el join con un usuario autenticado y overrideAccess:false', async () => {
@@ -896,11 +896,11 @@ describe('local API: join field', () => {
 			overrideAccess: false,
 			user: login.user,
 		});
-		expect(((joined?.user_comments ?? {}) as { docs: unknown[] }).docs.length).toBe(2);
+		expect(((joined?.user_articles ?? {}) as { docs: unknown[] }).docs.length).toBe(2);
 	});
 
 	it('select:{} no proyecta el join', async () => {
-		const list = (await flexicms.find({ collection: 'comments', where: { id: { in: commentIds } }, select: {} })) as {
+		const list = (await flexicms.find({ collection: 'articles', where: { id: { in: articleIds } }, select: {} })) as {
 			docs: Record<string, unknown>[];
 		};
 		expect(list.docs.every((doc) => Object.keys(doc).length === 1 && 'id' in doc)).toBe(true);

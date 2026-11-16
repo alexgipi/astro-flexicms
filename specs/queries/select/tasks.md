@@ -74,7 +74,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `populate` en `find({ collection, populate })` — override de `defaultPopulate` por consulta
 - [x] La config `defaultPopulate` de la colección relacionada aplica igualmente al poblar desde Local API (`relateSelect` compartido con REST)
 
-> Verificado en `test/local-api/local-api-test.int.spec.ts`: `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select; `select[address][city]=true`→group recortado (Local API y REST); `select[gallery][alt]=true`; `select[address][city]=false`; `populate` anidado en `site_settings.featured_post`. Joins: en modo include se resuelven si se mencionan (`select:{user_comments:true}`); en modo exclude se exluyen solo con `false` explícito.
+> Verificado en `test/local-api/local-api-test.int.spec.ts`: `select:{}`→solo id; `select:{title:true}`→id+title; `select:{body:false}`→sin body; `populate:{users:{name:true}}`→autor solo id+name; `findGlobal` select; `select[address][city]=true`→group recortado (Local API y REST); `select[gallery][alt]=true`; `select[address][city]=false`; `populate` anidado en `site_settings.featured_post`. Joins: en modo include se resuelven si se mencionan (`select:{user_articles:true}`); en modo exclude se excluyen solo con `false` explícito.
 
 ## Notas de verificación
 

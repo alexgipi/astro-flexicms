@@ -123,6 +123,11 @@ const users: Collection = {
   admin: {
     useAsTitle: "email",
     defaultColumns: ["id", "email", "username", "name", "role"],
+    group: {
+      en: "Users",
+      es: "Usuarios",
+      ca: "Usuaris",
+    }
   },
   // defaultPopulate: {
   //   name: true,
@@ -209,17 +214,6 @@ const users: Collection = {
       type: "relationship",
       label: "Avatar",
       relationTo: "media",
-    },
-    {
-      name: "user_comments",
-      type: "join",
-      label: "User Comments",
-      collection: "comments",
-      on: "author",
-      defaultLimit: 5,
-      maxDepth: 0,
-      defaultSort: "-createdAt",
-      admin: { defaultColumns: ["title", "body", "createdAt"] },
     },
   ],
 };

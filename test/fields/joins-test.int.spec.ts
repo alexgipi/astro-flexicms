@@ -33,9 +33,9 @@ const big = (value: number): string => `${value}${randomUUID().replace(/-/g, '')
 describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 	let cookie = '';
 	const created: Array<{ collection: string; id: string }> = [];
-	let userId = '';
-	let otherId = '';
-	let commentIds: string[] = [];
+	let variantTypeId = '';
+	let otherVariantTypeId = '';
+	let optionIds: string[] = [];
 	let strayId = '';
 
 	const withSession = (init: RequestInit = {}): RequestInit => ({
@@ -67,28 +67,25 @@ describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 		cookie = login.headers.get('set-cookie')?.split(';')[0] ?? '';
 		expect(cookie.startsWith('flexicms-token=')).toBe(true);
 
-		const target = await createDoc('users', {
-			name: 'Join Target',
-			email: `join-${big(Date.now())}@test.dev`,
-			username: big(1),
-			password: 'JoinTest-2026!',
+		const target = await createDoc('variantTypes', {
+			label: 'Join Type',
+			name: `join-${big(Date.now())}`,
 		});
-		userId = String(target.id);
-		const other = await createDoc('users', {
-			name: 'Join Other',
-			email: `other-${big(Date.now())}@test.dev`,
-			username: big(2),
-			password: 'JoinTest-2026!',
+		variantTypeId = String(target.id);
+		const other = await createDoc('variantTypes', {
+			label: 'Other Join Type',
+			name: `other-${big(Date.now())}`,
 		});
-		otherId = String(other.id);
+		otherVariantTypeId = String(other.id);
 
-		// `defaultSort: '-createdAt'` necesita timestamps distintos: dos escrituras
-		// consecutivas comparten milisegundo y el orden quedaría indefinido.
-		const first = await createDoc('comments', { title: 'J1', body: 'uno', author: userId });
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		const second = await createDoc('comments', { title: 'J2', body: 'dos', author: userId });
-		const stray = await createDoc('comments', { title: 'Stray', body: 'no', author: otherId });
-		commentIds = [String(first.id), String(second.id)];
+		const first = await createDoc('variantOptions', { variantType: variantTypeId, label: 'J1', value: 'j1' });
+		const second = await createDoc('variantOptions', { variantType: variantTypeId, label: 'J2', value: 'j2' });
+		const stray = await createDoc('variantOptions', {
+			variantType: otherVariantTypeId,
+			label: 'Stray',
+			value: 'stray',
+		});
+		optionIds = [String(first.id), String(second.id)];
 		strayId = String(stray.id);
 	});
 
@@ -101,87 +98,87 @@ describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 		}
 	});
 
-	const getById = (query = '') => http(`/api/users/${userId}${query}`, withSession());
+	const getById = (query = '') => http(`/api/variantTypes/${variantTypeId}${query}`, withSession());
 
 	const joinFormContext = () => ({
-		ownerCollection: 'users',
-		ownerId: userId,
+		ownerCollection: 'variantTypes',
+		ownerId: variantTypeId,
 		ownerMode: 'edit',
-		fieldPath: 'user_comments',
+		fieldPath: 'options',
 		fieldType: 'join',
-		targetCollection: 'comments',
-		data: { id: userId },
-		siblingData: { id: userId },
+		targetCollection: 'variantOptions',
+		data: { id: variantTypeId },
+		siblingData: { id: variantTypeId },
 	});
 
-	it('resuelve el join con defaultSort de config y su shape de paginación', async () => {
+	it('resuelve el join y su shape de paginación', async () => {
 		const base = await getById();
 		expect(base.status).toBe(200);
-		const join = base.body?.user_comments as
+		const join = base.body?.options as
 			| { docs: Array<{ id: string }>; hasNextPage: boolean; totalDocs?: unknown }
 			| undefined;
 		expect(Array.isArray(join?.docs)).toBe(true);
 		expect(typeof join?.hasNextPage).toBe('boolean');
 		expect(join?.totalDocs).toBeUndefined();
-		expect(join?.docs.map((doc) => doc.id)).toEqual([commentIds[1], commentIds[0]]);
+		expect(join?.docs.map((doc) => doc.id).sort()).toEqual([...optionIds].sort());
 		expect(join?.hasNextPage).toBe(false);
 	});
 
 	it('acepta las query options joins[...] de REST', async () => {
-		const limited = await getById('?joins[user_comments][limit]=1');
-		const limitedJoin = limited.body?.user_comments as { docs: unknown[]; hasNextPage: boolean } | undefined;
+		const limited = await getById('?joins[options][limit]=1');
+		const limitedJoin = limited.body?.options as { docs: unknown[]; hasNextPage: boolean } | undefined;
 		expect(limitedJoin?.docs.length).toBe(1);
 		expect(limitedJoin?.hasNextPage).toBe(true);
 
-		const counted = await getById('?joins[user_comments][count]=true');
-		expect((counted.body?.user_comments as { totalDocs?: number } | undefined)?.totalDocs).toBe(2);
+		const counted = await getById('?joins[options][count]=true');
+		expect((counted.body?.options as { totalDocs?: number } | undefined)?.totalDocs).toBe(2);
 
-		const where = await getById('?joins[user_comments][where][title][equals]=J1');
-		const whereDocs = (where.body?.user_comments as { docs: Array<{ id: string }> } | undefined)?.docs ?? [];
+		const where = await getById('?joins[options][where][label][equals]=J1');
+		const whereDocs = (where.body?.options as { docs: Array<{ id: string }> } | undefined)?.docs ?? [];
 		expect(whereDocs.length).toBe(1);
-		expect(whereDocs[0]?.id).toBe(commentIds[0]);
+		expect(whereDocs[0]?.id).toBe(optionIds[0]);
 
-		const sorted = await getById('?joins[user_comments][sort]=title');
-		const sortDocs = (sorted.body?.user_comments as { docs: Array<{ id: string }> } | undefined)?.docs ?? [];
-		expect(sortDocs.map((doc) => doc.id)).toEqual([commentIds[0], commentIds[1]]);
+		const sorted = await getById('?joins[options][sort]=value');
+		const sortDocs = (sorted.body?.options as { docs: Array<{ id: string }> } | undefined)?.docs ?? [];
+		expect(sortDocs.map((doc) => doc.id)).toEqual(optionIds);
 
-		const zero = await getById('?joins[user_comments][limit]=0');
-		expect(((zero.body?.user_comments as { docs: unknown[] } | undefined)?.docs ?? []).length).toBe(2);
+		const zero = await getById('?joins[options][limit]=0');
+		expect(((zero.body?.options as { docs: unknown[] } | undefined)?.docs ?? []).length).toBe(2);
 
 		const off = await getById('?joins=false');
-		expect(off.body?.user_comments).toBeUndefined();
+		expect(off.body?.options).toBeUndefined();
 	});
 
 	it('rechaza query options de join inválidas con 400', async () => {
-		expect((await getById('?joins[user_comments][limit]=abc')).status).toBe(400);
-		expect((await getById('?joins[user_comments][bogus]=1')).status).toBe(400);
-		expect((await getById(`?joins[user_comments][where]=${encodeURIComponent('[1,2]')}`)).status).toBe(400);
+		expect((await getById('?joins[options][limit]=abc')).status).toBe(400);
+		expect((await getById('?joins[options][bogus]=1')).status).toBe(400);
+		expect((await getById(`?joins[options][where]=${encodeURIComponent('[1,2]')}`)).status).toBe(400);
 	});
 
 	it('resuelve joins también en find (list)', async () => {
 		const listed = await http(
-			`/api/users?where[id][equals]=${encodeURIComponent(userId)}&joins[user_comments][limit]=1`,
+			`/api/variantTypes?where[id][equals]=${encodeURIComponent(variantTypeId)}&joins[options][limit]=1`,
 			withSession(),
 		);
 		expect(listed.status).toBe(200);
-		const docs = (listed.body?.docs ?? []) as Array<{ user_comments?: { docs: unknown[]; hasNextPage: boolean } }>;
-		expect(docs[0]?.user_comments?.docs.length).toBe(1);
-		expect(docs[0]?.user_comments?.hasNextPage).toBe(true);
+		const docs = (listed.body?.docs ?? []) as Array<{ options?: { docs: unknown[]; hasNextPage: boolean } }>;
+		expect(docs[0]?.options?.docs.length).toBe(1);
+		expect(docs[0]?.options?.hasNextPage).toBe(true);
 	});
 
 	it('el PATCH del padre no devuelve el join virtual y el GET lo rehidrata', async () => {
 		const patched = await http(
-			`/api/users/${userId}`,
-			withSession({ method: 'PATCH', body: JSON.stringify({ name: 'Join Target Updated' }) }),
+			`/api/variantTypes/${variantTypeId}`,
+			withSession({ method: 'PATCH', body: JSON.stringify({ label: 'Join Type Updated' }) }),
 		);
 		expect(patched.status).toBe(200);
-		expect((patched.body?.doc as Record<string, unknown> | undefined)?.user_comments).toBeUndefined();
+		expect((patched.body?.doc as Record<string, unknown> | undefined)?.options).toBeUndefined();
 
 		const reloaded = await getById();
-		const docs = (reloaded.body?.user_comments as { docs: Array<{ id: string }> } | undefined)?.docs ?? [];
+		const docs = (reloaded.body?.options as { docs: Array<{ id: string }> } | undefined)?.docs ?? [];
 		expect(docs.length).toBe(2);
-		expect(docs.some((doc) => doc.id === commentIds[0])).toBe(true);
-		expect(docs.some((doc) => doc.id === commentIds[1])).toBe(true);
+		expect(docs.some((doc) => doc.id === optionIds[0])).toBe(true);
+		expect(docs.some((doc) => doc.id === optionIds[1])).toBe(true);
 	});
 
 	it('expone permisos y formularios del join en el Admin', async () => {
@@ -189,13 +186,13 @@ describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 			'/api/admin/related-form',
 			withSession({
 				method: 'POST',
-				body: JSON.stringify({ ...joinFormContext(), intent: 'joinPermissions', targetIds: commentIds }),
+				body: JSON.stringify({ ...joinFormContext(), intent: 'joinPermissions', targetIds: optionIds }),
 			}),
 		);
 		expect(permissions.status).toBe(200);
 		expect(permissions.body?.canCreate).toBe(true);
 		expect(
-			commentIds.every((id) => (permissions.body?.editableIds as string[] | undefined)?.includes(id)),
+			optionIds.every((id) => (permissions.body?.editableIds as string[] | undefined)?.includes(id)),
 		).toBe(true);
 
 		const createForm = await http(
@@ -204,15 +201,15 @@ describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 		);
 		expect(createForm.status).toBe(200);
 		expect(createForm.body?.mode).toBe('create');
-		expect((createForm.body?.initial as { author?: { id?: string } } | undefined)?.author?.id).toBe(userId);
+		expect((createForm.body?.initial as { variantType?: { id?: string } } | undefined)?.variantType?.id).toBe(variantTypeId);
 
 		const editForm = await http(
 			'/api/admin/related-form',
-			withSession({ method: 'POST', body: JSON.stringify({ ...joinFormContext(), action: 'edit', targetId: commentIds[0] }) }),
+			withSession({ method: 'POST', body: JSON.stringify({ ...joinFormContext(), action: 'edit', targetId: optionIds[0] }) }),
 		);
 		expect(editForm.status).toBe(200);
 		expect(editForm.body?.mode).toBe('edit');
-		expect((editForm.body?.initial as { id?: string } | undefined)?.id).toBe(commentIds[0]);
+		expect((editForm.body?.initial as { id?: string } | undefined)?.id).toBe(optionIds[0]);
 
 		const unrelatedEdit = await http(
 			'/api/admin/related-form',
@@ -227,32 +224,32 @@ describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 			withSession({
 				method: 'POST',
 				body: JSON.stringify({
-					ownerCollection: 'comments',
-					ownerId: commentIds[0],
+					ownerCollection: 'variantOptions',
+					ownerId: optionIds[0],
 					ownerMode: 'edit',
-					fieldPath: 'author',
+					fieldPath: 'variantType',
 					fieldType: 'relationship',
-					targetCollection: 'users',
+					targetCollection: 'variantTypes',
 					action: 'edit',
-					targetId: userId,
-					data: { author: userId },
-					siblingData: { author: userId },
+					targetId: variantTypeId,
+					data: { variantType: variantTypeId },
+					siblingData: { variantType: variantTypeId },
 				}),
 			}),
 		);
 		expect(relationshipEdit.status).toBe(200);
 		expect(relationshipEdit.body?.mode).toBe('edit');
-		expect((relationshipEdit.body?.initial as { id?: string } | undefined)?.id).toBe(userId);
+		expect((relationshipEdit.body?.initial as { id?: string } | undefined)?.id).toBe(variantTypeId);
 
 		const invalidTarget = await http(
 			'/api/admin/related-form',
 			withSession({
 				method: 'POST',
 				body: JSON.stringify({
-					ownerCollection: 'comments',
-					ownerId: commentIds[0],
+					ownerCollection: 'variantOptions',
+					ownerId: optionIds[0],
 					ownerMode: 'edit',
-					fieldPath: 'author',
+					fieldPath: 'variantType',
 					fieldType: 'relationship',
 					targetCollection: 'products',
 					action: 'create',
@@ -320,23 +317,23 @@ describe.skipIf(!LIVE)('join field por REST y Admin SSR (live)', () => {
 	});
 
 	it('renderiza la tabla del join en el SSR del Admin', async () => {
-		const page = await fetch(`${BASE}/admin/c/users/${userId}`, withSession());
+		const page = await fetch(`${BASE}/admin/c/variantTypes/${variantTypeId}`, withSession());
 		expect(page.status).toBe(200);
 		const html = await page.text();
-		expect(html).toContain('User Comments');
+		expect(html).toContain('Options');
 		expect(html).toContain('J1');
 		expect(html).toContain('J2');
-		expect(html).toContain('Title');
+		expect(html).toContain('Label');
 		expect(/<th[^>]*>Type<\/th>/.test(html)).toBe(false);
 	});
 
-	it('aísla el join por documento: el otro user solo ve su comentario', async () => {
-		const other = await http(`/api/users/${otherId}?joins[user_comments][count]=true`, withSession());
-		const join = other.body?.user_comments as
-			| { docs: Array<{ id: string; title?: string }>; totalDocs?: number }
+	it('aísla el join por documento: el otro tipo solo ve su opción', async () => {
+		const other = await http(`/api/variantTypes/${otherVariantTypeId}?joins[options][count]=true`, withSession());
+		const join = other.body?.options as
+			| { docs: Array<{ id: string; label?: string }>; totalDocs?: number }
 			| undefined;
 		expect(join?.docs.length).toBe(1);
-		expect(join?.docs[0]?.title).toBe('Stray');
+		expect(join?.docs[0]?.label).toBe('Stray');
 		expect(join?.totalDocs).toBe(1);
 	});
 });
