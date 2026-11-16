@@ -8,6 +8,11 @@ const productCategories: Collection = {
   },
   admin: {
     useAsTitle: "title",
+    group: {
+      en: "Content",
+      es: "Contenido",
+      ca: "Contingut",
+    }
   },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },

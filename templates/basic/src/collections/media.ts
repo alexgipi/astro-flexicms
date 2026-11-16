@@ -12,6 +12,13 @@ const media: Collection = {
     },
     adminThumbnail: "thumbnail",
   },
+  admin: {
+    group: {
+      en: "Content",
+      es: "Contenido",
+      ca: "Contingut",
+    }
+  },
   fields: [
     { name: "alt", type: "text", label: "Alt", required: true },
     { name: "caption", type: "text", label: "Caption" },

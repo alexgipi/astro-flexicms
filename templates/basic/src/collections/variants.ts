@@ -33,6 +33,11 @@ const variants: Collection = {
 	admin: {
 		useAsTitle: 'title',
 		defaultColumns: ['title', 'product', 'options', 'inventory', 'priceInEUR', 'active'],
+		group: {
+		  en: 'Catalog',
+			es: 'Catálogo',
+      ca: 'Catàleg',
+		}
 	},
 	fields: [
 		{

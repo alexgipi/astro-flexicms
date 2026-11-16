@@ -94,6 +94,11 @@ const posts: Collection = {
   admin: {
     useAsTitle: "title",
     defaultColumns: ["id", "title", "published", "author"],
+    group: {
+      en: "Content",
+      es: "Contenido",
+      ca: "Contingut",
+    }
   },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },

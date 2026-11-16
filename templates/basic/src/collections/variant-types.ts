@@ -12,6 +12,11 @@ const variantTypes: Collection = {
 	admin: {
 		useAsTitle: 'label',
 		defaultColumns: ['label', 'name'],
+		group: {
+		  en: 'Catalog',
+			es: 'Catálogo',
+      ca: 'Catàleg',
+		}
 	},
 	fields: [
 		{ name: 'label', type: 'text', label: 'Label', required: true },

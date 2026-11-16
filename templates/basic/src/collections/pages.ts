@@ -9,6 +9,13 @@ const pages: Collection = {
       ? true
       : { or: [{ _status: { equals: "published" } }, { _status: { exists: false } }] },
   },
+  admin: {
+    group: {
+      en: "Content",
+      es: "Contenido",
+      ca: "Contingut",
+    }
+  },
   fields: [
     { name: "title", type: "text", label: "Title", required: true },
     {
