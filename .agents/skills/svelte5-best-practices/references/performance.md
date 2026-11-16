@@ -220,8 +220,7 @@ Sequential API calls multiply latency. Use parallel requests and streaming.
 export const load = async ({ fetch }) => {
   const user = await fetch('/api/user').then(r => r.json());     // 1s
   const posts = await fetch(`/api/users/${user.id}/posts`).then(r => r.json()); // 1s
-  const comments = await fetch('/api/comments').then(r => r.json()); // 1s
-  return { user, posts, comments };
+  return { user, posts };
 };
 ```
 
@@ -230,12 +229,11 @@ export const load = async ({ fetch }) => {
 **CORRECT (1 second total):**
 ```ts
 export const load = async ({ fetch }) => {
-  const [user, posts, comments] = await Promise.all([
+  const [user, posts] = await Promise.all([
     fetch('/api/user').then(r => r.json()),
     fetch('/api/posts').then(r => r.json()),
-    fetch('/api/comments').then(r => r.json())
   ]);
-  return { user, posts, comments };
+  return { user, posts };
 };
 ```
 
