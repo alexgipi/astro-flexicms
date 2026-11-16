@@ -36,11 +36,7 @@ const products: Collection = {
   admin: {
     useAsTitle: "title",
     defaultColumns: ["title", "slug"],
-    group: {
-      en: "Shop",
-      es: "Tienda",
-      ca: "Botiga",
-    },
+    group: "Ecommerce",
     description: "Products are the items you sell in your store. They can have multiple variants, each with its own options, inventory, and pricing.",
     pagination: {
       defaultLimit: 20,
