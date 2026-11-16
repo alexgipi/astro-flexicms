@@ -52,7 +52,7 @@ export async function watchFlexicmsConfig(
 
 		if (timer) clearTimeout(timer);
 		const currentRevision = ++revision;
-		timer = setTimeout(() => { void reload(currentRevision, file); }, 200);
+		timer = setTimeout(() => { void reload(currentRevision, file); }, 25);
 	});
 
 	// Initialize the SSR runtime before Astro starts serving requests.
