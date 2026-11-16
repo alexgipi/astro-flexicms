@@ -162,6 +162,46 @@
 
 <nav class="admin-sidebar" class:collapsed={!navOpen} id="admin-sidebar-nav">
 	<div class="admin-sidebar-body">
+    	{#if defaultGlobals.length > 0}
+    		<section class="admin-sidebar-section">
+    			<h2 class="admin-sidebar-heading">
+    				<button
+    					class="admin-sidebar-title"
+    					type="button"
+    					onclick={() => toggleSection('globals')}
+    					aria-expanded={globalsOpen}
+    				>
+    					<span>{t('navigation.globals')}</span>
+    					<svg
+    					class="icon icon--chevron admin-sidebar-chevron"
+    					data-open={globalsOpen}
+    					height="100%"
+    					viewBox="0 0 20 20"
+    					width="100%"
+    					xmlns="http://www.w3.org/2000/svg"
+    					>
+    					    <path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path>
+    					</svg>
+    				</button>
+    			</h2>
+    			{#if globalsOpen}
+    				<ul class="admin-sidebar-list">
+    					{#each defaultGlobals as g (g.slug)}
+    						<li>
+    							<a
+    								class="admin-sidebar-link"
+    								class:active={isActive(`/admin/g/${g.slug}`)}
+    								href={`/admin/g/${g.slug}`}
+    							>
+    								{g.label}
+    							</a>
+    						</li>
+    					{/each}
+    				</ul>
+    			{/if}
+    		</section>
+    	{/if}
+
 		{#if defaultCollections.length > 0}
 			<section class="admin-sidebar-section">
 				<h2 class="admin-sidebar-heading">
@@ -172,7 +212,17 @@
 						aria-expanded={collectionsOpen}
 					>
 						<span>{t('navigation.collections')}</span>
-						<span class="admin-sidebar-chevron" data-open={collectionsOpen}>▾</span>
+
+						<svg
+						class="icon icon--chevron admin-sidebar-chevron"
+						data-open={collectionsOpen}
+						height="100%"
+						viewBox="0 0 20 20"
+						width="100%"
+						xmlns="http://www.w3.org/2000/svg"
+						>
+						    <path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path>
+						</svg>
 					</button>
 				</h2>
 				{#if collectionsOpen}
@@ -194,37 +244,6 @@
 			</section>
 		{/if}
 
-		{#if defaultGlobals.length > 0}
-			<section class="admin-sidebar-section">
-				<h2 class="admin-sidebar-heading">
-					<button
-						class="admin-sidebar-title"
-						type="button"
-						onclick={() => toggleSection('globals')}
-						aria-expanded={globalsOpen}
-					>
-						<span>{t('navigation.globals')}</span>
-						<span class="admin-sidebar-chevron" data-open={globalsOpen}>▾</span>
-					</button>
-				</h2>
-				{#if globalsOpen}
-					<ul class="admin-sidebar-list">
-						{#each defaultGlobals as g (g.slug)}
-							<li>
-								<a
-									class="admin-sidebar-link"
-									class:active={isActive(`/admin/g/${g.slug}`)}
-									href={`/admin/g/${g.slug}`}
-								>
-									{g.label}
-								</a>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
-		{/if}
-
 		{#each groupedSections as section (section.label)}
 			<section class="admin-sidebar-section admin-sidebar-group">
 				<h2 class="admin-sidebar-heading">
@@ -235,7 +254,16 @@
 						aria-expanded={isGroupOpen(section)}
 					>
 						<span>{section.label}</span>
-						<span class="admin-sidebar-chevron" data-open={isGroupOpen(section)}>▾</span>
+						<svg
+						class="icon icon--chevron admin-sidebar-chevron"
+						data-open={isGroupOpen(section)}
+						height="100%"
+						viewBox="0 0 20 20"
+						width="100%"
+						xmlns="http://www.w3.org/2000/svg"
+						>
+						    <path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path>
+						</svg>
 					</button>
 				</h2>
 				{#if isGroupOpen(section)}
@@ -263,17 +291,17 @@
 
 <style>
 	.admin-sidebar {
-		box-sizing: border-box;
-		display: flex;
-		flex-direction: column;
-		gap: var(--admin-space-2);
-		width: var(--admin-sidebar-width);
-		height: 100%;
-		padding: 3.75rem var(--admin-space-3) var(--admin-space-3);
-		border-right: 1px solid var(--admin-border);
-		background: var(--admin-bg-subtle);
-		transition: transform 0.2s ease, visibility 0s;
-		overflow-y: auto;
+    	box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: var(--admin-space-2);
+        width: var(--admin-sidebar-width);
+        height: 100%;
+        padding: 56px 20px 40px 20px;
+        border-right: 1px solid var(--admin-border);
+        background: var(--admin-bg);
+        transition: transform 0.2s ease, visibility 0s;
+        overflow-y: auto;
 	}
 
 	.admin-sidebar-footer {
@@ -317,69 +345,82 @@
 		transition: transform 0.2s ease, visibility 0s 0.2s;
 	}
 
-	.admin-sidebar-section + .admin-sidebar-section {
-		margin-top: var(--admin-space-3);
+	.admin-sidebar-section {
+        margin-bottom: 10px;
+        display: flex;
+        flex-direction: column;
 	}
 
 	.admin-sidebar-heading {
 		margin: 0;
+		margin-bottom: 5px;
 	}
 
 	.admin-sidebar-title {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-		padding: var(--admin-space-2);
-		border: none;
-		background: transparent;
-		color: var(--admin-fg-muted);
-		font-size: 0.75rem;
-		font-weight: 700;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		text-align: left;
-		cursor: pointer;
-		border-radius: var(--admin-radius-sm);
+    	display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: #9a9a9a;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+        border-radius: var(--admin-radius-sm);
+        line-height: 20px;
 	}
 
-	.admin-sidebar-title:hover {
-		color: var(--admin-fg);
+	.admin-sidebar-title:hover, .admin-sidebar-title:focus-visible {
+		color: #000;
+		outline: none;
+
+		.stroke {
+		    stroke: #000;
+		}
 	}
 
 	.admin-sidebar-chevron {
-		font-size: 0.7rem;
-		transition: transform 0.15s ease;
+		width: 20px;
+		height: 20px;
+
+		.stroke {
+		    stroke: #d0d0d0;
+			fill: none;
+            stroke-width: 1px;
+            vector-effect: non-scaling-stroke;
+		}
 	}
 
-	.admin-sidebar-chevron[data-open='false'] {
-		transform: rotate(-90deg);
+	.admin-sidebar-chevron[data-open="true"] {
+		transform: rotate(180deg);
 	}
 
 	.admin-sidebar-list {
 		display: grid;
-		gap: 2px;
-		margin: var(--admin-space-1) 0 0;
+		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.admin-sidebar-link {
-		display: block;
-		padding: var(--admin-space-2);
-		border-radius: var(--admin-radius-sm);
-		color: var(--admin-fg);
-		font-size: 0.9rem;
-		text-decoration: none;
-	}
+        display: block;
+        color: #2f2f2f;
+        font-size: 13px;
+        text-decoration: none;
+        padding-block: 2.5px;
+        padding-inline: 0 30px;
+        line-height: 20px;
 
-	.admin-sidebar-link:hover {
-		background: var(--admin-bg);
+        &:hover, &:focus-visible {
+            text-decoration: underline;
+            outline: none;
+        }
 	}
 
 	.admin-sidebar-link.active {
-		background: var(--admin-accent-subtle);
-		color: var(--admin-accent);
+		color: #2f2f2f;
 		font-weight: 600;
 	}
 

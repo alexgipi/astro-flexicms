@@ -886,6 +886,12 @@
 		<table class="admin-collection-table">
 			<thead>
 				<tr>
+    				{#if orderable && manualOrderActive}
+    					<th class="admin-collection-th admin-collection-th-order" scope="col" aria-label={t('collections.manualOrder')} title={t('collections.manualOrder')}>
+    						<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    					</th>
+    				{/if}
+
 					<th class="admin-collection-th-check">
 						<input
 							type="checkbox"
@@ -894,18 +900,34 @@
 							aria-label={t('collections.selectAllRows')}
 						/>
 					</th>
-					{#if orderable && manualOrderActive}
-						<th class="admin-collection-th-order" scope="col" aria-label={t('collections.manualOrder')} title={t('collections.manualOrder')}>
-							<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+					{#if uploadEnabled}
+						<th class="admin-collection-th admin-collection-th-thumbnail">
+    						<div class="sort-column">
+    						    <span class="sort-column__label">
+    						        {t('collections.file')}
+    						    </span>
+    						</div>
 						</th>
 					{/if}
-					{#if uploadEnabled}
-						<th class="admin-collection-th admin-collection-th-thumbnail">{t('collections.file')}</th>
-					{/if}
 					{#each visibleColumns as col (col.name)}
-						<th class="admin-collection-th">{resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}</th>
+						<th class="admin-collection-th">
+						    <div class="sort-column">
+								<span class="sort-column__label">
+								    {resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}
+								</span>
+								<div class="sort-column__buttons">
+
+								</div>
+							</div>
+						</th>
 					{/each}
-					<th class="admin-collection-th-actions">{t('collections.actions')}</th>
+					<th class="admin-collection-th admin-collection-th-actions">
+					    <div class="sort-column">
+							<span class="sort-column__label">
+					            {t('collections.actions')}
+							</span>
+                        </div>
+					</th>
 				</tr>
 			</thead>
 			<tbody
@@ -921,6 +943,12 @@
 						class="admin-collection-row"
 						class:admin-collection-sortable={orderable && manualOrderActive}
 					>
+    					{#if orderable && manualOrderActive}
+    						<td class="admin-collection-td-order">
+    							<span class="admin-collection-drag-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
+    						</td>
+    					{/if}
+
 						<td class="admin-collection-td-check">
 							<input
 								type="checkbox"
@@ -929,11 +957,7 @@
 								aria-label={t('collections.selectRow')}
 							/>
 						</td>
-						{#if orderable && manualOrderActive}
-							<td class="admin-collection-td-order">
-								<span class="admin-collection-drag-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
-							</td>
-						{/if}
+
 						{#if uploadEnabled}
 							<td class="admin-collection-td-thumbnail">
 								<a href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
@@ -1315,7 +1339,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		margin-block-end: var(--admin-space-3);
+		margin-block-end: 20px;
 	}
 
 	.admin-collection-search-wrap {
@@ -1459,23 +1483,46 @@
 
 	.admin-collection-table-wrap {
 		overflow-x: auto;
-		margin-block-end: var(--admin-space-3);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-md);
+		margin-block-end: 20px;
 	}
 
 	.admin-collection-table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.9rem;
+		font-size: 13px;
 	}
 
 	.admin-collection-table th,
 	.admin-collection-table td {
-		padding: var(--admin-space-2) var(--admin-space-3);
+		padding: 9px 12px;
 		text-align: left;
-		border-bottom: 1px solid var(--admin-border);
 		white-space: nowrap;
+	}
+
+	.sort-column {
+        display: flex;
+	}
+
+	.sort-column__label {
+        font-weight: 400;
+        color: #9a9a9a;
+	}
+
+	.admin-collection-row {
+	    &:nth-child(odd) {
+			background: #f5f5f5;
+			border-radius: 3px;
+
+			td:first-child {
+                border-top-left-radius: inherit;
+                border-bottom-left-radius: inherit;
+			}
+
+			td:last-child {
+                border-top-right-radius: inherit;
+                border-bottom-right-radius: inherit;
+            }
+		}
 	}
 
 	.admin-collection-th-check,
@@ -1486,14 +1533,27 @@
 
 	.admin-collection-th-order,
 	.admin-collection-td-order {
-		width: 2.75rem;
-		min-width: 2.75rem;
-		max-width: 2.75rem;
-		padding-inline: 0.25rem !important;
+		width: 48px;
+		min-width: 48px;
+		max-width: 48px;
+		padding-inline: 12px !important;
 		text-align: center !important;
+		padding-left: 16px !important;
 	}
 
-	.admin-collection-sortable .admin-collection-drag-handle { cursor: grab; touch-action: none; }
+	.admin-collection-th-order {
+	    padding-block: 17px !important;
+	}
+
+	.admin-collection-sortable .admin-collection-drag-handle {
+        cursor: grab;
+        touch-action: none;
+        display: flex;
+        justify-content: center;
+        width: 15px;
+        font-size: 15px;
+	}
+
 	.admin-collection-th-order svg { display: block; width: 1.25rem; height: 1.25rem; margin-inline: auto; }
 	.admin-collection-th-actions,
 	.admin-collection-td-actions {
@@ -1672,7 +1732,6 @@
 	.admin-collection-pagination-nav {
 		display: flex;
 		align-items: center;
-		gap: 2px;
 	}
 
 	.admin-collection-pagination-nav button,
@@ -1693,8 +1752,8 @@
 	}
 
 	.admin-collection-page-nav svg {
-		width: 16px;
-		height: 16px;
+		width: 14px;
+		height: 14px;
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.5;
@@ -1704,7 +1763,7 @@
 
 	.admin-collection-pagination-nav button:hover:not(:disabled),
 	.admin-collection-page-number:hover {
-		background: #f3f4f6;
+		background: #ebebeb;
 		color: var(--admin-fg);
 	}
 
@@ -1715,7 +1774,7 @@
 
 	.admin-collection-page-nav + .admin-collection-page-number,
 	.admin-collection-page-nav + .admin-collection-page-ellipsis {
-		margin-inline-start: 0.5rem;
+		margin-inline-start: 5px;
 	}
 
 	.admin-collection-pagination-nav button:focus-visible,
@@ -1724,8 +1783,12 @@
 		outline-offset: 1px;
 	}
 
+	.admin-collection-page-number {
+	    margin-right: 5px;
+	}
+
 	.admin-collection-page-number.active {
-		background: #f3f4f6;
+		background: #ebebeb;
 		color: var(--admin-fg);
 		font-weight: 600;
 	}
