@@ -29,7 +29,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 3 — Layouts (R8/R9) ✅
 
 - [x] `src/layouts/AuthLayout.astro` (tarjeta centrada, marca, `admin.css`)
-- [x] `src/layouts/AdminLayout.astro`: usuario actual en header; selector de idioma y logout en footer del sidebar
+- [x] `src/layouts/AdminLayout.astro`: usuario actual en header; logout en footer del sidebar (selector de idioma trasladado a `/admin/account`, ver `specs/admin/account/`)
 - [x] `src/components/admin/LogoutButton.svelte`
 
 ## Fase 4 — Login/logout (R3/R4) ✅
@@ -54,7 +54,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Forgot: mensaje genérico para email existente e inexistente
 - [x] Reset: token válido auto-loguea → `/admin`; token inválido → 400 (página muestra error)
 - [x] Verify: página 200 con token (API devuelve 404 si `verify` no está habilitado)
-- [x] Header muestra el usuario; el footer del sidebar incluye selector de idioma y enlace de logout
+- [x] Header muestra el usuario; el footer del sidebar incluye enlace de logout y el selector de idioma está en `/admin/account`
 - [x] `/api/*` sin regresión (login/me/logout/reset/forgot por API funcionando)
 - [x] `pnpm astro build` y `pnpm exec tsc --noEmit` limpios
 

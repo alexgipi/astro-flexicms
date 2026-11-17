@@ -43,6 +43,13 @@ const es = {
 		file: 'Archivo',
 		search: 'Buscar…',
 	},
+	account: {
+		settingsTitle: 'Configuración de FlexiCMS',
+		adminTheme: 'Tema del Admin',
+		themeAutomatic: 'Automático',
+		themeLight: 'Claro',
+		themeDark: 'Oscuro',
+	},
 	auth: {
 		email: 'Correo electrónico',
 		password: 'Contraseña',

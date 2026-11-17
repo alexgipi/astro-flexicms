@@ -9,7 +9,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 - Endpoints de auth completos y verificados en `src/lib/auth/operations.ts`: `login` (200 con cookie `flexicms-token`; 401 `Invalid Credentials`, 403 `Email not verified.`, 423 `Account locked…`), `logout` (200 + limpia cookie), `forgot-password` (siempre `{ message: 'Success' }`), `reset-password` (auto-loguea y setea cookie; 400 si token inválido), `verify/[token]` (200/400) y `me`.
 - `src/middleware.ts` resuelve `locals.user/strategy/sid` solo en `/api/*`; las rutas `/admin/*` no pasan por resolución ni guarda.
-- Shell del admin: `AdminLayout.astro` (header con marca + usuario, sidebar, slot), `Sidebar.svelte` (selector de idioma y logout en el footer), `Dashboard.svelte`, `CollectionView.svelte`, `GlobalView.svelte`; páginas `src/pages/admin/{index,c/[collection],c/[collection]/[id],g/[global]}.astro`.
+- Shell del admin: `AdminLayout.astro` (header con marca + usuario, sidebar, slot), `Sidebar.svelte` (logout en el footer; el selector de idioma se trasladó a `/admin/account`, ver `specs/admin/account/`), `Dashboard.svelte`, `CollectionView.svelte`, `GlobalView.svelte`; páginas `src/pages/admin/{index,c/[collection],c/[collection]/[id],g/[global]}.astro`.
 - `FlexiCmsConfig` (`src/lib/flexi/types.ts`) no tiene clave `admin`; `validateConfig` (`config-helpers.ts`) no valida usuario admin.
 - `getCollection(slug)` (`src/lib/collections.ts`) resuelve los campos de auth (email/username/password, etc.); `getDb()` devuelve el adaptador.
 - Emails por defecto enlazan a `${serverURL}/admin/verify/${token}` y `${serverURL}/admin/reset/${token}` (`src/lib/auth/email.ts`).

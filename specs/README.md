@@ -19,14 +19,14 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-71 specs en 19 áreas:
+72 specs en 19 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [configuration](configuration/) | 2 | ✅ Navegación Admin `group`/`hidden` y opciones del listado de colecciones implementadas. No implica cobertura completa de la configuración documentada |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
-| [admin](admin/) | 11 | ✅ 8 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
+| [admin](admin/) | 12 | ✅ 9 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
 | [database](database/) | 1 | ⚠️ 6/17 opciones del adapter Postgres; `migrationDir` parcial; `versionsSuffix` implementado |
 | [email](email/) | 1 | ✅ 100% implementado |
@@ -65,6 +65,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [admin/dashboard](admin/dashboard/) | ✅ Shell, cards por tipo y secciones de cards por grupo localizado | — | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-dashboard-groups.spec.ts core/unit/admin-navigation.unit.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
 | [admin/breadcrumb](admin/breadcrumb/) | ✅ Breadcrumb en header del Admin | — | `pnpm test:breadcrumb`, `pnpm test:ssr` |
 | [admin/auth](admin/auth/) | ✅ Login/logout/forgot/reset/verify + guard; logout del Admin vía `/admin/logout` | — | `pnpm test:auth-hooks`, `pnpm --filter @flexicms/astro typecheck` |
+| [admin/account](admin/account/) | ✅ Perfil del usuario autenticado en `/admin/account`; idioma y radio de tema en Configuración de FlexiCMS | Tema visual/persistencia diferidos | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-account.spec.ts`, `pnpm --filter @flexicms/astro typecheck` |
 | [admin/first-user-setup](admin/first-user-setup/) | 📐 Propuesta; pendiente de implementación | Ruta `/admin/setup`, creación segura y atómica del primer usuario | Tests de bootstrap (pendientes) |
 | [admin/collection-list](admin/collection-list/) | ✅ Tabla configurable, placeholders `<No {label}>` y lectura del snapshot draft activo | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |
 | [admin/collection-list-server-data](admin/collection-list-server-data/) | ✅ SSR-first, sin flicker; snapshot activo cuando Drafts está habilitado | — | `pnpm test:ssr`, `pnpm test:versions:drafts` |

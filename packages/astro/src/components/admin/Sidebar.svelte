@@ -5,7 +5,6 @@
 	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
 	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import { buildGroupedAdminNavigation } from '../../lib/admin-navigation-model';
-	import LanguageSelector from './LanguageSelector.svelte';
 	import LogoutButton from './LogoutButton.svelte';
 
 	type CollectionItem = {
@@ -282,7 +281,6 @@
 	</div>
 
 	<footer class="admin-sidebar-footer">
-		<LanguageSelector i18n={i18n} />
 		{#if showLogout}
 			<LogoutButton i18n={i18n} />
 		{/if}

@@ -1,0 +1,235 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import DocForm from '../../components/admin/DocForm.svelte';
+import AccountSettings from '../../components/admin/AccountSettings.svelte';
+import flexicmsConfig from '@flexicms/config';
+import { getAdminUserCollection, getDb, ensureSchema } from '@flexicms/core/collections';
+import { buildFormMeta, type FormMeta } from '@flexicms/core/admin/form-meta';
+import { documentTitle } from '@flexicms/core/admin/document-title';
+import { buildAccessRequest, resolveAccess, mergeWhere } from '@flexicms/core/access';
+import { getCollection as getRawCollection } from '@flexicms/core/flexi/config-helpers';
+import { stripHiddenFields } from '@flexicms/core/auth/fields';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { resolveJoins } from '@flexicms/core/local-api/operations';
+import { populate } from '@flexicms/core/populate';
+import { createHookContext } from '@flexicms/core/hooks/context';
+import { addUploadURL, adminThumbnailURL } from '@flexicms/core/uploads/runtime';
+import { injectDraftStatusField } from '@flexicms/core/versions/status';
+import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from '../../i18n';
+import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+import { isTrashed, trashedDocListURL } from '@flexicms/core/admin/trash';
+import { ADMIN_THEME_KEY } from '@flexicms/core/preferences';
+
+const collection = getAdminUserCollection(flexicmsConfig);
+const user = Astro.locals.user ?? null;
+const userID = user?.id === undefined || user?.id === null ? null : String(user.id);
+const initialTheme = Astro.cookies.get(ADMIN_THEME_KEY)?.value ?? 'light';
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
+const collectionLabels = collection ? getAdminCollectionLabels(collection, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = collection ? resolveCollectionLabels(collection.slug, undefined, language, language) : undefined;
+
+let doc: Record<string, unknown> | null = null;
+let meta: FormMeta | null = null;
+let canUpdate = false;
+let canDelete = false;
+let canTrash = false;
+let canDuplicate = false;
+let notFound = false;
+let versionsHref: string | null = null;
+let versionsCount = 0;
+let revertVersionId: string | null = null;
+let draftsEnabled = false;
+let draftsValidate = false;
+let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
+
+if (collection && user && userID) {
+	const versionsConfig = normalizeVersionsConfig(collection, 'collection');
+	draftsEnabled = versionsConfig.drafts.enabled;
+	draftsValidate = versionsConfig.drafts.validate;
+	autosaveOptions = {
+		...versionsConfig.drafts.autosave,
+		enabled: versionsConfig.drafts.autosave.enabled && !collection.upload,
+	};
+	await ensureSchema();
+	const req = buildAccessRequest(collection, user, flexicmsConfig);
+	const readRes = await resolveAccess({ owner: collection, operation: 'read', req, id: userID });
+	doc = await getDb().get(collection.slug, userID);
+	if (isTrashed(doc)) {
+		return Astro.redirect(trashedDocListURL(collection.slug, userID), 302);
+	}
+	if (!doc || readRes === false) {
+		notFound = true;
+	} else if (typeof readRes === 'object') {
+		const rows = await getDb().list(collection.slug, {
+			where: mergeWhere({ id: { equals: userID } }, readRes),
+			limit: 1,
+		});
+		if (rows.length === 0) notFound = true;
+	}
+
+	if (!notFound && doc) {
+		const persistedDocForAccess = doc;
+		if (draftsEnabled) {
+			const draftDoc = await getFlexicms().findByID({
+				collection: collection.slug,
+				id: userID,
+				draft: true,
+				depth: 0,
+				user,
+				overrideAccess: false,
+				showHiddenFields: true,
+			});
+			if (draftDoc) doc = draftDoc;
+		}
+
+		const context = createHookContext();
+		const flexicms = getFlexicms();
+		const [populatedDoc] = await populate(
+			collection,
+			[doc],
+			flexicmsConfig.defaultDepth ?? 2,
+			{
+				canRead: async (target, targetId) => {
+					const targetReq = buildAccessRequest(target, user, flexicmsConfig, context, flexicms);
+					const access = await resolveAccess({ owner: target, operation: 'read', req: targetReq, id: targetId });
+					return access === true ? {} : access;
+				},
+			},
+			getDb(),
+		);
+		doc = populatedDoc ?? doc;
+		const [resolvedDoc] = await resolveJoins(flexicms, collection, [doc], {
+			user,
+			context,
+			overrideAccess: false,
+			depth: 1,
+		});
+		doc = resolvedDoc;
+
+		const rawCollection = getRawCollection(flexicmsConfig, collection.slug);
+		if (rawCollection) {
+			meta = await buildFormMeta({
+				collection: injectDraftStatusField(rawCollection, 'collection'),
+				user,
+				config: flexicmsConfig,
+				mode: 'edit',
+				doc,
+			});
+		}
+
+		const [updateRes, deleteRes, trashRes, createRes] = await Promise.all([
+			resolveAccess({ owner: collection, operation: 'update', req, id: userID, doc: persistedDocForAccess }),
+			resolveAccess({ owner: collection, operation: 'delete', req, id: userID, doc: persistedDocForAccess }),
+			collection.trash
+				? resolveAccess({ owner: collection, operation: 'delete', req, id: userID, doc: persistedDocForAccess, data: { deletedAt: new Date() } })
+				: Promise.resolve(false),
+			resolveAccess({ owner: collection, operation: 'create', req }),
+		]);
+		canUpdate = updateRes === true;
+		canDelete = deleteRes === true;
+		canTrash = trashRes === true;
+		canDuplicate = createRes === true;
+
+		if (versionsConfig.enabled) {
+			const versionsAccess = await resolveAccess({ owner: collection, operation: 'readVersions', req });
+			if (versionsAccess !== false) {
+				try {
+					const history = await getFlexicms().findVersions({
+						collection: collection.slug,
+						where: { parent: { equals: userID } },
+						limit: 1000,
+						sort: [{ field: 'updatedAt', direction: 'desc' }, { field: 'createdAt', direction: 'desc' }],
+						user,
+						overrideAccess: false,
+					});
+					versionsHref = `/admin/c/${collection.slug}/${encodeURIComponent(userID)}/versions`;
+					versionsCount = history.totalDocs;
+					if (canUpdate && draftsEnabled && persistedDocForAccess._status === 'published') {
+						revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === 'published')?.id ?? null;
+					}
+				} catch {
+					// No mostrar enlaces a versiones cuando el usuario no tiene acceso.
+				}
+			}
+		}
+	}
+}
+
+let safeDoc: Record<string, unknown> = {};
+if (collection && doc) {
+	 safeDoc = stripHiddenFields([await addUploadURL(collection, doc, flexicmsConfig)], collection)[0] ?? {};
+	const thumbnailURL = await adminThumbnailURL(collection, doc, flexicmsConfig);
+	if (thumbnailURL) safeDoc.thumbnailURL = thumbnailURL;
+}
+
+const profileTitle = collection && !notFound
+	? documentTitle(collection.admin?.useAsTitle, doc, String(userID ?? ''))
+	: undefined;
+---
+
+<AdminLayout
+	title={profileTitle}
+	titleKey={!profileTitle ? 'admin.notFound' : undefined}
+	breadcrumbs={collection && !notFound
+		? [
+				{ label: collectionLabels?.plural ?? collection.slug, labelValue: collection.labels?.plural, labelFallback: defaultCollectionLabels?.plural, href: `/admin/c/${encodeURIComponent(collection.slug)}` },
+				{ label: profileTitle ?? String(userID) },
+			]
+		: [{ label: t('admin.notFound'), translationKey: 'admin.notFound' }]}
+>
+	{collection && meta && doc && !notFound ? (
+		<DocForm
+			slug={collection.slug}
+			label={collection.labels?.singular ?? defaultCollectionLabels?.singular ?? collection.slug}
+			mode="edit"
+			useAsTitle={collection.admin?.useAsTitle}
+			fields={meta.fields}
+			upload={meta.upload}
+			initial={safeDoc}
+			isAuth={meta.isAuth}
+			verifyEnabled={meta.verifyEnabled}
+			canSave={canUpdate}
+			canDelete={canDelete}
+			canTrash={canTrash}
+			canDuplicate={canDuplicate}
+			trashEnabled={Boolean(collection.trash)}
+			versionsHref={versionsHref}
+			versionsCount={versionsCount}
+			draftsEnabled={draftsEnabled}
+			draftsValidate={draftsValidate}
+			autosaveOptions={autosaveOptions}
+			revertVersionId={revertVersionId}
+			i18n={adminI18nClientConfig}
+			client:load
+		>
+			<AccountSettings i18n={adminI18nClientConfig} initialTheme={initialTheme} client:load />
+		</DocForm>
+	) : (
+		<section class="admin-account-notfound gutter--left gutter--right">
+			<h1 {...getAdminI18nTextAttributes('admin.notFound')}>{t('admin.notFound')}</h1>
+			<p>{collection ? t('admin.documentNotFound', { id: userID ?? '', collection: collection.slug }) : t('admin.authCollectionMissing')}</p>
+			<a href="/admin" {...getAdminI18nTextAttributes('admin.backToDashboard')}>{t('admin.backToDashboard')}</a>
+		</section>
+	)}
+</AdminLayout>
+
+<style>
+	.admin-account-notfound {
+		padding-block: var(--admin-space-4);
+	}
+
+	.admin-account-notfound h1 {
+		margin: 0 0 var(--admin-space-2);
+		font-size: 1.5rem;
+	}
+
+	.admin-account-notfound p {
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-account-notfound a {
+		color: var(--admin-accent);
+	}
+</style>

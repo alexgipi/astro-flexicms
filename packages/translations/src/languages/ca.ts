@@ -37,6 +37,13 @@ const ca = {
 		pageSummary: '{{start}}–{{end}} de {{total}}',
 		perPage: 'Per pàgina', clear: 'Neteja', close: 'Tanca', select: 'Selecciona', selected: 'Seleccionats', file: 'Fitxer', search: 'Cerca…',
 	},
+	account: {
+		settingsTitle: 'Configuració de FlexiCMS',
+		adminTheme: 'Tema de l’Admin',
+		themeAutomatic: 'Automàtic',
+		themeLight: 'Clar',
+		themeDark: 'Fosc',
+	},
 	auth: {
 		email: 'Correu electrònic',
 		password: 'Contrasenya',

@@ -42,6 +42,13 @@ const en = {
 		file: 'File',
 		search: 'Search…',
 	},
+	account: {
+		settingsTitle: 'FlexiCMS Settings',
+		adminTheme: 'Admin Theme',
+		themeAutomatic: 'Automatic',
+		themeLight: 'Light',
+		themeDark: 'Dark',
+	},
 	auth: {
 		email: 'Email',
 		password: 'Password',

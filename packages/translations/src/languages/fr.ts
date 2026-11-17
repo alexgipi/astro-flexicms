@@ -37,6 +37,13 @@ const fr = {
 		pageSummary: '{{start}}–{{end}} sur {{total}}',
 		perPage: 'Par page', clear: 'Effacer', close: 'Fermer', select: 'Sélectionner', selected: 'Sélectionnés', file: 'Fichier', search: 'Rechercher…',
 	},
+	account: {
+		settingsTitle: 'Paramètres FlexiCMS',
+		adminTheme: 'Thème de l’Admin',
+		themeAutomatic: 'Automatique',
+		themeLight: 'Clair',
+		themeDark: 'Sombre',
+	},
 	auth: {
 		email: 'E-mail',
 		password: 'Mot de passe',

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, setContext, untrack } from "svelte";
+    import { onMount, setContext, untrack, type Snippet } from "svelte";
     import { provideTranslation } from "../../svelte-i18n.svelte";
     import type { AdminI18nClientConfig } from "../../i18n";
     import { Toaster, toast } from "svelte-sonner";
@@ -41,6 +41,7 @@
 
     let {
         i18n,
+        children,
         slug,
         label,
         mode,
@@ -106,6 +107,7 @@
         onDeleted?: (id: string) => void;
         onDuplicated?: (doc: Record<string, unknown>) => void;
         i18n?: AdminI18nClientConfig;
+        children?: Snippet;
     } = $props();
 
     const translation = provideTranslation(i18n);
@@ -1308,6 +1310,7 @@
             {/if}
         </div>
         </fieldset>
+        {@render children?.()}
 </form>
     {#if relatedDrawer}
         <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />

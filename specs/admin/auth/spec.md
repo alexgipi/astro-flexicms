@@ -67,6 +67,7 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 
 - **R8.1** `AdminLayout.astro` muestra el usuario actual (`Astro.locals.user`): valor de `admin.useAsTitle` de la colección admin si existe y está presente, si no `email`.
 - **R8.2** Incluye `LogoutButton`.
+- **R8.3** La sidebar conserva el botón de logout, pero no aloja el selector de idioma; la ubicación de este selector en `/admin/account` se define en `specs/admin/account/`.
 
 ### R9 — Layout y estilos
 
@@ -83,7 +84,7 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 - [x] R5: forgot muestra siempre el mensaje genérico.
 - [x] R6: reset válido auto-loguea y entra a `/admin`; token inválido muestra error (400).
 - [x] R7: verify muestra éxito o error (página servida; API 404 si `verify` no está habilitado).
-- [x] R8: el header muestra el usuario; el footer del sidebar permite cambiar idioma y cerrar sesión.
+- [x] R8: el header muestra el usuario y el footer del sidebar permite cerrar sesión; el idioma se configura en `/admin/account` (contrato en `specs/admin/account/`).
 - [x] R9: layout de auth centrado y coherente; `pnpm astro build` y `pnpm exec tsc --noEmit` limpios.
 
 ## Fuera de alcance

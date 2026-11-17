@@ -9,7 +9,7 @@ it('Breadcrumb: SSR', async () => {
 const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
 assert.ok(layout.includes('aria-label={t("admin.breadcrumb")}'), 'AdminLayout must translate breadcrumb nav');
 assert.ok(layout.includes('aria-current="page"'), 'AdminLayout must mark current crumb');
-assert.ok(layout.includes('labelValue?: ConfiguredLabel; labelFallback?: string'), 'AdminLayout must support localized configured labels in breadcrumbs');
+assert.match(layout, /labelValue\?: ConfiguredLabel;\s+labelFallback\?: string/, 'AdminLayout must support localized configured labels in breadcrumbs');
 assert.ok(!layout.includes('admin-header-label'), 'AdminLayout must drop legacy Admin label');
 
 // documentTitle helper
@@ -26,6 +26,7 @@ assert.equal(formatVersionTimestamp(undefined), 'Fecha desconocida');
 
 const pages = [
 	'../packages/astro/src/pages/admin/index.astro',
+	'../packages/astro/src/pages/admin/account.astro',
 	'../packages/astro/src/pages/admin/c/[collection].astro',
 	'../packages/astro/src/pages/admin/c/[collection]/create.astro',
 	'../packages/astro/src/pages/admin/c/[collection]/[id].astro',

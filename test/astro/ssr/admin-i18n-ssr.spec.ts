@@ -121,11 +121,13 @@ it('renders translated SSR titles and marks owned markup and document language',
 	const authLayout = readFileSync('../packages/astro/src/layouts/AuthLayout.astro', 'utf8');
 	const dashboardPage = readFileSync('../packages/astro/src/pages/admin/index.astro', 'utf8');
 	const loginPage = readFileSync('../packages/astro/src/pages/admin/login.astro', 'utf8');
+	const sidebar = readFileSync('../packages/astro/src/components/admin/Sidebar.svelte', 'utf8');
+	const accountSettings = readFileSync('../packages/astro/src/components/admin/AccountSettings.svelte', 'utf8');
 
-	assert.ok(adminLayout.includes('<html lang={adminLanguage} data-flexicms-i18n-lang'));
+	assert.match(adminLayout, /<html\s+lang=\{adminLanguage\}\s+data-flexicms-i18n-lang/);
 	assert.ok(adminLayout.includes('data-flexicms-i18n-suffix'));
 	assert.ok(adminLayout.includes('translationKey?: TranslationKey'));
-	assert.ok(authLayout.includes('<html lang={adminLanguage} data-flexicms-i18n-lang'));
+	assert.match(authLayout, /<html\s+lang=\{adminLanguage\}\s+data-flexicms-i18n-lang/);
 	assert.ok(authLayout.includes('titleKey?: TranslationKey'));
 	assert.ok(loginPage.includes('<AuthLayout titleKey="auth.logInTitle">'));
 	assert.ok(dashboardPage.includes('<Dashboard\n\t\tclient:load'));
@@ -142,6 +144,7 @@ it('renders translated SSR titles and marks owned markup and document language',
 	assert.ok(clientRuntime.includes('document.dispatchEvent(new CustomEvent<LanguageChangeDetail>'));
 	assert.ok(clientRuntime.includes('void fetch(\'/api/admin/preferences\''));
 	assert.ok(clientRuntime.includes('.catch(() => {'));
-	assert.ok(adminLayout.includes('<LanguageSelector client:load i18n={adminI18nClientConfig} />'));
+	assert.ok(!sidebar.includes('LanguageSelector'));
+	assert.ok(accountSettings.includes('<LanguageSelector {i18n} />'));
 	assert.ok(authLayout.includes('<LanguageSelector client:load i18n={adminI18nClientConfig} />'));
 });
