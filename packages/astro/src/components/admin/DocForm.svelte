@@ -1294,9 +1294,11 @@
                 {#if trashed}
                     <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {collectionLabel} is trashed and is read-only. Restore it to edit it again.</p></div>
                 {/if}
-                {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
-                    {@render renderField(f)}
-                {/each}
+                <div class="render-fields">
+                    {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
+                        {@render renderField(f)}
+                    {/each}
+                </div>
             </div>
             {#if hasRenderableSidebarFields}
                 <aside
@@ -1412,7 +1414,7 @@
         flex-direction: column;
     }
 
-    .admin-docform-form.creatingInitialDraft :global(.fw-label .fw-hint) {
+    .admin-docform-form.creatingInitialDraft :global(.field-label .fw-hint) {
         display: none;
     }
 
@@ -1434,9 +1436,6 @@
 
     .admin-docform-main-fields,
     .admin-docform-sidebar {
-        display: grid;
-        align-content: start;
-        gap: var(--admin-space-3);
         min-width: 0;
         padding-top: 30px;
         padding-bottom: 60px;
@@ -1598,6 +1597,7 @@
         min-height: 56px;
         position: sticky;
         top: 0;
+        z-index: 1000;
 
         &::before, &::after {
             content: " ";

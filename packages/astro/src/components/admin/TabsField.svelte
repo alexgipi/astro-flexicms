@@ -132,43 +132,48 @@
 
 <style>
 	.tf {
-		display: grid;
-		gap: var(--admin-space-2);
+    	margin-top: 40px;
+        margin-left: calc(var(--gutter-h) * -1);
+        margin-right: calc(var(--gutter-h) * -1);
+        margin-bottom: 40px;
 	}
 
 	.tf-bar {
-		display: flex;
-		gap: var(--admin-space-1);
-		border-bottom: 1px solid var(--admin-border);
+    	display: flex;
+        gap: 16px;
+        border-bottom: 1px solid var(--admin-border);
+        padding-inline: var(--gutter-h);
+        margin-bottom: 20px;
 	}
 
 	.tf-tab {
-		padding: var(--admin-space-2) var(--admin-space-3);
-		border: none;
-		border-bottom: 2px solid transparent;
-		background: transparent;
-		color: var(--admin-fg-muted);
-		font-size: 0.95rem;
-		font-weight: 500;
-		cursor: pointer;
+        padding: var(--admin-space-2) 0;
+        border: none;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: #2f2f2f;
+        font-size: 0.95rem;
+        font-weight: 500;
+        cursor: pointer;
+        opacity: 0.5;
+
+        &:hover:not(.tf-tab-active) {
+            opacity: 0.75;
+	    }
 	}
 
 	.tf-tab-active {
-		border-bottom-color: var(--admin-accent);
-		color: var(--admin-accent);
-	}
-
-	.tf-tab:hover:not(.tf-tab-active) {
-		color: var(--admin-fg);
+        border-bottom-color: currentColor;
+        opacity: 1;
 	}
 
 	.tf-panels {
-		padding-block-start: var(--admin-space-2);
+        padding: 0 var(--gutter-h) 40px;
+        border-bottom: 1px solid var(--admin-border);
 	}
 
 	.tf-panel {
 		display: grid;
-		gap: var(--admin-space-3);
 	}
 
 	.tf-panel[hidden] {

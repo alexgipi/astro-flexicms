@@ -4,6 +4,7 @@
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import { setContext } from 'svelte';
 	const translation = getTranslation();
 
 	interface Props {
@@ -37,6 +38,8 @@
 		onvalidate,
 	}: Props = $props();
 
+	setContext('flexicms:withinGroup', true);
+
 	const enclosing = $derived(value && typeof value === 'object' ? value : {});
 
 	function handleNestedInput(nestedName: string, nestedValue: unknown) {
@@ -44,61 +47,34 @@
 	}
 </script>
 
-<div class="ge" class:ge-disabled={disabled}>
-	<fieldset class="ge-box" disabled={disabled}>
-		<div class="ge-title">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</div>
-		<div class="ge-body">
-			{#each field.fields ?? [] as nested, i (nested.name || `ge-${i}`)}
-				{#if isFieldRenderable(nested, mode)}
-					<FieldRenderer
-						field={nested}
-						path={`${path}.${nested.name}`}
-						value={enclosing[nested.name]}
-						data={data}
-						sibling={enclosing}
-						errors={errors}
-						mode={mode}
-						id={id}
-						disabled={isFieldDisabled(nested, mode, disabled)}
-						oninput={(nestedPath, nestedValue) => {
-							handleNestedInput(nested.name, nestedValue);
-							onvalidate(nestedPath, nested, nestedValue, enclosing);
-						}}
-					/>
-				{/if}
-			{/each}
-		</div>
-	</fieldset>
+<div class="group-field__header">
+    {resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}
+</div>
+<div class="render-fields">
+	{#each field.fields ?? [] as nested, i (nested.name || `ge-${i}`)}
+		{#if isFieldRenderable(nested, mode)}
+			<FieldRenderer
+				field={nested}
+				path={`${path}.${nested.name}`}
+				value={enclosing[nested.name]}
+				data={data}
+				sibling={enclosing}
+				errors={errors}
+				mode={mode}
+				id={id}
+				disabled={isFieldDisabled(nested, mode, disabled)}
+				oninput={(nestedPath, nestedValue) => {
+					handleNestedInput(nested.name, nestedValue);
+					onvalidate(nestedPath, nested, nestedValue, enclosing);
+				}}
+			/>
+		{/if}
+	{/each}
 </div>
 
 <style>
-	.ge {
-		display: grid;
-		gap: var(--admin-space-2);
-	}
-
-	.ge-box {
-		margin: 0;
-		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		display: grid;
-		gap: var(--admin-space-3);
-	}
-
-	.ge-box:disabled {
-		opacity: unset;
-	}
-
-	.ge-title {
+	.group-field__header {
 		font-weight: 600;
 		font-size: 1.05rem;
-	}
-
-	.ge-body {
-		display: grid;
-		gap: var(--admin-space-2);
-		padding-inline-start: var(--admin-space-4);
-		border-inline-start: 2px solid var(--admin-border);
 	}
 </style>

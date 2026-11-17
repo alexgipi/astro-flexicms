@@ -33,31 +33,44 @@
 	const visibleDescription = $derived(description ? resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, '') : '');
 </script>
 
-<div class="fw">
-	{#if inline}
-		<div class="fw-row">
-			<slot />
-			{#if !hideLabel}
-				<label class="fw-label" for={htmlFor}>
-					{visibleLabel}
-					{#if required}<span class="fw-required">*</span>{/if}
-					{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
-				</label>
-			{/if}
-		</div>
-	{:else}
+{#if inline}
+	<div class="fw-row">
+		<slot />
 		{#if !hideLabel}
-			<label class="fw-label" for={htmlFor}>
+			<label class="field-label" for={htmlFor}>
 				{visibleLabel}
 				{#if required}<span class="fw-required">*</span>{/if}
 				{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
 			</label>
 		{/if}
+	</div>
+{:else}
+	{#if !hideLabel}
+		<label class="field-label" for={htmlFor}>
+			{visibleLabel}
+			{#if required}<span class="fw-required">*</span>{/if}
+			{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
+		</label>
 	{/if}
-	{#if visibleDescription}<span class="fw-description">{visibleDescription}</span>{/if}
-	{#if !inline}<slot />{/if}
-	{#if error}<span class="fw-error">{error}</span>{/if}
-	{#if uniqueHint}<span class="fw-hint">{t('fields.unique')}</span>{/if}
+{/if}
+
+<div class="fw">
+
+	{#if !inline}
+	    <slot />
+	{/if}
+
+	{#if visibleDescription}
+	    <span class="fw-description">{visibleDescription}</span>
+	{/if}
+
+	{#if error}
+	    <span class="fw-error">{error}</span>
+	{/if}
+
+	{#if uniqueHint}
+	    <span class="fw-hint">{t('fields.unique')}</span>
+	{/if}
 </div>
 
 <style>
@@ -72,7 +85,7 @@
 		gap: var(--admin-space-2);
 	}
 
-	.fw-label {
+	.field-label {
 		display: flex;
 		align-items: center;
 		gap: 5px;
