@@ -39,7 +39,7 @@ const products: Collection = {
     group: "Ecommerce",
     description: "Products are the items you sell in your store. They can have multiple variants, each with its own options, inventory, and pricing.",
     pagination: {
-      defaultLimit: 20,
+      defaultLimit: 10,
       limits: [5, 10, 20, 50, 100],
     }
   },
