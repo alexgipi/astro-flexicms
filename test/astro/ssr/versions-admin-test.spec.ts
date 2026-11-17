@@ -132,7 +132,7 @@ assert(docForm.includes('mode === "create" && draftsEnabled && !upload'), 'non-u
 assert(docForm.includes('await save("draft")'), 'the bootstrap uses the standard draft save pipeline');
 assert(docForm.includes('disabled={disabledField(f) || creatingInitialDraft}'), 'fields are locked during initial draft creation');
 assert(docForm.includes('class:creatingInitialDraft={creatingInitialDraft}'), 'the form marks the temporary bootstrap state');
-assert(docForm.includes('.admin-docform-form.creatingInitialDraft :global(.fw-label .fw-hint)'), 'the temporary lock hides only the read-only label hint');
+assert(docForm.includes('.admin-docform-form.creatingInitialDraft :global(.field-label .fw-hint)'), 'the temporary lock hides only the read-only label hint');
 assert(docForm.includes('window.location.replace('), 'successful creates replace /create in browser history');
 for (const form of [docForm, globalView]) {
 	assert(form.includes('autosaveFingerprint(toBody())'), 'autosave fingerprint excludes workflow status');
