@@ -26,11 +26,11 @@ export interface DraftFmt {
 	resolveDefault(def: unknown): string;
 }
 
-/** `name` de un campo del árbol de formulario; los contenedores row/collapsible/tabs no lo llevan. */
+/** `name` de un campo del árbol; los contenedores visuales pueden no tenerlo. */
 const fieldName = (f: CollectionField | FormFieldMeta): string => (f as { name?: string }).name ?? '';
 
 export function isContainerMeta(f: FormFieldMeta): boolean {
-	return f.type === 'row' || f.type === 'collapsible' || f.type === 'tabs';
+	return f.type === 'row' || f.type === 'collapsible' || f.type === 'tabs' || (f.type === 'group' && !f.name);
 }
 
 /** Meta `group` sintética de una tab con `name` (tabs/spec R1.3): misma persistencia que `group`. */
@@ -48,9 +48,9 @@ function groupMetaFromTab(tab: FormTabsMeta): FormFieldMeta {
 }
 
 /**
- * Expande los contenedores de layout de un nivel (par espejo de
+ * Expande los contenedores transparentes de un nivel (par espejo de
  * `flattenContainerFields` pero sobre metas de formulario):
- * - `row`/`collapsible` → sus `fields` quedan planos en el mismo nivel (transparentes);
+ * - `row`/`collapsible`/`group` sin `name` → sus `fields` quedan planos en el mismo nivel;
  * - `tabs` → tab con `name` se emite como `group` sintético; sin `name`, sus hijos quedan planos.
  *
  * Los campos `ui` se descartan: son solo-presentación y no producen valor (ui/spec R1.1).
@@ -63,7 +63,7 @@ export function effectiveFields(fields: readonly (CollectionField | FormFieldMet
 	const out: FormFieldMeta[] = [];
 	for (const f of fields) {
 		const meta = f as FormFieldMeta;
-		if (meta.type === 'row' || meta.type === 'collapsible') {
+		if (meta.type === 'row' || meta.type === 'collapsible' || (meta.type === 'group' && !meta.name)) {
 			out.push(...effectiveFields((meta as { fields?: (CollectionField | FormFieldMeta)[] }).fields ?? []));
 		} else if (meta.type === 'tabs') {
 			for (const tab of (meta as { tabs?: FormTabsMeta[] }).tabs ?? []) {
@@ -79,9 +79,10 @@ export function effectiveFields(fields: readonly (CollectionField | FormFieldMet
 	return out;
 }
 
-/** `true` si el campo es un contenedor de layout sin `name` propio. */
+/** `true` si el campo es un contenedor visual sin valor propio. */
 function isUnnamedLayout(f: CollectionField | FormFieldMeta): boolean {
-	return (f as { type?: string }).type === 'row' || (f as { type?: string }).type === 'collapsible' || (f as { type?: string }).type === 'tabs';
+	const field = f as { type?: string; name?: string };
+	return field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs' || (field.type === 'group' && !field.name);
 }
 
 export function formatDatetime(value: unknown): string {
@@ -216,6 +217,7 @@ export function formatDraftValue(
 				.filter((row) => row !== null);
 		}
 		case 'group': {
+			if (!fieldName(field)) return undefined;
 			const groupField = field as { fields?: (CollectionField | FormFieldMeta)[] };
 			const obj =
 				raw !== null && typeof raw === 'object' && !Array.isArray(raw)
@@ -305,6 +307,7 @@ export function preserveDraftKeys(
 	next: unknown,
 ): unknown {
 	if (field.type === 'group') {
+		if (!fieldName(field)) return undefined;
 		if (!isDraftRecord(previous) || !isDraftRecord(next)) return next;
 		const reconciled = { ...next };
 		for (const nested of effectiveFields(field.fields ?? [])) {
@@ -424,6 +427,7 @@ export function serializeDraftValue(field: CollectionField | FormFieldMeta, raw:
 				.filter((row) => row !== null);
 		}
 		case 'group': {
+			if (!fieldName(field)) return undefined;
 			const groupField = field as { fields?: (CollectionField | FormFieldMeta)[] };
 			if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
 			const source = raw as Record<string, unknown>;
@@ -574,6 +578,7 @@ export function validateFieldMeta(
 	args: CollectErrorsArgs,
 	sibling: Record<string, unknown>,
 ): string | undefined {
+	if (field.type === 'group' && !fieldName(field)) return undefined;
 	const ctx: ValidateContext = {
 		data: args.root,
 		siblingData: sibling,
@@ -640,7 +645,7 @@ function walkFields(
 	for (const field of fields) {
 		// Contenedores de layout: transparentes a datos (sus hijos viven en el
 		// mismo `holder` a menos que la tab tenga `name`). Paths del padre.
-		if (field.type === 'row' || field.type === 'collapsible') {
+		if (field.type === 'row' || field.type === 'collapsible' || (field.type === 'group' && !field.name)) {
 			walkFields(field.fields ?? [], holder, parentPath, args, out);
 			continue;
 		}

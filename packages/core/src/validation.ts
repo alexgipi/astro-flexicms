@@ -194,6 +194,7 @@ export function defaultValidateType(
 			return true;
 		}
 		case 'group': {
+			if (!(field as { name?: string }).name) return true;
 			const groupValue = value === null || value === undefined ? null : value;
 			if (isRequired && groupValue === null) {
 				return requiredMsg(field);

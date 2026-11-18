@@ -631,8 +631,10 @@ export interface BlocksFieldType extends FieldBase {
 }
 
 /** `type: 'group'` (R10, `../group/`). */
-export interface GroupFieldType extends FieldBase {
+export interface GroupFieldType extends Omit<FieldBase, 'name'> {
 	type: 'group';
+	/** Nombre del grupo. Si se omite, el grupo es solo presentacional: sus campos se aplanan en el padre. */
+	name?: string;
 	/** Campos del grupo; requerido (group/spec R1.2). */
 	fields: Field[];
 	admin?: AdminField;

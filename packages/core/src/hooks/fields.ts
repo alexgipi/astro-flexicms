@@ -69,7 +69,7 @@ const dataFields = (field: CollectionField): readonly CollectionField[] =>
  * - `group`: recorre sus `fields` con `siblingData` = el objeto del group;
  * - `array`: por cada fila, `siblingData` = la fila y `path = <campo>.<i>`;
  * - `blocks`: por cada bloque resuelto por `blockType`, `siblingData` = el bloque;
- * - `row`/`collapsible`/`tabs`: contenedores virtuales sin capa de datos; se recorre
+ * - `row`/`collapsible`/`tabs` y `group` sin `name`: contenedores virtuales sin capa de datos; se recorre
  *   su `fields` con el mismo `siblingData`/`path` (solo sube el `schemaPath`).
  *
  * Orden determinista padre-primero en profundidad. El retorno de un hook escribe el
@@ -113,6 +113,22 @@ async function walkFields(
 ): Promise<void> {
 	for (const field of fields) {
 		if (field.type === 'ui') continue;
+		if (field.type === 'group' && !(field as { name?: string }).name) {
+			// Unnamed groups are UI-only: don't run hooks against an empty key;
+			// their children keep the current data, previous-data and hook paths.
+			await walkFields(
+				dataFields(field),
+				container,
+				previousContainer,
+				dataPath,
+				schemaPath,
+				accessPath,
+				phase,
+				options,
+				req,
+			);
+			continue;
+		}
 
 		const fieldName = (field as { name?: string }).name ?? '';
 		const fieldPath = dataPath ? `${dataPath}.${fieldName}` : fieldName;
