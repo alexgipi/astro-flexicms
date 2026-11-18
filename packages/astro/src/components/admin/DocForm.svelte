@@ -317,7 +317,7 @@
         return () => window.clearTimeout(timer);
     });
 
-    /** Contenedores de layout expandidos a nivel de raíz respetando `condition`
+    /** Contenedores transparentes (layout y groups sin `name`) expandidos a nivel de raíz respetando `condition`
      *  (row/collapsible transparentes; tab con `name` → `group` sintético), con
      *  los hijos de `hidden`/contenedores ocultos ya excluidos a nivel de meta.
      *  Es la vista de DATOS (initDraft, toBody, validate); la UI conserva los contenedores. */
@@ -329,7 +329,7 @@
             for (const f of list) {
                 if (!evalFieldCondition(f, draft, draft, operationRoot, f.name))
                     continue;
-                if (f.type === "row" || f.type === "collapsible") {
+                if (f.type === "row" || f.type === "collapsible" || (f.type === "group" && !f.name)) {
                     walk(f.fields ?? []);
                     continue;
                 }

@@ -8,17 +8,18 @@ import { resolveBlocks } from '@flexicms/core/flexi/blocks';
 export type FlattenedField = CollectionField & { name: string };
 
 /**
- * Contenedores solo-presentación (row/collapsible/tabs): no tienen `name` ni
- * valor propio; sus `fields` se resuelven en el nivel del padre (tabs con
+ * Contenedores solo-presentación (row/collapsible/tabs y group sin `name`): no
+ * tienen valor propio; sus `fields` se resuelven en el nivel del padre (tabs con
  * `name` en la tab se tratan como un `group` con ese nombre).
  */
 export function isLayoutField(field: CollectionField): boolean {
-	return field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs' || field.type === 'ui';
+	return field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs' || field.type === 'ui' || (field.type === 'group' && !(field as { name?: string }).name);
 }
 
 /**
- * Expande los contenedores de layout al nivel del padre (specs row/collapsible/tabs):
- * - `row`/`collapsible` → sus `fields` quedan planos en el padre (transparentes a datos);
+ * Expande los contenedores transparentes al nivel del padre (row/collapsible/tabs y
+ * group sin `name`):
+ * - `row`/`collapsible`/`group` sin `name` → sus `fields` quedan planos en el padre;
  * - `tabs` → cada tab sin `name` se aplana; una tab con `name` se convierte en un
  *   `group` sintético `{ name: tab.name, type: 'group', fields: tab.fields }`.
  *
@@ -29,7 +30,7 @@ export function isLayoutField(field: CollectionField): boolean {
 export function flattenContainerFields(fields: readonly CollectionField[]): FlattenedField[] {
 	const out: FlattenedField[] = [];
 	for (const field of fields) {
-		if (field.type === 'row' || field.type === 'collapsible') {
+		if (field.type === 'row' || field.type === 'collapsible' || (field.type === 'group' && !(field as { name?: string }).name)) {
 			out.push(...flattenContainerFields((field as { fields?: CollectionField[] }).fields ?? []));
 		} else if (field.type === 'tabs') {
 			for (const tab of (field as { tabs?: { name?: string; fields?: CollectionField[] }[] }).tabs ?? []) {
@@ -68,7 +69,7 @@ export interface FieldPath {
  * `group` sintético (misma regla que `flattenContainerFields`). Incluye también
  * top-level (path = `field.name`).
  *
- * - `group`  → path `padre.subfield`.
+ * - `group` con `name` → path `padre.subfield`; group sin `name` no añade segmento.
  * - `array`  → path `padre.subfield` (la subfield de cada fila).
  * - `blocks` → desciende por los `fields` de cada bloque de `resolveBlocks`
  *   (resuelve blockReferences); el path es por nombre de campo, sin `blockType`.
@@ -89,6 +90,8 @@ export function flattenFieldPaths(fields: readonly CollectionField[], prefix: st
 			}
 		} else if (field.type === 'ui') {
 			continue;
+		} else if (field.type === 'group' && !(field as { name?: string }).name) {
+			out.push(...flattenFieldPaths((field as { fields?: CollectionField[] }).fields ?? [], prefix));
 		} else {
 			const next = [...prefix, field.name!];
 			out.push({ path: next.join('.'), field: field as FlattenedField });

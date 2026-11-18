@@ -17,7 +17,7 @@ import type { SortKey, Where } from '@flexicms/db';
  * las props serializadas de R3 (R2 admin opts, condition, validate, defaultValue).
  */
 export interface FormFieldMeta {
-	/** En contenedores solo-presentación (`row`/`collapsible`/`tabs`) es `''`; en `collapsible`, `label` es el header. */
+	/** En contenedores solo-presentación (`row`/`collapsible`/`tabs`/`group` sin name) es `''`; en `collapsible`, `label` es el header. */
 	name: string;
 	type: FieldType;
 	label: ConfiguredLabel;
@@ -166,8 +166,13 @@ export function requiredCreateFields(fields: readonly FormFieldMeta[]): FormFiel
 				);
 			}
 
-			if (field.type === 'group') {
+			if (field.type === 'group' && (field as { name?: string }).name) {
 				const children = collect(field.fields ?? [], fieldPath);
+				if (children.length > 0) return children;
+			}
+			if (field.type === 'group' && !(field as { name?: string }).name) {
+				// presentacional: aplanar
+				const children = collect(field.fields ?? [], parentPath);
 				if (children.length > 0) return children;
 			}
 
@@ -325,9 +330,13 @@ export async function toNestedFieldMeta(
 		withScalars.addRowLabel = client.admin?.addRowLabel;
 		withScalars.rowLabel = client.admin?.rowLabel;
 	}
-	if (field.type === 'group') {
+	if (field.type === 'group' && (field as { name?: string }).name) {
 		const groupField = field as CollectionField & { fields?: CollectionField[] };
 		withScalars.fields = await mapChildren(groupField.fields, access, config, fieldName);
+	}
+	if (field.type === 'group' && !(field as { name?: string }).name) {
+		const groupField = field as CollectionField & { fields?: CollectionField[] };
+		withScalars.fields = await mapChildren(groupField.fields, access, config);
 	}
 	if (field.type === 'row' || field.type === 'collapsible') {
 		const containerField = field as CollectionField & { fields?: CollectionField[] };

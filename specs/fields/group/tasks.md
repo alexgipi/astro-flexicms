@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** completado (types/config, persistencia, paths/validación, UI, verificación). Implementado como `GroupFieldType`, `GroupEditor.svelte` (siempre abierto, sin collapsible; `admin.collapse` eliminado) con `FieldRenderer` recursivo, JSONB/objeto, error de validación con path completo `address.city`.
+- **Última actualización:** 2026-11-17
+- **Estado:** implementado y verificado (groups estructurales y presentacionales, persistencia, paths/validación, UI, access y hooks).
 
 ## Fase 1 — Tipos y config (con common Fase 1)
 
@@ -27,3 +27,11 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `GET /api/posts` devuelve `address` como objeto
 - [x] Guardar con `address.city` requerido vacío devuelve error con path
 - [x] Render anidado correcto con collapsible
+
+## Fase 5 — Group presentacional (sin `name`)
+
+- [x] Tipo y config permiten omitir `name`; label es opcional y `fields` sigue requerido.
+- [x] Esquema/casting/validación aplanan fields al padre; dentro de un group estructural, quedan como hermanos de sus otros fields.
+- [x] Draft, serialización, errores, hooks y field access conservan el contenedor/path correctos sin crear una clave vacía o `undefined`.
+- [x] `GroupEditor` se reutiliza para ambos modos y `FieldRenderer` conserva wrapper y clases.
+- [x] Tests de config, casting, round-trip, validación, access y hooks en `test/fields/oleada-group-check.int.spec.ts` y `test/core/unit/field-hooks.unit.spec.ts`.

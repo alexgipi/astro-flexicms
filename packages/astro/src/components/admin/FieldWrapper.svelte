@@ -86,11 +86,13 @@
 	}
 
 	.field-label {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		font-size: 13px;
-		line-height: 20px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 13px;
+        line-height: 20px;
+        font-weight: 400;
+        padding-bottom: 5px;
 	}
 
 	.fw-required {
@@ -104,8 +106,9 @@
 	}
 
 	.fw-description {
-		font-size: 0.8rem;
-		color: var(--admin-fg-muted);
+        font-size: 13px;
+        color: #9a9a9a;
+        line-height: 20px;
 	}
 
 	.fw-error {

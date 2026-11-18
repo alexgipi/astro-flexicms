@@ -8,6 +8,7 @@ import type {
 } from '../flexi/types';
 import { resolveAccess } from './resolve-access';
 import { resolveBlocks } from '../flexi/blocks';
+import { flattenContainerFields } from '../layout';
 
 type FieldOwner = Collection | Global;
 
@@ -161,6 +162,16 @@ async function collectDeniedPaths(args: CollectArgs): Promise<void> {
 			}
 			continue;
 		}
+		if (field.type === 'group' && !(field as { name?: string }).name) {
+			if (await fieldDenied({ field, operation, req, siblingData, data, doc, id })) {
+				for (const child of flattenContainerFields(childrenOf(field))) {
+					out.add(joinPath(path, child.name));
+				}
+			} else {
+				await collectDeniedPaths({ ...args, fields: childrenOf(field), siblingData, path });
+			}
+			continue;
+		}
 
 		const name = (field as { name?: string }).name ?? '';
 		const fieldPath = joinPath(path, name);
@@ -295,6 +306,17 @@ async function pruneContainer(args: PruneArgs, ctx: PruneCtx): Promise<boolean> 
 					copy()[tabName] = tabCtx.copy;
 					changed = true;
 				}
+			}
+			continue;
+		}
+		if (field.type === 'group' && !(field as { name?: string }).name) {
+			if (await fieldDenied({ field, operation, req, siblingData: container, data, doc, id })) {
+				for (const child of flattenContainerFields(childrenOf(field))) {
+					delete copy()[child.name];
+				}
+				changed = true;
+			} else if (await pruneContainer({ ...args, fields: childrenOf(field) }, ctx)) {
+				changed = true;
 			}
 			continue;
 		}

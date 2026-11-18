@@ -122,7 +122,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/rich-text](fields/rich-text/) | ⚠️ Editor Tiptap + persistencia JSONB + formato ProseMirror | Validación/`required`, MongoDB, `editor.features`, render fuera del Admin, integración con `blocks` | `pnpm test:richtext` |
 | [fields/array](fields/array/) | ✅ Fases 1–5; arrays vacíos JSONB preservan `[]` | — | `pnpm test:oleada`, `pnpm test:versions:adapter` (PostgreSQL) |
 | [fields/blocks](fields/blocks/) | ⚠️ Núcleo + `blockReferences`/`filterOptions`; `[]` persiste como array JSONB y `{}` legado se normaliza | Fase 6 (nodo `block` embebido en `richText`), validación manual de la UI | `pnpm test:versions:drafts`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:oleada` |
-| [fields/group](fields/group/) | ✅ | — | `pnpm test:oleada` |
+| [fields/group](fields/group/) | ✅ Groups estructurales (`name`) y presentacionales (sin `name`), también dentro de objetos estructurales | — | `pnpm test:oleada`, `pnpm --filter flexicms-test-suite exec vitest run core/unit/field-hooks.unit.spec.ts`, typecheck core/astro |
 | [fields/tabs](fields/tabs/) | ⚠️ Núcleo implementado | UI fina de pestañas | `pnpm test:oleada` |
 | [fields/row](fields/row/) | ✅ Transparente a datos | Suma exacta de `width` = 100% (UI fina) | `pnpm test:oleada` |
 | [fields/collapsible](fields/collapsible/) | ✅ Transparente a datos | — | `pnpm test:oleada` |

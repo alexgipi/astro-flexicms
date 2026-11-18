@@ -804,13 +804,14 @@ export function validateFieldConfig(
 		}
 	}
 	if (field.type === 'group') {
-		const groupField = field as CollectionField & { fields?: CollectionField[] };
+		const groupField = field as CollectionField & { fields?: CollectionField[]; name?: string; label?: unknown };
 		if (!Array.isArray(groupField.fields) || groupField.fields.length === 0) {
-			errors.push(`${owner}.${field.name}: type 'group' requiere 'fields' (array no vacío)`);
+			errors.push(`${owner}.${groupField.name ?? 'group'}: type 'group' requiere 'fields' (array no vacío)`);
 		} else {
+			const childOwner = groupField.name ? `${owner}.${groupField.name}` : owner;
 			for (const groupNested of groupField.fields) {
 				validateFieldConfig(
-					`${owner}.${field.name}`,
+					childOwner,
 					groupNested,
 					errors,
 					groupField.fields,
@@ -1148,7 +1149,7 @@ function validateJoinTargets(collection: Collection, config: FlexiCmsConfig, err
 function pathCrossesRepeatedContainer(fields: readonly CollectionField[], path: string[]): boolean {
 	const [head, ...rest] = path;
 	if (!head) return false;
-	const field = fields.find((candidate) => 'name' in candidate && candidate.name === head);
+	const field = flattenContainerFields(fields).find((candidate) => candidate.name === head);
 	if (!field || rest.length === 0) return false;
 	if (field.type === 'array' || field.type === 'blocks') return true;
 	if (field.type === 'group' || field.type === 'row' || field.type === 'collapsible') {

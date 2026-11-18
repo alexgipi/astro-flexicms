@@ -196,6 +196,11 @@ export const fixturePosts: Collection = {
 				{ name: 'street', type: 'text', label: 'Calle' },
 				{ name: 'city', type: 'text', label: 'Ciudad', required: true },
 				{ name: 'zip', type: 'text', label: 'CP' },
+				{
+					type: 'group',
+					label: 'Otros datos de dirección',
+					fields: [{ name: 'nested_field', type: 'text', label: 'Nested field', required: true }],
+				},
 			],
 		},
 		{

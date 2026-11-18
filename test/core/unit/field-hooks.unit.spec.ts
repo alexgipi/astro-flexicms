@@ -2,6 +2,50 @@ import { it, expect } from 'vitest';
 import type { Collection, CollectionField, FieldHookArgs, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { runFieldHooks } from '@flexicms/core/hooks/fields';
 
+it('recorre los fields de un group sin name en el contenedor y path del padre', async () => {
+	const observed: { path?: string; siblingData?: Record<string, unknown> } = {};
+	const fields: CollectionField[] = [
+		{
+			name: 'address',
+			type: 'group',
+			fields: [
+				{
+					type: 'group',
+					label: 'Datos adicionales',
+					fields: [
+						{
+							name: 'nested_field',
+							type: 'text',
+							hooks: {
+								beforeChange: [({ path, siblingData, value }: FieldHookArgs) => {
+									observed.path = path;
+									observed.siblingData = siblingData;
+									return String(value).toUpperCase();
+								}],
+							},
+						},
+					],
+				},
+			],
+		},
+	];
+	const owner = col(fields);
+	const data = { address: { nested_field: 'portal' } };
+
+	await runFieldHooks('beforeChange', {
+		fields,
+		data,
+		config: fakeConfig,
+		context: {},
+		operation: 'create',
+		collection: owner,
+	});
+
+	expect(data.address.nested_field).toBe('PORTAL');
+	expect(observed.path).toBe('address.nested_field');
+	expect(observed.siblingData).toBe(data.address);
+});
+
 
 /** Aserción con nombre: el fallo lo reporta Vitest, no un contador propio. */
 function ok(name: string, condition: boolean, detail = ''): void {

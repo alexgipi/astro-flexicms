@@ -125,7 +125,11 @@
     );
 
     const required = $derived(
-        Boolean(field.required && !(field.autogenName && autogenActive)),
+        Boolean(
+            !(field.type === "group" && !field.name) &&
+                field.required &&
+                !(field.autogenName && autogenActive),
+        ),
     );
 
     const validationArgs = $derived<CollectErrorsArgs>({
@@ -188,7 +192,7 @@
         base: string,
     ) {
         for (const m of metaFields) {
-            if (m.type === "row" || m.type === "collapsible") {
+            if (m.type === "row" || m.type === "collapsible" || (m.type === "group" && !m.name)) {
                 validateChildren(m.fields ?? [], holder, base);
                 continue;
             }
@@ -277,6 +281,22 @@
             />
         {:else if field.type === "collapsible"}
             <CollapsibleField
+                {field}
+                basePath={containerBase}
+                {sibling}
+                {data}
+                {mode}
+                {id}
+                {disabled}
+                {errors}
+                {oninput}
+                {autogenActive}
+                {onAutogenToggle}
+                {onSourceSlug}
+                {liveValidate}
+            />
+        {:else if field.type === "group"}
+            <GroupEditor
                 {field}
                 basePath={containerBase}
                 {sibling}
@@ -464,8 +484,11 @@
                             {id}
                             {disabled}
                             {errors}
+                            sibling={sibling}
+                            basePath={containerBase}
                             oninput={(p, v) => {
                                 oninput(p, v);
+                                if (!field.name) return;
                                 errors[p] = liveValidate
                                     ? (liveValidate(p, field, v) ?? "")
                                     : (validateFieldMeta(
@@ -804,8 +827,7 @@
 
 <style>
     .fr {
-        display: grid;
-        gap: var(--admin-space-1);
+        position: relative;
         margin-bottom: 20px;
 
         &:last-of-type {
@@ -834,14 +856,32 @@
         margin-right: calc(var(--gutter-h) * -1);
         border-bottom: 1px solid #ebebeb;
         border-top: 1px solid #ebebeb;
+    }
+
+
+    .field-type--group--top-level {
         padding: 40px var(--gutter-h);
     }
 
-    .field-type--group--top-level {
-
-    }
-
     .field-type--group--within-group {
-
+        border-top: 0;
+        border-bottom: 0;
+        margin-left: 0;
+        margin-right: 0;
+        border-left: 1px solid #ebebeb;
+        padding: 0 0 0 1.53846rem;
     }
+
+    :global {
+        .field-type--group + .field-type--group {
+            border-top: 0;
+            padding-top: 0;
+        }
+
+        .render-fields:not(.render-fields--margins-small) > .field-type--group, .render-fields:not(.render-fields--margins-small) > .field-type--blocks, .render-fields:not(.render-fields--margins-small) > .field-type--array, .render-fields:not(.render-fields--margins-small) > .field-type--collapsible, .render-fields:not(.render-fields--margins-small) > .field-type--rich-text {
+            margin-top: 40px;
+            margin-bottom: 40px;
+        }
+    }
+
 </style>

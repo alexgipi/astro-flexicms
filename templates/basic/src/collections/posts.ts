@@ -311,7 +311,15 @@ const posts: Collection = {
       maxDepth: 2,
     },
     {
-      name: "address",
+      type: "group",
+      label: "SEO",
+      fields: [
+        { name: "seo_title", type: "text", label: "SEO Title" },
+        { name: "seo_description", type: "textarea", label: "SEO Description" },
+      ],
+    },
+    {
+      // name: "address",
       type: "group",
       label: "Dirección",
       fields: [
@@ -320,13 +328,70 @@ const posts: Collection = {
         { name: "zip", type: "text", label: "CP" },
         {
           type: "group",
-          name: "nested_group",
           label: "Grupo anidado",
           fields: [
             { name: "nested_field", type: "text", label: "Nested field" },
           ]
         }
       ],
+    },
+    {
+      type: "tabs",
+      tabs: [
+        {
+          label: "Tab 1",
+          fields: [
+            {
+              name: "tab1Field",
+              type: "text",
+              admin: {
+                description: "This is a field inside Tab 1.",
+              }
+            }
+          ]
+        },
+        {
+          label: "Tab 2",
+          fields: [
+            {
+              name: "tab2Field",
+              type: "text",
+              admin: {
+                description: "This is a field inside Tab 2.",
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      type: "tabs",
+      tabs: [
+        {
+          label: "Tab A",
+          fields: [
+            {
+              name: "tabAField",
+              type: "text",
+              admin: {
+                description: "This is a field inside Tab A.",
+              }
+            }
+          ]
+        },
+        {
+          label: "Tab B",
+          fields: [
+            {
+              name: "tabBField",
+              type: "text",
+              admin: {
+                description: "This is a field inside Tab B.",
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       name: "location",

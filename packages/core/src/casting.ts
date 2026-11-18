@@ -136,7 +136,7 @@ export function emptyValue(field: CollectionField): unknown {
 		case 'richText':
 			return null;
 		case 'group':
-			return {};
+			return (field as { name?: string }).name ? {} : undefined;
 		case 'row':
 		case 'collapsible':
 		case 'tabs':
@@ -195,14 +195,19 @@ export function normalizeArrayFieldValues(
 				}
 			}
 		} else if (field.type === 'group') {
-			const value = data[field.name];
-			if (value && typeof value === 'object' && !Array.isArray(value)) {
-				normalizeArrayFieldValues(
-					(field as CollectionField & { fields?: CollectionField[] }).fields ?? [],
-					value as Record<string, unknown>,
-					config,
-					initializeMissing,
-				);
+			const groupField = field as CollectionField & { fields?: CollectionField[]; name?: string };
+			if (!groupField.name) {
+				normalizeArrayFieldValues(groupField.fields ?? [], data, config, initializeMissing);
+			} else {
+				const value = data[field.name];
+				if (value && typeof value === 'object' && !Array.isArray(value)) {
+					normalizeArrayFieldValues(
+						groupField.fields ?? [],
+						value as Record<string, unknown>,
+						config,
+						initializeMissing,
+					);
+				}
 			}
 		}
 	}
@@ -221,10 +226,13 @@ function castField(field: CollectionField, value: FieldValue): unknown {
 			)
 			.map((item) => castRow(field, item));
 	}
-	if (field.type === 'group') {
+	if (field.type === 'group' && (field as { name?: string }).name) {
 		if (value === null || value === undefined) return null;
 		if (typeof value !== 'object' || Array.isArray(value)) return value;
 		return castGroup(field, value as Record<string, unknown>);
+	}
+	if (field.type === 'group') {
+		return undefined;
 	}
 	if (field.type === 'upload') return castUploadValue(field, value);
 	if (field.type === 'relationship') return castRelationshipValue(field, value);

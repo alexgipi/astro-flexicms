@@ -254,8 +254,8 @@
 						{#if isFieldRenderable(nested, mode)}
 							<FieldRenderer
 								field={nested}
-								path={`${path}.${i}.${nested.name}`}
-								value={row[nested.name]}
+								path={`${path}.${i}${nested.name ? `.${nested.name}` : ''}`}
+								value={nested.name ? row[nested.name] : undefined}
 								data={data}
 								sibling={row}
 								errors={errors}
@@ -265,7 +265,7 @@
 								oninput={(nestedPath, nestedValue) => {
 									const fieldName = nestedPath.split('.').pop() ?? nested.name;
 									handleRowInput(i, fieldName, nestedValue);
-									onvalidate(nestedPath, nested, nestedValue, row);
+									if (nested.name) onvalidate(nestedPath, nested, nestedValue, row);
 								}}
 							/>
 						{/if}

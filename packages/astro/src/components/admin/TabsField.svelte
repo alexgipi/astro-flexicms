@@ -73,16 +73,47 @@
 
 	const childPath = (tab: FormTabsMeta, nested: FormFieldMeta): string => {
 		const base = tabBasePath(tab);
-		return base ? `${base}.${nested.name}` : nested.name;
+		return nested.name ? (base ? `${base}.${nested.name}` : nested.name) : base;
 	};
 
-	function namedInput(tab: FormTabsMeta, nested: FormFieldMeta, value: unknown) {
+	function setNestedValue(
+		target: unknown,
+		segments: string[],
+		nextValue: unknown,
+	): unknown {
+		if (segments.length === 0) return nextValue;
+		const [head, ...tail] = segments;
+		const copy: Record<string, unknown> | unknown[] = Array.isArray(target)
+			? [...target]
+			: target && typeof target === 'object'
+				? { ...(target as Record<string, unknown>) }
+				: {};
+		if (tail.length === 0) {
+			(copy as Record<string, unknown>)[head] = nextValue;
+			return copy;
+		}
+		const existing = (copy as Record<string, unknown>)[head];
+		const child = existing && typeof existing === 'object'
+			? existing
+			: {};
+		(copy as Record<string, unknown>)[head] = setNestedValue(child, tail, nextValue);
+		return copy;
+	}
+
+	function namedInput(tab: FormTabsMeta, path: string, value: unknown) {
+		if (!tabIsNamed(tab)) {
+			oninput(path, value);
+			return;
+		}
 		const current: Record<string, unknown> = {};
 		const existing = sibling[tab.name as string];
 		if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
 			Object.assign(current, existing as Record<string, unknown>);
 		}
-		oninput(tabBasePath(tab), { ...current, [nested.name]: value });
+		const base = tabBasePath(tab);
+		const prefix = base ? `${base}.` : '';
+		const relativePath = path.startsWith(prefix) ? path.slice(prefix.length) : path;
+		oninput(base, setNestedValue(current, relativePath.split('.').filter(Boolean), value) as Record<string, unknown>);
 	}
 </script>
 
@@ -109,15 +140,15 @@
 					{#if isFieldRenderable(nested, mode)}
 						<FieldRenderer
 							field={nested}
-							path={tabIsNamed(tab) ? childPath(tab, nested) : (basePath ? `${basePath}.${nested.name || ''}` : (nested.name || ''))}
-							value={tabIsNamed(tab) ? tabSibling(tab)[nested.name] : sibling[nested.name || '']}
+							path={tabIsNamed(tab) ? childPath(tab, nested) : (nested.name ? (basePath ? `${basePath}.${nested.name}` : nested.name) : basePath)}
+							value={nested.name ? (tabIsNamed(tab) ? tabSibling(tab)[nested.name] : sibling[nested.name]) : undefined}
 							{data}
 							sibling={tabSibling(tab)}
 							{errors}
 							{mode}
 							{id}
 							disabled={isFieldDisabled(nested, mode, disabled)}
-							oninput={tabIsNamed(tab) ? (p, v) => namedInput(tab, nested, v) : oninput}
+							oninput={tabIsNamed(tab) ? (p, v) => namedInput(tab, p, v) : oninput}
 							autogenActive={autogenActive}
 							{onAutogenToggle}
 							{onSourceSlug}
@@ -135,41 +166,60 @@
     	margin-top: 40px;
         margin-left: calc(var(--gutter-h) * -1);
         margin-right: calc(var(--gutter-h) * -1);
-        margin-bottom: 40px;
+        margin-bottom: 20px;
 	}
 
 	.tf-bar {
     	display: flex;
-        gap: 16px;
+        gap: 20px;
         border-bottom: 1px solid var(--admin-border);
         padding-inline: var(--gutter-h);
         margin-bottom: 20px;
 	}
 
 	.tf-tab {
-        padding: var(--admin-space-2) 0;
+        padding: 0 0 20px;
         border: none;
-        border-bottom: 2px solid transparent;
         background: transparent;
         color: #2f2f2f;
-        font-size: 0.95rem;
+        font-size: 16px;
+        line-height: 20px;
         font-weight: 500;
         cursor: pointer;
         opacity: 0.5;
+        position: relative;
+
+        &::after {
+            content: "";
+            background: #2f2f2f;
+            opacity: 0;
+            height: 1px;
+            position: absolute;
+            bottom: -1px;
+            left: 0px;
+            right: 0px;
+        }
 
         &:hover:not(.tf-tab-active) {
             opacity: 0.75;
+
+            &::after {
+                opacity: 0.2;
+            }
 	    }
 	}
 
 	.tf-tab-active {
-        border-bottom-color: currentColor;
         opacity: 1;
+
+        &::after {
+            height: 2px;
+            opacity: 1 !important;
+        }
 	}
 
 	.tf-panels {
-        padding: 0 var(--gutter-h) 40px;
-        border-bottom: 1px solid var(--admin-border);
+        padding: 0 var(--gutter-h);
 	}
 
 	.tf-panel {
