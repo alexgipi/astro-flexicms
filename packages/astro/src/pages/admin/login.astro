@@ -21,7 +21,7 @@ const redirect =
 
 <AuthLayout titleKey="auth.logInTitle">
 	{adminCollection ? (
-		<LoginForm client:load collection={adminCollection.slug} redirect={redirect} i18n={adminI18nClientConfig} />
+		<LoginForm client:load collection={adminCollection.slug} redirect={redirect} i18n={adminI18nClientConfig} graphicsLogo={flexicmsConfig.admin?.components?.graphics?.Logo} beforeLogin={flexicmsConfig.admin?.components?.beforeLogin} afterLogin={flexicmsConfig.admin?.components?.afterLogin} />
 	) : (
 		<p class="admin-auth-note" {...getAdminI18nTextAttributes("admin.authCollectionMissing")}>
 			{t("admin.authCollectionMissing")}

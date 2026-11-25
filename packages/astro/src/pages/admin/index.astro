@@ -1,25 +1,47 @@
 ---
-import AdminLayout from '../../layouts/AdminLayout.astro';
-import Dashboard from '../../components/admin/Dashboard.svelte';
-import { getAdminI18nClientConfig, LANGUAGE_KEY } from '../../i18n';
-import flexicmsConfig from '@flexicms/config';
-import { accessibleCollections } from '../../lib/admin-collections';
-import { visibleGlobals } from '../../lib/admin-navigation';
-const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
-const accessible = await accessibleCollections(flexicmsConfig, Astro.locals.user ?? null, Astro.locals);
-const visible = visibleGlobals(flexicmsConfig, Astro.locals.user ?? null, Astro.locals);
-const dashboardCollections = accessible.filter((collection) => collection.admin?.group !== false);
-const dashboardGlobals = visible.filter((global) => global.admin?.group !== false);
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import Dashboard from "../../components/admin/Dashboard.svelte";
+import { getAdminI18nClientConfig, LANGUAGE_KEY } from "../../i18n";
+import flexicmsConfig from "@flexicms/config";
+import { accessibleCollections } from "../../lib/admin-collections";
+import { visibleGlobals } from "../../lib/admin-navigation";
+const adminI18nClientConfig = getAdminI18nClientConfig(
+    Astro.cookies.get(LANGUAGE_KEY)?.value,
+    flexicmsConfig,
+    Astro.locals,
+);
+const accessible = await accessibleCollections(
+    flexicmsConfig,
+    Astro.locals.user ?? null,
+    Astro.locals,
+);
+const visible = visibleGlobals(
+    flexicmsConfig,
+    Astro.locals.user ?? null,
+    Astro.locals,
+);
+const dashboardCollections = accessible.filter(
+    (collection) => collection.admin?.group !== false,
+);
+const dashboardGlobals = visible.filter(
+    (global) => global.admin?.group !== false,
+);
+const dashboardBefore = flexicmsConfig.admin?.components?.beforeDashboard;
+const dashboardAfter = flexicmsConfig.admin?.components?.afterDashboard;
 ---
 
 <AdminLayout
-	titleKey="navigation.dashboard"
-	breadcrumbs={[{ label: "Dashboard", translationKey: "navigation.dashboard" }]}
+    titleKey="navigation.dashboard"
+    breadcrumbs={[
+        { label: "Dashboard", translationKey: "navigation.dashboard" },
+    ]}
 >
-	<Dashboard
-		client:load
-		collections={dashboardCollections}
-		globals={dashboardGlobals}
-		i18n={adminI18nClientConfig}
-	/>
+    <Dashboard
+        client:load
+        collections={dashboardCollections}
+        globals={dashboardGlobals}
+        i18n={adminI18nClientConfig}
+        beforeDashboard={dashboardBefore}
+        afterDashboard={dashboardAfter}
+    />
 </AdminLayout>

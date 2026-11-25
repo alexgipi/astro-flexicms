@@ -13,12 +13,16 @@ import type { TranslationKey } from "@flexicms/translations";
 import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
 import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
 import flexicmsConfig from "@flexicms/config";
-import Sidebar from "../components/admin/Sidebar.svelte";
+import Sidebar from "../components/admin/Sidebar/Sidebar.svelte";
+import SideBarToggle from "../components/admin/Sidebar/SideBarToggle.svelte";
+import HeaderActionsWrapper from "../components/admin/HeaderActionsWrapper.svelte";
+import CustomHeaderWrapper from "../components/admin/CustomHeaderWrapper.svelte";
 import { type Collection } from "@flexicms/core/collections";
 import { accessibleCollections } from "../lib/admin-collections";
 import { visibleGlobals } from "../lib/admin-navigation";
-import { SIDEBAR_KEY } from "@flexicms/core/preferences";
+import { SIDEBAR_KEY, NAV_OPEN_KEY } from "@flexicms/core/preferences";
 import "../styles/admin.css";
+import GraphicsIcon from "../components/graphics/GraphicsIcon.svelte";
 
 interface Props {
     title?: string;
@@ -52,7 +56,11 @@ const {
 } = Astro.props;
 
 const currentUser = Astro.locals.user ?? null;
-const collections = await accessibleCollections(flexicmsConfig, currentUser, Astro.locals);
+const collections = await accessibleCollections(
+    flexicmsConfig,
+    currentUser,
+    Astro.locals,
+);
 const globals = visibleGlobals(flexicmsConfig, currentUser, Astro.locals);
 
 const sidebarRaw = Astro.cookies.get(SIDEBAR_KEY)?.value;
@@ -80,14 +88,32 @@ const initialCollectionsOpen =
         : true;
 const initialGlobalsOpen =
     typeof sidebarPrefs.globals === "boolean" ? sidebarPrefs.globals : true;
-const savedGroupPreferences = sidebarPrefs.groups && typeof sidebarPrefs.groups === "object" && !Array.isArray(sidebarPrefs.groups)
-    ? sidebarPrefs.groups
-    : {};
+const savedGroupPreferences =
+    sidebarPrefs.groups &&
+    typeof sidebarPrefs.groups === "object" &&
+    !Array.isArray(sidebarPrefs.groups)
+        ? sidebarPrefs.groups
+        : {};
 const initialGroupOpen = Object.fromEntries(
-    Object.entries(savedGroupPreferences).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"),
+    Object.entries(savedGroupPreferences).filter(
+        (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+    ),
 );
-const initialNavOpen =
-    typeof sidebarPrefs.navOpen === "boolean" ? sidebarPrefs.navOpen : true;
+const navOpenRaw = Astro.cookies.get(NAV_OPEN_KEY)?.value;
+let initialNavOpen: boolean;
+if (navOpenRaw !== undefined) {
+    try {
+        initialNavOpen = JSON.parse(navOpenRaw) === true;
+    } catch {
+        initialNavOpen =
+            typeof sidebarPrefs.navOpen === "boolean"
+                ? sidebarPrefs.navOpen
+                : true;
+    }
+} else {
+    initialNavOpen =
+        typeof sidebarPrefs.navOpen === "boolean" ? sidebarPrefs.navOpen : true;
+}
 
 const { language: adminLanguage, t } = getAdminI18nPageContext(
     Astro.cookies.get(LANGUAGE_KEY)?.value,
@@ -122,7 +148,6 @@ const visibleTitle = titleKey
 const pageTitle = visibleTitle
     ? `${visibleTitle} · ${flexicmsConfig.name}`
     : flexicmsConfig.name;
-
 ---
 
 <!doctype html>
@@ -156,11 +181,24 @@ const pageTitle = visibleTitle
         >{pageTitle}</title>
     </head>
     <body class="admin-page">
+        <CustomHeaderWrapper
+            client:load
+            header={flexicmsConfig.admin?.components?.header}
+        />
+
+        <SideBarToggle
+            client:load
+            i18n={adminI18nClientConfig}
+            navOpen={initialNavOpen}
+        />
+
         <div
-            class="admin-shell"
+            class={`admin-shell template-default ${initialNavOpen ? "template-default--nav-open" : ""}`}
             style={`--admin-sidebar-current-width: ${initialNavOpen ? "var(--admin-sidebar-width)" : "0px"}`}
         >
-            <div class="admin-shell-sidebar">
+            <div
+                class={`admin-shell-sidebar sidebar-nav  ${initialNavOpen ? "sidebar-nav--open" : ""}`}
+            >
                 <Sidebar
                     client:load
                     collections={collections}
@@ -171,6 +209,19 @@ const pageTitle = visibleTitle
                     initialNavOpen={initialNavOpen}
                     i18n={adminI18nClientConfig}
                     showLogout={Boolean(currentUser)}
+                    beforeNavLinks={
+                        flexicmsConfig.admin?.components?.beforeNavLinks
+                    }
+                    afterNavLinks={
+                        flexicmsConfig.admin?.components?.afterNavLinks
+                    }
+                    logoutButton={
+                        flexicmsConfig.admin?.components?.logout?.Button
+                    }
+                    nav={flexicmsConfig.admin?.components?.Nav}
+                    settingsMenu={
+                        flexicmsConfig.admin?.components?.settingsMenu
+                    }
                 />
             </div>
 
@@ -184,7 +235,14 @@ const pageTitle = visibleTitle
                         })}
                     >
                         <a class="admin-header-brand" href="/admin">
-                            {flexicmsConfig.name}
+                            <span title={t("navigation.dashboard")}>
+                                <GraphicsIcon
+                                    graphicsIcon={
+                                        flexicmsConfig.admin?.components
+                                            ?.graphics?.Icon
+                                    }
+                                />
+                            </span>
                         </a>
                         <span class="admin-breadcrumb-sep" aria-hidden="true">
                             /
@@ -222,7 +280,6 @@ const pageTitle = visibleTitle
                                 <>
                                     {crumb.href && !isLast ? (
                                         <a
-                                            class="admin-breadcrumb-link"
                                             href={crumb.href}
                                             {...textAttributes}
                                             {...configuredLabelAttributes}
@@ -253,6 +310,10 @@ const pageTitle = visibleTitle
                             );
                         })}
                     </nav>
+                    <HeaderActionsWrapper
+                        client:load
+                        actions={flexicmsConfig.admin?.components?.actions}
+                    />
                     {currentUser && (
                         <div class="admin-header-user">
                             <a
@@ -293,26 +354,33 @@ const pageTitle = visibleTitle
     .admin-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: var(--admin-space-2);
         height: 56px;
         background: var(--admin-bg);
     }
 
     .admin-header-brand {
-        font-weight: 700;
-        font-size: 1.05rem;
-        color: var(--admin-fg);
-        text-decoration: none;
-        flex: 0 0 auto;
+        width: 18px;
+        height: 18px;
+
+        * {
+            display: block;
+        }
+
+        span {
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 160px;
+            overflow: hidden;
+        }
     }
 
     .admin-breadcrumb {
         display: flex;
         align-items: center;
-        gap: var(--admin-space-2);
+        gap: calc(var(--base) / 2);
+        flex: 1 1 auto;
         min-width: 0;
-        font-size: 0.875rem;
+        font-size: 1rem;
         white-space: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
@@ -322,26 +390,19 @@ const pageTitle = visibleTitle
         display: none;
     }
 
-    .admin-breadcrumb-sep {
-        color: var(--admin-fg-muted);
-        opacity: 0.6;
-        flex: 0 0 auto;
-    }
-
-    .admin-breadcrumb-link {
-        color: var(--admin-fg-muted);
+    .admin-breadcrumb a {
+        border: 0;
+        align-items: center;
+        font-weight: 600;
         text-decoration: none;
-        flex: 0 0 auto;
-    }
+        display: flex;
 
-    .admin-breadcrumb-link:hover {
-        color: var(--admin-fg);
-        text-decoration: underline;
+        &:hover {
+            text-decoration: underline;
+        }
     }
 
     .admin-breadcrumb-current {
-        color: var(--admin-fg);
-        font-weight: 500;
         max-width: 24ch;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -352,11 +413,16 @@ const pageTitle = visibleTitle
         display: flex;
         align-items: center;
         gap: var(--admin-space-2);
-        margin-left: auto;
     }
 
     .admin-header-user__account {
         display: flex;
+    }
+
+    .header__actions {
+        display: flex;
+        align-items: center;
+        gap: var(--admin-space-2);
     }
 
     .admin-shell {

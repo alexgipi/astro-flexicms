@@ -4,6 +4,7 @@
 	import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
 	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import { buildGroupedAdminNavigation } from '../../lib/admin-navigation-model';
+	import { importMap } from '@flexicms/import-map';
 	type CollectionItem = {
 		slug: string;
 		labels?: CollectionLabels;
@@ -15,10 +16,14 @@
 		collections = [],
 		globals = [],
 		i18n,
+		beforeDashboard = undefined,
+		afterDashboard = undefined,
 	}: {
 		collections: CollectionItem[];
 		globals: GlobalItem[];
 		i18n: AdminI18nClientConfig;
+		beforeDashboard?: string | string[];
+		afterDashboard?: string | string[];
 	} = $props();
 	const translation = provideTranslation(i18n);
 	const { t } = translation;
@@ -30,84 +35,102 @@
 	));
 	const defaultCollections = $derived(collections.filter((collection) => collection.admin?.group === undefined));
 	const defaultGlobals = $derived(globals.filter((global) => global.admin?.group === undefined));
+
+	const beforeComponents = $derived(
+		Array.isArray(beforeDashboard) ? beforeDashboard : beforeDashboard ? [beforeDashboard] : [],
+	);
+	const afterComponents = $derived(
+		Array.isArray(afterDashboard) ? afterDashboard : afterDashboard ? [afterDashboard] : [],
+	);
 </script>
 
 <div class="admin-home gutter--left gutter--right">
-	<h1 class="admin-home-title">{t('navigation.dashboard')}</h1>
 
-	{#if defaultCollections.length > 0}
-		<h2 class="admin-home-subtitle">{t('navigation.collections')}</h2>
-		<div class="admin-cards">
-			{#each defaultCollections as col (col.slug)}
-				<a class="admin-card" href={`/admin/c/${col.slug}`}>
-					<span class="admin-card-label">{resolveCollectionLabels(col.slug, col.labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural}</span>
-					<span class="admin-card-add" aria-hidden="true">+</span>
-				</a>
-			{/each}
-		</div>
-	{/if}
+	{#each beforeComponents as ref (ref)}
+		<svelte:component this={(importMap as Record<string, any>)[ref]} />
+	{/each}
 
-	{#if defaultGlobals.length > 0}
-		<h2 class="admin-home-subtitle">{t('navigation.globals')}</h2>
-		<div class="admin-cards">
-			{#each defaultGlobals as g (g.slug)}
-				<a class="admin-card" href={`/admin/g/${g.slug}`}>
-					<span class="admin-card-label">{g.label}</span>
-					<span class="admin-card-add" aria-hidden="true">+</span>
-				</a>
-			{/each}
-		</div>
-	{/if}
+	<div class="dashboard-widgets">
+	    <div class="widget">
+			<div class="widget-wrapper">
+			    <div aria-hidden="false" class="widget-content">
+					<div class="collections">
+					    <div class="collections__wrap">
+                        	{#if defaultCollections.length > 0}
+                                <div class="collections__group">
+                            		<h2 class="collections__label">{t('navigation.collections')}</h2>
+                            		<div class="collections__card-list admin-cards">
+                            			{#each defaultCollections as col (col.slug)}
+                            				<a class="admin-card" href={`/admin/c/${col.slug}`}>
+                            					<span class="admin-card-label">{resolveCollectionLabels(col.slug, col.labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural}</span>
+                            					<span class="admin-card-add" aria-hidden="true">+</span>
+                            				</a>
+                            			{/each}
+                            		</div>
+                                </div>
+                        	{/if}
 
-	{#each groupedSections as section (section.label)}
-		<h2 class="admin-home-subtitle">{section.label}</h2>
-		<div class="admin-cards">
-			{#each section.entries as entry (`${entry.kind}:${entry.slug}`)}
-				<a class="admin-card" href={entry.href}>
-					<span class="admin-card-label">{entry.label}</span>
-					<span class="admin-card-add" aria-hidden="true">+</span>
-				</a>
-			{/each}
-		</div>
+                        	{#if defaultGlobals.length > 0}
+                                <div class="collections__group">
+                            		<h2 class="collections__label">{t('navigation.globals')}</h2>
+                            		<div class="collections__card-list admin-cards">
+                            			{#each defaultGlobals as g (g.slug)}
+                            				<a class="admin-card" href={`/admin/g/${g.slug}`}>
+                            					<span class="admin-card-label">{g.label}</span>
+                            					<span class="admin-card-add" aria-hidden="true">+</span>
+                            				</a>
+                            			{/each}
+                            		</div>
+                                </div>
+                        	{/if}
+
+                        	{#each groupedSections as section (section.label)}
+                                <div class="collections__group">
+                            		<h2 class="collections__label">{section.label}</h2>
+                            		<div class="collections__card-list admin-cards">
+                            			{#each section.entries as entry (`${entry.kind}:${entry.slug}`)}
+                            				<a class="admin-card" href={entry.href}>
+                            					<span class="admin-card-label">{entry.label}</span>
+                            					<span class="admin-card-add" aria-hidden="true">+</span>
+                            				</a>
+                            			{/each}
+                            		</div>
+                                </div>
+                        	{/each}
+						</div>
+					</div>
+			    </div>
+			</div>
+        </div>
+	</div>
+
+	{#each afterComponents as ref (ref)}
+		<svelte:component this={(importMap as Record<string, any>)[ref]} />
 	{/each}
 </div>
 
 <style>
 	.admin-home {
-		padding-block: var(--admin-space-4);
-	}
-
-	.admin-home-title {
-		margin: 0 0 var(--admin-space-2);
-		font-size: 1.5rem;
-	}
-
-	.admin-home-subtitle {
-		margin: var(--admin-space-4) 0 var(--admin-space-2);
-		color: var(--admin-fg-muted);
-		font-size: 0.85rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
+		padding-bottom: var(--admin-space-4);
 	}
 
 	.admin-cards {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		gap: var(--admin-space-3);
+		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		gap: 12px;
 	}
 
 	.admin-card {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-2);
-		padding: var(--admin-space-3);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-md);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		text-decoration: none;
-		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    	display: flex;
+        justify-content: space-between;
+        gap: var(--admin-space-2);
+        padding: 16px;
+        border: 1px solid var(--admin-border);
+        border-radius: 4px;
+        background: #f5f5f5;
+        text-decoration: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        min-height: 80px;
 	}
 
 	.admin-card:hover {
@@ -131,5 +154,36 @@
 		font-size: 1.1rem;
 		font-weight: 700;
 		line-height: 1;
+	}
+
+	.widget {
+        width: 100%;
+        padding: 6px;
+        opacity: 1;
+        position: relative;
+	}
+
+	.collections {
+        --gap: var(--base);
+        --cols: 5;
+        width: 100%;
+        display: flex;
+	}
+
+	.collections__wrap {
+        gap: var(--base);
+        flex-direction: column;
+        width: 100%;
+        display: flex;
+	}
+
+	.collections__group {
+        gap: var(--gap);
+        flex-direction: column;
+        display: flex;
+	}
+
+	.collections__label {
+        margin: 0;
 	}
 </style>
