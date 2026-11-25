@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, LANGUAGE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
 import { getAdminI18nConfig } from '../../../i18n';
 import flexicmsConfig from '@flexicms/config';
 
@@ -57,19 +57,31 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 	}
 
 	if (key === SIDEBAR_KEY) {
-		const record = value as { collections?: unknown; globals?: unknown; groups?: unknown; navOpen?: unknown } | null;
+		const record = value as { collections?: unknown; globals?: unknown; groups?: unknown } | null;
 		if (record === null || typeof record !== 'object') {
 			return jsonError('value debe ser un objeto con preferencias del sidebar', 400);
 		}
 		const collectionsOpen =
 			record.collections === true || record.collections === false ? record.collections : true;
 		const globalsOpen = record.globals === true || record.globals === false ? record.globals : true;
-		const navOpen = record.navOpen === true || record.navOpen === false ? record.navOpen : true;
 		const groups = typeof record.groups === 'object' && record.groups !== null && !Array.isArray(record.groups)
 			? Object.fromEntries(Object.entries(record.groups).filter((entry): entry is [string, boolean] =>
 				typeof entry[0] === 'string' && entry[1] === false))
 			: {};
-		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen, groups, navOpen }), {
+		cookies.set(SIDEBAR_KEY, JSON.stringify({ collections: collectionsOpen, globals: globalsOpen, groups }), {
+			path: '/',
+			maxAge: 60 * 60 * 24 * 365,
+		});
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	if (key === NAV_OPEN_KEY) {
+		if (value !== true && value !== false) {
+			return jsonError('value debe ser true o false', 400);
+		}
+		cookies.set(NAV_OPEN_KEY, JSON.stringify(value), {
 			path: '/',
 			maxAge: 60 * 60 * 24 * 365,
 		});

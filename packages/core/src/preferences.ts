@@ -2,6 +2,7 @@ import type { CollectionField } from './flexi/types';
 import { flattenContainerFields } from './layout';
 
 export const SIDEBAR_KEY = 'flexicms-admin-sidebar';
+export const NAV_OPEN_KEY = 'flexicms-admin-nav-open';
 export const LANGUAGE_KEY = 'flexicms-admin-language';
 export const ADMIN_THEME_KEY = 'flexicms-admin-theme';
 export const COLUMNS_KEY_PREFIX = 'flexicms-admin-columns-';
