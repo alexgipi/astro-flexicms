@@ -19,11 +19,12 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-72 specs en 19 áreas:
+74 specs en 20 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [configuration](configuration/) | 2 | ✅ Navegación Admin `group`/`hidden` y opciones del listado de colecciones implementadas. No implica cobertura completa de la configuración documentada |
+| [custom-components](custom-components/) | 2 | 📐 Propuestas; registro/import map primero, renderizado de root slots y providers por isla pendientes; `views` diferido |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
 | [admin](admin/) | 12 | ✅ 9 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
@@ -51,6 +52,13 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [admin-navigation](configuration/admin-navigation/) | ✅ Fases 1–4; `group`/`hidden` compartidos entre Collections y Globals, agrupación localizada y protección SSR | QA visual manual | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-navigation.unit.spec.ts astro/ssr/admin-navigation.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [collections/admin-list-options](configuration/collections/admin-list-options/) | ✅ R1–R3 implementados; descripción localizada y paginación configurable por colección | — | `pnpm test:admin-list-options`, `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
+
+### custom-components
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [root-components](custom-components/root-components/) | ✅ Completo: slots de inserción y reemplazo renderizados, incluido `settingsMenu` como popup floating-ui (`SettingsMenu.svelte`); verificado con typecheck, tests y build del template | `views` diferido a spec específica | `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `test/astro/ssr/admin-settings-menu.spec.ts`, `packages/core/src/import-map/discover.test.ts` |
+| [custom-providers](custom-components/custom-providers/) | 📐 Propuesta; providers Svelte con alcance por isla | Tipos/import map y composición de providers alrededor de cada isla Svelte (pendientes) | Tests de registro, composición, SSR/hidratación y aislamiento (pendientes) |
 
 ### access-control
 
