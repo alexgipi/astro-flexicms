@@ -29,6 +29,7 @@
   "dependencies": {
     "@flexicms/core": "workspace:*",
     "@flexicms/translations": "workspace:*",
+    "@floating-ui/dom": "^1.8.0",
     "astro": "^7.3.1"
   },
   "peerDependencies": {

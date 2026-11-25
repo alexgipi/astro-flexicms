@@ -23,7 +23,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 3 — Sidebar (R2)
 
-- [x] `src/components/admin/Sidebar.svelte` (island `client:load`)
+- [x] `src/components/admin/Sidebar/Sidebar.svelte` (island `client:load`)
 - [x] Secciones "Collections" y "Globals" colapsables independientemente (abiertas por defecto)
 - [x] Persistencia del estado de colapso en `localStorage` (clave `flexicms-admin-sidebar`)
 - [x] Item activo según `window.location.pathname`
