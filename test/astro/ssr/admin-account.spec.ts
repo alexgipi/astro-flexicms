@@ -21,7 +21,7 @@ it('renders the authenticated user profile and appends CMS preferences', () => {
 });
 
 it('moves the language selector out of the sidebar and shows theme radio options on account', () => {
-	const sidebar = read('../packages/astro/src/components/admin/Sidebar.svelte');
+	const sidebar = read('../packages/astro/src/components/admin/Sidebar/Sidebar.svelte');
 	const settings = read('../packages/astro/src/components/admin/AccountSettings.svelte');
 
 	assert.ok(!sidebar.includes('LanguageSelector'));

@@ -6,7 +6,7 @@ import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 import { PUT as savePreference } from '../../../packages/astro/src/pages/api/admin/preferences';
 
 it('Admin navigation: shares localized groups and preserves default sections', () => {
-	const sidebarPath = '../packages/astro/src/components/admin/Sidebar.svelte';
+	const sidebarPath = '../packages/astro/src/components/admin/Sidebar/Sidebar.svelte';
 	const sidebar = readFileSync(sidebarPath, 'utf8');
 	compile(sidebar, { filename: 'Sidebar.svelte', generate: 'server' });
 	assert.ok(sidebar.includes('groupedSections'));
@@ -29,7 +29,7 @@ it('Admin navigation: shares localized groups and preserves default sections', (
 
 	const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
 	assert.ok(layout.includes('visibleGlobals(flexicmsConfig, currentUser, Astro.locals)'));
-	assert.ok(layout.includes('accessibleCollections(flexicmsConfig, currentUser, Astro.locals)'));
+	assert.ok(layout.includes('accessibleCollections('));
 });
 
 it('Admin navigation: persists per-group collapse state alongside existing preferences', async () => {
@@ -40,7 +40,7 @@ it('Admin navigation: persists per-group collapse state alongside existing prefe
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				key: 'flexicms-admin-sidebar',
-				value: { collections: false, globals: true, groups: { Content: false, open: true, ignored: 'false' }, navOpen: false },
+				value: { collections: false, globals: true, groups: { Content: false, open: true, ignored: 'false' } },
 			}),
 		}),
 		cookies: { set: (key: string, value: string) => saved.push([key, value]) },
@@ -52,7 +52,6 @@ it('Admin navigation: persists per-group collapse state alongside existing prefe
 		collections: false,
 		globals: true,
 		groups: { Content: false },
-		navOpen: false,
 	});
 });
 

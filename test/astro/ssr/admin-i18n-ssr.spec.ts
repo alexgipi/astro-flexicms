@@ -121,7 +121,7 @@ it('renders translated SSR titles and marks owned markup and document language',
 	const authLayout = readFileSync('../packages/astro/src/layouts/AuthLayout.astro', 'utf8');
 	const dashboardPage = readFileSync('../packages/astro/src/pages/admin/index.astro', 'utf8');
 	const loginPage = readFileSync('../packages/astro/src/pages/admin/login.astro', 'utf8');
-	const sidebar = readFileSync('../packages/astro/src/components/admin/Sidebar.svelte', 'utf8');
+	const sidebar = readFileSync('../packages/astro/src/components/admin/Sidebar/Sidebar.svelte', 'utf8');
 	const accountSettings = readFileSync('../packages/astro/src/components/admin/AccountSettings.svelte', 'utf8');
 
 	assert.match(adminLayout, /<html\s+lang=\{adminLanguage\}\s+data-flexicms-i18n-lang/);
@@ -130,7 +130,7 @@ it('renders translated SSR titles and marks owned markup and document language',
 	assert.match(authLayout, /<html\s+lang=\{adminLanguage\}\s+data-flexicms-i18n-lang/);
 	assert.ok(authLayout.includes('titleKey?: TranslationKey'));
 	assert.ok(loginPage.includes('<AuthLayout titleKey="auth.logInTitle">'));
-	assert.ok(dashboardPage.includes('<Dashboard\n\t\tclient:load'));
+	assert.ok(dashboardPage.includes('<Dashboard\n        client:load'));
 	assert.ok(loginPage.includes('getAdminI18nTextAttributes("admin.authCollectionMissing")'));
 	const i18nRuntime = readFileSync('../packages/astro/src/i18n.ts', 'utf8');
 	assert.ok(i18nRuntime.includes("import { en } from '@flexicms/translations/languages/en'"));
@@ -146,5 +146,5 @@ it('renders translated SSR titles and marks owned markup and document language',
 	assert.ok(clientRuntime.includes('.catch(() => {'));
 	assert.ok(!sidebar.includes('LanguageSelector'));
 	assert.ok(accountSettings.includes('<LanguageSelector {i18n} />'));
-	assert.ok(authLayout.includes('<LanguageSelector client:load i18n={adminI18nClientConfig} />'));
+	assert.ok(!authLayout.includes('<LanguageSelector client:load i18n={adminI18nClientConfig} />'));
 });
