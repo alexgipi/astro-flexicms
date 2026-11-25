@@ -39,6 +39,38 @@ export default defineConfig({
       fallbackLanguage: "en",
       supportedLanguages: { en, es, ca },
     },
+    components: {
+      header: "/src/admin-custom-components/CustomHeader.svelte",
+      // Nav: "/src/admin-custom-components/Nav/Nav.svelte",
+      actions: [
+        "/src/admin-custom-components/HeaderActions.svelte",
+      ],
+      beforeDashboard: "/src/admin-custom-components/BeforeDashboard/BeforeDashboard.svelte",
+      afterDashboard: "/src/admin-custom-components/AfterDashboard.svelte",
+      beforeNavLinks: [
+        "/src/admin-custom-components/BeforeNavLinks.svelte",
+      ],
+      afterNavLinks: [
+        "/src/admin-custom-components/AfterNavLinks.svelte",
+      ],
+      settingsMenu: [
+        "/src/admin-custom-components/SettingsMenuLink.svelte",
+        "/src/admin-custom-components/SettingsMenuInfo.svelte",
+      ],
+      logout: {
+        Button: "/src/admin-custom-components/LogoutButton.svelte",
+      },
+      graphics: {
+        Icon: "/src/admin-custom-components/GraphicsIcon.svelte",
+        // Logo: "/src/admin-custom-components/GraphicsLogo.svelte",
+      },
+      beforeLogin: [
+        "/src/admin-custom-components/BeforeLogin.svelte",
+      ],
+      // afterLogin: [
+      //   "/src/admin-custom-components/AfterLogin.svelte",
+      // ]
+    }
   },
   secret: flexicmsSecret,
   serverURL: process.env.SERVER_URL,
