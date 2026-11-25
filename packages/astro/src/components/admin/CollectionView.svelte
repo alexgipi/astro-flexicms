@@ -1190,16 +1190,12 @@
 
 	.admin-collection-title {
 		margin: 0;
-		font-size: 2rem;
-		line-height: 36px;
-		font-weight: 500;
 	}
 
 	.admin-collection-description {
 		margin: 0;
         color: #2f2f2f;
         font-size: 13px;
-		line-height: 1.5;
 	}
 
 	.admin-collection-header-actions {
@@ -1318,7 +1314,7 @@
 		font: inherit;
 		font-size: 13px;
 		font-weight: 400;
-		line-height: 20px;
+		line-height: 22px;
 		text-decoration: none;
 		cursor: pointer;
 		white-space: nowrap;
@@ -1554,7 +1550,10 @@
         font-size: 15px;
 	}
 
-	.admin-collection-th-order svg { display: block; width: 1.25rem; height: 1.25rem; margin-inline: auto; }
+	.admin-collection-th-order svg {
+    	display: block;
+    	margin-inline: auto;
+	}
 	.admin-collection-th-actions,
 	.admin-collection-td-actions {
 		white-space: nowrap;
@@ -1739,9 +1738,9 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		min-width: 1.75rem;
-		height: 1.75rem;
-		padding: 0 0.375rem;
+		min-width: 30px;
+		height: 30px;
+		padding: 10px;
 		border: none;
 		border-radius: var(--admin-radius-sm);
 		background: transparent;

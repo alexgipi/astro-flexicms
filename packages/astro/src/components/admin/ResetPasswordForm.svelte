@@ -50,21 +50,38 @@
 	<p class="admin-auth-error" role="alert">{error}</p>
 	<p class="admin-auth-link"><a href="/admin/forgot-password">{t('admin.requestNewLink')}</a></p>
 {:else}
-	<form class="admin-auth-form" onsubmit={onSubmit}>
-		<label class="admin-auth-field">
-			<span>{t('auth.newPassword')}</span>
-			<input type="password" name="password" autocomplete="new-password" required bind:value={password} />
-		</label>
-		<label class="admin-auth-field">
-			<span>{t('auth.confirmPassword')}</span>
-			<input type="password" name="confirm" autocomplete="new-password" required bind:value={confirm} />
-		</label>
+	<form class="admin-auth-form form reset-password-form" onsubmit={onSubmit}>
+	    <div class="form-header">
+            <h1>Reset Password</h1>
+        </div>
+	    <div class="form__fields">
+    		<label class="admin-auth-field">
+    			<span>{t('auth.newPassword')}<span class="required">*</span></span>
+    			<input type="password" name="password" autocomplete="new-password" required bind:value={password} />
+    		</label>
+
+    		<label class="admin-auth-field">
+    			<span>{t('auth.confirmPassword')}<span class="required">*</span></span>
+    			<input type="password" name="confirm" autocomplete="new-password" required bind:value={confirm} />
+    		</label>
+	    </div>
+
 		{#if error}
 			<p class="admin-auth-error" role="alert">{error}</p>
 		{/if}
-		<button class="admin-auth-submit" type="submit" disabled={busy}>
-		{busy ? t('auth.resetting') : t('auth.resetPassword')}
-		</button>
+
+		<div class="form__submit">
+    		<button class="btn btn--icon-style-without-border btn--size-large btn--withoutPopup btn--primary" type="submit" disabled={busy}>
+    		    {busy ? t('auth.resetting') : t('auth.resetPassword')}
+    		</button>
+		</div>
 	</form>
 	<p class="admin-auth-link"><a href="/admin/login">{t('admin.backToLogin')}</a></p>
 {/if}
+
+<style>
+    .form__fields {
+        margin: 0;
+        gap: 16px;
+    }
+</style>

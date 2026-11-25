@@ -1362,7 +1362,6 @@
         align-items: center;
         gap: var(--admin-space-3);
         padding-bottom: var(--admin-space-4);
-        border-block-end: 1px solid var(--admin-border);
         height: 60px;
         margin-top: 8px;
         position: relative;
@@ -1425,6 +1424,9 @@
     }
 
     .admin-docform-fields-layout.has-sidebar {
+        --main-width: 66.66%;
+        --main-border: 1px solid var(--theme-elevation-100);
+        --main-field-margin: calc(var(--base) * -2);
         grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
         max-width: none;
     }
@@ -1450,7 +1452,7 @@
     }
 
     .admin-docform-sidebar {
-        border-inline-start: 1px solid var(--admin-border);
+        border-inline-start: var(--main-border);
         padding-left: var(--sidebar-gutter-h-left);
         padding-right: var(--sidebar-gutter-h-right);
     }
@@ -1617,7 +1619,7 @@
     }
 
     .admin-docform-divider {
-        background: var(--admin-border);
+        background: var(--theme-elevation-100);
         height: 1px;
         left: 0;
         position: absolute;
