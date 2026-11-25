@@ -1,0 +1,45 @@
+# Roadmap FlexiCMS
+
+- **Última actualización:** 2026-11-25
+- **Rol:** estado de memoria y priorización de trabajo entre sesiones. **No es una spec**: no define contratos ni Definition of Done. La fuente única del estado de las specs sigue siendo `specs/README.md`; este archivo solo fija el **orden de trabajo** y las **brechas sin spec propia**.
+
+## 1. Diagnóstico
+
+Núcleo sólido: Local API completa (CRUD, joins, uploads, duplicate, findDistinct, Versions/Drafts/Autosave), REST 35/36, auth 100 %, access control, hooks, 23/23 tipos de campo, queries (29/29 operadores), trash, email, plugins (Stripe/Messages) y Admin funcional.
+
+La paridad plena con Payload pende de dos frentes: **brechas transversales sin spec propia** y **pendientes menores en specs ya existentes**.
+
+## 2. Brechas transversales sin spec propia
+
+| # | Brecha | Qué desbloquea | Evidencia |
+| --- | --- | --- | --- |
+| 1 | i18n de contenido y APIs | REST R17/R18 (`locale`/`fallback-locale`), Local API L12, `localized` en campos, `localesSuffix`, `localizeStatus` en Versions | `specs/local-api/plan.md` G6; `specs/versions/plan.md` G8 |
+| 2 | Jobs queue/worker | `schedulePublish` (V1.7/V4.11) | `specs/versions/plan.md` G7 |
+| 3 | Document locks | `overrideLock` (Local API L13) | `specs/local-api/plan.md` G7 |
+| 4 | Generación de tipos TS | Local API L36, `typescriptSchema` (common R9); paridad con `payload generate:types` | `specs/local-api/plan.md` G9 |
+| 5 | GraphQL | — | Diferido fuera de scope por decisión explícita en todas las specs |
+
+## 3. Orden priorizado (acordado 2026-11-25)
+
+0. **Higiene de suite** — arreglar la aserción que bloquea `pnpm test` completo (`test/fields/oleada-blocks-check.int.spec.ts`, señalada en `specs/versions/plan.md`) y cerrar el QA visual pendiente (i18n F5, `admin/field-sidebar`, `admin/form-drawer`) para convertir ⚠️ en ✅ antes de features nuevas.
+1. **`admin/first-user-setup`** — spec ya escrita completa (R1–R5) y sin implementar. Bloqueador de adopción: sin primer usuario no hay instalación usable. Esfuerzo pequeño, impacto inmediato.
+2. **i18n de contenido** — la feature insignia de Payload que falta. Requiere **crear primero la spec transversal** (`spec.md`/`plan.md`/`tasks.md` + fila en la tabla de `specs/README.md`): `localized` en campos, `locale`/`fallbackLocale` en Local API y REST, `req.locale`, `localesSuffix`. Desbloquea ~6 pendientes citados en 5 áreas.
+3. **Jobs queue/worker** — nueva spec transversal; desbloquea `schedulePublish` y abre la puerta a workflows tipo Payload.
+4. **Siguientes** — generación de tipos TS, document locks, completar Postgres adapter (6/17 opciones), rich-text (validación, MongoDB, `editor.features`, `blocks`), `permissions` en auth (shape sin fijar).
+
+## 4. Pendientes menores (no bloquean el orden anterior)
+
+- `permissions` en auth — shape sin fijar (`specs/local-api/plan.md` G8).
+- Postgres adapter: 6/17 opciones; `migrationDir` parcial.
+- rich-text: validación/`required`, MongoDB, `editor.features`, render fuera del Admin, integración con `blocks`.
+- Mongo live conformance en versions/orderable/geo-nested/sort.
+- HTTP E2E específico de Versions (REST).
+- `plugins/storage-s3` y `plugins/redirects` — propuestas sin implementar.
+- `custom-providers` — propuesta sin implementar.
+
+## 5. Reglas de upkeep
+
+- Antes de planificar desde este archivo, verificar `specs/README.md`: si algo aquí contradice a las specs, **gana `specs/README.md`** y este archivo se corrige en el mismo commit.
+- Al cerrar una fase: actualizar en el mismo commit la spec cerrada (DoD/Estado/checklists + tabla de `specs/README.md`) y este archivo (mover el ítem de prioridad a completado o reordenar).
+- Toda afirmación de "implementado" cita evidencia: un test, una fase de `tasks.md` o una ruta de código.
+- Este archivo no añade requisitos: cuando se afronte una brecha transversal, primero se crea su spec (`spec.md`/`plan.md`/`tasks.md` + fila en `specs/README.md`) siguiendo el formato de las existentes.
