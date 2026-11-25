@@ -23,6 +23,26 @@ function collectFromField(field: CollectionField, out: Map<string, string>, path
 	add(comps.afterInput, 'afterInput');
 }
 
+function collectFromRootComponents(components: any, out: Map<string, string>) {
+	if (!components) return;
+	const add = (v: string | string[] | undefined, slot: string) => {
+		if (!v) return;
+		const arr = Array.isArray(v) ? v : [v];
+		for (const item of arr) if (typeof item === 'string' && !out.has(item)) out.set(item, `admin.components.${slot}`);
+	};
+	const insertionSlots = ['actions', 'afterDashboard', 'afterLogin', 'afterNavLinks', 'beforeDashboard', 'beforeLogin', 'beforeNavLinks', 'header', 'settingsMenu'];
+	for (const slot of insertionSlots) add(components[slot], slot);
+	add(components.Nav, 'Nav');
+	if (components.graphics) {
+		add(components.graphics.Icon, 'graphics.Icon');
+		add(components.graphics.Logo, 'graphics.Logo');
+	}
+	if (components.logout) {
+		add(components.logout.Button, 'logout.Button');
+	}
+	add(components.providers, 'providers');
+}
+
 export function discoverComponents(config: FlexiCmsConfig): DiscoveredComponent[] {
 	const refs = new Map<string, string>();
 
@@ -47,17 +67,14 @@ export function discoverComponents(config: FlexiCmsConfig): DiscoveredComponent[
 		walkFields(g.fields as CollectionField[], g.slug);
 	}
 
+	collectFromRootComponents((config as any).admin?.components, refs);
+
 	const result: DiscoveredComponent[] = [];
 	const seen = new Set<string>();
 	for (const [raw, location] of refs) {
 		let n;
 		try { n = normalizeRef(raw); } catch (e) {
-			const loc = location; // e.g. variants.options.admin.components.Field
-		const parts = loc.split('.');
-		const collection = parts[0];
-		const field = parts[1];
-		const slot = parts.slice(2).join('.');
-		throw new Error(`${(e as Error).message}\n  -> Collection: ${collection}, Field: ${field}, Slot: ${slot}`);
+			throw new Error(`${(e as Error).message}\n  -> ${location}`);
 		}
 		if (seen.has(n.key)) continue;
 		seen.add(n.key);

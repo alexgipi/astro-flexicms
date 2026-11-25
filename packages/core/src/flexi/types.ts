@@ -986,11 +986,51 @@ export interface AdminI18nConfig {
 	translations?: Record<string, AdminTranslationDictionary>;
 }
 
+export interface AdminRootComponents {
+	/** Componentes inyectados en el área de acciones de la cabecera del Admin. */
+	actions?: string | string[];
+	/** Componentes inyectados en el Dashboard, después del contenido predeterminado. */
+	afterDashboard?: string | string[];
+	/** Componentes inyectados en el Login, después del formulario. */
+	afterLogin?: string | string[];
+	/** Componentes inyectados en la Nav, después de los enlaces. */
+	afterNavLinks?: string | string[];
+	/** Componentes inyectados en el Dashboard, antes del contenido predeterminado. */
+	beforeDashboard?: string | string[];
+	/** Componentes inyectados en el Login, antes del formulario. */
+	beforeLogin?: string | string[];
+	/** Componentes inyectados en la Nav, antes de los enlaces. */
+	beforeNavLinks?: string | string[];
+	/** Gráficos de marca. Objetos anidados; no claves planas con nombres punteados. */
+	graphics?: {
+		/** Icono compacto usado por la Nav. */
+		Icon?: string;
+		/** Logo completo usado por la vista de Login. */
+		Logo?: string;
+	};
+	/** Componentes inyectados por encima de la cabecera estándar del Admin. */
+	header?: string | string[];
+	/** Componentes de logout. Objeto anidado. */
+	logout?: {
+		/** Botón de logout. */
+		Button?: string;
+	};
+	/** Reemplaza la navegación completa del Admin. */
+	Nav?: string;
+	/** Providers Svelte compuestos por isla (ver specs/custom-components/custom-providers). */
+	providers?: string | string[];
+	/** Componentes inyectados en el menú de configuración (icono de engranaje). */
+	settingsMenu?: string | string[];
+	// `views` se difiere a una spec específica y no se declara aquí.
+}
+
 export interface AdminConfig {
 	/** Slug de la colección con `auth` que autentica el Admin Panel. */
 	user?: string;
 	/** Internacionalización de la interfaz Admin. */
 	i18n?: AdminI18nConfig;
+	/** Componentes custom a nivel raíz del Admin Panel. */
+	components?: AdminRootComponents;
 }
 
 export interface FlexiCmsConfig {
