@@ -2,13 +2,44 @@ import assert from 'node:assert/strict';
 
 import { messagesPlugin } from '@flexicms/plugin-messages';
 
-import { defineConfig, type FlexiCmsConfig } from '@flexicms/core/flexi';
+import { defineConfig, type DatabaseAdapter, type FlexiCmsConfig } from '@flexicms/core/flexi';
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+
+/**
+ * Adapter conforme mínimo (adapter-interface R1.1): `defineConfig` valida el
+ * contrato y estos tests no tocan la BD.
+ */
+const conformingDb: DatabaseAdapter = {
+	async tableExists() {
+		return false;
+	},
+	async createTable() {},
+	async ensureColumns() {},
+	async ensureIndexes() {},
+	async list() {
+		return [];
+	},
+	async get() {
+		return null;
+	},
+	async count() {
+		return 0;
+	},
+	async create() {
+		return {};
+	},
+	async update() {
+		return null;
+	},
+	async delete() {
+		return null;
+	},
+};
 
 function makeConfig(includeUsers = true): FlexiCmsConfig {
 	return {
 		name: 'messages-plugin-test',
-		db: {} as FlexiCmsConfig['db'],
+		db: conformingDb,
 		collections: [
 			...(includeUsers ? [{ slug: 'users', labels: { singular: 'User', plural: 'Users' }, fields: [] }] : []),
 			{ slug: 'pages', labels: { singular: 'Page', plural: 'Pages' }, fields: [] },

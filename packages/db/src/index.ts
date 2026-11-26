@@ -14,12 +14,23 @@ export type {
 	ListOptions,
 	NearOperand,
 	NearSort,
+	OptionalAdapterMember,
+	OptionalAdapterMethod,
 	Operator,
 	PopulateType,
+	RequiredAdapterMethod,
 	SelectType,
 	SortKey,
 	Where,
 } from './types';
+export {
+	REQUIRED_ADAPTER_METHODS,
+	adapterCapabilities,
+	missingAdapterMethods,
+	reportAdapterCapabilities,
+	resolveAdapterCapabilities,
+} from './capabilities';
+export type { AdapterCapabilities } from './capabilities';
 
 export { postgresAdapter } from './postgres';
 export type { PostgresAdapterOptions } from './postgres';

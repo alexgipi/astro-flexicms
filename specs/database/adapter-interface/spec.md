@@ -1,0 +1,45 @@
+# Spec Interface de Adapter — FlexiCMS
+
+- **Referencia:** `specs/README.md`; **spec nativa de FlexiCMS** (sin doc de Payload equivalente; `docs/database/overview.mdx` es contexto conceptual: "bring your own database" vía Database Adapter). Fuente del contrato: `packages/db/src/types.ts`.
+- **Ámbito:** `DatabaseAdapter` como contrato público y estable para adapters de FlexiCMS: métodos obligatorios/opcionales y sus garantías, registro en `defineConfig().db`, flags de capacidad y suite de conformance para adapters custom (MySQL, SQLite, u otros).
+- **Última actualización:** 2026-11-26
+- **Estado:** ⚠️ Fases 1–2 implementadas: contrato `DatabaseAdapter` documentado (R1/R2), resolvedor único de capacidades, validación en `defineConfig()` y reporte informativo al inicializar. F3 conformance y F4 docs pendientes, emparejadas con `mongodb-adapter` F5/cierre del bloque.
+- **Depende de:** `@flexicms/db` (`src/types.ts`, `src/postgres.ts`, `src/mongo.ts`), `defineConfig()` de `@flexicms/core`.
+
+## Requisitos
+
+### R1 — Contrato de métodos
+
+- **R1.1 — Obligatorios:** `tableExists`, `createTable`, `ensureColumns`, `ensureIndexes`, `list`, `get`, `count`, `create`, `update`, `delete`. Sin ellos el adapter no es conforme y la inicialización falla con error explícito.
+- **R1.2 — Opcionales con degradación explícita:** `dropTable`, `listColumns`, `dropColumn`, `migrateTimestamps`, `distinct` (la operación falla si se invoca sin soporte), `transaction` (sin atomicidad), `ensureVersionStore`/`getVersionsTableName` (sin versions), `geoCandidates`.
+- **R1.3 — Capacidad declarada, no inferida:** `nativeGeo?: boolean` — el core consulta la flag para elegir entre geo nativo del adapter y reescritura en memoria. Nuevas capacidades se declaran como flags/métodos opcionales, nunca por chequeo de `typeof` disperso en el core.
+
+### R2 — Garantías semánticas
+
+Un adapter conforme garantiza:
+
+- **R2.1** Traducción completa de `Where` (`and`/`or` anidados + operadores de `queries/where-operators`) al motor; los no soportados fallan con error explícito, no en silencio.
+- **R2.2** `id: string | number` como identidad pública (independiente de la clave física, p. ej. `_id` en Mongo) y `createdAt`/`updatedAt` gestionados por el adapter en create/update.
+- **R2.3** Geo: storage y operadores según `nativeGeo` (GeoJSON + `2dsphere` nativo, o candidatos bbox para la reescritura del core).
+- **R2.4** Versions: envelopes dedicados con el naming de `getVersionsTableName` y los índices de `ensureVersionStore`.
+- **R2.5** `select`/`populate` con la proyección de `queries/select` (por nivel, include/exclude).
+
+### R3 — Registro y factoría
+
+- **R3.1** Un adapter se registra vía `db` en `defineConfig()`; la función factoría (patrón de `postgresAdapter`/`mongoAdapter`) recibe sus opciones específicas y devuelve `DatabaseAdapter` — las opciones específicas NO forman parte de la interface genérica (decisión R17 de `postgres-adapter`).
+- **R3.2** El core depende solo de la interface; ningún import directo de un adapter concreto en las operaciones.
+- **R3.3** La inicialización valida el adapter y reporta qué capacidades opcionales faltan (log informativo, no fallo).
+
+### R4 — Conformance
+
+- **R4.1** Suite de conformance ejecutable contra cualquier adapter (patrón de `test:uploads:conformance`): CRUD, where-operators, sort/limit/offset, select/populate, distinct (si declara soporte), geo (según `nativeGeo`), versiones (si las soporta) y transacciones (si las soporta).
+- **R4.2** Postgres y MongoDB corren la suite en CI; un adapter custom puede ejecutarla contra su propio motor para auto-verificarse.
+- **R4.3** La documentación del contrato incluye un ejemplo mínimo de adapter custom y la lista de garantías R2.
+
+## Definition of Done
+
+- [x] `DatabaseAdapter` documentado como contrato público: obligatorios/opcionales/flags (R1) con JSDoc en `packages/db/src/types.ts` alineada con esta spec. — Fase 1: JSDoc por método con referencias R1.1/R1.2/R1.3 + garantías R2; firmas verificadas por `packages/db/tests/adapter-contract.test.ts` (`pnpm --filter @flexicms/db typecheck` en verde).
+- [ ] Guarantees R2 verificadas por la suite de conformance para Postgres y MongoDB. — Fase 3 (emparejada con `mongodb-adapter` F5).
+- [x] Validación de adapter en `defineConfig()` con reporte de capacidades (R3.3). — Fase 2: `packages/core/src/flexi/index.ts` (error explícito con la lista de obligatorios ausentes) + `reportAdapterCapabilities` desde `ensureSchema`; tests `packages/db/tests/{adapter-validation,capabilities}.test.ts` (`pnpm test:adapter-interface`).
+- [ ] Suite de conformance exportada/reutilizable (R4.1/R4.2) y docs con ejemplo mínimo de adapter custom (R4.3). — Fases 3–4.
+- [ ] Referencias cruzadas desde `migrations/`, `transactions/`, `postgres-adapter/` y `mongodb-adapter/` hacia este contrato. — Fase 4, al cerrar el bloque (requiere fases implementadas de esas specs).

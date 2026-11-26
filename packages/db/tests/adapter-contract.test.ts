@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { CollectionField } from '@flexicms/core/flexi/types';
+import { REQUIRED_ADAPTER_METHODS } from '../src/capabilities';
+import type {
+	DatabaseAdapter,
+	DistinctOptions,
+	DistinctResult,
+	GeoBounds,
+	GeoCandidate,
+	ListOptions,
+	OptionalAdapterMember,
+	OptionalAdapterMethod,
+	RequiredAdapterMethod,
+	Where,
+} from '../src/types';
+
+/**
+ * Fase 1 — contrato formal (adapter-interface R1/R2). Aserciones de tipo: se
+ * verifican con `tsc --noEmit` (`pnpm typecheck` / `pnpm --filter @flexicms/db
+ * typecheck`); el runtime de vitest solo ejecuta la lista de obligatorios.
+ */
+
+/** Igualdad exacta de tipos (falla la compilación si divergen). */
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+
+/** Claves obligatorias de una interface (métodos y flags). */
+type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T];
+/** Claves opcionales de una interface. */
+type OptionalKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? K : never }[keyof T];
+
+// ————— R1: declaración explícita obligatorios/opcionales en el tipo —————
+
+const _requiredKeys: Equal<RequiredKeys<DatabaseAdapter>, RequiredAdapterMethod> = true;
+const _optionalKeys: Equal<OptionalKeys<DatabaseAdapter>, OptionalAdapterMember> = true;
+
+// ————— R1.1: firmas obligatorias —————
+
+const _tableExists: Equal<DatabaseAdapter['tableExists'], (name: string) => Promise<boolean>> = true;
+const _createTable: Equal<DatabaseAdapter['createTable'], (name: string, fields: CollectionField[]) => Promise<void>> = true;
+const _ensureColumns: Equal<DatabaseAdapter['ensureColumns'], (name: string, fields: CollectionField[]) => Promise<void>> = true;
+const _ensureIndexes: Equal<DatabaseAdapter['ensureIndexes'], (name: string, fields: CollectionField[]) => Promise<void>> = true;
+const _list: Equal<DatabaseAdapter['list'], (name: string, options?: ListOptions) => Promise<Record<string, unknown>[]>> = true;
+const _get: Equal<DatabaseAdapter['get'], (name: string, id: string | number, options?: { select?: string[] }) => Promise<Record<string, unknown> | null>> = true;
+const _count: Equal<DatabaseAdapter['count'], (name: string, where?: Where) => Promise<number>> = true;
+const _create: Equal<DatabaseAdapter['create'], (name: string, data: Record<string, unknown>) => Promise<Record<string, unknown>>> = true;
+const _update: Equal<DatabaseAdapter['update'], (name: string, id: string | number, data: Record<string, unknown>) => Promise<Record<string, unknown> | null>> = true;
+const _delete: Equal<DatabaseAdapter['delete'], (name: string, id: string | number) => Promise<Record<string, unknown> | null>> = true;
+
+// ————— R1.2: firmas opcionales —————
+
+const _dropTable: Equal<NonNullable<DatabaseAdapter['dropTable']>, (name: string) => Promise<void>> = true;
+const _listColumns: Equal<NonNullable<DatabaseAdapter['listColumns']>, (name: string) => Promise<string[]>> = true;
+const _dropColumn: Equal<NonNullable<DatabaseAdapter['dropColumn']>, (name: string, column: string) => Promise<void>> = true;
+const _migrateTimestamps: Equal<NonNullable<DatabaseAdapter['migrateTimestamps']>, (name: string) => Promise<void>> = true;
+const _distinct: Equal<NonNullable<DatabaseAdapter['distinct']>, (name: string, field: string, options?: DistinctOptions) => Promise<DistinctResult>> = true;
+const _transaction: Equal<NonNullable<DatabaseAdapter['transaction']>, <T>(fn: (adapter: DatabaseAdapter) => Promise<T>) => Promise<T>> = true;
+const _ensureVersionStore: Equal<NonNullable<DatabaseAdapter['ensureVersionStore']>, (name: string) => Promise<void>> = true;
+const _getVersionsTableName: Equal<NonNullable<DatabaseAdapter['getVersionsTableName']>, (slug: string, scope: 'collection' | 'global') => string> = true;
+const _geoCandidates: Equal<NonNullable<DatabaseAdapter['geoCandidates']>, (name: string, field: string, bounds: GeoBounds) => Promise<GeoCandidate[]>> = true;
+
+// ————— R1.3: flags de capacidad declarados —————
+
+const _nativeGeo: Equal<DatabaseAdapter['nativeGeo'], boolean | undefined> = true;
+
+// ————— Asignabilidad: conforme = exactamente los 10 obligatorios —————
+
+/** Adapter conforme mínimo: solo los métodos obligatorios de R1.1. */
+const minimalAdapter: DatabaseAdapter = {
+	async tableExists() {
+		return false;
+	},
+	async createTable() {},
+	async ensureColumns() {},
+	async ensureIndexes() {},
+	async list() {
+		return [];
+	},
+	async get() {
+		return null;
+	},
+	async count() {
+		return 0;
+	},
+	async create() {
+		return {};
+	},
+	async update() {
+		return null;
+	},
+	async delete() {
+		return null;
+	},
+};
+
+// @ts-expect-error — R1.1: sin el obligatorio 'delete' el adapter no es conforme
+const noDelete: DatabaseAdapter = {
+	async tableExists() {
+		return false;
+	},
+	async createTable() {},
+	async ensureColumns() {},
+	async ensureIndexes() {},
+	async list() {
+		return [];
+	},
+	async get() {
+		return null;
+	},
+	async count() {
+		return 0;
+	},
+	async create() {
+		return {};
+	},
+	async update() {
+		return null;
+	},
+};
+
+// @ts-expect-error — R1.2: 'dropTable' es opcional ⇒ `undefined` posible sin guard
+const _unguardedOptional: NonNullable<DatabaseAdapter['dropTable']> = minimalAdapter.dropTable;
+
+// ————— Runtime: la lista de obligatorios es la de R1.1 —————
+
+describe('adapter-interface R1.1 — métodos obligatorios', () => {
+	it('REQUIRED_ADAPTER_METHODS enumera exactamente los 10 obligatorios', () => {
+		expect([...REQUIRED_ADAPTER_METHODS]).toEqual([
+			'tableExists',
+			'createTable',
+			'ensureColumns',
+			'ensureIndexes',
+			'list',
+			'get',
+			'count',
+			'create',
+			'update',
+			'delete',
+		]);
+	});
+});

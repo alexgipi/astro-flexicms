@@ -1,4 +1,5 @@
 import type { DatabaseAdapter } from './types';
+import { adapterCapabilities } from './capabilities';
 
 export interface Migration {
 	name: string;
@@ -28,8 +29,9 @@ export async function runMigrations(options: MigrationOptions): Promise<string[]
 
 	for (const migration of migrations) {
 		if (applied.has(migration.name)) continue;
-		if (typeof adapter.transaction === 'function') {
-			await adapter.transaction(async (tx) => {
+		// adapter-interface R1.2: capacidad resuelta una sola vez por instancia.
+		if (adapterCapabilities(adapter).transactions) {
+			await adapter.transaction!(async (tx) => {
 				await migration.up(tx);
 				await tx.create(MIGRATIONS_TABLE, { name: migration.name });
 			});

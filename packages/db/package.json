@@ -12,6 +12,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./capabilities": {
+      "types": "./src/capabilities.ts",
+      "import": "./src/capabilities.ts",
+      "default": "./src/capabilities.ts"
+    },
     "./mongo": {
       "types": "./src/mongo.ts",
       "import": "./src/mongo.ts",
@@ -35,11 +40,16 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "migrate:timestamps": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-timestamps.ts",
     "migrate:hasmany-arrays": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-hasmany-arrays.ts",
     "migrate:point-geojson": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-point-geojson.ts"
   },
   "dependencies": {
     "@flexicms/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "vitest": "^5.0.2"
   }
 }

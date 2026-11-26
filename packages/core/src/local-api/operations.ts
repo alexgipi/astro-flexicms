@@ -51,6 +51,7 @@ import { friendlyDbError } from '@flexicms/db/errors';
 import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperationUpload, removeUpload, shouldDeleteUpload, storeUpload, stripManagedUploadInput, uploadMetadata, UPLOAD_MANAGED_FIELDS, type StoredUpload } from '../uploads/runtime';
 import { normalizeUploadFilename, normalizeUploadPrefix, UploadValidationError, type NormalizedUploadFile } from '../uploads/storage';
 import type { DatabaseAdapter, ListOptions, SortKey, Where } from '@flexicms/db';
+import { adapterCapabilities } from '@flexicms/db/capabilities';
 import { parseSortParam } from '../parse-sort';
 import { latestVersionSnapshot, saveVersionSnapshot, snapshotFromVersionRecord } from '../versions/store';
 import { isTrashed } from '../trash';
@@ -914,13 +915,15 @@ export async function findDistinctOperation(
 	const page = options.page ?? 1;
 	const offset = options.offset ?? (page - 1) * limit;
 
-	if (typeof config.db.distinct !== 'function') {
+	// adapter-interface R1.2: degradación explícita — `findDistinct` exige la
+	// capacidad `distinct` (resuelta una sola vez por instancia).
+	if (!adapterCapabilities(config.db).distinct) {
 		throw new APIError(
 			`El adaptador '${config.db.constructor.name}' no soporta 'distinct': la operación findDistinct requiere DatabaseAdapter.distinct`,
 			500,
 		);
 	}
-	const { values, total } = await config.db.distinct(collection.slug, field, {
+	const { values, total } = await config.db.distinct!(collection.slug, field, {
 		where: geoResolved.where,
 		...(sort?.length ? { sort } : {}),
 		limit,

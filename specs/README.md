@@ -19,17 +19,17 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-74 specs en 20 áreas:
+79 specs en 20 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [configuration](configuration/) | 2 | ✅ Navegación Admin `group`/`hidden` y opciones del listado de colecciones implementadas. No implica cobertura completa de la configuración documentada |
+| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 📐 localización de contenido propuesta (`localization`) |
 | [custom-components](custom-components/) | 2 | 📐 Propuestas; registro/import map primero, renderizado de root slots y providers por isla pendientes; `views` diferido |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
 | [admin](admin/) | 12 | ✅ 9 completadas; ⚠️ 2 con QA visual pendiente; 📐 1 propuesta |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
-| [database](database/) | 1 | ⚠️ 6/17 opciones del adapter Postgres; `migrationDir` parcial; `versionsSuffix` implementado |
+| [database](database/) | 5 | ⚠️ `adapter-interface` F1–F2 implementadas (contrato, resolvedor de capacidades, validación en defineConfig); Postgres 6/17 opciones y base Mongo operativa; 📐 propuestas para `migrations` (incl. warning de data-loss), `transactions`, `mongodb-adapter`; `adapter-interface` F3–F4 emparejadas al cierre del bloque |
 | [email](email/) | 1 | ✅ 100% implementado |
 | [ecommerce](ecommerce/) | 1 | ✅ Modelo Payload, selector Admin y título dinámico implementados |
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
@@ -52,6 +52,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [admin-navigation](configuration/admin-navigation/) | ✅ Fases 1–4; `group`/`hidden` compartidos entre Collections y Globals, agrupación localizada y protección SSR | QA visual manual | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-navigation.unit.spec.ts astro/ssr/admin-navigation.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [collections/admin-list-options](configuration/collections/admin-list-options/) | ✅ R1–R3 implementados; descripción localizada y paginación configurable por colección | — | `pnpm test:admin-list-options`, `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
+| [localization](configuration/localization/) | 📐 Propuesta; paridad con la doc vigente de Payload sin GraphQL y con `_status` localizado automático (`publishAllLocales`/`unpublishAllLocales`) | Desbloquea `local-api` L12, `rest-api` R17/R18, `localized` en campos y el `_status` de `versions` (sustituye su opción `localizeStatus`) | (pendiente: suites de Fase 1–6) |
 
 ### custom-components
 
@@ -94,7 +95,11 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [database/postgres-adapter](database/postgres-adapter/) | ⚠️ 6/17 opciones + sistema de migraciones | `migrationDir` parcial; otros `*Suffix`, `schemaName`, `readReplicas`, `blocksAsJSON` | `pnpm test:versions:adapter`, `pnpm db:migrate-timestamps`, `pnpm db:migrate-hasmany-arrays` |
+| [adapter-interface](database/adapter-interface/) | ⚠️ Fases 1–2 implementadas: JSDoc del contrato R1/R2, unions obligatorios/opcionales, resolvedor único de capacidades (`@flexicms/db/capabilities`), validación en `defineConfig()` y reporte informativo al inicializar; `typeof` dispersos eliminados del core | F3 conformance (emparejada con `mongodb-adapter` F5) y F4 docs/referencias cruzadas al cierre del bloque | `pnpm test:adapter-interface`, `pnpm --filter @flexicms/db typecheck`, `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm test:plugin-messages`, `pnpm test:suite:unit`, `pnpm test:versions:adapter` (live) |
+| [migrations](database/migrations/) | 📐 Propuesta; `up`/`down`, CLI completo, transacción por migración, `prodMigrations` y **warning de data-loss** (detección al crear/aplicar/push, conteo, `y/N`, `--accept-data-loss`) | Toda la superficie salvo `runMigrations()`/`listApplied()` actuales | (pendiente: Fases 1–5; hoy `pnpm db:migrate-*` son scripts manuales) |
+| [transactions](database/transactions/) | 📐 Propuesta; `req.transactionID`, acceso directo por ID y Mongo replica set | Postgres callback-based sin IDs; Mongo sin transacciones | (pendiente: Fases 1–4; `disableTransaction` ya existe en Local API) |
+| [mongodb-adapter](database/mongodb-adapter/) | 📐 Propuesta; driver nativo (no Mongoose, desviación deliberada) con las 17 opciones de la doc clasificadas y acceso a colecciones nativas | Solo `uri`/`dbName`/`client` hoy; collation, `allowAdditionalKeys`, `transactionOptions`, etc. | (pendiente: Fases 1–5) |
+| [postgres-adapter](database/postgres-adapter/) | ⚠️ 6/17 opciones; `migrationDir` y CLI de migraciones pasan a `database/migrations/` | Otros `*Suffix`, `schemaName`, `readReplicas`, `blocksAsJSON`; push debe adoptar el warning de data-loss | `pnpm test:versions:adapter`, `pnpm db:migrate-timestamps`, `pnpm db:migrate-hasmany-arrays` |
 
 ### email
 
@@ -218,7 +223,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 Estas features bloquean requisitos ya marcados como pendientes en varias specs. No tienen aún un `spec.md` propio:
 
-- **i18n / localización de contenido y APIs** — desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos, `localesSuffix`, `addLocalesToRequestFromData` con `req.locale` real. La propuesta `i18n/` cubre solo traducción de la interfaz Admin y no cierra estos contratos.
+- **Localización de contenido y APIs** — tiene spec propia desde 2026-11-25: `configuration/localization/` desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos y la localización automática del `_status` (versions; sustituye su opción `localizeStatus`). `localesSuffix` y `addLocalesToRequestFromData` no están cubiertos por esa spec. La spec `i18n/` sigue cubriendo solo la traducción de la interfaz Admin.
 - **Trash** — `deletedAt` (`fields/default-fields`); sin spec/runtime propio todavía.
 - **Jobs queue/worker** — dependencia pendiente para ejecutar `schedulePublish` en `versions/`.
 - **Document locks** — `overrideLock` (Local API L13).

@@ -112,31 +112,151 @@ export interface DistinctResult {
 	total: number;
 }
 
+/**
+ * Nombres de los métodos obligatorios del contrato (adapter-interface R1.1).
+ * Un adapter sin ellos no es conforme y `defineConfig()` falla con error
+ * explícito al registrar el adapter (R3.1).
+ */
+export type RequiredAdapterMethod =
+	| 'tableExists'
+	| 'createTable'
+	| 'ensureColumns'
+	| 'ensureIndexes'
+	| 'list'
+	| 'get'
+	| 'count'
+	| 'create'
+	| 'update'
+	| 'delete';
+
+/**
+ * Nombres de los métodos opcionales del contrato (adapter-interface R1.2):
+ * cada uno habilita una capacidad con degradación explícita cuando no está
+ * implementado (ver el JSDoc de cada método).
+ */
+export type OptionalAdapterMethod =
+	| 'dropTable'
+	| 'listColumns'
+	| 'dropColumn'
+	| 'migrateTimestamps'
+	| 'distinct'
+	| 'transaction'
+	| 'ensureVersionStore'
+	| 'getVersionsTableName'
+	| 'geoCandidates';
+
+/** Miembros opcionales completos de la interface: métodos (R1.2) + flag (R1.3). */
+export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo';
+
+/**
+ * Contrato público de los adapters de base de datos de FlexiCMS
+ * (spec `specs/database/adapter-interface/`). Los adapters se registran vía
+ * `db` en `defineConfig()` (R3.1) — la factoría (`postgresAdapter`,
+ * `mongoAdapter` o una custom) recibe sus opciones específicas y devuelve
+ * esta interface; las opciones específicas NO forman parte del contrato.
+ *
+ * - **R1.1 — Obligatorios:** `tableExists`, `createTable`, `ensureColumns`,
+ *   `ensureIndexes`, `list`, `get`, `count`, `create`, `update`, `delete`.
+ *   Sin ellos el adapter no es conforme y la inicialización falla con error
+ *   explícito.
+ * - **R1.2 — Opcionales con degradación explícita:** el resto de métodos; la
+ *   operación que los requiere falla con error explícito o degrada de forma
+ *   documentada, nunca en silencio.
+ * - **R1.3 — Capacidad declarada, no inferida:** flags como `nativeGeo`; las
+ *   capacidades nuevas entran por este contrato, no por chequeos `typeof`
+ *   dispersos en el core (el resolvedor único vive en `./capabilities`).
+ *
+ * Garantías semánticas (R2) de un adapter conforme:
+ *
+ * - **R2.1** Traducción completa de `Where` (`and`/`or` anidados + operadores
+ *   de `queries/where-operators`) al motor; los no soportados fallan con error
+ *   explícito, no en silencio.
+ * - **R2.2** `id: string | number` como identidad pública (independiente de la
+ *   clave física, p. ej. `_id` en Mongo) y `createdAt`/`updatedAt` gestionados
+ *   por el adapter en create/update.
+ * - **R2.3** Geo según `nativeGeo`: nativo (GeoJSON + `2dsphere`) o candidatos
+ *   bbox (`geoCandidates`) para la reescritura del core.
+ * - **R2.4** Versions con envelopes dedicados (naming de
+ *   `getVersionsTableName`, índices de `ensureVersionStore`) cuando se
+ *   implementan.
+ * - **R2.5** `select`/`populate` con la proyección de `queries/select`.
+ */
 export interface DatabaseAdapter {
+	/** **Obligatorio (R1.1).** ¿Existe la tabla/colección `name`? */
 	tableExists(name: string): Promise<boolean>;
+	/** **Obligatorio (R1.1).** Crea la tabla/colección para `fields` si no existe (idempotente), con la identidad y timestamps de R2.2. */
 	createTable(name: string, fields: CollectionField[]): Promise<void>;
+	/**
+	 * **Opcional (R1.2).** Elimina la tabla/colección. Sin él, las operaciones
+	 * destructivas que lo requieren (`migrate:fresh` y futuras migraciones)
+	 * fallan con error explícito.
+	 */
 	dropTable?(name: string): Promise<void>;
+	/** **Obligatorio (R1.1).** Garantiza las columnas/campos de `fields` (idempotente). */
 	ensureColumns(name: string, fields: CollectionField[]): Promise<void>;
+	/** **Obligatorio (R1.1).** Garantiza los índices declarados por `fields` (idempotente). */
 	ensureIndexes(name: string, fields: CollectionField[]): Promise<void>;
+	/**
+	 * **Opcional (R1.2).** Nombres de las columnas/keys existentes. Sin él, la
+	 * inicialización no poda columnas huérfanas y el diff de esquema de
+	 * migraciones no puede comparar config ↔ DB.
+	 */
 	listColumns?(name: string): Promise<string[]>;
+	/** **Opcional (R1.2).** Elimina una columna/key; sin él no hay poda de esquema en la inicialización. */
 	dropColumn?(name: string, column: string): Promise<void>;
-	/** Migración 1.x: renombra los timestamps legacy (`created_at`/`updated_at`) a camelCase (`createdAt`/`updatedAt`) y garantiza que existan. Idempotente. */
+	/**
+	 * **Opcional (R1.2).** Migración 1.x: renombra los timestamps legacy
+	 * (`created_at`/`updated_at`) a camelCase (`createdAt`/`updatedAt`) y
+	 * garantiza que existan. Idempotente; sin él los timestamps legacy no se
+	 * renombran.
+	 */
 	migrateTimestamps?(name: string): Promise<void>;
+	/** **Obligatorio (R1.1).** Lista documentos con `Where` completa (R2.1), sort/limit/offset, `near` y `select` (R2.5). */
 	list(name: string, options?: ListOptions): Promise<Record<string, unknown>[]>;
-	/** Valores distintos de una columna (local-api L18 `findDistinct`). Opcional: la operación falla si el adaptador no lo expone. */
+	/**
+	 * **Opcional (R1.2).** Valores distintos de una columna (local-api L18
+	 * `findDistinct`). Sin él la operación falla con error explícito.
+	 */
 	distinct?(name: string, field: string, options?: DistinctOptions): Promise<DistinctResult>;
+	/** **Obligatorio (R1.1).** Devuelve el documento por su `id` pública (R2.2) o `null`. */
 	get(name: string, id: string | number, options?: { select?: string[] }): Promise<Record<string, unknown> | null>;
+	/** **Obligatorio (R1.1).** Cuenta documentos que cumplen `Where` (R2.1). */
 	count(name: string, where?: Where): Promise<number>;
+	/** **Obligatorio (R1.1).** Inserta y devuelve el doc resultante (timestamps de R2.2 gestionados aquí). */
 	create(name: string, data: Record<string, unknown>): Promise<Record<string, unknown>>;
+	/** **Obligatorio (R1.1).** Actualiza por `id` (actualizando `updatedAt`) y devuelve el doc o `null`. */
 	update(name: string, id: string | number, data: Record<string, unknown>): Promise<Record<string, unknown> | null>;
+	/** **Obligatorio (R1.1).** Elimina por `id` y devuelve el doc eliminado o `null`. */
 	delete(name: string, id: string | number): Promise<Record<string, unknown> | null>;
+	/**
+	 * **Opcional (R1.2).** Ejecuta `fn` con un adapter acotado a la transacción
+	 * activa, all-or-nothing: commit al success, rollback al fallo. Sin él no
+	 * hay atomicidad (la operación corre sin rollback automático). El contrato
+	 * ID de acceso directo (`beginTransaction`/…) vive en
+	 * `specs/database/transactions/` y se declarará aquí cuando llegue.
+	 */
 	transaction?<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T>;
-	/** Ensure a dedicated versions envelope store exists. Optional on adapters without Versions support. */
+	/**
+	 * **Opcional (R1.2).** Garantiza el envelope de versions dedicado
+	 * (R2.4). Sin él (junto con `getVersionsTableName`) la colección/global no
+	 * puede declarar `versions`.
+	 */
 	ensureVersionStore?(name: string): Promise<void>;
-	/** Resolve a collection/global versions store name, including adapter-specific suffixes. */
+	/**
+	 * **Opcional (R1.2).** Resuelve el nombre del store de versions
+	 * (colección/global), incluidos sufijos específicos del adapter (R2.4).
+	 */
 	getVersionsTableName?(slug: string, scope: 'collection' | 'global'): string;
-	/** El adaptador resuelve los operadores geo de forma nativa (mongo → `2dsphere`/GeoJSON). */
+	/**
+	 * **Flag de capacidad (R1.3).** El adaptador resuelve los operadores geo de
+	 * forma nativa (mongo → `2dsphere`/GeoJSON) en lugar de la reescritura en
+	 * memoria del core (R2.3).
+	 */
 	nativeGeo?: boolean;
-	/** Candidatos (id + punto) dentro de un bbox — prefilter SQL para la reescritura geo (postgres). */
+	/**
+	 * **Opcional (R1.2).** Candidatos (id + punto) dentro de un bbox —
+	 * prefilter SQL para la reescritura geo del core (postgres). Sin él el
+	 * core escanea y filtra los puntos en memoria.
+	 */
 	geoCandidates?(name: string, field: string, bounds: GeoBounds): Promise<GeoCandidate[]>;
 }

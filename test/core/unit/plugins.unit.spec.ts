@@ -1,15 +1,46 @@
 import { describe, it, expect } from 'vitest';
 
-import { defineConfig, type FlexiCmsConfig, type FlexiCmsPlugin } from '@flexicms/core/flexi';
+import { defineConfig, type DatabaseAdapter, type FlexiCmsConfig, type FlexiCmsPlugin } from '@flexicms/core/flexi';
 import { getRegisteredGlobalBlocks } from '@flexicms/core/flexi/blocks-registry';
 
 const baseEndpoint = { path: '/existing', method: 'get' as const, handler: () => new Response('existing') };
 const baseHooks = { afterError: [] };
 
+/**
+ * Adapter conforme mínimo (adapter-interface R1.1): `defineConfig` valida el
+ * contrato y estos tests no tocan la BD.
+ */
+const conformingDb: DatabaseAdapter = {
+	async tableExists() {
+		return false;
+	},
+	async createTable() {},
+	async ensureColumns() {},
+	async ensureIndexes() {},
+	async list() {
+		return [];
+	},
+	async get() {
+		return null;
+	},
+	async count() {
+		return 0;
+	},
+	async create() {
+		return {};
+	},
+	async update() {
+		return null;
+	},
+	async delete() {
+		return null;
+	},
+};
+
 function makeConfig(): FlexiCmsConfig {
 	return {
 		name: 'plugins-test',
-		db: {} as FlexiCmsConfig['db'],
+		db: conformingDb,
 		collections: [{ slug: 'pages', labels: { singular: 'Page', plural: 'Pages' }, fields: [] }],
 		blocks: [{ slug: 'baseBlock', fields: [] }],
 		hooks: baseHooks,

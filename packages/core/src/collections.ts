@@ -24,6 +24,7 @@ import {
 	validateConfig as validateConfigFromConfig,
 } from './flexi/config-helpers';
 import type { DatabaseAdapter, SortKey, Where } from '@flexicms/db';
+import { adapterCapabilities, reportAdapterCapabilities } from '@flexicms/db/capabilities';
 import { emptyValue } from './casting';
 import { populate } from './populate';
 import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from './search';
@@ -35,7 +36,7 @@ import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
 import { injectUploadFields } from './uploads/runtime';
 import { draftsEnabled, injectDraftStatusField } from './versions/status';
-import { latestVersionSnapshot } from './versions/store';
+import { latestVersionSnapshot, versionsTableName } from './versions/store';
 import { injectOrderFields } from './orderable';
 import { parseSortParam } from './parse-sort';
 
@@ -265,6 +266,9 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	}
 
 	const db = config.db;
+	// adapter-interface R3.3: reporte informativo de capacidades opcionales,
+	// una sola vez por instancia de adapter (log, no fallo).
+	reportAdapterCapabilities(db);
 	for (const collection of config.collections) {
 		const uploadCollection = injectUploadFields(collection);
 		const withTrash = collection.trash
@@ -283,11 +287,11 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 		}
 		await db.ensureIndexes(collection.slug, fields);
 		if (collection.versions !== undefined) {
-			if (!db.ensureVersionStore) {
+			// adapter-interface R1.2: `versions` = ensureVersionStore + getVersionsTableName.
+			if (!adapterCapabilities(db).versions) {
 				throw new Error(`El adaptador de base de datos no soporta Versions (collection '${collection.slug}')`);
 			}
-			const versionsTable = db.getVersionsTableName?.(collection.slug, 'collection') ?? `_${collection.slug}_versions`;
-			await db.ensureVersionStore(versionsTable);
+			await db.ensureVersionStore!(versionsTableName(db, collection, 'collection'));
 		}
 		if (hasAuth(collection) && !usernamesBackfilled) {
 			await backfillUsernames(db, collection);
@@ -317,18 +321,19 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 		}
 		await db.ensureIndexes(global.slug, fields);
 		if (global.versions !== undefined) {
-			if (!db.ensureVersionStore) {
+			// adapter-interface R1.2: `versions` = ensureVersionStore + getVersionsTableName.
+			if (!adapterCapabilities(db).versions) {
 				throw new Error(`El adaptador de base de datos no soporta Versions (global '${global.slug}')`);
 			}
-			const versionsTable = db.getVersionsTableName?.(global.slug, 'global') ?? `_global_${global.slug}_versions`;
-			await db.ensureVersionStore(versionsTable);
+			await db.ensureVersionStore!(versionsTableName(db, global, 'global'));
 		}
 	}
 }
 
 async function syncColumns(db: DatabaseAdapter, table: string, fields: FlattenedField[]) {
-	if (typeof db.listColumns !== 'function' || typeof db.dropColumn !== 'function') return;
-	const existing = await db.listColumns(table);
+	// adapter-interface R1.2: sin introspección de columnas no hay poda de esquema.
+	if (!adapterCapabilities(db).listColumns || !adapterCapabilities(db).dropColumn) return;
+	const existing = await db.listColumns!(table);
 	const wanted = new Set([
 		'id',
 		'createdAt',
@@ -340,7 +345,7 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 	]);
 	for (const column of existing) {
 		if (!wanted.has(column)) {
-			await db.dropColumn(table, column);
+			await db.dropColumn!(table, column);
 		}
 	}
 	await db.ensureColumns(table, fields);

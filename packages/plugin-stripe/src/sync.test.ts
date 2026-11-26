@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import { stripePlugin } from '@flexicms/plugin-stripe';
 
-import { defineConfig, type Collection, type FlexiCmsConfig, type FlexiCmsRequest } from '@flexicms/core/flexi';
+import { defineConfig, type Collection, type DatabaseAdapter, type FlexiCmsConfig, type FlexiCmsRequest } from '@flexicms/core/flexi';
 import type { FlexiCms } from '@flexicms/core/local-api/types';
 import type { CollectionHookArgs } from '@flexicms/core/flexi/types';
 import { createStripePlugin, type StripePluginOptions } from './plugin';
@@ -20,6 +20,37 @@ const syncConfig: StripeSyncConfig = {
 	],
 };
 
+/**
+ * Adapter conforme mínimo (adapter-interface R1.1): `defineConfig` valida el
+ * contrato y estos tests no tocan la BD.
+ */
+const conformingDb: DatabaseAdapter = {
+	async tableExists() {
+		return false;
+	},
+	async createTable() {},
+	async ensureColumns() {},
+	async ensureIndexes() {},
+	async list() {
+		return [];
+	},
+	async get() {
+		return null;
+	},
+	async count() {
+		return 0;
+	},
+	async create() {
+		return {};
+	},
+	async update() {
+		return null;
+	},
+	async delete() {
+		return null;
+	},
+};
+
 function makeConfig(collections: Collection[] = [{
 	slug: 'products',
 	labels: { singular: 'Product', plural: 'Products' },
@@ -29,7 +60,7 @@ function makeConfig(collections: Collection[] = [{
 	],
 	hooks: { beforeChange: [({ data }) => ({ ...data, userHookRan: true })] },
 }]): FlexiCmsConfig {
-	return { name: 'stripe-sync-test', db: {} as FlexiCmsConfig['db'], collections, endpoints: [] };
+	return { name: 'stripe-sync-test', db: conformingDb, collections, endpoints: [] };
 }
 
 function createStripeSpy() {

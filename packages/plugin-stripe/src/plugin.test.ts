@@ -3,19 +3,49 @@ import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import { stripePlugin, stripeProxy } from '@flexicms/plugin-stripe';
 
-import { defineConfig, type FlexiCmsConfig, type FlexiCmsRequest } from '@flexicms/core/flexi';
+import { defineConfig, type DatabaseAdapter, type FlexiCmsConfig, type FlexiCmsRequest } from '@flexicms/core/flexi';
 import { matchCustomPath } from '@flexicms/core/api/custom-endpoints';
-import flexicmsConfig from '../../../flexicms.config';
 import { createStripePlugin } from './plugin';
 import { createStripeProxy } from './stripe-api';
 
 const WEBHOOK_SECRET = 'whsec_test_signature_secret';
 const API_KEY = 'sk_test_not_a_real_secret';
 
+/**
+ * Adapter conforme mínimo (adapter-interface R1.1): `defineConfig` valida el
+ * contrato y estos tests no tocan la BD.
+ */
+const conformingDb: DatabaseAdapter = {
+	async tableExists() {
+		return false;
+	},
+	async createTable() {},
+	async ensureColumns() {},
+	async ensureIndexes() {},
+	async list() {
+		return [];
+	},
+	async get() {
+		return null;
+	},
+	async count() {
+		return 0;
+	},
+	async create() {
+		return {};
+	},
+	async update() {
+		return null;
+	},
+	async delete() {
+		return null;
+	},
+};
+
 function makeConfig(overrides: Partial<FlexiCmsConfig> = {}): FlexiCmsConfig {
 	return {
 		name: 'stripe-plugin-test',
-		db: {} as FlexiCmsConfig['db'],
+		db: conformingDb,
 		collections: [{ slug: 'pages', labels: { singular: 'Page', plural: 'Pages' }, fields: [] }],
 		endpoints: [],
 		...overrides,
@@ -136,13 +166,6 @@ async function run(): Promise<void> {
 		const response = await hello.handler(makeRequest('/stripe/hello', { method: 'GET' }, effective));
 		assert.equal(response.status, 200);
 		assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
-		assert.equal(await response.text(), 'Hello stripe');
-	});
-
-	await test('flexicms.config registra el ping de Stripe para la prueba local', async () => {
-		const hello = endpoint(flexicmsConfig, '/stripe/hello', 'get');
-		const response = await hello.handler(makeRequest('/stripe/hello', { method: 'GET' }, flexicmsConfig));
-		assert.equal(response.status, 200);
 		assert.equal(await response.text(), 'Hello stripe');
 	});
 

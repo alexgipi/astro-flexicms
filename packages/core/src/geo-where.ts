@@ -17,6 +17,7 @@ import type {
 	NearOperand,
 	Where,
 } from '@flexicms/db';
+import { adapterCapabilities } from '@flexicms/db/capabilities';
 
 /**
  * Operadores geo de `point` (spec `specs/queries/geo-operators/`).
@@ -83,7 +84,8 @@ function hasGeo(value: unknown): boolean {
 
 /** Candidatos (id + punto) dentro de un bbox: `geoCandidates` SQL o scan genérico. */
 async function fetchCandidates(db: DatabaseAdapter, slug: string, field: string, bounds: GeoBounds): Promise<GeoCandidate[]> {
-	if (db.geoCandidates && !field.includes('.')) return db.geoCandidates(slug, field, bounds);
+	// adapter-interface R1.2: capacidad resuelta una sola vez; `!` garantizado por el gate.
+	if (adapterCapabilities(db).geoCandidates && !field.includes('.')) return db.geoCandidates!(slug, field, bounds);
 	// Anidado (o sin geoCandidates): scan JS de los puntos del path (geo-nested/spec R5).
 	const root = field.split('.')[0];
 	const rows = await db.list(slug, { where: { [root]: { exists: true } } as Where, select: ['id', root], limit: 0 });
@@ -179,7 +181,8 @@ export async function resolveGeoWhere(
 ): Promise<GeoResolution> {
 	const collection = getCollection(col, config);
 	if (!collection) return { error: `Unknown collection: ${col}` };
-	const native = db.nativeGeo === true;
+	// adapter-interface R1.3: flag declarada, consultada al resolvedor único.
+	const native = adapterCapabilities(db).nativeGeo;
 	const pointFields = new Map(
 		flattenFieldPaths(collection.fields)
 			.filter((f) => f.field.type === 'point')
