@@ -5,6 +5,7 @@ import type {
 	DatabaseAdapter,
 	DistinctOptions,
 	DistinctResult,
+	ExistingColumn,
 	GeoBounds,
 	GeoCandidate,
 	ListOptions,
@@ -49,7 +50,8 @@ const _delete: Equal<DatabaseAdapter['delete'], (name: string, id: string | numb
 // ————— R1.2: firmas opcionales —————
 
 const _dropTable: Equal<NonNullable<DatabaseAdapter['dropTable']>, (name: string) => Promise<void>> = true;
-const _listColumns: Equal<NonNullable<DatabaseAdapter['listColumns']>, (name: string) => Promise<string[]>> = true;
+const _listColumns: Equal<NonNullable<DatabaseAdapter['listColumns']>, (name: string) => Promise<ExistingColumn[]>> = true;
+const _columnTypeOf: Equal<NonNullable<DatabaseAdapter['columnTypeOf']>, (field: CollectionField) => string> = true;
 const _dropColumn: Equal<NonNullable<DatabaseAdapter['dropColumn']>, (name: string, column: string) => Promise<void>> = true;
 const _migrateTimestamps: Equal<NonNullable<DatabaseAdapter['migrateTimestamps']>, (name: string) => Promise<void>> = true;
 const _distinct: Equal<NonNullable<DatabaseAdapter['distinct']>, (name: string, field: string, options?: DistinctOptions) => Promise<DistinctResult>> = true;

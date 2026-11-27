@@ -499,13 +499,47 @@ function createAdapter(
 		},
 	};
 
+/**
+ * Canoniza el tipo introspectado de `information_schema.columns` al vocabulario
+ * de `postgresColumnType`, para que el diff de tipos del push (migrations R4.5)
+ * compare manzanas con manzanas: `timestamp with time zone` ↔ `TIMESTAMPTZ`,
+ * `ARRAY` + `udt_name` ↔ `TEXT[]`/`DOUBLE PRECISION[]`, `character varying` ↔
+ * `TEXT` (conversión binaria compatible). Sin esto, columnas perfectamente
+ * vigentes aparecerían como cambios de tipo destructivos (falsos positivos).
+ */
+function canonicalPgColumn(dataType: string, udtName: string): string {
+	if (dataType === 'ARRAY') {
+		const element = udtName.startsWith('_') ? udtName.slice(1) : udtName;
+		return `${canonicalPgColumn(element, element)}[]`;
+	}
+	switch (dataType) {
+		case 'timestamp with time zone':
+			return 'TIMESTAMPTZ';
+		case 'timestamp without time zone':
+			return 'TIMESTAMP';
+		case 'character varying':
+		case 'varchar':
+			// varchar → text es conversión binaria compatible: mismo canon.
+			return 'TEXT';
+		case 'double precision':
+		case 'float8':
+			return 'DOUBLE PRECISION';
+		default:
+			return dataType.toUpperCase();
+	}
+}
+
 	if (pushEnabled) {
 		adapter.listColumns = async (name: string) => {
-			const res = await db.execute<{ column_name: string }>(
-				sql`SELECT column_name FROM information_schema.columns WHERE table_name = ${name} ORDER BY ordinal_position`,
+			const res = await db.execute<{ column_name: string; data_type: string; udt_name: string }>(
+				sql`SELECT column_name, data_type, udt_name FROM information_schema.columns WHERE table_name = ${name} ORDER BY ordinal_position`,
 			);
-			return res.rows.map((r) => r.column_name);
+			return res.rows.map((r) => ({ column: r.column_name, type: canonicalPgColumn(r.data_type, r.udt_name) }));
 		};
+		// migrations R4 (push): fuente única del tipo esperado de cada campo;
+		// `syncColumns` la usa para detectar cambios de tipo destructivos
+		// (`localized` ↔ simple → TEXT ↔ JSONB).
+		adapter.columnTypeOf = (field: CollectionField) => postgresColumnType(field);
 		adapter.dropColumn = async (name: string, column: string) => {
 			await db.execute(
 				sql`ALTER TABLE ${sql.identifier(name)} DROP COLUMN IF EXISTS ${sql.identifier(column)}`,

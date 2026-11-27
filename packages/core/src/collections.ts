@@ -29,6 +29,7 @@ import {
 	classifySchemaChanges,
 	confirmDataLoss,
 	dropColumnCandidates,
+	typeChangeCandidates,
 	isInteractiveTTY,
 	ttyConfirm,
 } from '@flexicms/db/schema-diff';
@@ -355,7 +356,7 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 		'updated_at',
 		...fields.map((f) => f.name),
 	];
-	const candidates = dropColumnCandidates(table, existing, wanted);
+	const candidates = dropColumnCandidates(table, existing.map((entry) => entry.column), wanted);
 	if (candidates.length > 0) {
 		// migrations R4.4 (push): clasificar contra la DB real y confirmar antes
 		// de dropear — nunca en silencio. Sin confirmación se retienen las
@@ -380,5 +381,66 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 			console.error(`[flexicms:db] Poda rechazada en "${table}". Columnas retenidas: ${retained}`);
 		}
 	}
+	// migrations R4.5 (push, parity dev con Payload): cambios de tipo incompatibles
+	// contra la DB real — caso nominal `localized` ↔ simple (R5.3, TEXT ↔ JSONB).
+	// Se confirma antes de convertir (drop + recreate con el tipo nuevo); sin
+	// confirmación la columna se retiene tal cual y la sync no destructiva sigue.
+	await syncColumnTypeChanges(db, table, fields, existing);
 	await db.ensureColumns(table, fields);
+}
+
+/**
+ * Diff de cambios de tipo del push de esquema (R4.5). El adapter aporta la
+ * fuente única de tipos (`columnTypeOf`); sin ella no hay detección.
+ */
+async function syncColumnTypeChanges(
+	db: DatabaseAdapter,
+	table: string,
+	fields: readonly FlattenedField[],
+	existing: readonly { column: string; type: string }[],
+) {
+	if (!adapterCapabilities(db).columnTypeOf) return;
+	const changes = typeChangeCandidates(
+		table,
+		existing,
+		fields.map((f) => ({
+			name: f.name,
+			columnType: db.columnTypeOf!(f),
+			localized: (f as FlattenedField & { localized?: boolean }).localized === true,
+		})),
+	);
+	if (changes.length === 0) return;
+	const destructive = await classifySchemaChanges(db, changes);
+	const decision = await confirmDataLoss(destructive, {
+		acceptDataLoss:
+			process.env.FLEXICMS_ACCEPT_DATA_LOSS === '1' || process.env.FLEXICMS_ACCEPT_DATA_LOSS === 'true',
+		prompt: isInteractiveTTY() ? ttyConfirm : undefined,
+		action: 'push schema to database',
+	});
+	if (decision.accepted) {
+		for (const change of changes) {
+			await db.dropColumn!(table, change.column);
+		}
+		console.info(
+			`[flexicms:db] Cambios de tipo aplicados en "${table}": ${changes
+				.map((c) => `"${c.column}" (${c.from} → ${c.to}${c.reason ? ` — ${c.reason}` : ''})`)
+				.join(', ')}`,
+		);
+		// `ensureColumns` (al final de syncColumns) recrea las columnas con el
+		// tipo pedido por la config.
+		return;
+	}
+	const detail = destructive
+		.map((d) => (d.change.kind === 'typeChange' ? `"${d.change.column}" (${d.change.from} → ${d.change.to}; ${d.rows} filas)` : ''))
+		.filter(Boolean)
+		.join(', ');
+	if (decision.reason === 'non-interactive') {
+		console.error(
+			`[flexicms:db] Cambios de tipo retenidos en "${table}": sin confirmación (sin TTY y sin FLEXICMS_ACCEPT_DATA_LOSS). El esquema pedido por la config NO está aplicado: ${detail}. Corre "flexicms migrate:create" + "flexicms migrate", o acepta el prompt en una TTY.`,
+		);
+	} else {
+		console.error(
+			`[flexicms:db] Cambios de tipo rechazados en "${table}". El esquema pedido por la config NO está aplicado: ${detail}. Corre "flexicms migrate:create" + "flexicms migrate" para aplicarlos.`,
+		);
+	}
 }

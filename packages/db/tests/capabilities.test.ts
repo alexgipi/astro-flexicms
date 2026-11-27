@@ -51,6 +51,9 @@ function makeFullAdapter(): DatabaseAdapter {
 		async listColumns() {
 			return [];
 		},
+		columnTypeOf() {
+			return 'TEXT';
+		},
 		async dropColumn() {},
 		async migrateTimestamps() {},
 		async distinct() {
@@ -112,6 +115,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			distinct: false,
 			dropTable: false,
 			listColumns: false,
+			columnTypeOf: false,
 			dropColumn: false,
 			migrateTimestamps: false,
 			versions: false,
@@ -126,6 +130,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			distinct: true,
 			dropTable: true,
 			listColumns: true,
+			columnTypeOf: true,
 			dropColumn: true,
 			migrateTimestamps: true,
 			versions: true,

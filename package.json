@@ -10,6 +10,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
+    "flexicms": "tsx packages/cli/src/cli.ts",
     "db:migrate-timestamps": "pnpm --filter @flexicms/db run migrate:timestamps",
     "db:migrate-hasmany-arrays": "pnpm --filter @flexicms/db run migrate:hasmany-arrays",
     "typecheck": "tsc --noEmit",

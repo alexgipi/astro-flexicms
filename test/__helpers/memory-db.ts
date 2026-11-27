@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { CollectionField } from '@flexicms/core/flexi';
-import type { DatabaseAdapter, ListOptions, SortKey, Where } from '@flexicms/db';
+import type { DatabaseAdapter, ExistingColumn, ListOptions, SortKey, Where } from '@flexicms/db';
 
 // El paquete no re-exporta los tipos de `distinct`; se derivan del contrato del adapter.
 type DistinctOptions = {
@@ -92,9 +92,23 @@ export class MemoryDatabase implements DatabaseAdapter {
 		if (!this.tables.has(name)) this.tables.set(name, new Map());
 	}
 
-	async listColumns(name: string): Promise<string[]> {
+	/**
+	 * Tipos declarados por tabla/columna para el diff de cambios de tipo del
+	 * push de esquema (migrations R4.5). Sin declaración se infiere 'unknown'
+	 * desde la primera fila — suficiente para la poda y sin falsos positivos
+	 * porque el diff de tipos solo corre cuando el adapter define `columnTypeOf`.
+	 */
+	declaredColumnTypes = new Map<string, Map<string, string>>();
+
+	async listColumns(name: string): Promise<ExistingColumn[]> {
+		const declared = this.declaredColumnTypes.get(name);
+		if (declared) {
+			return [...declared.entries()].map(([column, type]) => ({ column, type }));
+		}
 		const first = this.tables.get(name)?.values().next().value as Record<string, unknown> | undefined;
-		return first ? Object.keys(first) : [];
+		return first
+			? Object.keys(first).map((column) => ({ column, type: 'unknown' }))
+			: [];
 	}
 
 	async dropColumn(_name: string, _column: string): Promise<void> {}

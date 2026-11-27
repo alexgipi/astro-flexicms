@@ -5,6 +5,8 @@ import type { AstroIntegration } from 'astro';
 import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getFlexicms } from '@flexicms/core/local-api';
+import { ensureSchema } from '@flexicms/core/collections';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { injectAdminRoutes } from './injector/admin';
 import { injectApiRoutes } from './injector/api';
 import { watchFlexicmsConfig } from './dev-config-reload';
@@ -74,6 +76,18 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             applyFlexicmsConfig: (config: any) => void;
           };
           runtimeConfig.applyFlexicmsConfig(fresh);
+          // migrations R4.5 (parity dev con Payload `pushDevSchema`): al guardar
+          // la config/collections, el push de esquema corre en el momento con
+          // warning de data-loss + confirmación sobre la TTY del dev server.
+          // Sin TTY (CI/preview) `confirmDataLoss` retiene y avisa por log.
+          if (process.env.NODE_ENV !== 'production' && process.env.FLEXICMS_DB_PUSH !== '0') {
+            try {
+              await ensureSchema(fresh as FlexiCmsConfig);
+            } catch (error) {
+              const detail = error instanceof Error ? error.message : String(error);
+              server.config?.logger?.error(`[flexicms] Error al aplicar el push de esquema: ${detail}`);
+            }
+          }
         });
       },
     },

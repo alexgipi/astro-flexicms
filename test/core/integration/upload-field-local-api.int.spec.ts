@@ -30,11 +30,11 @@ class MemoryDatabase implements DatabaseAdapter {
 	async createTable(name: string, _fields: CollectionField[]): Promise<void> { if (!this.tables.has(name)) this.tables.set(name, new Map()); }
 	async ensureColumns(_name: string, _fields: CollectionField[]): Promise<void> {}
 	async ensureIndexes(_name: string, _fields: CollectionField[]): Promise<void> {}
-	async listColumns(name: string): Promise<string[]> {
+	async listColumns(name: string): Promise<{ column: string; type: string }[]> {
 		const table = this.tables.get(name);
 		if (!table) return [];
 		const first = table.values().next().value as Record<string, unknown> | undefined;
-		return first ? Object.keys(first) : [];
+		return first ? Object.keys(first).map((column) => ({ column, type: 'unknown' })) : [];
 	}
 	async dropColumn(_name: string, _column: string): Promise<void> {}
 

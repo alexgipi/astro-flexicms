@@ -78,6 +78,45 @@ export function dropColumnCandidates(
 		.map((column) => ({ kind: 'dropColumn' as const, table, column }));
 }
 
+/** Campo cuyo tipo de columna quiere garantizar el push de esquema. */
+export interface WantedColumn {
+	name: string;
+	/** Tipo que el adapter crearía hoy para el campo (`columnTypeOf`). */
+	columnType: string;
+	/** `localized: true` (R5.3): marca el caso nominal `localized` ↔ simple. */
+	localized?: boolean;
+}
+
+/**
+ * Candidatos `typeChange` del push de esquema (R4.5, parity dev con Payload):
+ * columnas existentes cuyo tipo difiere del que la config pide hoy. El caso
+ * nominal es la conversión `localized` ↔ simple (objeto por locale ↔ escalar,
+ * p. ej. TEXT ↔ JSONB en PostgreSQL); cualquier otro cambio de tipo
+ * incompatible también se reporta.
+ */
+export function typeChangeCandidates(
+	table: string,
+	existing: readonly { column: string; type: string }[],
+	wanted: readonly WantedColumn[],
+): Array<Extract<SchemaChange, { kind: 'typeChange' }>> {
+	const byColumn = new Map(existing.map((entry) => [entry.column, entry.type.toLowerCase()]));
+	return wanted.flatMap((field) => {
+		const current = byColumn.get(field.name);
+		const next = field.columnType.toLowerCase();
+		if (current === undefined || current === next) return [];
+		return [{
+			kind: 'typeChange' as const,
+			table,
+			column: field.name,
+			from: current,
+			to: next,
+			...(field.localized === true
+				? { reason: 'conversión simple → localized (objeto por locale)' }
+				: { reason: 'conversión localized → simple' }),
+		}];
+	});
+}
+
 /** R4.2 — bloque de warning con el conteo por cambio. */
 export function formatDataLossWarning(destructive: readonly DestructiveChange[]): string {
 	const lines = destructive.map((d) => {

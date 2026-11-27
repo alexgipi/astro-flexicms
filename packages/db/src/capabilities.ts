@@ -28,8 +28,10 @@ export interface AdapterCapabilities {
 	distinct: boolean;
 	/** `dropTable`; las operaciones destructivas lo exigen con error explícito. */
 	dropTable: boolean;
-	/** `listColumns`: introspección de columnas (poda en `ensureSchema`, diff de migraciones). */
+	/** `listColumns`: introspección de columnas con tipos (poda en `ensureSchema`, diff de migraciones). */
 	listColumns: boolean;
+	/** `columnTypeOf`: tipo de columna que el adapter crearía para un campo (diff de cambios de tipo del push, `localized` ↔ simple). */
+	columnTypeOf: boolean;
 	/** `dropColumn`: poda de columnas huérfanas en `ensureSchema`. */
 	dropColumn: boolean;
 	/** `migrateTimestamps`: renombrado legacy de timestamps. */
@@ -61,6 +63,7 @@ export function resolveAdapterCapabilities(adapter: DatabaseAdapter): AdapterCap
 		distinct: isMethod(adapter, 'distinct'),
 		dropTable: isMethod(adapter, 'dropTable'),
 		listColumns: isMethod(adapter, 'listColumns'),
+		columnTypeOf: isMethod(adapter, 'columnTypeOf'),
 		dropColumn: isMethod(adapter, 'dropColumn'),
 		migrateTimestamps: isMethod(adapter, 'migrateTimestamps'),
 		versions: isMethod(adapter, 'ensureVersionStore') && isMethod(adapter, 'getVersionsTableName'),
@@ -93,6 +96,7 @@ const REPORTABLE_CAPABILITIES: readonly (keyof AdapterCapabilities)[] = [
 	'distinct',
 	'dropTable',
 	'listColumns',
+	'columnTypeOf',
 	'dropColumn',
 	'migrateTimestamps',
 	'versions',

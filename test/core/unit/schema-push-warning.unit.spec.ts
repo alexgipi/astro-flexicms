@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { ensureSchema } from '@flexicms/core/collections';
 import { MemoryDatabase } from '../../__helpers/memory-db';
-import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import type { CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 /**
  * spec `specs/database/migrations/` Fase 3, R4.4 — el push de Postgres
@@ -10,6 +11,11 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
  * que el prompt real queda cubierto en `packages/db/tests/schema-diff.test.ts`
  * y aquí se verifican los caminos no interactivos: abort sin flag y aplicar
  * con `FLEXICMS_ACCEPT_DATA_LOSS`.
+ *
+ * R4.5 (parity dev con Payload `pushDevSchema`): el mismo flujo cubre los
+ * cambios de tipo incompatibles — caso nominal `localized` ↔ simple
+ * (localization/spec R5.3): convertir el campo no destruye en silencio y el
+ * esquema pedido por la config no queda a medias sin avisar.
  */
 
 class PushDatabase extends MemoryDatabase {
@@ -87,5 +93,99 @@ describe('migrations F3 — push (ensureSchema/syncColumns) confirma antes de dr
 
 		expect(db.dropped).toEqual([{ table: 'categories', column: 'legacyNote' }]);
 		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
+	});
+});
+
+/** Adapter con la capacidad `columnTypeOf` (migrations R4.5): diff de tipos del push. */
+class TypedPushDatabase extends PushDatabase {
+	columnTypeOf(field: CollectionField): string {
+		return (field as CollectionField & { localized?: boolean }).localized === true ? 'JSONB' : 'TEXT';
+	}
+}
+
+function makeLocalizedConfig(db: TypedPushDatabase): FlexiCmsConfig {
+	return {
+		name: 'Push type-change test',
+		localization: { locales: ['en', 'es'], defaultLocale: 'en' },
+		collections: [{
+			slug: 'categories',
+			labels: { singular: 'Category', plural: 'Categories' },
+			fields: [{ name: 'title', type: 'text', localized: true }],
+		}],
+		globals: [],
+		db,
+	};
+}
+
+async function makeLocalizedAdapter(rows: number): Promise<TypedPushDatabase> {
+	const db = new TypedPushDatabase();
+	await db.createTable('categories', []);
+	for (let i = 0; i < rows; i++) await db.create('categories', { title: `row ${i}` });
+	db.declaredColumnTypes.set('categories', new Map([['title', 'text']]));
+	return db;
+}
+
+describe('migrations R4.5 — push detecta cambios de tipo (localized ↔ simple) como Payload', () => {
+	it('title con datos pasa a localized: sin TTY ni flag retiene la columna TEXT y lo dice alto', async () => {
+		const db = await makeLocalizedAdapter(2);
+
+		await ensureSchema(makeLocalizedConfig(db));
+
+		// La columna no se convierte: sin confirmación no hay pérdida en silencio.
+		expect(db.dropped).toEqual([]);
+		const messages = errorSpy.mock.calls.map((call) => String(call[0]));
+		expect(messages.some((m) => m.includes('DATA LOSS WARNING'))).toBe(true);
+		expect(messages.some((m) => m.includes('conversión simple → localized'))).toBe(true);
+		expect(messages.some((m) => m.includes('2 rows with data'))).toBe(true);
+		expect(messages.some((m) => m.includes('Cambios de tipo retenidos en "categories"'))).toBe(true);
+		expect(messages.some((m) => m.includes('migrate:create'))).toBe(true);
+	});
+
+	it('title con datos pasa a localized con FLEXICMS_ACCEPT_DATA_LOSS: convierte tras el warning', async () => {
+		const db = await makeLocalizedAdapter(2);
+		process.env.FLEXICMS_ACCEPT_DATA_LOSS = 'true';
+
+		await ensureSchema(makeLocalizedConfig(db));
+
+		expect(db.dropped).toEqual([{ table: 'categories', column: 'title' }]);
+		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(true);
+		expect(infoSpy.mock.calls.some((call) => String(call[0]).includes('Cambios de tipo aplicados en "categories"'))).toBe(true);
+	});
+
+	it('title sin datos (0 filas, R4.2): convierte sin flag ni warning', async () => {
+		const db = await makeLocalizedAdapter(0);
+
+		await ensureSchema(makeLocalizedConfig(db));
+
+		expect(db.dropped).toEqual([{ table: 'categories', column: 'title' }]);
+		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
+	});
+
+	it('sin cambio de tipo no hay candidatos ni avisos', async () => {
+		const db = await makeLocalizedAdapter(1);
+
+		// El campo no está localizado: el tipo esperado (TEXT) coincide con el vivo.
+		await ensureSchema(makeConfig(db));
+
+		expect(db.dropped).toEqual([]);
+		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
+		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('Cambios de tipo'))).toBe(false);
+	});
+});
+
+describe('migrations R4.5 — el push de esquema corre al guardar la config en dev (parity pushDevSchema)', () => {
+	it('el watcher de config dispara ensureSchema con guard de dev y opt-out', () => {
+		const integration = readFileSync('../packages/astro/src/index.ts', 'utf8');
+		expect(integration.includes("import { ensureSchema } from '@flexicms/core/collections'")).toBe(true);
+		expect(integration.includes('runtimeConfig.applyFlexicmsConfig(fresh)')).toBe(true);
+		expect(integration.includes('await ensureSchema(fresh as FlexiCmsConfig)')).toBe(true);
+		expect(integration.includes("process.env.NODE_ENV !== 'production' && process.env.FLEXICMS_DB_PUSH !== '0'")).toBe(true);
+	});
+
+	it('el CLI de migraciones queda expuesto como script flexicms', () => {
+		const root = JSON.parse(readFileSync('../package.json', 'utf8')) as { scripts: Record<string, string> };
+		expect(root.scripts.flexicms).toContain('tsx packages/cli/src/cli.ts');
+		const template = JSON.parse(readFileSync('../templates/basic/package.json', 'utf8')) as { scripts: Record<string, string> };
+		expect(template.scripts.flexicms).toContain('@flexicms/cli/src/cli.ts');
 	});
 });

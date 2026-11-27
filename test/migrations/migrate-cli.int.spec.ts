@@ -166,14 +166,14 @@ describe.skipIf(!DATABASE_URL)('migrations CLI contra PostgreSQL (live)', () => 
 			expect(refusedIO.errors.some((e) => e.includes('"note"'))).toBe(true);
 			expect(refusedIO.errors.some((e) => e.includes('1 rows with data'))).toBe(true);
 			expect(refusedIO.errors.some((e) => e.includes('no fue confirmada'))).toBe(true);
-			expect((await adapter.listColumns!('cli_live_extra'))).toContain('note');
+			expect((await adapter.listColumns!('cli_live_extra')).some((c) => c.column === 'note')).toBe(true);
 
 			// Con --accept-data-loss: aplica y la columna desaparece de verdad.
 			const forcedIO = makeIO();
 			expect(await runMigrateCLI(['migrate', '--accept-data-loss'], { config: makeConfig(adapter, 'cli_live_posts'), io: forcedIO.io }))
 				.toBe(0);
 			expect(forcedIO.lines).toEqual(['Applied: 2026_11_27_100002_live_prune']);
-			expect(await adapter.listColumns!('cli_live_extra')).not.toContain('note');
+			expect((await adapter.listColumns!('cli_live_extra')).some((c) => c.column === 'note')).toBe(false);
 			expect(await adapter.tableExists('cli_live_extra')).toBe(true);
 		} finally {
 			await rm(migrationDir, { recursive: true, force: true });

@@ -4,6 +4,7 @@ import {
 	confirmDataLoss,
 	dropColumnCandidates,
 	formatDataLossWarning,
+	typeChangeCandidates,
 } from '../src/schema-diff';
 import type { DestructiveChange, SchemaChange } from '../src/schema-diff';
 import type { DatabaseAdapter } from '../src/types';
@@ -188,5 +189,48 @@ describe('migrations F3 — confirmDataLoss (R4.3, R4.5)', () => {
 			prompt: async () => false,
 		});
 		expect(no).toEqual({ accepted: false, reason: 'declined' });
+	});
+});
+
+describe('migrations R4.5 — typeChangeCandidates (diff de tipos del push, localized ↔ simple)', () => {
+	it('detecta la conversión simple → localized con el reason del caso nominal', () => {
+		const changes = typeChangeCandidates(
+			'categories',
+			[{ column: 'title', type: 'text' }],
+			[{ name: 'title', columnType: 'JSONB', localized: true }],
+		);
+		expect(changes).toEqual([{
+			kind: 'typeChange',
+			table: 'categories',
+			column: 'title',
+			from: 'text',
+			to: 'jsonb',
+			reason: 'conversión simple → localized (objeto por locale)',
+		}]);
+	});
+
+	it('detecta la vuelta localized → simple', () => {
+		const changes = typeChangeCandidates(
+			'categories',
+			[{ column: 'title', type: 'jsonb' }],
+			[{ name: 'title', columnType: 'TEXT' }],
+		);
+		expect(changes).toEqual([{
+			kind: 'typeChange',
+			table: 'categories',
+			column: 'title',
+			from: 'jsonb',
+			to: 'text',
+			reason: 'conversión localized → simple',
+		}]);
+	});
+
+	it('ignora columnas coincidentes (case-insensitive) y columnas nuevas', () => {
+		const changes = typeChangeCandidates(
+			'categories',
+			[{ column: 'title', type: 'TEXT' }, { column: 'legacy', type: 'text' }],
+			[{ name: 'title', columnType: 'text' }, { name: 'summary', columnType: 'text' }],
+		);
+		expect(changes).toEqual([]);
 	});
 });

@@ -72,6 +72,12 @@ export default defineConfig({
       // ]
     }
   },
+  localization: {
+      locales: ["en", "es"],           // o objetos: { code: "es", label: "Español", rtl: false }
+      defaultLocale: "en",
+      // fallback: true (default),
+      // filterAvailableLocales: ({ req, locales }) => locales,  // opcional (R4)
+  },
   secret: flexicmsSecret,
   serverURL: process.env.SERVER_URL,
   db: process.env.FLEXICMS_DB_TYPE === "mongodb"

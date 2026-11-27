@@ -32,7 +32,7 @@ class MemoryAdapter implements DatabaseAdapter {
 	async ensureIndexes(name: string, fields: Collection['fields']) {
 		for (const field of fields) if ('name' in field && typeof field.name === 'string' && field.index) this.indexes.add(`${name}.${field.name}`);
 	}
-	async listColumns(name: string) { return ['id', 'createdAt', 'updatedAt', ...(this.fields.get(name) ?? []).flatMap((field) => 'name' in field && typeof field.name === 'string' ? [field.name] : [])]; }
+	async listColumns(name: string) { return ['id', 'createdAt', 'updatedAt', ...(this.fields.get(name) ?? []).flatMap((field) => 'name' in field && typeof field.name === 'string' ? [field.name] : [])].map((column) => ({ column, type: 'unknown' })); }
 	async dropColumn() {}
 	async list(name: string, options: ListOptions = {}) {
 		let rows = [...(this.rows.get(name) ?? [])].filter((row) => this.matches(row, options.where));

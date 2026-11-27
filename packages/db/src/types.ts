@@ -137,6 +137,7 @@ export type RequiredAdapterMethod =
 export type OptionalAdapterMethod =
 	| 'dropTable'
 	| 'listColumns'
+	| 'columnTypeOf'
 	| 'dropColumn'
 	| 'migrateTimestamps'
 	| 'distinct'
@@ -147,6 +148,13 @@ export type OptionalAdapterMethod =
 
 /** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
 export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir';
+
+/** Columna/key existente introspectada por el adapter (push de esquema, migrations R4). */
+export interface ExistingColumn {
+	column: string;
+	/** Tipo de columna en el dialecto del adapter (p. ej. `text`, `jsonb` en PostgreSQL). */
+	type: string;
+}
 
 /**
  * Contrato público de los adapters de base de datos de FlexiCMS
@@ -197,11 +205,19 @@ export interface DatabaseAdapter {
 	/** **Obligatorio (R1.1).** Garantiza los índices declarados por `fields` (idempotente). */
 	ensureIndexes(name: string, fields: CollectionField[]): Promise<void>;
 	/**
-	 * **Opcional (R1.2).** Nombres de las columnas/keys existentes. Sin él, la
-	 * inicialización no poda columnas huérfanas y el diff de esquema de
-	 * migraciones no puede comparar config ↔ DB.
+	 * **Opcional (R1.2).** Columnas/keys existentes con su tipo (para la poda y,
+	 * con `columnTypeOf`, el diff de cambios de tipo del push de esquema —
+	 * `localized` ↔ simple, migrations R4). Sin él, la inicialización no poda
+	 * columnas huérfanas y el diff de esquema de migraciones no puede comparar
+	 * config ↔ DB.
 	 */
-	listColumns?(name: string): Promise<string[]>;
+	listColumns?(name: string): Promise<ExistingColumn[]>;
+	/**
+	 * **Opcional (R1.2).** Tipo de columna que `ensureColumns` crearía hoy para
+	 * `field` (misma fuente de verdad que el adapter). Sin él, el push de
+	 * esquema en dev no detecta cambios de tipo destructivos.
+	 */
+	columnTypeOf?(field: CollectionField): string;
 	/** **Opcional (R1.2).** Elimina una columna/key; sin él no hay poda de esquema en la inicialización. */
 	dropColumn?(name: string, column: string): Promise<void>;
 	/**
