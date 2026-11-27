@@ -222,5 +222,13 @@ it('admin pages pass the locale config to the collection/global forms', () => {
 		const source = readFileSync(page, 'utf8');
 		assert.ok(source.includes('getAdminLocaleClientConfig'), `${page} must resolve the locale config server-side`);
 		assert.ok(source.includes('localeConfig={adminLocaleClientConfig}'), `${page} must pass localeConfig to its form island`);
+		// `filterAvailableLocales` se evalúa con el user de la petición (R4): la
+		// llamada debe ir después de declararlo o el frontmatter lanza un TDZ.
+		const call = source.indexOf('await getAdminLocaleClientConfig(');
+		const userDeclaration = source.indexOf('const user = Astro.locals.user ?? null');
+		assert.ok(
+			userDeclaration !== -1 && call !== -1 && userDeclaration < call,
+			`${page} must declare \`user\` before calling getAdminLocaleClientConfig (TDZ guard)`,
+		);
 	}
 });

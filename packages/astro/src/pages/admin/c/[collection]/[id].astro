@@ -39,15 +39,17 @@ const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
 const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
+const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
+const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
+const user = Astro.locals.user ?? null;
+// R8.1: locale de contenido del Admin; se resuelve tras declarar `user` porque
+// `filterAvailableLocales` se evalúa con el user de la petición (R4).
 const adminLocaleClientConfig = await getAdminLocaleClientConfig(
     Astro.cookies.get(LOCALE_KEY)?.value,
     flexicmsConfig,
     Astro.locals,
     { user },
 );
-const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
-const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
-const user = Astro.locals.user ?? null;
 
 let doc: Record<string, unknown> | null = null;
 let meta: FormMeta | null = null;
