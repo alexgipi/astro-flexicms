@@ -16,6 +16,7 @@ import { isJsonBody, overrideSearchParams, wantsGetOverride } from '@flexicms/co
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 import { getAdminCollectionLabels, getAdminI18nPageContext, LANGUAGE_KEY } from '../../i18n';
 
 export const prerender = false;
@@ -171,6 +172,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			user: locals.user,
 			req: request,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return json(result);
 	} catch (error) {
@@ -241,6 +243,7 @@ export const POST: APIRoute = async (context) => {
 			user: locals.user,
 			req: request,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		const { language } = getAdminI18nPageContext(cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 		const labels = getAdminCollectionLabels(collection, language, flexicmsConfig);
@@ -301,6 +304,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			user: locals.user,
 			req: request,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return json(result);
 	} catch (error) {

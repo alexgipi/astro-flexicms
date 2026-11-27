@@ -15,3 +15,4 @@ export {
 	resolveLocalizedDoc,
 	wrapLocalizedDefaults,
 } from './fields';
+export { localeParamsFromSearchParams, type LocaleQueryParams } from './rest';

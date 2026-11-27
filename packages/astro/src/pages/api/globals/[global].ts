@@ -10,6 +10,7 @@ import { tryDispatchCustom } from '@flexicms/core/api/custom-endpoints';
 import { isJsonBody, overrideSearchParams, wantsGetOverride } from '@flexicms/core/api/method-override';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 
 export const prerender = false;
 
@@ -59,6 +60,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(doc ?? null), {
 			status: 200,
@@ -128,6 +130,7 @@ export const POST: APIRoute = async (context) => {
 			user: locals.user,
 			req: request,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(doc), {
 			status: 200,

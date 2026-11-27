@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/rest-api/overview.mdx` (Payload)
 - **Ámbito:** REST API únicamente (colecciones, auth, globals, custom endpoints, method override).
-- **Última actualización:** 2026-10-14
-- **Estado:** CRUD, parámetros de consulta, auth, globals, custom endpoints y method override implementados (35/36 del contrato previo); R40–R46 implementados delegando en Local API. Pendientes `locale`/`fallback-locale` (i18n) y HTTP E2E específico de Versions.
+- **Última actualización:** 2026-11-27
+- **Estado:** CRUD, parámetros de consulta, auth, globals, custom endpoints, method override y `locale`/`fallback-locale` (R17/R18, vía `configuration/localization/` F1–F3) implementados (37/38 del contrato previo); R40–R46 implementados delegando en Local API. Pendiente: HTTP E2E específico de Versions.
 
 ## Requisitos
 
@@ -38,8 +38,8 @@ El contrato completo de archivos, Local API y storage está en `../upload/spec.m
 - **R14** `where` — todos los operadores (JSON y query-string Payload) — ver `../queries/where-operators/spec.md`. **Nota:** los operadores geo (`near`/`within`/`intersects`) están implementados (REST y Local API; postgres via reescritura, mongo nativo) — ver `../queries/geo-operators/spec.md`.
 - **R15** `select` — proyección include/exclude, `id` siempre incluido; aplica a list, find-by-id y globals — ver `../queries/select/spec.md`.
 - **R16** `populate` — limitación de campos en poblaciones y override de `defaultPopulate` — ver `../queries/select/spec.md`.
-- **R17** `locale` — no hay soporte de localización. **Pendiente.**
-- **R18** `fallback-locale` — no hay soporte de localización. **Pendiente.**
+- **R17** `locale` — **Implementado** (2026-11-27, `configuration/localization/` F3): `?locale=` en todos los endpoints de colecciones, globals y versions (incluido `duplicate` y el method override). Acepta un locale configurado o `'all'`/`'*'` (objeto por locale completo). Sin `localization` en la config, responder 400 (R7.4 de `configuration/localization/spec.md`). Evidencia: `packages/core/src/localization/rest.ts` + rutas `packages/astro/src/pages/api/**`; `test/rest-api/localization-rest.int.spec.ts`.
+- **R18** `fallback-locale` — **Implementado** (2026-11-27): `?fallback-locale=` acepta un locale válido o `'null'`/`'false'`/`'none'` para deshabilitar el relleno; misma superficie que R17.
 - **R19** `joins` — se resuelven cuando el formato de la colección define campos tipo `join` (spec `../fields/join/spec.md`). REST delega en la Local API (misma resolución, acceso y selección que `find`) y devuelve `{docs, hasNextPage}` (+`totalDocs` con `count`). Query options por join: `?joins[field][limit|sort|where|count]=...` y `?joins=false` para desactivar — ver `../fields/join/spec.md` R5.
 - **R40** `draft` — cuando Drafts está habilitado, el query parameter booleano se mapea a la opción Local API `draft` en POST/PATCH/GET de colección (`/api/{col}`, `/api/{col}/{id}`) y GET/POST de global (`/api/globals/{slug}`). Ejemplos: `POST /api/{col}?draft=true`, `PATCH /api/{col}/{id}?draft=true`, `GET /api/{col}/{id}?draft=true`. La semántica de creación inicial, updates, `_status`, lectura y publicación es exactamente la de `../versions/spec.md` V4–V5. El query parameter no es un mecanismo de autorización.
 - **R41** `autosave` — query parameter booleano en los endpoints REST de update (`PATCH /api/{col}`, `PATCH /api/{col}/{id}`, `POST /api/globals/{slug}`); se traduce a `autosave` de la Local API y tiene efecto solo si Versions, Drafts y Autosave están configurados. Para autosaves Admin, el header interno `X-FlexiCMS-Autosave-Revision` evita que una request antigua sobrescriba una nueva; REST no implementa almacenamiento paralelo.
@@ -98,7 +98,7 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 - [x] R19: `joins` (tipo `join` implementado; REST delega en la Local API).
 - [x] R40–R41: parámetros REST `draft`/`autosave` delegados en Local API, con la semántica de `../versions/spec.md` (`src/pages/api/[col].ts`, `[id].ts`, `globals/[global].ts`).
 - [x] R42–R46: endpoints REST de versiones para colecciones/globals, paginación, restore y `readVersions` (`src/pages/api/**/versions*`). HTTP E2E específico pendiente.
-- [ ] R17–R18: `locale`, `fallback-locale` — pendientes, requieren i18n.
+- [x] R17–R18: `locale`, `fallback-locale` — implementados vía `configuration/localization/` (F3, 2026-11-27) en colecciones, globals y versions; verificación en `test/rest-api/localization-rest.int.spec.ts` (handler-level, sin dev server) y la suite live correspondiente cuando `TEST_LIVE` esté activo.
 - [x] R20–R27: Auth (`config.auth`, campo `password`, JWT `local-jwt`, cookies, API keys, sesiones). Implementado en `../authentication/`.
 - [x] R28–R29: Globals.
 - [x] R30–R33: Custom endpoints (`endpoints` en config/colecciones/globals, `req.routeParams`, `req.flexicms`, `req.user`, helpers R33). Verificación en `pnpm test:endpoints`.

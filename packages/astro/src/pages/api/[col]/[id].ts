@@ -12,6 +12,7 @@ import { isJsonBody, overrideJsonOptions, overrideSearchParams, wantsGetOverride
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 
 export const prerender = false;
 
@@ -66,6 +67,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(doc ?? null), {
 			status: 200,
@@ -133,6 +135,7 @@ export const POST: APIRoute = async (context) => {
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(doc ?? null), {
 			status: 200,
@@ -221,6 +224,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			user: locals.user,
 			req: request,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		})) as Document;
 		return new Response(JSON.stringify({ message: 'Updated successfully.', doc }), {
 			status: 200,
@@ -232,7 +236,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 };
 
 /** R2 — DELETE /api/{col}/{id}: delega en `flexicms.delete` por `id` y devuelve el doc en crudo. */
-export const DELETE: APIRoute = async ({ request, params, locals }) => {
+export const DELETE: APIRoute = async ({ request, params, url, locals }) => {
 	const { col, id } = params;
 	if (!col || !id) return jsonError('Missing parameters', 400);
 
@@ -266,6 +270,7 @@ export const DELETE: APIRoute = async ({ request, params, locals }) => {
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		})) as Document;
 		return new Response(JSON.stringify(responseDoc), {
 			status: 200,

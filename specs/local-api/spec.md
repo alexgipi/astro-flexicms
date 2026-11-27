@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
-- **Última actualización:** 2026-10-14
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados; suites `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`. Pendientes: i18n (`locale`), locks, `permissions` en `auth` y generación de tipos.
+- **Última actualización:** 2026-11-27
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave y `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3) implementados; suites `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts` y `test/core/integration/localization-persistence.int.spec.ts`. Pendientes: locks, `permissions` en `auth` y generación de tipos.
 - **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../versions/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
@@ -25,7 +25,7 @@
 - **L9** `pagination: false` — en `find`, desactiva el cálculo de `totalDocs`/páginas (todavía aplica `limit`). Ver `../queries/pagination/spec.md`.
 - **L10** `disableErrors` — default `false`. Con `true`, no lanza: `findByID` devuelve `null`, `find` devuelve array de docs vacío.
 - **L11** `disableTransaction` — default `false`. Con `true` no inicializa transacción (el adapter la expone de forma opcional; `packages/db/src/types.ts`).
-- **L12** `locale` / `fallbackLocale` — **Pendiente** (requiere i18n).
+- **L12** `locale` / `fallbackLocale` — **Implementado** (2026-11-27, `configuration/localization/` F1–F3): aceptados en todas las operaciones de lectura/escritura, incluidas versions/globals; `fallbackLocale` admite locale, array, `false` y los tokens `'null'`/`'false'`/`'none'`; `locale: 'all'`/`'*'` devuelve los objetos por locale completos. Sin `localization` en la config, pasarlos lanza error 400 (`resolveLocaleContext`, `packages/core/src/localization/resolve.ts`). Evidencia: `test/core/integration/localization-persistence.int.spec.ts`.
 - **L13** `overrideLock` — **Pendiente** (no existen document locks).
 
 ### 3. Operaciones de colección
@@ -63,7 +63,7 @@
 
 - **L37** Con `versions.drafts` habilitado, `create`, `update`, `find`, `findByID`, `findGlobal` y `updateGlobal` aceptan `draft?: boolean`. Su semántica completa (primer create, versiones draft, publicación por `_status`, validación, lectura de la versión más reciente, Access Control) es la de `../versions/spec.md` V4–V5; Local API no reimplementa una semántica distinta.
 - **L38** Los updates de colección (por ID y `where`) y `updateGlobal` aceptan `autosave?: boolean`. Solo marca/reutiliza una versión de autosave cuando Versions, Drafts y Autosave están activados; no crea una versión nueva por cada guardado sucesivo. `autosaveRevision?: number` es un guard interno opcional para ordenar requests Admin/REST fuera de orden; no modifica la semántica pública de snapshots. Ver `../versions/spec.md` V5–V6.
-- **L39** Métodos de colección: `findVersions({ collection, depth, page, limit, where, sort, locale, fallbackLocale, user, overrideAccess, showHiddenFields })`, `findVersionByID({ collection, id, depth, locale, fallbackLocale, user, overrideAccess, showHiddenFields })` y `restoreVersion({ collection, id, depth, user, overrideAccess, showHiddenFields })`. Métodos de global: `findGlobalVersions({ slug, depth, page, limit, where, sort, locale, fallbackLocale, user, overrideAccess, showHiddenFields })`, `findGlobalVersionByID({ slug, id, depth, locale, fallbackLocale, user, overrideAccess, showHiddenFields })` y `restoreGlobalVersion({ slug, id, depth, user, overrideAccess, showHiddenFields })`. Los argumentos `locale`/`fallbackLocale` permanecen pendientes de i18n (L12).
+- **L39** Métodos de colección: `findVersions({ collection, depth, page, limit, where, sort, locale, fallbackLocale, user, overrideAccess, showHiddenFields })`, `findVersionByID({ collection, id, depth, locale, fallbackLocale, user, overrideAccess, showHiddenFields })` y `restoreVersion({ collection, id, depth, user, overrideAccess, showHiddenFields })`. Métodos de global: `findGlobalVersions({ slug, depth, page, limit, where, sort, locale, fallbackLocale, user, overrideAccess, showHiddenFields })`, `findGlobalVersionByID({ slug, id, depth, locale, fallbackLocale, user, overrideAccess, showHiddenFields })` y `restoreGlobalVersion({ slug, id, depth, user, overrideAccess, showHiddenFields })`. Los argumentos `locale`/`fallbackLocale` están implementados (L12): el snapshot se presenta al locale pedido y `restoreVersion` preserva el objeto por locale completo.
 - **L40** `findVersions`/`findGlobalVersions` devuelven resultado paginado estándar; cada versión contiene `id`, `version` (snapshot del documento), `autosave`, timestamps y `parent` solo para colección. `findVersionByID`/`findGlobalVersionByID` devuelven una versión; restore devuelve el documento resultante. Errores y opciones comunes conservan el contrato Local API (L5–L11/L35).
 - **L41** Con `overrideAccess:false`, las operaciones de lectura de versiones evalúan `readVersions`; restore requiere además permiso `update` del documento/global. `readVersions` se define en `../versions/spec.md` y se evalúa también para las vistas Admin.
 
@@ -95,7 +95,8 @@
 - [x] L35: semántica de errores lanzados.
 - [x] L18: `findDistinct` en la Local API con `DatabaseAdapter.distinct` (postgres + mongo) y el mismo access control de lectura que `find`.
 - [x] L37–L41: argumentos `draft`/`autosave`, seis operaciones Local API de versiones y enforcement de `readVersions`/restore; contrato completo en `../versions/spec.md`.
-- [ ] L12/L13/L36: marcadas como pendientes (i18n, locks, generación de tipos), no bloquean.
+- [x] L12: `locale`/`fallbackLocale` implementados vía `configuration/localization/` (F1–F3, 2026-11-27); `../rest-api/` R17/R18 cerrados en el mismo commit.
+- [ ] L13/L36: marcadas como pendientes (locks, generación de tipos), no bloquean.
 - [x] `duplicate`/`duplicateFromID` (L14.3/L14.4) ya no bloquean nada: `../hooks/fields/` cierra su pendiente de `beforeDuplicate`.
 
 ## Desviaciones y decisiones de implementación
@@ -106,7 +107,7 @@
 - **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
 - **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
 - **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
-- **Pendiente de esta capa:** `locale`/`fallbackLocale` (i18n), `overrideLock` (locks), `permissions` en `auth` y generación de tipos de documentos. La entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` **ya están implementadas** (L14.1–L14.4, L18).
+- **Pendiente de esta capa:** `overrideLock` (locks), `permissions` en `auth` y generación de tipos de documentos. `locale`/`fallbackLocale` **ya están implementados** (L12, `configuration/localization/`), igual que la entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` (L14.1–L14.4, L18).
 - **`findDistinct` (L18)**: `perPage` se devuelve como alias de `limit` porque es el nombre que usa Payload en esta operación; el resto de la Local API expone `limit`. `sort` acepta tanto `SortKey[]` como un string con el nombre del campo (Payload). Se excluyen los valores `null` (`SELECT DISTINCT` los traería y `COUNT(DISTINCT)` no los cuenta, así que sin el filtro `values` y `totalDocs` serían incoherentes). Solo se admiten columnas reales (`knownColumns`), no rutas dentro de `group`/`array`/`blocks` (una sola columna JSONB): un `field` compuesto o inexistente es 400. En mongo, orden y paginación se resuelven en memoria replicando el `ORDER BY` de postgres, incluidos los nulos.
 - **`docs/local-api/server-functions.md`** describe React Server Functions (Next.js). En Astro no aplica esa forma concreta; se considera cubierto el concepto por `getFlexicms()` importable desde prerender/middleware/server.
 - **`disableErrors` (L10) extendido a `count` y `findGlobal`** (además de `find`/`findByID` del texto): `count`→`{totalDocs: 0}`, `findGlobal`→`null`. No rompe el contrato; amplía el comportamiento seguro de lecturas.

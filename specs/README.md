@@ -23,7 +23,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 🚧 localización de contenido en curso (F1–F2: tipos/validación/resolvers y persistencia `localized`; F3–F6 pendientes) |
+| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 🚧 localización de contenido en curso (F1–F3: datos y APIs cerrados — persistencia `localized`, `locale`/`fallbackLocale` en Local API/REST; F4–F6 pendientes) |
 | [custom-components](custom-components/) | 2 | 📐 Propuestas; registro/import map primero, renderizado de root slots y providers por isla pendientes; `views` diferido |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
@@ -52,7 +52,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [admin-navigation](configuration/admin-navigation/) | ✅ Fases 1–4; `group`/`hidden` compartidos entre Collections y Globals, agrupación localizada y protección SSR | QA visual manual | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-navigation.unit.spec.ts astro/ssr/admin-navigation.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [collections/admin-list-options](configuration/collections/admin-list-options/) | ✅ R1–R3 implementados; descripción localizada y paginación configurable por colección | — | `pnpm test:admin-list-options`, `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
-| [localization](configuration/localization/) | 🚧 F1–F2 implementadas (tipos/validación/resolvers; persistencia `localized` con round-trip por locale, contenedores localizados, subcampos por fila, casting locale-aware y JSONB en PostgreSQL verificado live); F3–F6 pendientes | F3 APIs (`locale`/`fallback-locale`), F4 `_status` localizado (sustituye `localizeStatus`), F5 Admin | `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts core/integration/localization-persistence.int.spec.ts core/integration/localization-postgres.int.spec.ts` |
+| [localization](configuration/localization/) | 🚧 F1–F3 implementadas (tipos/validación/resolvers; persistencia `localized` con JSONB en PostgreSQL verificado live; `locale`/`fallbackLocale` en Local API L12 y REST R17/R18 con `'all'`/`'*'` y error R7.4); F4–F6 pendientes | F4 `_status` localizado (sustituye `localizeStatus`), F5 Admin, F6 cierre | `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts core/integration/localization-persistence.int.spec.ts rest-api/localization-rest.int.spec.ts` |
 
 ### custom-components
 
@@ -117,7 +117,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [fields/common](fields/common/) | ✅ Infraestructura común (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks, `access` recursivo) | Layout (`width`), localización de valores (`localized`), `virtual`, `admin.components.*`, `condition` anidada | `pnpm test:fields:option2`, `pnpm test:select`, `pnpm test:admin-field-sidebar`, `pnpm --filter flexicms-test-suite exec vitest run core/unit/collection-labels.unit.spec.ts` |
+| [fields/common](fields/common/) | ✅ Infraestructura común (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks, `access` recursivo) y `localized` de valores de contenido (`configuration/localization/` F1–F2) | Layout (`width`), `virtual`, `admin.components.*`, `condition` anidada | `pnpm test:fields:option2`, `pnpm test:select`, `pnpm test:admin-field-sidebar`, `pnpm --filter flexicms-test-suite exec vitest run core/unit/collection-labels.unit.spec.ts core/unit/localization-config.unit.spec.ts` |
 | [fields/text](fields/text/) | ✅ Banco de pruebas | `hasMany`, layout | `pnpm test:oleada:a` |
 | [fields/slug](fields/slug/) | ✅ Nativo (Opción 2); edit respeta flag guardado/defaults y `disableUnique` limpia índices únicos legados | Cobertura E2E de PATCH y colisión `unique` | `pnpm test:fields:option2`, `pnpm test:local-api`, `pnpm test:versions:adapter` |
 | [fields/checkbox](fields/checkbox/) | ✅ | — | `pnpm test:oleada:a` |
@@ -157,7 +157,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct y Versions/Drafts/Autosave | i18n, `overrideLock`, `permissions` en `auth`, tipos generados; falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts` |
+| [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct, Versions/Drafts/Autosave y `locale`/`fallbackLocale` (L12, vía `configuration/localization/`) | `overrideLock`, `permissions` en `auth`, tipos generados; falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts`, `test/core/integration/localization-persistence.int.spec.ts` |
 
 ### i18n
 
@@ -203,7 +203,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [rest-api](rest-api/) | ✅ 35/36 del contrato previo + rutas Versions/Drafts/Autosave | HTTP E2E específico Versions; `locale`/`fallback-locale` requieren i18n | `pnpm test:endpoints`, `pnpm test:method-override`, `pnpm test:http`; parser `pnpm test:versions:rest` |
+| [rest-api](rest-api/) | ✅ 37/38 del contrato previo (incluidos `locale`/`fallback-locale` R17/R18 vía `configuration/localization/`) + rutas Versions/Drafts/Autosave | HTTP E2E específico Versions | `pnpm test:endpoints`, `pnpm test:method-override`, `pnpm test:http`, `test/rest-api/localization-rest.int.spec.ts`; parser `pnpm test:versions:rest` |
 
 ### versions
 

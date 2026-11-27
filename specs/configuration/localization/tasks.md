@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 🚧 En curso. Fases 1–2 implementadas (tipos/validación/resolvers y persistencia `localized` con round-trip por locale, contenedores y versions); Fases 3–6 pendientes.
+- **Estado:** 🚧 En curso. Fases 1–3 implementadas (tipos/validación/resolvers, persistencia `localized` y recuperación `locale`/`fallbackLocale` en Local API y REST, cierra `local-api` L12 y `rest-api` R17/R18); Fases 4–6 pendientes.
 
 ## Fase 1 — Tipos y validación (R1, R2, R3)
 
@@ -22,11 +22,11 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 3 — Recuperación en APIs (R7)
 
-- [ ] Opciones `locale`/`fallbackLocale` en Local API (cierra `local-api` L12), incluidas versions/globals y formas `'null'`/`'false'`/`false`/`'none'`/array.
-- [ ] Query params `?locale=` y `?fallback-locale=` en REST (cierra `rest-api` R17/R18) en colecciones, globals y versions.
-- [ ] Error explícito al pasar locale sin `localization` configurada (R7.4).
-- [ ] `locale: 'all'`/`'*'` en REST y Local API.
-- [ ] Tests HTTP y de Local API.
+- [x] Opciones `locale`/`fallbackLocale` en Local API (cierra `local-api` L12), incluidas versions/globals y formas `'null'`/`'false'`/`false`/`'none'`/array. Evidencia: `LocalizationOperationOptions` en `packages/core/src/local-api/types.ts` (find/findByID/count/findDistinct/create/update/delete/restore/duplicate/globals/versiones); resolución única en `resolveLocaleContext`; versiones presentadas al locale pedido (`packages/core/src/versions/operations.ts`).
+- [x] Query params `?locale=` y `?fallback-locale=` en REST (cierra `rest-api` R17/R18) en colecciones, globals y versions. Evidencia: `packages/core/src/localization/rest.ts` (`localeParamsFromSearchParams`) aplicado en `packages/astro/src/pages/api/[col].ts`, `[col]/[id].ts`, `[col]/count.ts`, `[col]/versions.ts`, `[col]/versions/[id].ts`, `[col]/[id]/duplicate.ts`, `globals/[global].ts`, `globals/[global]/versions.ts` y `globals/[global]/versions/[id].ts` (incluido el method override GET).
+- [x] Error explícito al pasar locale sin `localization` configurada (R7.4). Evidencia: `resolveLocaleContext` lanza `APIError` 400 (única fuente para Local y REST); aserción en `test/rest-api/localization-rest.int.spec.ts`.
+- [x] `locale: 'all'`/`'*'` en REST y Local API. Evidencia: `returnAllLocales` en la resolución; aserciones con `'all'`/`'*'` en ambas suites.
+- [x] Tests HTTP y de Local API. Evidencia: `test/rest-api/localization-rest.int.spec.ts` (handlers REST con config inyectada, 400/`fallback-locale=none`/versions incluidos) y `test/core/integration/localization-persistence.int.spec.ts` (Local API). `pnpm --filter flexicms-test-suite exec vitest run rest-api/localization-rest.int.spec.ts core/integration/localization-persistence.int.spec.ts` (2026-11-27, en verde).
 
 ## Fase 4 — `_status` localizado automático (R6)
 

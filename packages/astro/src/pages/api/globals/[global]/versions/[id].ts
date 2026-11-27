@@ -5,6 +5,7 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { jsonError } from '@flexicms/core/api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 
 export const prerender = false;
 
@@ -27,6 +28,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			user: locals.user,
 			req: request,
 			context,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(version), { status: 200, headers: { 'Content-Type': 'application/json' } });
 	} catch (error) {
@@ -34,7 +36,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 	}
 };
 
-export const POST: APIRoute = async ({ params, request, locals }) => {
+export const POST: APIRoute = async ({ params, request, url, locals }) => {
 	const slug = params.global ?? '';
 	const id = params.id ?? '';
 	const global = getGlobal(slug);
@@ -49,6 +51,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
 			user: locals.user,
 			req: request,
 			context,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify({ message: 'Version restored successfully.', doc }), {
 			status: 200,

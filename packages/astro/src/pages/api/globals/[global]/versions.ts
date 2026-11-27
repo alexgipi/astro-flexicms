@@ -8,6 +8,7 @@ import { parseSortParam } from '@flexicms/core/parse-sort';
 import { parseWhere } from '@flexicms/core/parse-where';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { DEFAULT_LIMIT } from '@flexicms/core/pagination';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 
 export const prerender = false;
 
@@ -49,6 +50,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			user: locals.user,
 			req: request,
 			context,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
 	} catch (error) {

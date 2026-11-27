@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), labels del Admin localizables, contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
-- **Última actualización:** 2026-11-08
-- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin/field-sidebar/`. Pendientes transversales: layout (`width`), `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
+- **Última actualización:** 2026-11-27
+- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin/field-sidebar/`. `localized` de valores de contenido está implementado en `../../configuration/localization/` (F1–F2: persistencia por locale, contenedores y casting). Pendientes transversales: layout (`width`), `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
 
 ## Contexto
 
@@ -159,7 +159,7 @@ La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección 
 
 Todas las specs per-field comparten la infraestructura de `common/` y los mismos **pendientes transversales**:
 
-- `localized` → capa de i18n (no implementado).
+- `localized` → **implementado** en `../../configuration/localization/` (F1–F2, 2026-11-27): persistencia por locale en todos los tipos con `name` (incluidos contenedores), casting locale-aware y columnas JSONB en PostgreSQL.
 - `hooks` per-field → implementados en la capa de operaciones (R7), incluido `beforeDuplicate` desde la Local API.
 - `admin.components.*`, `virtual`, `custom`, `typescriptSchema`, `graphQL.*` → fuera de scope / pendientes (R9/R8).
 - `access` per-field → enforcement server-side **recursivo** ✅ y reflejo en el Admin ✅ (`src/lib/access/`, `../access-control/` E5–E8).

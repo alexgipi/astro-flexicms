@@ -6,6 +6,7 @@ import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { parseWhere } from '@flexicms/core/parse-where';
 import { jsonError } from '@flexicms/core/api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 
 export const prerender = false;
 
@@ -27,6 +28,8 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,
+			// R7.2: locale validado (400 sin localization); el conteo no depende de él.
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		return new Response(JSON.stringify(result), {
 			status: 200,

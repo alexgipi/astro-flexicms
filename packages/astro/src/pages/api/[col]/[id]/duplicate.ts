@@ -4,6 +4,7 @@ import { getFlexicms } from '@flexicms/core/local-api/instance';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { jsonError } from '@flexicms/core/api/errors';
+import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 import type { APIRoute } from 'astro';
 import { getAdminCollectionLabels, getAdminI18nPageContext, LANGUAGE_KEY } from '../../../../i18n';
 
@@ -22,7 +23,7 @@ const json = (data: unknown, status = 200): Response =>
  * en `slug`/`unique`/`useAsTitle` con reintentos— vive ya en la Local API; aquí
  * solo se resuelve la colección y se envuelve la respuesta en `{ message, doc }`.
  */
-export const POST: APIRoute = async ({ params, locals, cookies }) => {
+export const POST: APIRoute = async ({ params, url, locals, cookies }) => {
 	const { col, id } = params;
 	if (!col || !id) return jsonError('Missing parameters', 400);
 	const collection = getCollection(col);
@@ -37,6 +38,7 @@ export const POST: APIRoute = async ({ params, locals, cookies }) => {
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,
+			...localeParamsFromSearchParams(url.searchParams),
 		});
 		const { language } = getAdminI18nPageContext(cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 		const labels = getAdminCollectionLabels(collection, language, flexicmsConfig);
