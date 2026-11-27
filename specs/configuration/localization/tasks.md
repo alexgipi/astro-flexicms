@@ -1,0 +1,54 @@
+# Tasks Localización de contenido — FlexiCMS
+
+Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
+
+- **Última actualización:** 2026-11-27
+- **Estado:** 📐 Propuesta; sin implementación. Ninguna fase iniciada.
+
+## Fase 1 — Tipos y validación (R1, R2, R3)
+
+- [ ] Tipar `LocalizationConfig` (`locales` string|objeto, `defaultLocale`, `fallback`, `filterAvailableLocales`) y `LocaleConfig` (`code`, `label`, `rtl`, `fallbackLocale`) en `@flexicms/core`.
+- [ ] Validar en config-helpers: `locales` no vacío, `defaultLocale` existente, códigos únicos, `fallbackLocale` de cada locale existente.
+- [ ] Resolvers compartidos: locale solicitado, cadena de fallback (R3.2), `'all'`/`'*'`, `fallback: false`.
+- [ ] Tests unitarios de config válida/inválida y resolución de fallback chain.
+
+## Fase 2 — Persistencia `localized` (R5)
+
+- [ ] Soportar `localized: true` en la capa de operaciones para todos los tipos con `name`, incluidos `array`/`blocks`/`group` (sets localizados completos).
+- [ ] Escrituras por locale sin sobrescribir los demás locales; lectura con fallback y objeto completo con `locale: 'all'`.
+- [ ] PostgreSQL y (condicional) MongoDB: mismo round-trip.
+- [ ] Advertencia al convertir campos existentes a/desde `localized`: cubierta por el warning de data-loss de `database/migrations/` (R4, caso nominal), no tarea propia de esta spec.
+- [ ] Tests de integración de persistencia y round-trip por locale.
+
+## Fase 3 — Recuperación en APIs (R7)
+
+- [ ] Opciones `locale`/`fallbackLocale` en Local API (cierra `local-api` L12), incluidas versions/globals y formas `'null'`/`'false'`/`false`/`'none'`/array.
+- [ ] Query params `?locale=` y `?fallback-locale=` en REST (cierra `rest-api` R17/R18) en colecciones, globals y versions.
+- [ ] Error explícito al pasar locale sin `localization` configurada (R7.4).
+- [ ] `locale: 'all'`/`'*'` en REST y Local API.
+- [ ] Tests HTTP y de Local API.
+
+## Fase 4 — `_status` localizado automático (R6)
+
+- [ ] Detectar automáticamente cuándo localizar el `_status`: `localization` + drafts + al menos un campo `localized`; sin opción de config (eliminar `versions.drafts.localizeStatus` tipada y actualizar `specs/versions/` V1.6 en el mismo commit).
+- [ ] `status` persistido y devuelto como objeto por locale; string único (`'draft'`/`'published'`) cuando no se localiza (default actual).
+- [ ] Publish/unpublish acotados por defecto al locale de la operación (`locale` o locale de la petición), sin tocar los demás locales.
+- [ ] `publishAllLocales`/`unpublishAllLocales` en `update`/`updateGlobal` (Local API y REST): fijan el status de todos los locales con acceso del usuario, con independencia del locale activo; sin efecto cuando el `_status` no está localizado.
+- [ ] `locale: 'all'` + `_status: 'published'`/`'draft'` equivalente a publicar/despublicar todos los locales.
+- [ ] Snapshots de versión que preserven el objeto de status por locale completo.
+- [ ] Tests de integración del ciclo por locale y de las variantes all-locales (versions/drafts).
+
+## Fase 5 — Admin (R8, R4)
+
+- [ ] Selector de locales SSR-first con `filterAvailableLocales` evaluado en servidor, anclado en `.admin-header` (`packages/astro/src/layouts/AdminLayout.astro`) entre `<HeaderActionsWrapper />` y el bloque `.admin-header-user`, con popup `@floating-ui/dom` (patrón de `SettingsMenu.svelte`/`PerPageSelect.svelte`).
+- [ ] Edición por locale en `DocForm`/globals con aviso de cambios sin guardar al cambiar de locale.
+- [ ] Indicador del locale activo en los labels de campos `localized`: `<span class="localized">— {locale}</span>` tras el marcador de requerido en `FieldWrapper.svelte` (variantes inline/block); sin indicador en campos no localizados.
+- [ ] Alineación RTL en inputs para locales `rtl`.
+- [ ] Estado y acciones de publicación por locale con el `_status` localizado, incluida la acción equivalente a `publishAllLocales`/`unpublishAllLocales`.
+- [ ] Tests SSR del selector (posición en el header y popup), edición por locale, indicador en labels y estado por locale.
+
+## Fase 6 — Verificación y cierre
+
+- [ ] `pnpm typecheck` (core/astro/template), `pnpm build` del template y suites específicas en verde.
+- [ ] Cerrar dependencias citadas: `local-api` L12, `rest-api` R17/R18, `localized` en `fields/common` y el `_status` localizado automático de `versions` (retirando su opción `localizeStatus`).
+- [ ] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md`, `specs/README.md` y las specs desbloqueadas en el mismo commit.
