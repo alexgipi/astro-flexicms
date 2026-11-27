@@ -1,3 +1,4 @@
+import * as readline from 'node:readline';
 import type { DatabaseAdapter, Where } from './types';
 
 /**
@@ -181,7 +182,10 @@ export function isInteractiveTTY(): boolean {
 
 /** Prompt `y/N` sobre stdin/stdout (readline); EOF/CI cuenta como "no". */
 export async function ttyConfirm(question: string): Promise<boolean> {
-	const readline = await import('node:readline');
+	// `readline` se importa estáticamente (arriba): en el dev server el push de
+	// esquema corre en el contexto de módulo de la integración (module runner
+	// de Vite), donde un `import()` dinámico perezoso falla con "Vite module
+	// runner has been closed" y mataba el prompt antes de imprimir la pregunta.
 	const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 	try {
 		const answer = await new Promise<string | null>((resolve) => {
