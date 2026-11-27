@@ -4,6 +4,8 @@ import { flattenContainerFields } from './layout';
 export const SIDEBAR_KEY = 'flexicms-admin-sidebar';
 export const NAV_OPEN_KEY = 'flexicms-admin-nav-open';
 export const LANGUAGE_KEY = 'flexicms-admin-language';
+/** Locale de CONTENUTO activo del Admin (R1.1: independiente del idioma de interfaz). */
+export const LOCALE_KEY = 'flexicms-admin-locale';
 export const ADMIN_THEME_KEY = 'flexicms-admin-theme';
 export const COLUMNS_KEY_PREFIX = 'flexicms-admin-columns-';
 export const COLLECTION_VIEW_KEY_PREFIX = 'flexicms-admin-view-';

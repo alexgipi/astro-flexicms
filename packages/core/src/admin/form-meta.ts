@@ -124,6 +124,8 @@ export interface FormFieldMeta {
 	orderable?: boolean;
 	/** False si `defaultSort` reemplaza el rank manual. */
 	manualOrderActive?: boolean;
+	/** `localized: true` (localization/spec R5): el campo se edita por locale en el Admin. */
+	localized?: boolean;
 }
 
 /** Meta de un bloque para el Admin (blocks/spec R3). */
@@ -299,6 +301,7 @@ export async function toNestedFieldMeta(
 		condition: client.admin?.condition,
 		validate: client.validate,
 		defaultValue: client.defaultValue,
+		localized: (field as { localized?: boolean }).localized === true ? true : undefined,
 		...(field.type === 'slug'
 			? {
 					useAsSlug: field.useAsSlug ?? 'title',

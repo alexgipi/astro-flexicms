@@ -39,6 +39,35 @@ export function localeCodes(config: FlexiCmsConfig): Set<string> {
 }
 
 /**
+ * Locales visibles en el selector del Admin (R4): `filterAvailableLocales`
+ * evaluado en servidor con el `req` de la petición. Los códigos ajenos a la
+ * config se ignoran (R4.3) y un error/resultado vacío deja el selector con
+ * todos los `locales`.
+ */
+export async function availableAdminLocales(
+	config: FlexiCmsConfig,
+	req?: unknown,
+): Promise<LocaleConfig[]> {
+	const locales = configLocales(config);
+	const filter = config.localization?.filterAvailableLocales;
+	if (!filter) return locales;
+	try {
+		const filtered = await filter({
+			req: req as Parameters<NonNullable<typeof filter>>[0]['req'],
+			locales,
+		});
+		if (!Array.isArray(filtered) || filtered.length === 0) return locales;
+		const valid = new Set(locales.map((locale) => locale.code));
+		const out = filtered.filter(
+			(locale) => typeof locale === 'object' && locale !== null && valid.has(locale.code),
+		);
+		return out.length > 0 ? out : locales;
+	} catch {
+		return locales;
+	}
+}
+
+/**
  * Resolución de locale de una operación (R3.2). `returnAllLocales` corresponde
  * a `locale: 'all'`/`'*'` (R7.3); `fallbackChain` se recorre en orden y no
  * repite locales (los ciclos declarados se cortan de forma natural).

@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 🚧 En curso. Fases 1–4 implementadas (tipos/validación/resolvers, persistencia `localized`, recuperación `locale`/`fallbackLocale` en Local API y REST — cierra `local-api` L12 y `rest-api` R17/R18 — y `_status` localizado automático con `publishAllLocales`/`unpublishAllLocales` y `locale: 'all'` equivalentes, cubierto por `test/core/integration/localization-status.int.spec.ts`); Fases 5–6 pendientes.
+- **Estado:** ✅ Completada. Fases 1–6 implementadas: F1–F4 (tipos/validación/resolvers, persistencia `localized`, `locale`/`fallbackLocale` en Local API L12 y REST R17/R18, `_status` localizado automático) y F5–F6 (Admin con selector de locales en el header, `filterAvailableLocales` en servidor, edición por locale con aviso de cambios sin guardar, indicador `— {locale}` en labels, RTL y publicación por locale/all-locales; verificación con suites en verde, typecheck core/astro y build del template).
 
 ## Estado actual (brechas)
 
@@ -44,3 +44,4 @@ La versión vigente de la doc (*Status Localization*) ya no define la opción `l
 - **Persistencia del locale activo:** cookie propia (p. ej. `LOCALE_KEY`, distinta de `LANGUAGE_KEY` del i18n de interfaz — R1.1) para el bootstrap SSR; `?locale=` deep-linked estilo Payload queda como refinamiento posterior, fuera del alcance inicial.
 - **Cambio de locale en el formulario:** swap client-side — `DocForm` bootstrapea con los datos de todos los locales (`locale: 'all'`, R7.3), conserva en memoria lo no guardado del locale anterior con su aviso (R8.2) y no recarga; el selector (isla del header) comunica el cambio a la isla del formulario vía el contexto por isla existente.
 - **Visibilidad del selector:** se renderiza siempre que `localization` está configurada (independiente de `currentUser`); `filterAvailableLocales` recorta por req/usuario (R4).
+- **Límite conocido de F5 (2026-11-27):** la edición por locale del Admin resuelve los campos `localized` a nivel de campo contenedor (incluidos `array`/`group`/`blocks` localizados completos, R5.4 primer caso). El caso alternativo —solo un subcampo interno `localized` dentro de un contenedor NO localizado— persiste y lee correctamente por la capa de F2/F3, pero el formulario muestra el mapa crudo en la fila; queda como refinamiento posterior (pick recursivo en `formatDraft`/serialización por fila), junto con el deep-link `?locale=`.

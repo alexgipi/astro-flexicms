@@ -1,7 +1,9 @@
 <script lang="ts">
     import { onMount, setContext, untrack, type Snippet } from "svelte";
     import { provideTranslation } from "../../svelte-i18n.svelte";
+    import { provideLocale } from "../../svelte-locale.svelte";
     import type { AdminI18nClientConfig } from "../../i18n";
+    import type { AdminLocaleClientConfig } from "../../localization";
     import { Toaster, toast } from "svelte-sonner";
     import { defaultSlugify } from "@flexicms/core/slugify";
     import {
@@ -41,6 +43,7 @@
 
     let {
         i18n,
+        localeConfig = null,
         children,
         slug,
         label,
@@ -107,11 +110,14 @@
         onDeleted?: (id: string) => void;
         onDuplicated?: (doc: Record<string, unknown>) => void;
         i18n?: AdminI18nClientConfig;
+        /** Config de localización de contenido (localization/spec R8); null sin `localization`. */
+        localeConfig?: AdminLocaleClientConfig | null;
         children?: Snippet;
     } = $props();
 
     const translation = provideTranslation(i18n);
     const { t } = translation;
+    const localeContext = localeConfig ? provideLocale(localeConfig) : undefined;
     const collectionLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, slug));
 
     setContext("flexicms:ownerCollection", () => slug);
@@ -134,10 +140,33 @@
     let skipTrash = $state(false);
     /** En la vista trash, sin permiso de trash o con el checkbox, el borrado es definitivo. */
     const permanentDelete = $derived(trashed || skipTrash || !canTrash);
+
+    // Localización de contenido (localization/spec R8.2–R8.4)
+    /** Locale de contenido activo; '' sin `localization` (R1.3). */
+    const activeLocale = $derived(localeContext ? localeContext.locale.activeLocale : "");
+    /** R8.3: alineación RTL del locale activo en los inputs del formulario. */
+    const activeRtl = $derived(localeContext?.locale.rtl === true);
+    /** R6.2: `_status` persistido como objeto por locale (colección con drafts + campos localized). */
+    const localizedStatus = $derived.by(() => {
+        if (!localeContext || !draftsEnabled) return false;
+        const status = current?._status;
+        return Boolean(status && typeof status === "object" && !Array.isArray(status));
+    });
+    /** R8.4: estado del locale seleccionado; string único cuando no se localiza. */
+    const effectiveStatus = $derived.by(() => {
+        const status = current?._status;
+        if (localizedStatus && status && typeof status === "object" && !Array.isArray(status)) {
+            const byLocale = status as Record<string, unknown>;
+            const value = byLocale[activeLocale];
+            return typeof value === "string" ? value : "draft";
+        }
+        return status;
+    });
+
     const statusText = $derived.by(() => {
-        const status = adminDocumentStatus(current?._status, Boolean(revertVersionId), mode === "create");
+        const status = adminDocumentStatus(effectiveStatus, Boolean(revertVersionId), mode === "create");
         const translated = status === "Draft" ? t('form.statusDraft') : status === "Changed" ? t('form.statusChanged') : t('form.statusPublished');
-        return trashed ? t('form.previously', { status: current?._status === 'draft' ? t('form.statusDraft') : t('form.statusPublished') }) : translated;
+        return trashed ? t('form.previously', { status: effectiveStatus === 'draft' ? t('form.statusDraft') : t('form.statusPublished') }) : translated;
     });
     let restoreModalOpen = $state(false);
     let restoreAsPublished = $state(false);
@@ -229,7 +258,7 @@
     let resolveActiveSave: (() => void) | null = null;
     let creatingInitialDraft = $state(false);
     const publishUnchanged = $derived(
-        draftsEnabled && isUnchangedPublished(current?._status, toBody(), lastPersistedFingerprint),
+        draftsEnabled && isUnchangedPublished(effectiveStatus, toBody(), lastPersistedFingerprint),
     );
     const documentTitle = $derived.by(() => {
         const value = useAsTitle ? draft[useAsTitle] : undefined;
@@ -267,12 +296,13 @@
     async function refreshEmbeddedDoc(): Promise<Record<string, unknown> | null> {
         if (!embedded || initial?.id === undefined || initial?.id === null) return null;
         try {
-            const response = await fetch(`/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${draftsEnabled ? "?draft=true" : ""}`);
+            const query = `${draftsEnabled ? "?draft=true" : ""}${localeContext ? `${draftsEnabled ? "&" : "?"}locale=all` : ""}`;
+            const response = await fetch(`/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${query}`);
             if (!response.ok) return null;
             const refreshed = await response.json() as Record<string, unknown> | null;
             if (!refreshed || typeof refreshed !== "object") return null;
             current = refreshed;
-            draft = initDraft();
+            draft = initDraft(activeLocale);
             return refreshed;
         } catch {
             return null;
@@ -283,8 +313,19 @@
         if (announce) toast.success(announce);
         lastAutosaveFingerprint = autosaveFingerprint(toBody());
         lastPersistedFingerprint = autosaveFingerprint(toBody());
+        if (lastLocale) markDraftSaved(lastLocale);
         if (typeof current?.updatedAt === "string") lastSavedAt = current.updatedAt;
         autosaveReady = true;
+        // R8.2: el formulario bootstrapea con los mapas por locale completos
+        // (`locale=all`, R7.3) para poder alternar entre locales sin recargar.
+        if (localeContext && mode === "edit" && !trashed) {
+            void (async () => {
+                if (await refreshLocalizedDoc()) {
+                    draft = initDraft(activeLocale);
+                    markDraftSaved(activeLocale);
+                }
+            })();
+        }
         if (mode === "create" && draftsEnabled && !upload) {
             creatingInitialDraft = true;
             void (async () => {
@@ -447,19 +488,93 @@
         if (autogen[f.name]) regenerateSlug(f);
     }
 
-    function initDraft(): Record<string, unknown> {
+    function initDraft(locale: string = activeLocale): Record<string, unknown> {
         const d: Record<string, unknown> = {};
         const seed = effectiveFields(fields);
         for (const f of seed) {
+            let value = current?.[f.name];
+            // R8.2: con `locale: 'all'` el servidor entrega mapas por locale; el
+            // formulario edita el valor del locale activo (R7.5 escribe solo ese).
+            if (
+                locale &&
+                f.localized === true &&
+                value &&
+                typeof value === "object" &&
+                !Array.isArray(value)
+            ) {
+                const byLocale = value as Record<string, unknown>;
+                value = Object.hasOwn(byLocale, locale) ? byLocale[locale] : undefined;
+            }
             d[f.name] = formatDraftValue(
                 f,
-                current?.[f.name],
+                value,
                 mode,
                 fmt,
                 mode === "create",
             );
         }
         return d;
+    }
+
+    /**
+     * Borradores por locale en memoria (R8.2): al cambiar de locale se
+     * conserva en el cliente lo no guardado del locale anterior, con aviso.
+     */
+    let draftsByLocale: Record<string, Record<string, unknown>> = {};
+    let savedDraftFingerprints: Record<string, string> = {};
+    let lastLocale = localeContext ? localeContext.locale.activeLocale : "";
+
+    function markDraftSaved(locale: string): void {
+        if (!locale) return;
+        savedDraftFingerprints[locale] = JSON.stringify(draft);
+        delete draftsByLocale[locale];
+    }
+
+    $effect(() => {
+        if (!localeContext) return;
+        const next = localeContext.locale.activeLocale;
+        if (next === lastLocale) return;
+        untrack(() => {
+            const dirty =
+                lastLocale !== "" &&
+                JSON.stringify(draft) !== (savedDraftFingerprints[lastLocale] ?? "");
+            if (dirty) {
+                if (!confirm(t('form.unsavedLocaleChanges', { locale: lastLocale }))) {
+                    // Vuelve al locale anterior conservando los cambios sin guardar.
+                    localeContext.locale.setLocale(lastLocale);
+                    return;
+                }
+                draftsByLocale[lastLocale] = { ...draft };
+            }
+            lastLocale = next;
+            draft = draftsByLocale[next] ?? initDraft(next);
+        });
+    });
+
+    /** Fusiona en `current` solo los campos localizados de un doc entregado con `locale=all`. */
+    function mergeLocalizedDoc(fetched: Record<string, unknown>): void {
+        const merged: Record<string, unknown> = { ...(current ?? {}) };
+        for (const f of effectiveFields(fields)) {
+            if (f.localized === true) merged[f.name] = fetched[f.name];
+        }
+        current = merged;
+    }
+
+    /** Recarga los mapas por locale completos tras escribir (R8.2, sin recargar la página). */
+    async function refreshLocalizedDoc(): Promise<boolean> {
+        if (!localeContext || mode !== "edit" || initial?.id === undefined || initial?.id === null) return false;
+        try {
+            const res = await fetch(
+                `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${draftsEnabled ? "?draft=true&" : "?"}locale=all`,
+            );
+            if (!res.ok) return false;
+            const data: unknown = await res.json();
+            if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+            mergeLocalizedDoc(data as Record<string, unknown>);
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     function syncDraftFromServer() {
@@ -709,7 +824,12 @@
                     : draftsEnabled && (saveAction === "draft" || saveAction === "publish")
                         ? "?draft=true"
                         : "";
-                const url = `${baseURL}${query}`;
+                // R7.2/R8.2: la escritura persiste los campos `localized` solo en
+                // el locale activo; los demás locales quedan intactos (R7.5).
+                const localeQuery = activeLocale
+                    ? `${query ? "&" : "?"}locale=${encodeURIComponent(activeLocale)}`
+                    : "";
+                const url = `${baseURL}${query}${localeQuery}`;
                 let requestBody: BodyInit = JSON.stringify(body);
                 const headers: Record<string, string> = {
                     "Content-Type": "application/json",
@@ -791,9 +911,14 @@
                 }
                 formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
                 current = refreshedDoc;
+                // Tras escribir un locale se recargan los mapas completos (R8.2).
+                await refreshLocalizedDoc();
                 if (formUnchanged) {
                     if (saveAction === "autosave") syncDraftFromServer();
-                    else draft = initDraft();
+                    else {
+                        draft = initDraft(activeLocale);
+                        markDraftSaved(activeLocale);
+                    }
                 }
             }
             if (embedded && current && updatedDoc) onSaved?.(current, saveAction);
@@ -836,6 +961,42 @@
             resolveActiveSave?.();
             resolveActiveSave = null;
             activeSavePromise = null;
+        }
+    }
+
+    /**
+     * R8.4: acción equivalente a `publishAllLocales`/`unpublishAllLocales` —
+     * fija el `_status` de todos los locales con acceso, sin tocar el contenido
+     * no guardado del locale activo (R6.5).
+     */
+    async function saveStatusAllLocales(publish: boolean) {
+        if (activeSave || mode !== "edit" || !localizedStatus) return;
+        const id = String(initial?.id ?? "");
+        if (!id) return;
+        activeSave = true;
+        try {
+            const res = await fetch(
+                `/api/${encodeURIComponent(slug)}/${encodeURIComponent(id)}?draft=true&${publish ? "publish-all-locales" : "unpublish-all-locales"}=true`,
+                {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ _status: publish ? "published" : "draft" }),
+                },
+            );
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            const data = (await res.json()) as { doc?: Record<string, unknown> };
+            if (data.doc) current = data.doc;
+            await refreshLocalizedDoc();
+            // Solo refresca el `_status` del locale activo en el borrador.
+            draft = { ...draft, _status: initDraft(activeLocale)._status };
+            toast.success(t('notifications.saved'));
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        } finally {
+            activeSave = false;
         }
     }
 
@@ -1015,6 +1176,7 @@
         novalidate
         class="admin-docform-form"
         class:creatingInitialDraft={creatingInitialDraft}
+        dir={activeRtl ? "rtl" : undefined}
         onsubmit={(e) => {
             e.preventDefault();
             // Un documento en papelera es read-only (S12): Enter en un campo no
@@ -1075,15 +1237,25 @@
                     <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || publishUnchanged}>
                         {t('form.publish')}
                     </button>
-                    {#if mode === "edit" && current?._status === "published"}
+                    {#if mode === "edit" && effectiveStatus === "published"}
                         <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave}>
                             {t('form.unpublish')}
                         </button>
                     {/if}
-                    {#if mode === "edit" && current?._status === "draft" && revertVersionId}
+                    {#if mode === "edit" && effectiveStatus === "draft" && revertVersionId}
                         <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave}>
                             {t('form.revertToPublished')}
                         </button>
+                    {/if}
+                    {#if localizedStatus && mode === "edit" && canSave}
+                        <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(true)} disabled={activeSave}>
+                            {t('form.publishAllLocales')}
+                        </button>
+                        {#if effectiveStatus === "published"}
+                            <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(false)} disabled={activeSave}>
+                                {t('form.unpublishAllLocales')}
+                            </button>
+                        {/if}
                     {/if}
                 {:else}
                     <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit")}>
@@ -1315,7 +1487,7 @@
         {@render children?.()}
 </form>
     {#if relatedDrawer}
-        <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} />
+        <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} localeConfig={localeConfig} />
     {/if}
 </section>
 

@@ -149,8 +149,10 @@ assert(globalView.includes("if (saveAction === 'autosave') syncDraftFromServer()
 assert(docForm.includes('preserveDraftKeys') && globalView.includes('preserveDraftKeys'), 'autosave reconciliation preserves nested row keys');
 assert(docForm.includes('/versions?${params}'), 'collection count refresh is scoped to the current document');
 assert(globalView.includes('/versions?limit=1'), 'global count refresh queries the global history');
-assert(docForm.includes('current?._status === "draft" && revertVersionId'), 'revert action is hidden after publication');
-assert(globalView.includes("doc._status === 'draft' && revertVersionId"), 'global revert action is hidden after publication');
+// R8.4 (localization/spec): el estado visible del form es el del locale
+// activo (`effectiveStatus`); sin localización coincide con el string único.
+assert(docForm.includes('effectiveStatus === "draft" && revertVersionId'), 'revert action is hidden after publication');
+assert(globalView.includes("effectiveStatus === 'draft' && revertVersionId"), 'global revert action is hidden after publication');
 
 const collectionList = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id]/versions.astro', 'utf8');
 const globalList = readFileSync('../packages/astro/src/pages/admin/g/[global]/versions.astro', 'utf8');
@@ -169,8 +171,8 @@ for (const page of [collectionList, globalList]) {
 	assert(page.includes('background: #bce1f8'), 'only Currently Published has the blue badge style');
 	assert(!page.includes('badge--autosave'), 'Autosave does not get a blue style');
 }
-assert(docForm.includes('adminDocumentStatus(current?._status, Boolean(revertVersionId)'));
-assert(globalView.includes('adminDocumentStatus(draftsEnabled ? doc._status : undefined, Boolean(revertVersionId))'));
+assert(docForm.includes('adminDocumentStatus(effectiveStatus, Boolean(revertVersionId)'));
+assert(globalView.includes('adminDocumentStatus(draftsEnabled ? effectiveStatus : undefined, Boolean(revertVersionId))'));
 assert(!readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8').includes('doc?._status === "draft"'));
 assert(!readFileSync('../packages/astro/src/pages/admin/g/[global].astro', 'utf8').includes('loaded._status === "draft"'));
 assert(collectionCompare.includes('<VersionDiff'));

@@ -1,7 +1,9 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
+import { localeCodes } from '@flexicms/core/localization/resolve';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getAdminI18nConfig } from '../../../i18n';
 import flexicmsConfig from '@flexicms/config';
 
@@ -100,6 +102,25 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 			return jsonError('El idioma no está habilitado para el Admin', 400);
 		}
 		cookies.set(LANGUAGE_KEY, value, {
+			path: '/',
+			sameSite: 'lax',
+			maxAge: 60 * 60 * 24 * 365,
+			httpOnly: true,
+		});
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	if (key === LOCALE_KEY) {
+		if (typeof value !== 'string') {
+			return jsonError('value debe ser un código de locale configurado', 400);
+		}
+		const config = flexicmsConfig as FlexiCmsConfig | undefined;
+		if (!config?.localization || !localeCodes(config).has(value)) {
+			return jsonError('El locale no está configurado en localization.locales', 400);
+		}
+		cookies.set(LOCALE_KEY, value, {
 			path: '/',
 			sameSite: 'lax',
 			maxAge: 60 * 60 * 24 * 365,

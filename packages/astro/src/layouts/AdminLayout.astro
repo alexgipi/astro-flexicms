@@ -11,11 +11,13 @@ import {
 } from "../i18n";
 import type { TranslationKey } from "@flexicms/translations";
 import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
-import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
+import type { ConfiguredLabel, FlexiCmsRequest } from "@flexicms/core/flexi/types";
 import flexicmsConfig from "@flexicms/config";
 import Sidebar from "../components/admin/Sidebar/Sidebar.svelte";
 import SideBarToggle from "../components/admin/Sidebar/SideBarToggle.svelte";
 import HeaderActionsWrapper from "../components/admin/HeaderActionsWrapper.svelte";
+import LocaleSelector from "../components/admin/LocaleSelector.svelte";
+import { getAdminLocaleClientConfig, LOCALE_KEY } from "../localization";
 import CustomHeaderWrapper from "../components/admin/CustomHeaderWrapper.svelte";
 import { type Collection } from "@flexicms/core/collections";
 import { accessibleCollections } from "../lib/admin-collections";
@@ -124,6 +126,15 @@ const adminI18nClientConfig = getAdminI18nClientConfig(
     Astro.cookies.get(LANGUAGE_KEY)?.value,
     flexicmsConfig,
     Astro.locals,
+);
+// R8.1: locale de contenido del Admin; `null` sin `localization` (el selector
+// no se renderiza). `filterAvailableLocales` se evalúa aquí, en servidor (R4),
+// con el user de la petición; no se recalcula en cada navegación.
+const adminLocaleClientConfig = await getAdminLocaleClientConfig(
+    Astro.cookies.get(LOCALE_KEY)?.value,
+    flexicmsConfig,
+    Astro.locals,
+    { user: currentUser } as unknown as FlexiCmsRequest,
 );
 const resolvedTitleVariables = {
     ...titleVariables,
@@ -314,6 +325,13 @@ const pageTitle = visibleTitle
                         client:load
                         actions={flexicmsConfig.admin?.components?.actions}
                     />
+                    {adminLocaleClientConfig && (
+                        <LocaleSelector
+                            client:load
+                            locale={adminLocaleClientConfig}
+                            i18n={adminI18nClientConfig}
+                        />
+                    )}
                     {currentUser && (
                         <div class="admin-header-user">
                             <a

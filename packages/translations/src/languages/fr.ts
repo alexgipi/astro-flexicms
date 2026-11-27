@@ -71,6 +71,7 @@ const fr = {
 		create: 'Créer',
 		createDocument: 'Créer {{label}}',
 		notFound: 'Introuvable',
+		locale: 'Langue du contenu',
 		unauthorized: 'Non autorisé',
 		back: '← Retour',
 		backToDashboard: '← Retour au tableau de bord',
@@ -152,6 +153,7 @@ const fr = {
 	form: {
 		creating: 'Création…', creatingNew: 'Création de {{label}}', backTo: '← Retour à {{label}}', status: 'Statut :', statusDraft: 'Brouillon', statusChanged: 'Modifié', statusPublished: 'Publié', previously: 'Auparavant {{status}}', creatingDraft: 'Création du brouillon…', lastModified: 'Dernière modification :', deleted: 'Supprimé :', created: 'Créé :',
 		autosave: 'Enregistrement automatique :', saving: 'Enregistrement…', saveError: 'Erreur d’enregistrement', savedAt: 'Enregistré {{time}}', pending: 'En attente', versions: 'Versions ({{count}})', permanentlyDelete: 'Supprimer définitivement', saveAsDraft: 'Enregistrer comme brouillon', publish: 'Publier', unpublish: 'Dépublier', revertToPublished: 'Revenir à la version publiée', publishChanges: 'Publier les modifications',
+		publishAllLocales: 'Publier toutes les langues', unpublishAllLocales: 'Dépublier toutes les langues', unsavedLocaleChanges: 'Vous avez des modifications non enregistrées pour {{locale}}. Changer de langue quand même ?',
 		revertConfirm: 'Abandonner le brouillon actif et revenir à la publication actuelle ?', removeFileConfirm: 'Retirer le fichier de ce document ? Le document sera conservé.', cannotRenameAndReplace: 'Vous ne pouvez pas renommer et remplacer le fichier dans la même opération.', restoreFailed: 'Échec de la restauration (HTTP {{status}})', restoreDidNotClear: 'La réponse de restauration n’a pas effacé deletedAt.',
 		trashReadOnly: 'Ce {{label}} est dans la corbeille et en lecture seule. Restaurez-le pour le modifier.', confirmDeletion: 'Confirmer la suppression', thisDocument: 'ce document', confirmDeletePermanent: 'Vous êtes sur le point de supprimer définitivement {{title}}. Continuer ?', confirmMoveToTrash: 'Vous êtes sur le point de déplacer {{title}} dans la corbeille.', confirmDelete: 'Vous êtes sur le point de supprimer {{title}}.',
 		confirmRestoration: 'Confirmer la restauration', confirmRestore: 'Vous êtes sur le point de restaurer {{title}}. Il retrouvera son statut précédent.', restoreAsPublished: 'Marquer comme publié lors de la restauration', skipTrash: 'Ignorer la corbeille et supprimer définitivement', filePreview: 'Aperçu : {{name}}', bulkFilesSelected: '{{count}} fichiers sélectionnés pour le chargement groupé', cancelFileSelection: 'Annuler la sélection du fichier', removeFile: 'Retirer le fichier', changeSelection: 'Modifier la sélection',

@@ -382,6 +382,7 @@
                     {required}
                     readOnlyHint={disabled}
                     uniqueHint={field.unique === true}
+                    localized={field.localized === true}
                     description={field.description}
                     error={errors[path]}
                     inline={field.type === "checkbox"}

@@ -4,9 +4,10 @@
 	import { toast } from 'svelte-sonner';
 	import DocForm from './DocForm.svelte';
 	import type { FormDrawerOpenRequest, FormDrawerRequest, RelatedFormResponse } from '@flexicms/core/admin/form-drawer';
+	import type { AdminLocaleClientConfig } from '../../localization';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 
-	let { request, onClose }: { request: FormDrawerOpenRequest | null; onClose: () => void } = $props();
+	let { request, onClose, localeConfig = null }: { request: FormDrawerOpenRequest | null; onClose: () => void; localeConfig?: AdminLocaleClientConfig | null } = $props();
 	const translation = getTranslation();
 	const { t } = translation;
 	const relatedCollectionLabel = $derived(form ? resolveConfiguredLabel(form.label, translation.i18n.language, translation.i18n.fallbackLanguage, form.slug) : '');
@@ -216,6 +217,7 @@
 					slug={form.slug}
 					label={form.label}
 					mode={form.mode}
+					localeConfig={localeConfig}
 					useAsTitle={form.useAsTitle}
 					fields={form.fields}
 					initial={form.initial}

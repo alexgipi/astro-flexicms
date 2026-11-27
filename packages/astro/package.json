@@ -17,6 +17,11 @@
       "import": "./src/i18n.ts",
       "default": "./src/i18n.ts"
     },
+    "./localization": {
+      "types": "./src/localization.ts",
+      "import": "./src/localization.ts",
+      "default": "./src/localization.ts"
+    },
     "./client": {
       "types": "./src/client.ts",
       "import": "./src/client.ts",

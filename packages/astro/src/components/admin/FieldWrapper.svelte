@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getTranslation } from '../../svelte-i18n.svelte';
+	import { getAdminLocale } from '../../svelte-locale.svelte';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 	const translation = getTranslation();
@@ -17,6 +18,8 @@
 		htmlFor?: string;
 		/** Oculta el label exterior (el editor anidado lo pinta, p.ej. `array`/`group`). */
 		hideLabel?: boolean;
+		/** Campo `localized: true` (localization/spec R8.6): pinta el locale activo en el label. */
+		localized?: boolean;
 	}
 	let {
 		label,
@@ -28,7 +31,9 @@
 		inline = false,
 		htmlFor = undefined,
 		hideLabel = false,
+		localized = false,
 	}: Props = $props();
+	const adminLocale = getAdminLocale();
 	const visibleLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, ''));
 	const visibleDescription = $derived(description ? resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, '') : '');
 </script>
@@ -40,6 +45,7 @@
 			<label class="field-label" for={htmlFor}>
 				{visibleLabel}
 				{#if required}<span class="fw-required">*</span>{/if}
+				{#if localized && adminLocale}<span class="localized">— {adminLocale.locale.activeLocale}</span>{/if}
 				{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
 			</label>
 		{/if}
@@ -49,6 +55,7 @@
 		<label class="field-label" for={htmlFor}>
 			{visibleLabel}
 			{#if required}<span class="fw-required">*</span>{/if}
+			{#if localized && adminLocale}<span class="localized">— {adminLocale.locale.activeLocale}</span>{/if}
 			{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
 		</label>
 	{/if}
@@ -93,6 +100,12 @@
         line-height: 20px;
         font-weight: 400;
         padding-bottom: 5px;
+	}
+
+	.localized {
+		font-weight: 400;
+		font-size: 0.8rem;
+		color: var(--admin-fg-muted);
 	}
 
 	.fw-required {

@@ -4,6 +4,7 @@ import DocForm from '../../../../components/admin/DocForm.svelte';
 import flexicmsConfig from '@flexicms/config';
 import { getCollection } from "@flexicms/core/collections";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminI18nLocalizedVariableAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../i18n";
+import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../../localization";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { buildFormMeta } from "@flexicms/core/admin/form-meta";
 import { buildAccessRequest, resolveAccess } from "@flexicms/core/access";
@@ -19,6 +20,12 @@ const coll = collection ? getCollection(collection) : undefined;
 const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const user = Astro.locals.user ?? null;
+const adminLocaleClientConfig = await getAdminLocaleClientConfig(
+    Astro.cookies.get(LOCALE_KEY)?.value,
+    flexicmsConfig,
+    Astro.locals,
+    { user },
+);
 const versionsConfig = coll ? normalizeVersionsConfig(coll, "collection") : null;
 const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
 const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
@@ -133,6 +140,7 @@ const titleLocalizedVariables = coll && canCreate
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             draftsValidate={versionsConfig?.drafts.validate ?? false}
             i18n={adminI18nClientConfig}
+            localeConfig={adminLocaleClientConfig}
             client:load
         />
     ) : coll ? (

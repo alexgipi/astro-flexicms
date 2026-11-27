@@ -15,6 +15,7 @@ import { injectDraftStatusField } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { resolveAccess } from "@flexicms/core/access";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../../i18n";
+import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../localization";
 
 const { global } = Astro.params as { global?: string };
 const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
@@ -22,6 +23,12 @@ const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAG
 const rawGlobal = global ? getRawGlobal(flexicmsConfig, global) : undefined;
 const g = rawGlobal ? injectDraftStatusField(rawGlobal, "global", flexicmsConfig) : undefined;
 const user = Astro.locals.user ?? null;
+const adminLocaleClientConfig = await getAdminLocaleClientConfig(
+	Astro.cookies.get(LOCALE_KEY)?.value,
+	flexicmsConfig,
+	Astro.locals,
+	{ user },
+);
 const title = g?.label ?? global;
 
 let doc: Record<string, unknown> | null = null;
@@ -126,6 +133,7 @@ if (g) {
 			revertVersionId={revertVersionId}
 			canUpdate={canUpdate}
 			i18n={adminI18nClientConfig}
+			localeConfig={adminLocaleClientConfig}
 			client:load
 		/>
 	) : (
