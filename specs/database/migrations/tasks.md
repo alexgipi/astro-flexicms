@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** ⚠️ Fases 1–2 completadas (formato `up`/`down` + `MigrateUpArgs`, carga desde `migrationDir`, naming por timestamp; CLI `flexicms` con los 7 comandos y tracking por batch); F3 (warning de data-loss), F4 (flujo/prod) y F5 (cierre) pendientes.
+- **Estado:** ⚠️ Fases 1–3 completadas (formato `up`/`down` + `MigrateUpArgs`, CLI `flexicms` con los 7 comandos y tracking por batch; **warning de data-loss** con diff clasificado, re-verificación al aplicar y push confirmado); F4 (flujo/prod) y F5 (cierre) pendientes.
 
 ## Fase 1 — Formato y tracking (R1)
 
@@ -23,12 +23,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 3 — Warning de data-loss (R4)
 
-- [ ] Módulo de diff de esquema config ↔ DB reutilizable por `migrate:create` y `push`.
-- [ ] Clasificación de cambios destructivos (drop de columna/colección, cambio de tipo incompatible, `localized` ↔ simple) con conteo de filas/documentos.
-- [ ] Confirmación: prompt `y/N` con TTY, `--accept-data-loss` en CI, abort sin TTY y sin flag.
-- [ ] Re-verificación de destructivos al aplicar la migración.
-- [ ] Refactor de `ensureSchema` (push) para clasificar y confirmar antes de dropear.
-- [ ] Tests R4.5: sin datos, con datos y conteo, `localized` ida/vuelta, borrado de colección con documentos, CI con/sin flag.
+- [x] Módulo de diff de esquema config ↔ DB reutilizable por `migrate:create` y `push` — `packages/db/src/schema-diff.ts` (export `@flexicms/db/schema-diff`): `classifySchemaChanges`, `dropColumnCandidates`, `formatDataLossWarning`, `confirmDataLoss` + TTY helpers. Push ya lo consume; el diff completo de `migrate:create` se cablea en F4.
+- [x] Clasificación de cambios destructivos (drop de columna/colección, cambio de tipo incompatible, `localized` ↔ simple) con conteo de filas/documentos — dropColumn/typeChange cuentan filas **con datos** (`count` + `exists`); dropTable cuenta todos los documentos; tabla inexistente = 0 filas.
+- [x] Confirmación: prompt `y/N` con TTY, `--accept-data-loss` en CI, abort sin TTY y sin flag — `confirmDataLoss` (warning siempre impreso antes de aceptar); CLI: flag `--accept-data-loss`; push: env `FLEXICMS_ACCEPT_DATA_LOSS`; el runner aborta con error explícito nombrando la migración.
+- [x] Re-verificación de destructivos al aplicar la migración — export declarativo `destructive` en el archivo (validado por `loadMigrations`); `runMigrations`/`revertMigrations` reclasifican contra el estado real de la DB y confirman antes de `up`/`down` (R4.1).
+- [x] Refactor de `ensureSchema` (push) para clasificar y confirmar antes de dropear — `syncColumns` (`packages/core/src/collections.ts`): candidatos → clasificación → confirmación; sin confirmar retiene columnas con log alto y la sync no destructiva continúa.
+- [x] Tests R4.5: sin datos, con datos y conteo, `localized` ida/vuelta, borrado de colección con documentos, CI con/sin flag — `packages/db/tests/schema-diff.test.ts` (11), `packages/db/tests/migrations.test.ts` F3 (8), `test/core/unit/schema-push-warning.unit.spec.ts` (3), `packages/cli/tests/cli.test.ts` (flag), `test/migrations/migrate-cli.int.spec.ts` (PostgreSQL live: abort sin flag con columna intacta y apply con flag).
 
 ## Fase 4 — Flujo push vs migraciones y prod (R3, R5)
 

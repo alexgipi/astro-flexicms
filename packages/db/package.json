@@ -32,6 +32,11 @@
       "import": "./src/migrate.ts",
       "default": "./src/migrate.ts"
     },
+    "./schema-diff": {
+      "types": "./src/schema-diff.ts",
+      "import": "./src/schema-diff.ts",
+      "default": "./src/schema-diff.ts"
+    },
     "./errors": {
       "types": "./src/errors.ts",
       "import": "./src/errors.ts",

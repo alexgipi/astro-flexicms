@@ -46,8 +46,12 @@ function makeAdapter(withDropTable = true, withTransaction = true): FakeAdapter 
 		async get() {
 			return null;
 		},
-		async count() {
-			return 0;
+		async count(name, where) {
+			const list = rows.get(name) ?? [];
+			if (!where) return list.length;
+			// Solo `{ col: { exists: true } }`: lo único que usa el diff (F3).
+			const column = Object.keys(where)[0];
+			return list.filter((r) => r[column] !== undefined && r[column] !== null).length;
 		},
 		async create(name, data) {
 			calls.push(`create:${name}`);
@@ -181,6 +185,39 @@ describe('migrations F2 — flexicms migrate (R2.1)', () => {
 		expect(code).toBe(1);
 		expect(errors[0]).toContain('2026_11_27_100000_boom');
 		expect(errors[0]).toContain('kaboom');
+	});
+
+	it('destructivos declarados: sin --accept-data-loss aborta (CI sin flag); con él aplica (R4.3)', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		// Datos reales en la columna que la migración declara dropear.
+		await adapter.createTable('posts', []);
+		await adapter.create('posts', { legacy: 'x' });
+		await adapter.create('posts', { legacy: 'y' });
+		await writeFile(
+			path.join(adapter.migrationDir, '2026_11_27_100001_prune.mjs'),
+			[
+				'export async function up() {}',
+				'export const destructive = [{ kind: "dropColumn", table: "posts", column: "legacy" }];',
+				'',
+			].join('\n'),
+		);
+		const config = makeConfig(adapter);
+
+		const refused = makeIO();
+		expect(await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io: refused.io })).toBe(1);
+		expect(refused.errors.some((e) => e.includes('DATA LOSS WARNING'))).toBe(true);
+		expect(refused.errors.some((e) => e.includes('"legacy"'))).toBe(true);
+		expect(refused.errors.some((e) => e.includes('2 rows with data'))).toBe(true);
+		expect(refused.errors.some((e) => e.includes('no fue confirmada'))).toBe(true);
+		// Nada trackeado: el abort es real.
+		expect((await listAppliedEntries(adapter)).map((e) => e.name)).toEqual([]);
+
+		const forced = makeIO();
+		expect(await runMigrateCLI(['migrate', '--accept-data-loss'], { cwd: tmpRoot, config, io: forced.io })).toBe(0);
+		expect(forced.lines).toEqual(['Applied: 2026_11_27_100001_prune']);
+		expect((await listAppliedEntries(adapter)).map((e) => e.name)).toEqual(['2026_11_27_100001_prune']);
 	});
 });
 

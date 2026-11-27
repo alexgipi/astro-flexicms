@@ -25,6 +25,13 @@ import {
 } from './flexi/config-helpers';
 import type { DatabaseAdapter, SortKey, Where } from '@flexicms/db';
 import { adapterCapabilities, reportAdapterCapabilities } from '@flexicms/db/capabilities';
+import {
+	classifySchemaChanges,
+	confirmDataLoss,
+	dropColumnCandidates,
+	isInteractiveTTY,
+	ttyConfirm,
+} from '@flexicms/db/schema-diff';
 import { emptyValue } from './casting';
 import { populate } from './populate';
 import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from './search';
@@ -334,7 +341,7 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 	// adapter-interface R1.2: sin introspección de columnas no hay poda de esquema.
 	if (!adapterCapabilities(db).listColumns || !adapterCapabilities(db).dropColumn) return;
 	const existing = await db.listColumns!(table);
-	const wanted = new Set([
+	const wanted = [
 		'id',
 		'createdAt',
 		'updatedAt',
@@ -342,10 +349,30 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 		'created_at',
 		'updated_at',
 		...fields.map((f) => f.name),
-	]);
-	for (const column of existing) {
-		if (!wanted.has(column)) {
-			await db.dropColumn!(table, column);
+	];
+	const candidates = dropColumnCandidates(table, existing, wanted);
+	if (candidates.length > 0) {
+		// migrations R4.4 (push): clasificar contra la DB real y confirmar antes
+		// de dropear — nunca en silencio. Sin confirmación se retienen las
+		// columnas y la sync no destructiva continúa.
+		const destructive = await classifySchemaChanges(db, candidates);
+		const decision = await confirmDataLoss(destructive, {
+			acceptDataLoss:
+				process.env.FLEXICMS_ACCEPT_DATA_LOSS === '1' || process.env.FLEXICMS_ACCEPT_DATA_LOSS === 'true',
+			prompt: isInteractiveTTY() ? ttyConfirm : undefined,
+			action: 'push schema to database',
+		});
+		const retained = candidates.map((c) => c.column).join(', ');
+		if (decision.accepted) {
+			for (const candidate of candidates) {
+				await db.dropColumn!(table, candidate.column);
+			}
+		} else if (decision.reason === 'non-interactive') {
+			console.error(
+				`[flexicms:db] Poda omitida en "${table}": cambios destructivos sin confirmación (sin TTY y sin FLEXICMS_ACCEPT_DATA_LOSS). Columnas retenidas: ${retained}`,
+			);
+		} else {
+			console.error(`[flexicms:db] Poda rechazada en "${table}". Columnas retenidas: ${retained}`);
 		}
 	}
 	await db.ensureColumns(table, fields);

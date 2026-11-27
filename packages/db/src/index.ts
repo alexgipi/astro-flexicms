@@ -50,4 +50,18 @@ export {
 	appliedInBatch,
 	COMMON_MIGRATION_DIRS,
 } from './migrate';
-export type { Migration, MigrationOptions, MigrateUpArgs, MigrateDownArgs, AppliedMigration } from './migrate';
+export type { Migration, MigrationOptions, MigrateUpArgs, MigrateDownArgs, AppliedMigration, DataLossControl } from './migrate';
+export {
+	classifySchemaChanges,
+	confirmDataLoss,
+	dropColumnCandidates,
+	formatDataLossWarning,
+	isInteractiveTTY,
+	ttyConfirm,
+} from './schema-diff';
+export type {
+	SchemaChange,
+	DestructiveChange,
+	DataLossConfirmOptions,
+	DataLossDecision,
+} from './schema-diff';

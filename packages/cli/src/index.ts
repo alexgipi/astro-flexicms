@@ -13,7 +13,9 @@ import {
 	revertMigrations,
 	runMigrations,
 } from '@flexicms/db/migrate';
+import type { DataLossControl } from '@flexicms/db/migrate';
 import { adapterCapabilities } from '@flexicms/db/capabilities';
+import { isInteractiveTTY, ttyConfirm } from '@flexicms/db/schema-diff';
 import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
 import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 import { getFlexicms } from '@flexicms/core/local-api';
@@ -39,7 +41,7 @@ const defaultIO: CLIIO = {
 	error: (message) => console.error(message),
 };
 
-/** Flags de los comandos (R2.2; R4.3 consumirá `acceptWarnings` en F3). */
+/** Flags de los comandos (R2.2; R4.3 consumirá `acceptDataLoss`/`acceptWarnings`). */
 export interface MigrateCommandFlags {
 	/**
 	 * `--skip-empty` — en CI, no crear una migración en blanco cuando el diff
@@ -52,6 +54,11 @@ export interface MigrateCommandFlags {
 	 * (migración en blanco en create; warnings de data-loss en F3).
 	 */
 	acceptWarnings: boolean;
+	/**
+	 * `--accept-data-loss` (R4.3) — aplica cambios destructivos declarados sin
+	 * prompt; en ejecución no interactiva sin este flag el runner aborta.
+	 */
+	acceptDataLoss: boolean;
 }
 
 export interface MigrateCommandOptions {
@@ -97,6 +104,7 @@ export const USAGE = [
 	'Flags:',
 	'  --skip-empty               (CI) No crear migración en blanco si el diff no detecta cambios',
 	'  --force-accept-warning     Acepta prompts/warnings sin interacción',
+	'  --accept-data-loss         Aplica cambios destructivos declarados sin confirmación (R4.3)',
 ].join('\n');
 
 /** Archivos de config aceptados, en orden de búsqueda. */
@@ -162,11 +170,24 @@ async function resolveContext(options: MigrateCommandOptions, io: CLIIO): Promis
 	return { cwd, config, adapter, io, flexicms: getFlexicms({ config }) };
 }
 
+/**
+ * R4.3 — control de confirmación para los comandos que aplican/reverten:
+ * `--accept-data-loss`, prompt `y/N` solo con TTY interactiva, y el warning
+ * enrutado por el `io` del CLI (canal único, capturable en tests).
+ */
+function dataLossControl(ctx: ResolvedContext, flags: MigrateCommandFlags): DataLossControl {
+	return {
+		acceptDataLoss: flags.acceptDataLoss,
+		prompt: isInteractiveTTY() ? ttyConfirm : undefined,
+		log: (message) => ctx.io.error(message),
+	};
+}
+
 /** ————— Comandos ————— */
 
 /** R2.1 `migrate` — aplica las pendientes en orden; el fallo aborta con constancia. */
-async function migrateCommand(ctx: ResolvedContext): Promise<number> {
-	const ran = await runMigrations({ adapter: ctx.adapter, flexicms: ctx.flexicms });
+async function migrateCommand(ctx: ResolvedContext, flags: MigrateCommandFlags): Promise<number> {
+	const ran = await runMigrations({ adapter: ctx.adapter, flexicms: ctx.flexicms, dataLoss: dataLossControl(ctx, flags) });
 	if (ran.length === 0) {
 		ctx.io.print('No pending migrations.');
 	} else {
@@ -244,35 +265,41 @@ async function migrateStatusCommand(ctx: ResolvedContext): Promise<number> {
 }
 
 /** R2.4 `migrate:down` — revierte el último batch. */
-async function migrateDownCommand(ctx: ResolvedContext): Promise<number> {
+async function migrateDownCommand(ctx: ResolvedContext, flags: MigrateCommandFlags): Promise<number> {
 	const batch = await lastAppliedBatch(ctx.adapter);
 	const names = await appliedInBatch(ctx.adapter, batch);
 	if (names.length === 0) {
 		ctx.io.print('No migrations to revert.');
 		return 0;
 	}
-	const reverted = await revertMigrations({ adapter: ctx.adapter, flexicms: ctx.flexicms }, names);
+	const reverted = await revertMigrations(
+		{ adapter: ctx.adapter, flexicms: ctx.flexicms, dataLoss: dataLossControl(ctx, flags) },
+		names,
+	);
 	for (const name of reverted) ctx.io.print(`Reverted: ${name}`);
 	return 0;
 }
 
 /** R2.6 `migrate:reset` — revierte todas las aplicadas (orden inverso). */
-async function migrateResetCommand(ctx: ResolvedContext): Promise<number> {
+async function migrateResetCommand(ctx: ResolvedContext, flags: MigrateCommandFlags): Promise<number> {
 	const names = (await listAppliedEntries(ctx.adapter)).map((e) => e.name);
 	if (names.length === 0) {
 		ctx.io.print('No migrations to revert.');
 		return 0;
 	}
-	const reverted = await revertMigrations({ adapter: ctx.adapter, flexicms: ctx.flexicms }, names);
+	const reverted = await revertMigrations(
+		{ adapter: ctx.adapter, flexicms: ctx.flexicms, dataLoss: dataLossControl(ctx, flags) },
+		names,
+	);
 	for (const name of reverted) ctx.io.print(`Reverted: ${name}`);
 	return 0;
 }
 
 /** R2.5 `migrate:refresh` — reset + migrate. */
-async function migrateRefreshCommand(ctx: ResolvedContext): Promise<number> {
-	const reset = await migrateResetCommand(ctx);
+async function migrateRefreshCommand(ctx: ResolvedContext, flags: MigrateCommandFlags): Promise<number> {
+	const reset = await migrateResetCommand(ctx, flags);
 	if (reset !== 0) return reset;
-	return migrateCommand(ctx);
+	return migrateCommand(ctx, flags);
 }
 
 /**
@@ -281,7 +308,7 @@ async function migrateRefreshCommand(ctx: ResolvedContext): Promise<number> {
  * (colecciones/globals, sus stores de versions, sesiones si la config las
  * usa, tracking) — no entidades ajenas a la config.
  */
-async function migrateFreshCommand(ctx: ResolvedContext): Promise<number> {
+async function migrateFreshCommand(ctx: ResolvedContext, flags: MigrateCommandFlags): Promise<number> {
 	const caps = adapterCapabilities(ctx.adapter);
 	if (!caps.dropTable) {
 		ctx.io.error('migrate:fresh requiere que el adapter implemente "dropTable" (adapter-interface R1.2)');
@@ -317,7 +344,7 @@ async function migrateFreshCommand(ctx: ResolvedContext): Promise<number> {
 			ctx.io.print(`Dropped: ${entity}`);
 		}
 	}
-	return migrateCommand(ctx);
+	return migrateCommand(ctx, flags);
 }
 
 /** ————— Despacho ————— */
@@ -330,12 +357,13 @@ export interface ParsedCLIArgs {
 }
 
 export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
-	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false };
+	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false, acceptDataLoss: false };
 	const [command, ...rest] = argv;
 	let name: string | undefined;
 	for (const arg of rest) {
 		if (arg === '--skip-empty') flags.skipEmpty = true;
 		else if (arg === '--force-accept-warning') flags.acceptWarnings = true;
+		else if (arg === '--accept-data-loss') flags.acceptDataLoss = true;
 		else if (arg.startsWith('--')) throw new Error(`Flag desconocido: "${arg}"`);
 		else if (name === undefined) name = arg;
 		else throw new Error(`Argumento inesperado: "${arg}"`);
@@ -350,22 +378,22 @@ export async function runMigrateCommand(
 ): Promise<number> {
 	const io = options.io ?? defaultIO;
 	const ctx = await resolveContext(options, io);
-	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false, ...options.flags };
+	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false, acceptDataLoss: false, ...options.flags };
 	switch (command) {
 		case 'migrate':
-			return migrateCommand(ctx);
+			return migrateCommand(ctx, flags);
 		case 'migrate:create':
 			return migrateCreateCommand(ctx, options.name, flags);
 		case 'migrate:status':
 			return migrateStatusCommand(ctx);
 		case 'migrate:down':
-			return migrateDownCommand(ctx);
+			return migrateDownCommand(ctx, flags);
 		case 'migrate:refresh':
-			return migrateRefreshCommand(ctx);
+			return migrateRefreshCommand(ctx, flags);
 		case 'migrate:reset':
-			return migrateResetCommand(ctx);
+			return migrateResetCommand(ctx, flags);
 		case 'migrate:fresh':
-			return migrateFreshCommand(ctx);
+			return migrateFreshCommand(ctx, flags);
 	}
 }
 

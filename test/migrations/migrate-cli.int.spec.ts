@@ -104,12 +104,14 @@ describe.skipIf(!DATABASE_URL)('migrations CLI contra PostgreSQL (live)', () => 
 			expect(statusIO.lines).toContain('Aplicadas:');
 			expect(statusIO.lines).toContain('  2026_11_27_100000_live_init  (batch 1)');
 
-			// Segunda migración → segundo batch.
+			// Segunda migración → segundo batch (con datos en la columna que la
+			// tercera declara dropear).
 			await writeFile(
 				path.join(migrationDir, '2026_11_27_100001_live_extra.mjs'),
 				[
 					'export async function up({ db }) {',
 					'  await db.createTable("cli_live_extra", [{ name: "note", type: "text" }]);',
+					'  await db.create("cli_live_extra", { note: "keep-me" });',
 					'}',
 					'export async function down({ db }) {',
 					'  await db.dropTable("cli_live_extra");',
@@ -141,6 +143,38 @@ describe.skipIf(!DATABASE_URL)('migrations CLI contra PostgreSQL (live)', () => 
 			expect(await adapter.tableExists('cli_live_posts')).toBe(true);
 			expect(await adapter.tableExists('cli_live_extra')).toBe(true);
 			expect(await adapter.count('cli_live_posts')).toBe(1);
+
+			// R4.1/R4.3 — re-verificación destructiva al aplicar, contra Postgres real:
+			// la migración declara dropear `note` (1 fila con datos).
+			await writeFile(
+				path.join(migrationDir, '2026_11_27_100002_live_prune.mjs'),
+				[
+					'export async function up({ db }) {',
+					'  await db.dropColumn("cli_live_extra", "note");',
+					'}',
+					'export async function down({ db }) {}',
+					'export const destructive = [{ kind: "dropColumn", table: "cli_live_extra", column: "note" }];',
+					'',
+				].join('\n'),
+			);
+
+			// Sin flag y sin TTY: aborta con warning + error, la columna queda intacta.
+			const refusedIO = makeIO();
+			expect(await runMigrateCLI(['migrate'], { config: makeConfig(adapter, 'cli_live_posts'), io: refusedIO.io }))
+				.toBe(1);
+			expect(refusedIO.errors.some((e) => e.includes('DATA LOSS WARNING'))).toBe(true);
+			expect(refusedIO.errors.some((e) => e.includes('"note"'))).toBe(true);
+			expect(refusedIO.errors.some((e) => e.includes('1 rows with data'))).toBe(true);
+			expect(refusedIO.errors.some((e) => e.includes('no fue confirmada'))).toBe(true);
+			expect((await adapter.listColumns!('cli_live_extra'))).toContain('note');
+
+			// Con --accept-data-loss: aplica y la columna desaparece de verdad.
+			const forcedIO = makeIO();
+			expect(await runMigrateCLI(['migrate', '--accept-data-loss'], { config: makeConfig(adapter, 'cli_live_posts'), io: forcedIO.io }))
+				.toBe(0);
+			expect(forcedIO.lines).toEqual(['Applied: 2026_11_27_100002_live_prune']);
+			expect(await adapter.listColumns!('cli_live_extra')).not.toContain('note');
+			expect(await adapter.tableExists('cli_live_extra')).toBe(true);
 		} finally {
 			await rm(migrationDir, { recursive: true, force: true });
 			// Margen para el idle-close del pool del adapter antes del DROP.

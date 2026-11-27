@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** ⚠️ Fases 1–2 completadas (formato `up`/`down` + `MigrateUpArgs`, carga desde `migrationDir`, naming por timestamp; CLI `flexicms` con los 7 comandos y tracking por batch); F3 (warning de data-loss), F4 (flujo/prod) y F5 (cierre) pendientes.
+- **Estado:** ⚠️ Fases 1–3 completadas (formato `up`/`down` + `MigrateUpArgs`, CLI `flexicms` con los 7 comandos y tracking por batch; **warning de data-loss** con diff clasificado, re-verificación al aplicar y push confirmado); F4 (flujo/prod) y F5 (cierre) pendientes.
 
 ## Estado actual (brechas)
 
@@ -11,8 +11,8 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - ~~`migrationDir` existe en `MigrationOptions` pero no está cableado en `PostgresAdapterOptions`/`MongoAdapterOptions` (pendiente R3 de `postgres-adapter`).~~ Cerrado en Fase 1 (pendiente G1 de postgres-adapter).
 - ~~`MigrateUpArgs` no existe: los scripts manuales usan `DatabaseAdapter` directo.~~ Cerrado en Fase 1.
 - ~~No hay CLI, ni `migrate:create` con diff de esquema, ni `status/down/refresh/reset/fresh`, ni `prodMigrations`.~~ Cerrado en Fase 2, salvo el diff de esquema de create (F3/F4) y `prodMigrations` + warning anti-mix (F4).
-- No existe generación de migraciones: las actuales son scripts manuales en `packages/db/scripts/migrate-*.ts` invocados con tsx (`pnpm db:migrate-*`), sin diff automático config ↔ DB.
-- `push` de Postgres dropea columnas obsoletas **en silencio** vía `syncColumns`, llamado por `ensureSchema()` — ambas en `packages/core/src/collections.ts` (el adapter solo registra `listColumns`/`dropColumn` cuando `push` está activo): no hay detección ni warning de data-loss. Tampoco en migraciones.
+- ~~`push` de Postgres dropea columnas obsoletas **en silencio** vía `syncColumns`...~~ Cerrado en Fase 3: clasifica, confirma y retiene con log alto si no hay confirmación.
+- No existe generación de migraciones: las actuales son scripts manuales en `packages/db/scripts/migrate-*.ts` invocados con tsx (`pnpm db:migrate-*`), sin diff automático config ↔ DB; el DDL generado por `migrate:create` (Postgres) y la plantilla de transformación (Mongo) llegan en F4.
 - El adapter Mongo no genera DDL (colecciones flexibles): el "diff" de migraciones es transformación de documentos, igual que la doc de Payload.
 
 ## Enfoque propuesto
@@ -44,6 +44,18 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - **`migrate:fresh` (R2.7):** dropea las entidades de la config dada — colecciones/globals, sus stores de versions si los declara, `flexicms_sessions` solo si la config usa sesiones (mismo criterio que `ensureSchema`), tracking — con gates de capacidad `dropTable`/versions (error explícito sin ellos); luego re-aplica todo en un batch nuevo. Dropear solo lo de la config evita destruir entidades ajenas cuando la DB compartida tiene más.
 - **Aislamiento de los tests live:** el tracking tiene nombre fijo, así que `test/migrations/migrate-cli.int.spec.ts` corre sobre una base de datos desechable (`CREATE`/`DROP DATABASE` en Postgres; `dropDatabase` en Mongo, condicional `MONGO_URI`). Hallazgo operativo: el pool interno del adapter debe cerrar solo antes del DROP (`allowExitOnIdle` + idle corto en la config del pool) — `pg_terminate_backend` sobre una conexión viva dispara un `error` no manejado en el worker de vitest.
 - **Verificación:** `pnpm test:cli` (20), `pnpm test:adapter-interface` (51), `pnpm test:migrations` (PostgreSQL live verde; Mongo skip sin `MONGO_URI`), `pnpm --dir templates/basic typecheck`, tie-in `pnpm --dir templates/basic flexicms --help|migrate:status`, `pnpm --filter create-flexicms-app test`. `pnpm typecheck` raíz mantiene los 11 preexistentes, sin añadir.
+
+## Fase 3 (2026-11-27) — implementado y decisiones
+
+- **Módulo único, dos consumidores:** `packages/db/src/schema-diff.ts` (export `@flexicms/db/schema-diff`, subpath para no arrastrar drivers). `classifySchemaChanges` verifica los candidatos contra la DB: dropColumn/typeChange cuentan filas **con datos** en la columna (`count` + operador `exists`, el criterio "sin datos (0 filas) no hay prompt" de R4.2 sale gratis); dropTable cuenta todos los documentos; tabla inexistente → 0. El push (core) y el runner de migraciones lo consumen ya; `migrate:create` lo consumirá en F4 para el diff completo.
+- **Re-verificación al aplicar (R4.1):** una migración es código arbitrario, así que el intento destructivo se **declara** — `export const destructive: SchemaChange[]` en el archivo, validado por `loadMigrations` (kinds + claves requeridas, error explícito). `runMigrations`/`revertMigrations` reclasifican esas declaraciones contra el estado **actual** de la DB y exigen confirmación antes de `up`/`down`; sin confirmar abortan con error nombrando la migración. Las migraciones generadas (F4) rellenarán la declaración desde el diff.
+- **Confirmación (R4.3):** `confirmDataLoss` imprime siempre el warning (`DATA LOSS WARNING: Possible data loss detected` + tabla/campo/conteo, texto de R4.2/R4.4) y acepta por (a) `--accept-data-loss` (CLI) / `FLEXICMS_ACCEPT_DATA_LOSS` (push: el dev server no recibe flags), (b) prompt `y/N` con TTY (`Accept warnings and <action>? (y/N)`), o aborta (non-interactive/declined). El prompt real (`ttyConfirm`, readline) solo se inyecta con `isInteractiveTTY()`; su mecánica se verifica con prompt spy en tests.
+- **Push refactorizado (R4.4):** `syncColumns` ya no dropea en silencio — `dropColumnCandidates` → clasificar → confirmar. Sin confirmación **retiene** las columnas con log alto (el dev server sigue arrancando; la sync no destructiva continúa) en lugar de abortar el boot: "abortar" aplica a la aplicación de los destructivos, no al servidor. 0 filas → dropea sin prompt.
+- **CLI:** flag `--accept-data-loss` en `migrate|down|refresh|reset|fresh`; el warning se enruta por el `io` del CLI (canal único).
+- **`localized` ↔ simple (R4.1/R4.5):** cubierto como `typeChange` con `reason` ("caso nominal, no especial"): clasificación con conteo + warning en ambas direcciones, testeado con datos con forma localized. La emisión automática de estos entries desde la config llega cuando `configuration/localization` implemente el campo (frente paralelo acordado); `migrate:create` (F4) los generará entonces.
+- **Cambio de tipo incompatible en push:** hoy `ensureColumns` no altera tipos existentes, así que el push no puede destruir por tipo todavía; la clasificación está lista para cuando el adapter gane ALTER (postgres-adapter).
+- **Tests (R4.5 completo):** `packages/db/tests/schema-diff.test.ts` (11), `migrations.test.ts` +8 (abort/declined/accept/0-rows/dropTable/localized ida-vuelta/revert re-verifica/validación de declaraciones), `test/core/unit/schema-push-warning.unit.spec.ts` (3, con `MemoryDatabase`), CLI flag (CI con/sin), y live PostgreSQL: abort sin flag con la columna intacta + apply con flag y columna dropeada de verdad.
+- **Preexistentes verificados contra HEAD (stash):** el suite completo (`pnpm --filter flexicms-test-suite test`) tiene 5 fallos en 4 archivos que existen sin esta fase (trash/versions gate + 3 specs SSR); con F3 hay +3 tests en verde y ningún fallo nuevo.
 
 ## Decisiones y riesgos
 

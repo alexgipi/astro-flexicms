@@ -56,8 +56,12 @@ function makeAdapter(withTransaction = true): FakeAdapter {
 		async get() {
 			return null;
 		},
-		async count() {
-			return 0;
+		async count(name, where) {
+			const list = rows.get(name) ?? [];
+			if (!where) return list.length;
+			// Solo `{ col: { exists: true } }`: lo único que usa el diff (F3).
+			const column = Object.keys(where)[0];
+			return list.filter((r) => r[column] !== undefined && r[column] !== null).length;
 		},
 		async create(name, data) {
 			calls.push(`create:${name}`);
@@ -358,6 +362,220 @@ describe('migrations F2 — batches y errores con nombre (R2.1, R2.4)', () => {
 
 		await expect(revertMigrations({ adapter, migrations: [a] }, ['2026_11_27_100000_a']))
 			.rejects.toThrow(/La migración "2026_11_27_100000_a" no se pudo revertir.*undo-kaboom/);
+	});
+});
+
+describe('migrations F3 — re-verificación de destructivos al aplicar/revertir (R4.1, R4.3)', () => {
+	/** Tabla `posts` con 2 filas con datos en `legacy` y 1 sin. */
+	async function seedPosts(adapter: DatabaseAdapter): Promise<void> {
+		await adapter.createTable('posts', []);
+		await adapter.create('posts', { title: 'a', legacy: 'x' });
+		await adapter.create('posts', { title: 'b', legacy: 'y' });
+		await adapter.create('posts', { title: 'c' });
+	}
+
+	it('columna con datos, CI sin TTY ni flag: aborta con error explícito y no aplica', async () => {
+		const { adapter } = makeAdapter(true);
+		await seedPosts(adapter);
+		const migration: Migration = {
+			name: '2026_11_27_100000_prune',
+			up: async () => {},
+			destructive: [{ kind: 'dropColumn', table: 'posts', column: 'legacy' }],
+		};
+
+		await expect(runMigrations({ adapter, migrations: [migration] }))
+			.rejects.toThrow(/"2026_11_27_100000_prune".*no fue confirmada \(non-interactive\)/);
+		// Re-verificación real: nada trackeado, nada aplicado.
+		expect(await listApplied(adapter)).toEqual([]);
+	});
+
+	it('columna con datos, prompt y/N: "y" aplica tras el warning; "n" aborta', async () => {
+		const { adapter } = makeAdapter(true);
+		await seedPosts(adapter);
+		const logs: string[] = [];
+		const questions: string[] = [];
+		const migration: Migration = {
+			name: '2026_11_27_100000_prune',
+			up: async () => {},
+			destructive: [{ kind: 'dropColumn', table: 'posts', column: 'legacy' }],
+		};
+
+		const accepted = await runMigrations({
+			adapter,
+			migrations: [migration],
+			dataLoss: {
+				prompt: async (question) => {
+					questions.push(question);
+					return true;
+				},
+				log: (message) => void logs.push(message),
+			},
+		});
+
+		expect(accepted).toEqual(['2026_11_27_100000_prune']);
+		expect(logs[0]).toContain('DATA LOSS WARNING');
+		expect(logs[0]).toContain('"legacy"');
+		expect(logs[0]).toContain('2 rows with data');
+		expect(questions).toEqual(['Accept warnings and apply the migration? (y/N)']);
+
+		// "n" en el prompt: declined, nada aplicado.
+		const { adapter: second } = makeAdapter(true);
+		await seedPosts(second);
+		await expect(runMigrations({
+			adapter: second,
+			migrations: [migration],
+			dataLoss: { prompt: async () => false },
+		})).rejects.toThrow(/no fue confirmada \(declined\)/);
+		expect(await listApplied(second)).toEqual([]);
+	});
+
+	it('columna sin datos (R4.5): aplica sin prompt ni warning', async () => {
+		const { adapter } = makeAdapter(true);
+		await adapter.createTable('posts', []);
+		await adapter.create('posts', { title: 'a', legacy: null });
+		const prompt = async () => {
+			throw new Error('no debía promptear');
+		};
+		const logs: string[] = [];
+		const migration: Migration = {
+			name: '2026_11_27_100000_prune',
+			up: async () => {},
+			destructive: [{ kind: 'dropColumn', table: 'posts', column: 'legacy' }],
+		};
+
+		const ran = await runMigrations({
+			adapter,
+			migrations: [migration],
+			dataLoss: { prompt, log: (message) => void logs.push(message) },
+		});
+
+		expect(ran).toEqual(['2026_11_27_100000_prune']);
+		expect(logs).toEqual([]);
+	});
+
+	it('borrado de colección con documentos (R4.5): warning con el conteo total', async () => {
+		const { adapter } = makeAdapter(true);
+		await adapter.createTable('old_posts', []);
+		await adapter.create('old_posts', { title: 'a' });
+		await adapter.create('old_posts', { title: 'b' });
+		const logs: string[] = [];
+		const migration: Migration = {
+			name: '2026_11_27_100001_drop_table',
+			up: async () => {},
+			destructive: [{ kind: 'dropTable', table: 'old_posts' }],
+		};
+
+		await runMigrations({
+			adapter,
+			migrations: [migration],
+			dataLoss: { acceptDataLoss: true, log: (message) => void logs.push(message) },
+		});
+
+		expect(logs[0]).toContain('DATA LOSS WARNING');
+		expect(logs[0]).toContain('"old_posts"');
+		expect(logs[0]).toContain('2 documents');
+	});
+
+	it('conversión localized ↔ simple (R4.5): typeChange con conteo, ida y vuelta', async () => {
+		const { adapter } = makeAdapter(true);
+		await adapter.createTable('posts', []);
+		await adapter.create('posts', { title: { en: 'hello', es: 'hola' } });
+		await adapter.create('posts', { title: { en: 'bye', es: 'adios' } });
+		const logs: string[] = [];
+		const toSimple: Migration = {
+			name: '2026_11_27_100002_to_simple',
+			up: async () => {},
+			destructive: [{
+				kind: 'typeChange', table: 'posts', column: 'title',
+				from: 'localized object', to: 'text', reason: 'conversión localized → simple',
+			}],
+		};
+		const toLocalized: Migration = {
+			name: '2026_11_27_100003_to_localized',
+			up: async () => {},
+			destructive: [{
+				kind: 'typeChange', table: 'posts', column: 'title',
+				from: 'text', to: 'localized object', reason: 'conversión simple → localized',
+			}],
+		};
+
+		await runMigrations({
+			adapter,
+			migrations: [toSimple, toLocalized],
+			dataLoss: { acceptDataLoss: true, log: (message) => void logs.push(message) },
+		});
+
+		expect(logs[0]).toContain('Incompatible type change on "title"');
+		expect(logs[0]).toContain('localized → simple');
+		expect(logs[0]).toContain('2 rows with data');
+		expect(logs[1]).toContain('simple → localized');
+	});
+
+	it('acceptDataLoss aplica sin prompt (CI con flag, R4.5)', async () => {
+		const { adapter } = makeAdapter(true);
+		await seedPosts(adapter);
+		const migration: Migration = {
+			name: '2026_11_27_100000_prune',
+			up: async () => {},
+			destructive: [{ kind: 'dropColumn', table: 'posts', column: 'legacy' }],
+		};
+
+		const ran = await runMigrations({ adapter, migrations: [migration], dataLoss: { acceptDataLoss: true } });
+
+		expect(ran).toEqual(['2026_11_27_100000_prune']);
+	});
+
+	it('revertMigrations re-verifica igual (down con destructivos declarados)', async () => {
+		const { adapter } = makeAdapter(true);
+		await seedPosts(adapter);
+		const migration: Migration = {
+			name: '2026_11_27_100000_prune',
+			up: async () => {},
+			down: async () => {},
+			destructive: [{ kind: 'dropColumn', table: 'posts', column: 'legacy' }],
+		};
+		await runMigrations({ adapter, migrations: [migration], dataLoss: { acceptDataLoss: true } });
+
+		await expect(revertMigrations({ adapter, migrations: [migration] }, ['2026_11_27_100000_prune']))
+			.rejects.toThrow(/no fue confirmada \(non-interactive\)/);
+		expect(await listApplied(adapter)).toEqual(['2026_11_27_100000_prune']);
+
+		const reverted = await revertMigrations(
+			{ adapter, migrations: [migration], dataLoss: { acceptDataLoss: true } },
+			['2026_11_27_100000_prune'],
+		);
+		expect(reverted).toEqual(['2026_11_27_100000_prune']);
+	});
+
+	it('loadMigrations lee y valida el export `destructive`', async () => {
+		const validDir = path.join(tmpRoot, 'valid');
+		await mkdir(validDir, { recursive: true });
+		await writeFile(
+			path.join(validDir, '2026_11_27_100000_declared.mjs'),
+			[
+				'export async function up() {}',
+				'export const destructive = [{ kind: "dropColumn", table: "posts", column: "legacy" }];',
+				'',
+			].join('\n'),
+		);
+		const [valid] = await loadMigrations(validDir);
+		expect(valid.destructive).toEqual([{ kind: 'dropColumn', table: 'posts', column: 'legacy' }]);
+
+		const badKindDir = path.join(tmpRoot, 'bad-kind');
+		await mkdir(badKindDir, { recursive: true });
+		await writeFile(
+			path.join(badKindDir, '2026_11_27_100001_bad.mjs'),
+			['export async function up() {}', 'export const destructive = [{ kind: "explode" }];', ''].join('\n'),
+		);
+		await expect(loadMigrations(badKindDir)).rejects.toThrow(/kind.*desconocido/);
+
+		const missingKeyDir = path.join(tmpRoot, 'missing-key');
+		await mkdir(missingKeyDir, { recursive: true });
+		await writeFile(
+			path.join(missingKeyDir, '2026_11_27_100002_missing.mjs'),
+			['export async function up() {}', 'export const destructive = [{ kind: "dropColumn", table: "posts" }];', ''].join('\n'),
+		);
+		await expect(loadMigrations(missingKeyDir)).rejects.toThrow(/sin "column"/);
 	});
 });
 

@@ -7,6 +7,12 @@ import type { DatabaseAdapter } from './types';
 import { adapterCapabilities } from './capabilities';
 import type { FlexiCms } from '@flexicms/core/local-api/types';
 import type { HookRequest } from '@flexicms/core/flexi/types';
+import {
+	classifySchemaChanges,
+	confirmDataLoss,
+	type DataLossDecision,
+	type SchemaChange,
+} from './schema-diff';
 
 /**
  * Argumentos de `up` (spec `specs/database/migrations/` R1.1–R1.2).
@@ -38,6 +44,24 @@ export interface Migration {
 	name: string;
 	up: (args: MigrateUpArgs) => Promise<void>;
 	down?: (args: MigrateDownArgs) => Promise<void>;
+	/**
+	 * R4.1 — declaración de cambios destructivos de la migración. El runner
+	 * la **re-verifica al aplicar/revertir** contra el estado real de la DB
+	 * (conteo vivo) y exige confirmación (R4.3); sin declaración no hay
+	 * re-verificación (la migración es código arbitrario). Las generadas por
+	 * `migrate:create` la rellenan desde el diff (F4).
+	 */
+	destructive?: readonly SchemaChange[];
+}
+
+/** Control de confirmación de data-loss del runner (R4.3). */
+export interface DataLossControl {
+	/** `--accept-data-loss` (CLI) / `FLEXICMS_ACCEPT_DATA_LOSS`. */
+	acceptDataLoss?: boolean;
+	/** Prompt `y/N`; su ausencia significa ejecución no interactiva. */
+	prompt?: (question: string) => Promise<boolean>;
+	/** Salida del warning (default `console.error`). */
+	log?: (message: string) => void;
 }
 
 export interface MigrationOptions {
@@ -57,6 +81,8 @@ export interface MigrationOptions {
 	flexicms?: FlexiCms;
 	/** R1.2: `req` compartido por las migraciones (default: `{ flexicms }`). */
 	req?: HookRequest;
+	/** R4.3: confirmación de destructivos declarados al aplicar/revertir. */
+	dataLoss?: DataLossControl;
 }
 
 /** Tabla de tracking de migraciones aplicadas (desviación 2 de la spec). */
@@ -119,6 +145,35 @@ export function generateMigrationName(name?: string, date = new Date()): string 
 
 const MIGRATION_FILE_RE = /\.(ts|mts|cts|js|mjs|cjs)$/;
 
+/** Claves requeridas por cada `kind` de cambio destructivo (R4.1). */
+const DESTRUCTIVE_REQUIRED_KEYS: Record<SchemaChange['kind'], string[]> = {
+	dropColumn: ['table', 'column'],
+	dropTable: ['table'],
+	typeChange: ['table', 'column', 'from', 'to'],
+};
+
+/** Valida el export `destructive` de un archivo de migración (R4.1). */
+function assertValidDestructive(file: string, value: unknown): void {
+	if (value === undefined) return;
+	if (!Array.isArray(value)) {
+		throw new Error(`Migración inválida "${file}": \`destructive\` debe ser un array de cambios (spec migrations R4.1)`);
+	}
+	for (const change of value) {
+		const kind = (change as { kind?: unknown } | null)?.kind;
+		const required = typeof kind === 'string' && kind in DESTRUCTIVE_REQUIRED_KEYS
+			? DESTRUCTIVE_REQUIRED_KEYS[kind as SchemaChange['kind']]
+			: null;
+		if (required === null) {
+			throw new Error(`Migración inválida "${file}": cambio \`destructive\` con \`kind\` desconocido (${String(kind)})`);
+		}
+		for (const key of required) {
+			if (typeof (change as Record<string, unknown>)[key] !== 'string') {
+				throw new Error(`Migración inválida "${file}": cambio \`destructive\` sin "${key}"`);
+			}
+		}
+	}
+}
+
 /**
  * Carga las migraciones de `dir` (R1.1/R1.3): archivos `.ts`/`.js` (se omite
  * `.d.ts`), ordenados por nombre de archivo, con `up`/`down` como exports
@@ -142,10 +197,12 @@ export async function loadMigrations(dir: string): Promise<Migration[]> {
 		if (mod.down !== undefined && typeof mod.down !== 'function') {
 			throw new Error(`Migración inválida "${file}": \`down\` debe ser una función`);
 		}
+		assertValidDestructive(file, mod.destructive);
 		migrations.push({
 			name,
 			up: mod.up as Migration['up'],
 			...(mod.down === undefined ? {} : { down: mod.down as Migration['down'] }),
+			...(mod.destructive === undefined ? {} : { destructive: mod.destructive as SchemaChange[] }),
 		});
 	}
 	return migrations;
@@ -195,6 +252,33 @@ function migrateArgs(options: MigrationOptions, db: DatabaseAdapter): MigrateUpA
 }
 
 /**
+ * R4.1 — re-verificación **al aplicar/revertir**: clasifica los destructivos
+ * declarados de la migración contra el estado real de la DB y exige
+ * confirmación (R4.3). Sin confirmación aborta con error explícito — nunca
+ * aplica en silencio. Devuelve la decisión para logging del caller.
+ */
+async function verifyDestructive(
+	migration: Pick<Migration, 'name' | 'destructive'>,
+	options: MigrationOptions,
+	action: string,
+): Promise<DataLossDecision> {
+	if (!migration.destructive || migration.destructive.length === 0) return { accepted: true };
+	const destructive = await classifySchemaChanges(options.adapter, migration.destructive);
+	const decision = await confirmDataLoss(destructive, {
+		acceptDataLoss: options.dataLoss?.acceptDataLoss,
+		prompt: options.dataLoss?.prompt,
+		log: options.dataLoss?.log,
+		action,
+	});
+	if (!decision.accepted) {
+		throw new Error(
+			`La migración "${migration.name}" declara cambios destructivos y no fue confirmada (${decision.reason}): sus cambios no se han aplicado (spec migrations R4.3)`,
+		);
+	}
+	return decision;
+}
+
+/**
  * Ejecuta las migraciones no aplicadas, en orden de creación (R2.1); el fallo
  * de una aborta el proceso (error enriquecido con su nombre) y deja las
  * anteriores aplicadas. Cada `up` corre con el tracking dentro de una
@@ -216,6 +300,7 @@ export async function runMigrations(options: MigrationOptions): Promise<string[]
 	const ran: string[] = [];
 
 	for (const migration of pending) {
+		await verifyDestructive(migration, options, 'apply the migration');
 		const args = migrateArgs(options, adapter);
 		try {
 			// adapter-interface R1.2: capacidad resuelta una sola vez por instancia.
@@ -266,6 +351,7 @@ export async function revertMigrations(options: MigrationOptions, names: string[
 		if (!migration.down) {
 			throw new Error(`La migración "${name}" no define \`down\`: no se puede revertir (spec migrations R1.1)`);
 		}
+		await verifyDestructive({ name, destructive: migration.destructive }, options, 'revert the migration');
 		const args = migrateArgs(options, adapter);
 		try {
 			if (adapterCapabilities(adapter).transactions) {
