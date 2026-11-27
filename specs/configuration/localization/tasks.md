@@ -3,14 +3,14 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 📐 Propuesta; sin implementación. Ninguna fase iniciada.
+- **Estado:** 🚧 En curso. Fase 1 implementada (tipos, validación y resolvers compartidos, con tests unitarios); Fases 2–6 pendientes.
 
 ## Fase 1 — Tipos y validación (R1, R2, R3)
 
-- [ ] Tipar `LocalizationConfig` (`locales` string|objeto, `defaultLocale`, `fallback`, `filterAvailableLocales`) y `LocaleConfig` (`code`, `label`, `rtl`, `fallbackLocale`) en `@flexicms/core`.
-- [ ] Validar en config-helpers: `locales` no vacío, `defaultLocale` existente, códigos únicos, `fallbackLocale` de cada locale existente.
-- [ ] Resolvers compartidos: locale solicitado, cadena de fallback (R3.2), `'all'`/`'*'`, `fallback: false`.
-- [ ] Tests unitarios de config válida/inválida y resolución de fallback chain.
+- [x] Tipar `LocalizationConfig` (`locales` string|objeto, `defaultLocale`, `fallback`, `filterAvailableLocales`) y `LocaleConfig` (`code`, `label`, `rtl`, `fallbackLocale`) en `@flexicms/core`. Evidencia: `packages/core/src/flexi/types.ts` + export en `flexi/index.ts`.
+- [x] Validar en config-helpers: `locales` no vacío, `defaultLocale` existente, códigos únicos, `fallbackLocale` de cada locale existente. Evidencia: `validateLocalization` en `packages/core/src/flexi/config-helpers.ts`; `localized` en ui/join/tabs/row/collapsible y group sin name rechazado, igual que `localized` sin `localization` raíz (R1.3).
+- [x] Resolvers compartidos: locale solicitado, cadena de fallback (R3.2), `'all'`/`'*'`, `fallback: false`. Evidencia: `packages/core/src/localization/resolve.ts` (`resolveLocaleContext`/`resolveLocalizedValue`); `postgresColumnType` mapea `localized` → JSONB (`packages/db/src/postgres.ts`).
+- [x] Tests unitarios de config válida/inválida y resolución de fallback chain. Evidencia: `test/core/unit/localization-config.unit.spec.ts` (16 tests, `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts`).
 
 ## Fase 2 — Persistencia `localized` (R5)
 

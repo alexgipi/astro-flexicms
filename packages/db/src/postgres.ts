@@ -22,6 +22,9 @@ export interface PostgresAdapterOptions {
 }
 
 export const postgresColumnType = (field: CollectionField): string => {
+	// localization/spec R5.3: un campo `localized` persiste un objeto por
+	// locale (`{ en: ..., es: ... }`); necesita columna JSONB en PostgreSQL.
+	if ((field as CollectionField & { localized?: boolean }).localized === true) return 'JSONB';
 	switch (field.type) {
 		case 'text':
 		case 'textarea':

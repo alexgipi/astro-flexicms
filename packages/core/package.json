@@ -441,6 +441,26 @@
       "import": "./src/local-api/types.ts",
       "default": "./src/local-api/types.ts"
     },
+    "./localization": {
+      "types": "./src/localization/index.ts",
+      "import": "./src/localization/index.ts",
+      "default": "./src/localization/index.ts"
+    },
+    "./localization/fields": {
+      "types": "./src/localization/fields.ts",
+      "import": "./src/localization/fields.ts",
+      "default": "./src/localization/fields.ts"
+    },
+    "./localization/resolve": {
+      "types": "./src/localization/resolve.ts",
+      "import": "./src/localization/resolve.ts",
+      "default": "./src/localization/resolve.ts"
+    },
+    "./localization/rest": {
+      "types": "./src/localization/rest.ts",
+      "import": "./src/localization/rest.ts",
+      "default": "./src/localization/rest.ts"
+    },
     "./uploads/endpoint": {
       "types": "./src/uploads/endpoint.ts",
       "import": "./src/uploads/endpoint.ts",

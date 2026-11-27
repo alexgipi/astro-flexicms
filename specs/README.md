@@ -23,7 +23,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 📐 localización de contenido propuesta (`localization`) |
+| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 🚧 localización de contenido en curso (F1: tipos, validación y resolvers; F2–F6 pendientes) |
 | [custom-components](custom-components/) | 2 | 📐 Propuestas; registro/import map primero, renderizado de root slots y providers por isla pendientes; `views` diferido |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
@@ -52,7 +52,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [admin-navigation](configuration/admin-navigation/) | ✅ Fases 1–4; `group`/`hidden` compartidos entre Collections y Globals, agrupación localizada y protección SSR | QA visual manual | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-navigation.unit.spec.ts astro/ssr/admin-navigation.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [collections/admin-list-options](configuration/collections/admin-list-options/) | ✅ R1–R3 implementados; descripción localizada y paginación configurable por colección | — | `pnpm test:admin-list-options`, `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
-| [localization](configuration/localization/) | 📐 Propuesta; paridad con la doc vigente de Payload sin GraphQL y con `_status` localizado automático (`publishAllLocales`/`unpublishAllLocales`) | Desbloquea `local-api` L12, `rest-api` R17/R18, `localized` en campos y el `_status` de `versions` (sustituye su opción `localizeStatus`) | (pendiente: suites de Fase 1–6) |
+| [localization](configuration/localization/) | 🚧 F1 implementada (tipos `LocalizationConfig`/`LocaleConfig`, validación de config y resolvers compartidos de locale/fallback chain/'all' con 16 tests unitarios); F2–F6 pendientes | F2 persistencia `localized`, F3 APIs, F4 `_status` localizado (sustituye `localizeStatus`), F5 Admin | `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts` |
 
 ### custom-components
 

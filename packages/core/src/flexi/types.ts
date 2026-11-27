@@ -331,6 +331,13 @@ export interface FieldBase {
 	required?: boolean;
 	index?: boolean;
 	unique?: boolean;
+	/**
+	 * Localización de contenido (localization/spec R5): el valor se persiste
+	 * como objeto claveado por locale y las APIs lo leen/escriben por `locale`.
+	 * Requiere `localization` en la config raíz; los tipos solo presentación
+	 * (`tabs`/`row`/`collapsible`/`ui`/`join`) no lo soportan.
+	 */
+	localized?: boolean;
 	saveToJWT?: boolean | string;
 	/** Oculta el campo de las respuestas de la API y del Admin (R2, B7). */
 	hidden?: boolean;
@@ -660,19 +667,19 @@ export interface CollapsibleAdminOptions {
 }
 
 /** `type: 'tabs'` (R10, `../tabs/`). Solo presentación: no guarda valor propio (tabs/spec R1.2). Sin `name` (R1.4). */
-export interface TabsFieldType extends Omit<FieldBase, 'name'> {
+export interface TabsFieldType extends Omit<FieldBase, 'name' | 'localized'> {
 	type: 'tabs';
 	tabs: TabConfig[];
 }
 
 /** `type: 'row'` (R10, `../row/`). Solo presentación: transparente a datos (row/spec R1.2), sin `name`. */
-export interface RowFieldType extends Omit<FieldBase, 'name'> {
+export interface RowFieldType extends Omit<FieldBase, 'name' | 'localized'> {
 	type: 'row';
 	fields: Field[];
 }
 
-/** `type: 'collapsible'` (R10, `../collapsible/`). Solo presentación: transparente a datos (collapsible/spec R1.2), sin `name`. */
-export interface CollapsibleFieldType extends Omit<FieldBase, 'name'> {
+/** `type: 'collapsible'` (R10, `../collapsible/`). Solo presentación: transparente a datos (collapsible/spec R1.2), sin `name`. Sin `localized` (R5). */
+export interface CollapsibleFieldType extends Omit<FieldBase, 'name' | 'localized'> {
 	type: 'collapsible';
 	label: ConfiguredLabel;
 	fields: Field[];
@@ -686,15 +693,15 @@ export interface CollapsibleFieldType extends Omit<FieldBase, 'name'> {
  * en el tipo por compatibilidad con el resto de la unión, pero `validateConfig`
  * las rechaza si se declaran: el nodo no participa del documento.
  */
-export interface UIFieldType extends Omit<FieldBase, 'name'> {
+export interface UIFieldType extends Omit<FieldBase, 'name' | 'localized'> {
 	type: 'ui';
 	name?: string;
 	label?: ConfiguredLabel;
 	admin?: AdminField & { link?: UIFieldLink };
 }
 
-/** `type: 'join'` — virtual; se resuelve en read vía la Local API (R10, `../join/`, R8). */
-export interface JoinFieldType extends FieldBase {
+/** `type: 'join'` — virtual; se resuelve en read vía la Local API (R10, `../join/`, R8). Sin `localized` (R5: no persiste datos propios). */
+export interface JoinFieldType extends Omit<FieldBase, 'localized'> {
 	type: 'join';
 	collection: string;
 	on: string;
@@ -1033,6 +1040,43 @@ export interface AdminConfig {
 	components?: AdminRootComponents;
 }
 
+/**
+ * Locale declarado en `localization.locales` (localization/spec R3.1): código
+ * string (equivalente a `{ code }`) u objeto completo.
+ */
+export interface LocaleConfig {
+	/** Requerido. Código único que identifica el idioma en las APIs (`locale`/`fallbackLocale`). */
+	code: string;
+	/** Label del selector del Admin, u objeto claveado por idiomas de i18n. Default: el propio `code` (R3.3). */
+	label?: ConfiguredLabel;
+	/** `true` aplica alineación RTL en los inputs del Admin durante la edición de ese locale (R3.4). */
+	rtl?: boolean;
+	/** Código(s) al que recurre este idioma cuando faltan valores. Un locale o un array de locales (R3.2). */
+	fallbackLocale?: string | string[];
+}
+
+/** Entrada de `localization.locales`: string de código u objeto `LocaleConfig` (R3.1). */
+export type LocaleInput = string | LocaleConfig;
+
+/**
+ * Localización de contenido (localization/spec R1–R4): traduce los **datos** de
+ * documentos/globals; independiente del i18n de la interfaz Admin (`admin.i18n`).
+ * Sin esta clave, ningún campo guarda objetos por locale y `locale`/`fallbackLocale`
+ * no son opciones válidas (R1.3).
+ */
+export interface LocalizationConfig {
+	/** Requerido. Códigos de idioma y/u objetos locale. Sin límite de cantidad (R1.4). */
+	locales: LocaleInput[];
+	/** Requerido. Debe coincidir con uno de los códigos de `locales` (R2.1). */
+	defaultLocale: string;
+	/** `true` por defecto: rellena valores con el fallback configurado. `false`: solo con fallback explícito en la petición (R2). */
+	fallback?: boolean;
+	/** Filtra los locales visibles en el selector del Admin; se evalúa en servidor (R4). */
+	filterAvailableLocales?: (
+		args: { req: FlexiCmsRequest; locales: LocaleConfig[] },
+	) => Promise<LocaleConfig[]> | LocaleConfig[];
+}
+
 export interface FlexiCmsConfig {
 	name: string;
 	admin?: AdminConfig;
@@ -1041,6 +1085,8 @@ export interface FlexiCmsConfig {
 	globals?: Global[];
 	/** Registro global de bloques para `blockReferences` paridad Payload (blocks/spec R2). */
 	blocks?: BlockConfig[];
+	/** Localización de contenido (localization/spec R1.2). Omitida: comportamiento no localizado actual (R1.3). */
+	localization?: LocalizationConfig;
 	defaultDepth?: number;
 	upload?: UploadGlobalLimits;
 	secret?: string;

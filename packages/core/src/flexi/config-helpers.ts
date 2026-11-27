@@ -44,6 +44,9 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 
 	validateGlobalUploadConfig(config, errors);
 
+	// localization/spec R2.1: validación de la config raíz de localización.
+	validateLocalization(config, errors);
+
 	if (config.email) {
 		if (!config.email.defaultFromAddress || config.email.defaultFromAddress.trim() === '') {
 			errors.push(`'email.defaultFromAddress' es obligatorio cuando 'email' está configurado`);
@@ -116,6 +119,15 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		}
 		validateCollectionUploadConfig(collection, errors);
 		validateFields(collection.slug, collection.fields, collections, errors);
+		if (!config.localization) {
+			// localization/spec R1.3/R5: `localized` sin config raíz no cambia el
+			// shape de datos en silencio; se rechaza en la validación.
+			walkFieldTree(collection.fields, (field) => {
+				if ((field as { localized?: unknown }).localized === true) {
+					errors.push(`collection '${collection.slug}': 'localized' en '${(field as { name?: string }).name ?? field.type}' requiere 'localization' en la config raíz`);
+				}
+			});
+		}
 		validateUploadTargets(collection.slug, collection.fields, uploadCollections, errors);
 		validateJoinTargets(collection, config, errors);
 		walkFieldTree(collection.fields, (field) => {
@@ -140,6 +152,13 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	for (const global of config.globals ?? []) {
 		validateAdminNavigation(`global '${global.slug}'`, global.admin, errors);
 		validateFields(global.slug, global.fields, collections, errors);
+		if (!config.localization) {
+			walkFieldTree(global.fields, (field) => {
+				if ((field as { localized?: unknown }).localized === true) {
+					errors.push(`global '${global.slug}': 'localized' en '${(field as { name?: string }).name ?? field.type}' requiere 'localization' en la config raíz`);
+				}
+			});
+		}
 		if (flattenContainerFields(global.fields).some((field) => field.type === 'join' && field.orderable === true)) {
 			errors.push(`global '${global.slug}': Join orderable no está soportado en Globals`);
 		}
@@ -307,6 +326,85 @@ function validateAccess(
 		}
 		if (typeof fn !== 'function') {
 			errors.push(`${owner}.access.${op} debe ser una función`);
+		}
+	}
+}
+
+/**
+ * Validación de `config.localization` (localization/spec R2.1): `locales` no
+ * vacío, `defaultLocale` existente, códigos únicos y `fallbackLocale` de cada
+ * locale referenciando códigos existentes. El error identifica la opción y el
+ * locale problemático.
+ */
+function validateLocalization(config: FlexiCmsConfig, errors: string[]): void {
+	const localization = config.localization as unknown;
+	if (localization === undefined) return;
+	if (typeof localization !== 'object' || localization === null || Array.isArray(localization)) {
+		errors.push(`localization debe ser un objeto de opciones`);
+		return;
+	}
+	const options = localization as Record<string, unknown>;
+	const rawLocales = options.locales;
+	if (!Array.isArray(rawLocales) || rawLocales.length === 0) {
+		errors.push(`localization.locales debe ser un array no vacío de códigos u objetos locale`);
+		return;
+	}
+	const codes: string[] = [];
+	const entries: Record<string, unknown>[] = [];
+	rawLocales.forEach((entry, index) => {
+		if (typeof entry === 'string') {
+			if (entry.trim() === '') {
+				errors.push(`localization.locales[${index}]: el código de locale no puede estar vacío`);
+				return;
+			}
+			codes.push(entry);
+			entries.push({ code: entry });
+			return;
+		}
+		if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+			errors.push(`localization.locales[${index}]: debe ser un string de código o un objeto locale`);
+			return;
+		}
+		const locale = entry as Record<string, unknown>;
+		if (typeof locale.code !== 'string' || locale.code.trim() === '') {
+			errors.push(`localization.locales[${index}]: 'code' es obligatorio y debe ser un string no vacío`);
+			return;
+		}
+		if (locale.label !== undefined && !isConfiguredLabel(locale.label)) {
+			errors.push(`localization.locales (${locale.code}): 'label' debe ser un string no vacío o un mapa de idioma a string`);
+		}
+		if (locale.rtl !== undefined && typeof locale.rtl !== 'boolean') {
+			errors.push(`localization.locales (${locale.code}): 'rtl' debe ser boolean`);
+		}
+		codes.push(locale.code);
+		entries.push(locale);
+	});
+	const seen = new Set<string>();
+	for (const code of codes) {
+		if (seen.has(code)) errors.push(`localization.locales: código de locale duplicado '${code}'`);
+		seen.add(code);
+	}
+	if (typeof options.defaultLocale !== 'string' || !seen.has(options.defaultLocale)) {
+		errors.push(`localization.defaultLocale debe coincidir con uno de los códigos de locales ('${String(options.defaultLocale)}' no existe)`);
+	}
+	if (options.fallback !== undefined && typeof options.fallback !== 'boolean') {
+		errors.push(`localization.fallback debe ser boolean`);
+	}
+	if (options.filterAvailableLocales !== undefined && typeof options.filterAvailableLocales !== 'function') {
+		errors.push(`localization.filterAvailableLocales debe ser una función`);
+	}
+	for (const locale of entries) {
+		const fallback = locale.fallbackLocale;
+		if (fallback === undefined) continue;
+		const targets = Array.isArray(fallback) ? fallback : [fallback];
+		if (!Array.isArray(fallback) && typeof fallback !== 'string') {
+			errors.push(`localization.locales (${String(locale.code)}): 'fallbackLocale' debe ser un código o un array de códigos`);
+			continue;
+		}
+		for (const target of targets) {
+			if (typeof target !== 'string' || !seen.has(target)) {
+				errors.push(`localization.locales (${String(locale.code)}): 'fallbackLocale' referencia el código inexistente '${String(target)}'`);
+			}
 		}
 	}
 }
@@ -585,6 +683,19 @@ export function validateFieldConfig(
 	const configuredLabel = (field as { label?: unknown }).label;
 	if (configuredLabel !== undefined && !isConfiguredLabel(configuredLabel)) {
 		errors.push(`${owner}.${fieldName}: 'label' debe ser un string no vacío o un mapa de idioma a string`);
+	}
+	// localization/spec R5: `localized` solo en data fields con persistencia propia.
+	const localized = (field as { localized?: unknown }).localized;
+	if (localized !== undefined) {
+		if (typeof localized !== 'boolean') {
+			errors.push(`${owner}.${fieldName}: 'localized' debe ser boolean`);
+		} else if (localized === true) {
+			if (field.type === 'ui' || field.type === 'join' || field.type === 'tabs' || field.type === 'row' || field.type === 'collapsible') {
+				errors.push(`${owner}.${fieldName}: 'localized' no está soportado en type '${field.type}' (no persiste datos propios)`);
+			} else if (field.type === 'group' && !(field as { name?: string }).name) {
+				errors.push(`${owner}.${fieldName}: 'localized' requiere un 'group' con 'name'`);
+			}
+		}
 	}
 	if (!IMPLEMENTED_FIELD_TYPES.includes(field.type)) {
 		errors.push(

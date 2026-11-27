@@ -172,7 +172,7 @@ fetch('https://localhost:3000/api/pages?locale=es&fallback-locale=none');
 
 ## Definition of Done
 
-- [ ] Config `localization` (`locales` string/objeto, `defaultLocale`, `fallback`, `filterAvailableLocales`) tipada, validada y documentada en `defineConfig()`; errores de config con mensaje claro.
+- [x] Config `localization` (`locales` string/objeto, `defaultLocale`, `fallback`, `filterAvailableLocales`) tipada, validada y documentada en `defineConfig()`; errores de config con mensaje claro. Evidencia: `packages/core/src/flexi/types.ts` (`LocalizationConfig`/`LocaleConfig` con JSDoc), `validateLocalization` en `config-helpers.ts`, resolvers en `packages/core/src/localization/resolve.ts`; `test/core/unit/localization-config.unit.spec.ts` (16 tests en verde, 2026-11-27).
 - [ ] `localized: true` persiste y lee valores por locale en todos los tipos con `name` (incluidos `array`/`blocks`/`group`) en PostgreSQL y MongoDB.
 - [ ] `locale`/`fallbackLocale` operativos en Local API (L12) y REST (`?locale=`/`?fallback-locale=`, R17/R18), incluido `'all'`/`'*'` y la semántica completa de `fallback`/`fallbackLocale` (R2, R3.2).
 - [ ] `_status` localizado automáticamente cuando hay `localization` + drafts + al menos un campo `localized` (sin opción ni flag de config): `status` objeto por locale, publish/unpublish acotados al locale de la operación por defecto, `publishAllLocales`/`unpublishAllLocales` y `locale: 'all'` + `_status` equivalentes, disponible en Local API, REST y globals; string único cuando no se localiza; Admin con estado y acciones por locale.
