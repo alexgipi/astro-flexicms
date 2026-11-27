@@ -11,8 +11,7 @@ export interface NormalizedVersionsConfig {
 	drafts: {
 		enabled: boolean;
 		validate: boolean;
-		localizeStatus: boolean;
-		schedulePublish: boolean | Record<string, unknown>;
+			schedulePublish: boolean | Record<string, unknown>;
 		autosave: {
 			enabled: boolean;
 			interval: number;
@@ -35,8 +34,7 @@ const normalizeDrafts = (value: boolean | VersionsDraftsOptions | undefined) => 
 	return {
 		enabled: value === true || typeof value === 'object',
 		validate: options.validate ?? false,
-		localizeStatus: options.localizeStatus ?? false,
-		schedulePublish: options.schedulePublish ?? false,
+			schedulePublish: options.schedulePublish ?? false,
 		autosave: normalizeAutosave(options.autosave),
 	};
 };

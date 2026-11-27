@@ -150,12 +150,14 @@ export const getCollection = (slug: string, config: FlexiCmsConfig = getFlexicms
 	return injectOrderFields(injectDraftStatusField(
 		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
 		'collection',
+		config,
 	), config);
 };
 
 export const getGlobal = (slug: string): Global | undefined => {
 	const global = getGlobalFromConfig(getFlexicmsConfig(), slug);
-	return global ? injectDraftStatusField(global, 'global') : undefined;
+	const config = getFlexicmsConfig();
+	return global ? injectDraftStatusField(global, 'global', config) : undefined;
 };
 
 /**
@@ -286,6 +288,7 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 			injectOrderFields(injectDraftStatusField(
 				{ ...withTrash, fields: injectSlugFields(withTrash) },
 				'collection',
+				config,
 			), config).fields,
 		);
 		if (!(await db.tableExists(collection.slug))) {
@@ -313,7 +316,7 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	}
 
 	for (const global of config.globals ?? []) {
-		const fields = schemaFields(injectDraftStatusField(global, 'global').fields);
+		const fields = schemaFields(injectDraftStatusField(global, 'global', config).fields);
 		if (!(await db.tableExists(global.slug))) {
 			await db.createTable(global.slug, fields);
 			const defaults = Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)]));

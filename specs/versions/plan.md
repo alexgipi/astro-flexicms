@@ -3,7 +3,7 @@
 Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progreso se mantiene en `specs/README.md`.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` depende de i18n. GraphQL queda diferido.
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
 
 ## Estado actual
 
@@ -12,7 +12,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 - `src/lib/versions/operations.ts`, `src/lib/local-api/` y `src/pages/api/**/versions*` implementan las seis operaciones Local API, rutas REST, `readVersions`, paginación y restore.
 - Drafts/Autosave atraviesan CRUD Local/REST, conservan el principal en edits draft, inyectan `_status` y reutilizan un autosave solo mientras su `autosaveBaseVersionId` coincide con la versión no-autosave que inició el ciclo. Publicar conserva el autosave anterior y una edición posterior crea otro ciclo. El Admin expone acciones/debounce en `DocForm`/`GlobalView`; un payload autosave fallido no se reintenta hasta que cambie el contenido, y errores de validación manuales aparecen junto al campo afectado. El botón Crear del listado crea el draft por POST y abre directamente el editor para colecciones no-upload, mientras `/admin/c/{collection}/create` mantiene el flujo de prefills/fallback. Índices string `unique` ignoran `''` para permitir borradores incompletos, manteniendo unicidad de valores no vacíos.
 - El Admin tiene listas SSR para collections/globals con badges de estado combinables y referencia publicada disponible durante la edición draft, además de `VersionDiff.svelte`; comparador estructural y adapter line-mode viven en `src/lib/versions/compare.ts` y `line-diff.ts`.
-- Dependencias todavía no operativas: `schedulePublish` (jobs) y `localizeStatus` (i18n). Persisten riesgos de autosave concurrente, restore de uploads por snapshot referencial y QA visual/teclado.
+- Dependencias todavía no operativas: `schedulePublish` (jobs). ~~`localizeStatus`~~ retirado en `configuration/localization/` F4. Persisten riesgos de autosave concurrente, restore de uploads por snapshot referencial y QA visual/teclado.
 
 ## Brechas frente al contrato
 
@@ -36,7 +36,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 4. **REST**: añadir rutas `/versions` y parámetros `draft`/`autosave` como adaptador HTTP del mismo pipeline Local API. Verificar forms de respuesta y errors existentes.
 5. **Autosave**: admitir `autosave` en updates; reutilizar el registro solo dentro del ciclo identificado por su `autosaveBaseVersionId`, abrir un ciclo nuevo al crear otra versión no-autosave y conservar los snapshots anteriores. Cablear debounce/status en `DocForm` y `GlobalView`, incluyendo cancelación/errores para evitar marcar guardados fallidos.
 6. **Admin de versiones**: listado/count/status; derivar Current Draft desde el ciclo autosave vigente y combinar badges de tipo/estado. Mantener la publicación vigente y su referencia de revert visibles después de guardar cambios draft. Pantalla interactiva implementada en Svelte (la página Astro solo carga/autorizada datos SSR); comparador estructural TS como autoridad de paths modificados y `diff-match-patch-es` en line mode solo para alinear el JSON completo. `Modified only` usa proyección estructural, no oculta a ciegas todos los tokens iguales. Dos `<pre>` sincronizados y restore autorizado; no interpolar contenido con `innerHTML`/`{@html}`.
-7. **Jobs/i18n**: schedulePublish no se declara operativa antes de definir cómo el sistema de jobs ejecuta y autoriza eventos; localizeStatus espera i18n. GraphQL permanece diferido.
+7. **Jobs/i18n**: schedulePublish no se declara operativa antes de definir cómo el sistema de jobs ejecuta y autoriza eventos; ~~localizeStatus~~ retirado en `configuration/localization/` F4 (localización automática del `_status`). GraphQL permanece diferido.
 8. **Verificación**: pruebas de snapshots/retención por adapter, acceso y semánticas API, publicación/drafts/autosave, diff/restore y flujos SSR/cliente del Admin.
 
 ## Riesgos y decisiones abiertas para implementación
@@ -48,7 +48,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 - **Version retention**: definir retención y recorte concurrente con writes/restore sin borrar la versión activa antes de que la operación termine.
 - **Diff**: comparación estructural debe distinguir `null` de clave ausente, escapar claves JSON, soportar objetos/arrays y no renderizar contenido como HTML.
 - **Access**: una lista de versiones no debe filtrar existencia/contador de documentos no legibles; restore necesita acceso a la versión y al documento destino.
-- **Jobs e i18n**: no marcar `schedulePublish`/`localizeStatus` como completados hasta que existan sus dependencias reales.
+- **Jobs e i18n**: no marcar `schedulePublish` como completado hasta que exista su dependencia real (`localizeStatus` fue retirado en `configuration/localization/` F4 y ya no es dependencia).
 
 ## Orden sugerido
 
@@ -59,4 +59,4 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 5. F5 — Autosave API + UI (V5–V6).
 6. F6 — Listado de versiones, JSON diff y restore en Admin (V7–V8).
 7. F7 — Adaptadores, access, regresiones y documentación de cierre.
-8. F8 — `schedulePublish` al disponer de jobs; `localizeStatus` al disponer de i18n. GraphQL no se planifica en esta spec.
+8. F8 — `schedulePublish` al disponer de jobs; ~~`localizeStatus`~~ retirado en `configuration/localization/` F4. GraphQL no se planifica en esta spec.

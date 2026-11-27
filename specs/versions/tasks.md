@@ -3,12 +3,12 @@
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` depende de i18n. GraphQL queda diferido.
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
 - [x] Tipar y validar `versions` en Collection/Global (`true` u objeto), retención y `drafts` (`src/lib/flexi/types.ts`, `config-helpers.ts`).
-- [x] Tipar opciones `validate`, `localizeStatus`, `schedulePublish` y `autosave` con sus defaults documentados (`src/lib/versions/config.ts`).
+- [x] Tipar opciones `validate`, `schedulePublish` y `autosave` con sus defaults documentados (`src/lib/versions/config.ts`). (`localizeStatus` fue tipada aquí y retirada en F4 de `configuration/localization`.)
 - [x] Definir almacenes separados collection/global y persistir snapshots completos (UUID, `parent`, `autosave`, timestamps) en `packages/db/src/{postgres,mongo}.ts`.
 - [x] Persistir metadata de atribución user/system en `src/lib/versions/store.ts`.
 - [x] Implementar `maxPerDoc` (default 100, 0 ilimitado) y `max` global sin default (`src/lib/versions/store.ts`).
@@ -81,7 +81,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 
 - [ ] Definir primero una spec/runtime de jobs con ejecución durable, reintentos y contexto de access.
 - [ ] Después implementar `schedulePublish` para publish/unpublish futuro; no marcarlo completo si solo se agenda pero no se ejecuta.
-- [ ] Implementar `localizeStatus` únicamente tras la spec de i18n/localized fields.
+- [x] `localizeStatus` retirado en F4 de `configuration/localization`: el `_status` se localiza automáticamente cuando hay `localization` + drafts + al menos un campo `localized` (sin opción ni flag).
 - [x] GraphQL permanece diferido y fuera del alcance de esta spec.
 
 ## Fase 8 — Verificación y cierre

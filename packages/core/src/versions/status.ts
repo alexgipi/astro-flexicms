@@ -1,6 +1,8 @@
-import type { Collection, CollectionField, Global } from '../flexi/types';
+import type { Collection, CollectionField, Global, FlexiCmsConfig } from '../flexi/types';
 import { APIError } from '../local-api/errors';
 import { normalizeVersionsConfig } from './config';
+import { hasLocalizedFields } from '../localization/fields';
+import type { LocaleResolution } from '../localization/resolve';
 
 const STATUS_FIELD: CollectionField = {
 	name: '_status',
@@ -38,8 +40,41 @@ export function resolveDraftWriteMode(
 	};
 }
 
-export function injectDraftStatusField<T extends Collection | Global>(owner: T, scope: 'collection' | 'global'): T {
+/** R6.1: el `_status` se localiza automáticamente. */
+export function isStatusLocalized(
+	owner: Collection | Global,
+	scope: 'collection' | 'global',
+	config: FlexiCmsConfig | undefined,
+): boolean {
+	if (!config?.localization) return false;
+	if (!draftsEnabled(owner, scope)) return false;
+	return hasLocalizedFields(owner);
+}
+
+/**
+ * Valor de `_status` para el locale activo de una resolución (R3.2): si es un
+ * mapa por locale, devuelve el del locale activo (o fallback); si es string,
+ * lo devuelve tal cual. Usado por el ciclo drafts y el listado Admin.
+ */
+export function statusForLocale(value: unknown, resolution: LocaleResolution | null): unknown {
+	if (value && typeof value === 'object' && !Array.isArray(value) && resolution) {
+		const direct = (value as Record<string, unknown>)[resolution.activeLocale];
+		if (direct !== undefined && direct !== null) return direct;
+		for (const code of resolution.fallbackChain) {
+			const candidate = (value as Record<string, unknown>)[code];
+			if (candidate !== undefined && candidate !== null) return candidate;
+		}
+	}
+	return value;
+}
+
+export function injectDraftStatusField<T extends Collection | Global>(
+	owner: T,
+	scope: 'collection' | 'global',
+	config?: FlexiCmsConfig,
+): T {
 	if (!draftsEnabled(owner, scope)) return owner;
+	const localized = isStatusLocalized(owner, scope, config);
 	const configured = owner.fields.find((field) => 'name' in field && field.name === '_status');
 	const field: CollectionField = configured
 		? {
@@ -48,8 +83,9 @@ export function injectDraftStatusField<T extends Collection | Global>(owner: T, 
 			type: 'select',
 			options: STATUS_OPTIONS,
 			defaultValue: (configured as { defaultValue?: unknown }).defaultValue ?? 'draft',
+			...(localized ? { localized: true } : {}),
 		} as CollectionField
-		: STATUS_FIELD;
+		: { ...STATUS_FIELD, ...(localized ? { localized: true } : {}) };
 	const fields = configured
 		? owner.fields.map((current) => current === configured ? field as typeof current : current)
 		: [...owner.fields, field];

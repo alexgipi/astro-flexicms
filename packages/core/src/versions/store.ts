@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseAdapter } from '@flexicms/db';
 import type { Collection, FlexiCmsConfig, Global } from '../flexi/types';
+import { isPublishedStatus } from './admin-state';
 
 export type VersionsOwner = Collection | Global;
 
@@ -78,7 +79,7 @@ export async function latestVersionSnapshot(
 			: String(autosaveBase ?? '') === String(headID)
 	);
 	const autosaveSnapshot = autosaveMatchesHead ? readVersionSnapshot(latestAutosave) : null;
-	const useAutosave = autosaveSnapshot !== null && autosaveSnapshot._status !== 'published';
+	const useAutosave = autosaveSnapshot !== null && !isPublishedStatus(autosaveSnapshot._status);
 	const selected = useAutosave ? latestAutosave : latestNonAutosave;
 	return readVersionSnapshot(selected ?? null);
 }

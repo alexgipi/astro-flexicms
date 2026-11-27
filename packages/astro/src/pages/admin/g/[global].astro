@@ -20,7 +20,7 @@ const { global } = Astro.params as { global?: string };
 const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const rawGlobal = global ? getRawGlobal(flexicmsConfig, global) : undefined;
-const g = rawGlobal ? injectDraftStatusField(rawGlobal, "global") : undefined;
+const g = rawGlobal ? injectDraftStatusField(rawGlobal, "global", flexicmsConfig) : undefined;
 const user = Astro.locals.user ?? null;
 const title = g?.label ?? global;
 

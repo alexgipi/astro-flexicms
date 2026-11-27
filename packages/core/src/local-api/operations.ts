@@ -44,6 +44,7 @@ import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from 
 import { generateUsername } from '../auth/usernames';
 import { sendVerificationEmail } from '../auth/email';
 import { findInvalidRelations } from '../collections';
+import { getFlexicmsConfig } from '../collections';
 import { buildRecord, buildPatch, emptyValue, normalizeArrayFieldValues } from '../casting';
 import { flattenContainerFields, flattenFieldPaths } from '../layout';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
@@ -55,11 +56,11 @@ import { adapterCapabilities } from '@flexicms/db/capabilities';
 import { parseSortParam } from '../parse-sort';
 import { latestVersionSnapshot, saveVersionSnapshot, snapshotFromVersionRecord } from '../versions/store';
 import { isTrashed } from '../trash';
-import { draftsEnabled, injectDraftStatusField, resolveDraftWriteMode } from '../versions/status';
+import { draftsEnabled, injectDraftStatusField, isStatusLocalized, resolveDraftWriteMode } from '../versions/status';
 import { matchesAccessWhere } from '../versions/access';
 import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, getOrderRankDefinitions, injectOrderFields, validateOrderKeys } from '../orderable';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
-import { resolveLocaleContext, type LocaleResolution } from '../localization/resolve';
+import { resolveLocaleContext, configLocales, type LocaleResolution } from '../localization/resolve';
 import { hasLocalizedFields, mergeLocalizedWrite, resolveLocalizedDoc, validationLocaleView, wrapLocalizedDefaults } from '../localization/fields';
 import type {
 	CountOptions,
@@ -91,6 +92,7 @@ function resolveCollection(config: FlexiCmsConfig, slug: string): Collection {
 	return injectOrderFields(injectDraftStatusField(
 		injectUploadFields({ ...collection, fields: injectSlugFields(collection) }),
 		'collection',
+		config,
 	), config);
 }
 
@@ -98,7 +100,51 @@ function resolveGlobal(config: FlexiCmsConfig, slug: string): Global {
 	if (!slug) throw new APIError('Missing parameters', 400);
 	const global = getGlobalFromConfig(config, slug);
 	if (!global) throw new APIError(`Unknown global: ${slug}`, 404);
-	return injectDraftStatusField(global, 'global');
+	return injectDraftStatusField(global, 'global', config);
+}
+
+async function applyStatusAllLocales(
+	owner: Collection | Global,
+	scope: 'collection' | 'global',
+	data: Record<string, unknown>,
+	rawExisting: Record<string, unknown> | undefined,
+	options: { overrideAccess?: boolean; req?: Request; publishAllLocales?: boolean; unpublishAllLocales?: boolean; locale?: unknown },
+	config: FlexiCmsConfig,
+	localization: LocaleResolution | null,
+): Promise<void> {
+	if (!localization || !isStatusLocalized(owner, scope, config)) return;
+	// Sin `_status` en el patch ni flags all-locales no hay nada que expandir.
+	// (`locale: 'all'` + `_status: 'string'` entra por `returnAllLocales`.)
+	if (!Object.hasOwn(data, '_status') && !options.publishAllLocales && !options.unpublishAllLocales) return;
+	let target: string | undefined;
+	if (options.publishAllLocales) target = 'published';
+	else if (options.unpublishAllLocales) target = 'draft';
+	else if (localization.returnAllLocales && typeof data._status === 'string') target = data._status;
+	if (!target) return;
+
+	const codes = configLocales(config).map((l) => l.code);
+	let accessible = codes;
+	const fa = config.localization?.filterAvailableLocales;
+	if (fa && !options.overrideAccess) {
+		try {
+			const res = await fa({ req: options.req as FlexiCmsRequest, locales: configLocales(config) });
+			if (Array.isArray(res)) {
+				accessible = res
+					.map((l: any) => (typeof l === 'string' ? l : l?.code))
+					.filter((c: any) => typeof c === 'string' && codes.includes(c));
+				if (accessible.length === 0) accessible = codes;
+			}
+		} catch {
+			accessible = codes;
+		}
+	}
+
+	const previous = rawExisting?.['_status'];
+	const base: Record<string, unknown> = (previous && typeof previous === 'object' && !Array.isArray(previous))
+		? { ...(previous as Record<string, unknown>) }
+		: {};
+	for (const code of accessible) base[code] = target;
+	data['_status'] = base;
 }
 
 interface OpAccessArgs {
@@ -1401,7 +1447,15 @@ export async function restoreOperation(flexicms: FlexiCms, options: RestoreOptio
 	const data: Record<string, unknown> = options.restoreAsPublished === true
 		? { _status: 'published' }
 		: {};
-	return updateByIdOperation(flexicms, { ...options, data, trash: true }, false, undefined, true);
+	const restoreOptions = { ...options, data, trash: true } as UpdateOptions;
+	if (options.restoreAsPublished === true) {
+		const collection = resolveCollection(getFlexicmsConfig(), options.collection);
+		const config = getFlexicmsConfig();
+		if (isStatusLocalized(collection, 'collection', config)) {
+			restoreOptions.publishAllLocales = true;
+		}
+	}
+	return updateByIdOperation(flexicms, restoreOptions, false, undefined, true);
 }
 
 /**
@@ -1936,6 +1990,7 @@ async function updateByIdOperation(
 		storedUpload = await storeUpload({ collection, id, file: uploadFile, data: { ...existing, ...patchData } });
 		Object.assign(data, storedUpload, uploadMetadata(uploadFile));
 	}
+	await applyStatusAllLocales(collection, 'collection', data, rawExisting, options, config, localization);
 	// localization/spec R7.5: el patch se envuelve bajo el locale activo sin
 	// pisar los demás locales del raw existente.
 	const persistData = mergeLocalizedWrite(collection, rawExisting, data, localization, config);
@@ -2264,6 +2319,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					continue;
 				}
 				const data = await prepareAuthWriteData(collection, perRow);
+				await applyStatusAllLocales(collection, 'collection', data, rawRow, options, config, localization);
 				const persistRow = mergeLocalizedWrite(collection, rawRow, data, localization, config);
 				const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
 				const updated = saveDraftOnly
@@ -2652,6 +2708,13 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const global = resolveGlobal(config, options.slug);
 	const draftMode = resolveDraftWriteMode(global, 'global', options);
 	const override = options.overrideAccess ?? true;
+	// localization/spec R6.4/R6.5: una operación con `_status` (publish/unpublish
+	// por locale, `publishAllLocales`/`unpublishAllLocales`, `locale: 'all'` +
+	// `_status`) no es un guardado de borrador: debe persistir en la fila
+	// principal, aunque `applyStatusAllLocales` convierta el status en mapa.
+	const statusIntent = Object.hasOwn(options.data, '_status')
+		|| options.publishAllLocales === true
+		|| options.unpublishAllLocales === true;
 	const localization = resolveLocaleContext(config, options);
 	let inputData = draftMode.isDraft && options.data._status !== 'published'
 		? { ...options.data, _status: 'draft' }
@@ -2776,11 +2839,12 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	data = changeArgs.data;
 	normalizeArrayFieldValues(global.fields, data, config);
 
+	await applyStatusAllLocales(global, 'global', data, rawExisting ?? undefined, options, config, localization);
 	// localization/spec R7.5: el patch se envuelve bajo el locale activo sin
 	// pisar los demás locales del raw existente.
 	const persistData = mergeLocalizedWrite(global, rawExisting ?? undefined, data, localization, config);
 	const persistGlobal = async (db: DatabaseAdapter) => {
-		const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
+		const saveDraftOnly = draftMode.isDraft && !statusIntent;
 		let persisted = saveDraftOnly
 			? { ...(rawExisting ?? { id: global.slug }), ...persistData, id: global.slug, updatedAt: new Date() }
 			: await db.update(global.slug, global.slug, persistData);

@@ -62,8 +62,6 @@ export interface VersionsAutosaveOptions {
 export interface VersionsDraftsOptions {
 	/** Validate draft documents before saving (default false). */
 	validate?: boolean;
-	/** Beta; unavailable until i18n is implemented. */
-	localizeStatus?: boolean;
 	/** Future publishing jobs. Configuration alone does not execute scheduled events. */
 	schedulePublish?: boolean | Record<string, unknown>;
 	autosave?: boolean | VersionsAutosaveOptions;

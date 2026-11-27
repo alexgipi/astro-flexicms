@@ -277,13 +277,10 @@ function validateVersions(
 	if (options.drafts === true) return;
 
 	const drafts = options.drafts as Record<string, unknown>;
-	for (const key of ['validate', 'localizeStatus'] as const) {
+	for (const key of ['validate'] as const) {
 		if (drafts[key] !== undefined && typeof drafts[key] !== 'boolean') {
 			errors.push(`${owner}.versions.drafts.${key} debe ser boolean`);
 		}
-	}
-	if (drafts.localizeStatus === true) {
-		errors.push(`${owner}.versions.drafts.localizeStatus requiere que i18n esté implementado`);
 	}
 	if (drafts.schedulePublish !== undefined &&
 		typeof drafts.schedulePublish !== 'boolean' &&

@@ -18,13 +18,32 @@ export function shouldScheduleAutosave(args: {
 		args.fingerprint !== args.lastFailedFingerprint;
 }
 
+/** True si el status (string o mapa por locale) representa "published" para el default. */
+export function isPublishedStatus(status: unknown): boolean {
+	if (status === 'published') return true;
+	if (status && typeof status === 'object' && !Array.isArray(status)) {
+		const values = Object.values(status as Record<string, unknown>);
+		return values.length > 0 && values.every((v) => v === 'published');
+	}
+	return false;
+}
+/** True si el status (string o mapa por locale) representa "draft" para el default. */
+export function isDraftStatus(status: unknown): boolean {
+	if (status === 'draft') return true;
+	if (status && typeof status === 'object' && !Array.isArray(status)) {
+		const values = Object.values(status as Record<string, unknown>);
+		return values.length > 0 && values.every((v) => v === 'draft');
+	}
+	return false;
+}
+
 /** A repeat Publish on an unchanged published document is a no-op. */
 export function isUnchangedPublished(
 	status: unknown,
 	data: Record<string, unknown>,
 	lastSavedFingerprint: string,
 ): boolean {
-	return status === 'published' && lastSavedFingerprint !== '' &&
+	return isPublishedStatus(status) && lastSavedFingerprint !== '' &&
 		autosaveFingerprint(data) === lastSavedFingerprint;
 }
 
@@ -34,8 +53,8 @@ export function adminDocumentStatus(
 	hasPublishedVersion: boolean,
 	isCreate = false,
 ): 'Draft' | 'Changed' | 'Published' {
-	if (status === 'draft') return hasPublishedVersion ? 'Changed' : 'Draft';
-	if (status === 'published') return 'Published';
+	if (isDraftStatus(status)) return hasPublishedVersion ? 'Changed' : 'Draft';
+	if (isPublishedStatus(status)) return 'Published';
 	return isCreate ? 'Draft' : 'Published';
 }
 
@@ -82,9 +101,9 @@ export function defaultVersionComparisonID(
 	const available = ordered.filter((version) => version.id !== selectedID);
 	if (!selected) return available[0]?.id ?? null;
 
-	if (selected.version._status === 'draft') {
+	if (isDraftStatus(selected.version._status)) {
 		const latestPublished = available.find((version) =>
-			!version.autosave && version.version._status === 'published'
+			!version.autosave && isPublishedStatus(version.version._status)
 		);
 		if (latestPublished) return latestPublished.id;
 	}
@@ -114,7 +133,7 @@ export function buildVersionComparisonOptions(
 		version.id !== selectedID &&
 		version.id !== currentlyPublishedID &&
 		!version.autosave &&
-		version.version._status === 'published'
+		isPublishedStatus(version.version._status)
 	);
 	addRole(previouslyPublished?.id, 'Previously Published');
 
@@ -135,10 +154,10 @@ export function currentDraftVersionID(
 	const autosaveBaseID = latestAutosave?.autosaveBaseVersionId ?? null;
 	const autosaveBelongsToHead = latestAutosave?.autosave === true &&
 		autosaveBaseID === latestNonAutosaveID &&
-		latestAutosave.version._status !== 'published';
+		!isPublishedStatus(latestAutosave.version._status);
 
 	if (autosaveBelongsToHead) return latestAutosave.id;
-	if (latestNonAutosave && latestNonAutosave.version._status !== 'published') return latestNonAutosave.id;
+	if (latestNonAutosave && !isPublishedStatus(latestNonAutosave.version._status)) return latestNonAutosave.id;
 	return null;
 }
 
@@ -152,7 +171,7 @@ export function adminVersionStatusLabels(
 		return ['Autosave', version.id === currentDraftID ? 'Current Draft' : 'Draft'];
 	}
 	if (version.id === currentDraftID) return ['Current Draft'];
-	if (version.version._status === 'published') {
+	if (isPublishedStatus(version.version._status)) {
 		return [version.id === currentlyPublishedID ? 'Currently Published' : 'Previously Published'];
 	}
 	return ['Draft'];

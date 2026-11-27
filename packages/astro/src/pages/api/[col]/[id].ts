@@ -208,6 +208,15 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		}
 	}
 
+	const publishAllLocales =
+		url.searchParams.get('publish-all-locales') === 'true' ||
+		body.publishAllLocales === true;
+	const unpublishAllLocales =
+		url.searchParams.get('unpublish-all-locales') === 'true' ||
+		body.unpublishAllLocales === true;
+	delete body.publishAllLocales;
+	delete body.unpublishAllLocales;
+
 	const hookContext = createHookContext();
 	try {
 		const flexicms = getFlexicms();
@@ -224,6 +233,8 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			user: locals.user,
 			req: request,
 			context: hookContext,
+			publishAllLocales,
+			unpublishAllLocales,
 			...localeParamsFromSearchParams(url.searchParams),
 		})) as Document;
 		return new Response(JSON.stringify({ message: 'Updated successfully.', doc }), {

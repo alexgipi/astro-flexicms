@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 🚧 En curso. Fases 1–3 implementadas (tipos/validación/resolvers, persistencia `localized` y recuperación `locale`/`fallbackLocale` en Local API y REST, cierra `local-api` L12 y `rest-api` R17/R18); Fases 4–6 pendientes.
+- **Estado:** 🚧 En curso. Fases 1–4 implementadas (tipos/validación/resolvers, persistencia `localized`, recuperación `locale`/`fallbackLocale` en Local API y REST — cierra `local-api` L12 y `rest-api` R17/R18 — y `_status` localizado automático con `publishAllLocales`/`unpublishAllLocales` y `locale: 'all'` equivalentes, cubierto por `test/core/integration/localization-status.int.spec.ts`); Fases 5–6 pendientes.
 
 ## Estado actual (brechas)
 

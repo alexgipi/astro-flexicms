@@ -199,6 +199,8 @@ export interface CreateOptions extends CommonOperationOptions, LocalizationOpera
 	file?: UploadFileInput;
 	filePath?: string;
 	depth?: number;
+	publishAllLocales?: boolean;
+	unpublishAllLocales?: boolean;
 	/** `true` omite el envío del email de verificación en colecciones `auth.verify` (L14). */
 	disableVerificationEmail?: boolean;
 	/**
@@ -224,6 +226,8 @@ export interface UpdateOptions extends CommonOperationOptions, LocalizationOpera
 	file?: UploadFileInput;
 	filePath?: string;
 	depth?: number;
+	publishAllLocales?: boolean;
+	unpublishAllLocales?: boolean;
 }
 
 export interface DeleteOptions extends CommonOperationOptions, LocalizationOperationOptions {
@@ -292,6 +296,8 @@ export interface UpdateGlobalOptions extends CommonOperationOptions, Localizatio
 	autosave?: boolean;
 	/** Internal monotonic revision for REST/Admin global autosaves. */
 	autosaveRevision?: number;
+	publishAllLocales?: boolean;
+	unpublishAllLocales?: boolean;
 	depth?: number;
 }
 

@@ -23,7 +23,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 🚧 localización de contenido en curso (F1–F3: datos y APIs cerrados — persistencia `localized`, `locale`/`fallbackLocale` en Local API/REST; F4–F6 pendientes) |
+| [configuration](configuration/) | 3 | ✅ Navegación Admin y opciones del listado implementadas; 🚧 localización de contenido en curso (F1–F4: datos, APIs y `_status` localizado cerrados; F5–F6 pendientes) |
 | [custom-components](custom-components/) | 2 | 📐 Propuestas; registro/import map primero, renderizado de root slots y providers por isla pendientes; `views` diferido |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
@@ -52,7 +52,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [admin-navigation](configuration/admin-navigation/) | ✅ Fases 1–4; `group`/`hidden` compartidos entre Collections y Globals, agrupación localizada y protección SSR | QA visual manual | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-navigation.unit.spec.ts astro/ssr/admin-navigation.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [collections/admin-list-options](configuration/collections/admin-list-options/) | ✅ R1–R3 implementados; descripción localizada y paginación configurable por colección | — | `pnpm test:admin-list-options`, `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
-| [localization](configuration/localization/) | 🚧 F1–F3 implementadas (tipos/validación/resolvers; persistencia `localized` con JSONB en PostgreSQL verificado live; `locale`/`fallbackLocale` en Local API L12 y REST R17/R18 con `'all'`/`'*'` y error R7.4); F4–F6 pendientes | F4 `_status` localizado (sustituye `localizeStatus`), F5 Admin, F6 cierre | `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts core/integration/localization-persistence.int.spec.ts rest-api/localization-rest.int.spec.ts` |
+| [localization](configuration/localization/) | 🚧 F1–F4 implementadas (tipos/validación/resolvers; persistencia `localized` con JSONB en PostgreSQL verificado live; `locale`/`fallbackLocale` en Local API L12 y REST R17/R18 con `'all'`/`'*'` y error R7.4; F4 `_status` localizado automático con publish/unpublish por locale, `publishAllLocales`/`unpublishAllLocales` y `localizeStatus` retirado) | F5 Admin (selector, RTL, edición y publicación por locale), F6 cierre | `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts core/integration/localization-persistence.int.spec.ts core/integration/localization-status.int.spec.ts rest-api/localization-rest.int.spec.ts` |
 
 ### custom-components
 
@@ -209,7 +209,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` bloqueado por aserción ajena a Versions en `test/fields/oleada-blocks-check.int.spec.ts`; jobs para `schedulePublish`, i18n para `localizeStatus` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
+| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; `localizeStatus` retirado (V1.6 sustituida por `configuration/localization/` F4); GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` bloqueado por aserción ajena a Versions en `test/fields/oleada-blocks-check.int.spec.ts`; jobs para `schedulePublish` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
 
 ### upload
 

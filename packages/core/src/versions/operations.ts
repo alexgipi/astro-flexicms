@@ -8,6 +8,7 @@ import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
 import { APIError, forbiddenError, notFoundError } from '../local-api/errors';
 import { versionsTableName } from './store';
 import { isTrashed } from '../trash';
+import { injectDraftStatusField } from './status';
 import { resolveLocaleContext } from '../localization/resolve';
 import { resolveLocalizedDoc } from '../localization/fields';
 import type { FlexiCms } from '../local-api/types';
@@ -28,13 +29,15 @@ import type { Where } from '@flexicms/db';
 function getCollection(flexicms: FlexiCms, slug: string): Collection {
 	const collection = getCollectionFromConfig(flexicms.config, slug);
 	if (!collection) throw new APIError(`Unknown collection: ${slug}`, 404);
-	return collection;
+	// localization/spec R6.2: con el `_status` localizado, el snapshot debe
+	// presentarse al locale pedido como cualquier campo `localized`.
+	return injectDraftStatusField(collection, 'collection', flexicms.config);
 }
 
 function getGlobal(flexicms: FlexiCms, slug: string): Global {
 	const global = getGlobalFromConfig(flexicms.config, slug);
 	if (!global) throw new APIError(`Unknown global: ${slug}`, 404);
-	return global;
+	return injectDraftStatusField(global, 'global', flexicms.config);
 }
 
 function ensureVersions(owner: Collection | Global): void {

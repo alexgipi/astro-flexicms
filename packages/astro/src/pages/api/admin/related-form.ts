@@ -434,7 +434,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		});
 		const doc = resolvedDoc;
 		const formMeta = await buildFormMeta({
-			collection: injectDraftStatusField(target, 'collection'),
+			collection: injectDraftStatusField(target, 'collection', flexicmsConfig),
 			user,
 			config: flexicmsConfig,
 			mode: 'edit',

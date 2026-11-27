@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 🚧 En curso. Fases 1–3 implementadas (tipos/validación/resolvers, persistencia `localized` y recuperación `locale`/`fallbackLocale` en Local API y REST, cierra `local-api` L12 y `rest-api` R17/R18); Fases 4–6 pendientes.
+- **Estado:** 🚧 En curso. Fases 1–4 implementadas (tipos/validación/resolvers, persistencia `localized`, recuperación `locale`/`fallbackLocale` en Local API y REST — cierra `local-api` L12 y `rest-api` R17/R18 — y `_status` localizado automático con `publishAllLocales`/`unpublishAllLocales` y `locale: 'all'` equivalentes en Local API/REST/globals); Fases 5–6 pendientes.
 
 ## Fase 1 — Tipos y validación (R1, R2, R3)
 
@@ -30,13 +30,13 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 4 — `_status` localizado automático (R6)
 
-- [ ] Detectar automáticamente cuándo localizar el `_status`: `localization` + drafts + al menos un campo `localized`; sin opción de config (eliminar `versions.drafts.localizeStatus` tipada y actualizar `specs/versions/` V1.6 en el mismo commit).
-- [ ] `status` persistido y devuelto como objeto por locale; string único (`'draft'`/`'published'`) cuando no se localiza (default actual).
-- [ ] Publish/unpublish acotados por defecto al locale de la operación (`locale` o locale de la petición), sin tocar los demás locales.
-- [ ] `publishAllLocales`/`unpublishAllLocales` en `update`/`updateGlobal` (Local API y REST): fijan el status de todos los locales con acceso del usuario, con independencia del locale activo; sin efecto cuando el `_status` no está localizado.
-- [ ] `locale: 'all'` + `_status: 'published'`/`'draft'` equivalente a publicar/despublicar todos los locales.
-- [ ] Snapshots de versión que preserven el objeto de status por locale completo.
-- [ ] Tests de integración del ciclo por locale y de las variantes all-locales (versions/drafts).
+- [x] Detectar automáticamente cuándo localizar el `_status`: `localization` + drafts + al menos un campo `localized`; sin opción de config (eliminar `versions.drafts.localizeStatus` tipada y actualizar `specs/versions/` V1.6 en el mismo commit). Evidencia: `isStatusLocalized` en `packages/core/src/versions/status.ts` (usa `hasLocalizedFields` de `localization/fields.ts`); opción retirada de `versions/config.ts` y aserción de rechazo en `test/versions/versions-config-test.int.spec.ts`; `specs/versions/` actualizada (V1.6 marcada sustituida).
+- [x] `status` persistido y devuelto como objeto por locale; string único (`'draft'`/`'published'`) cuando no se localiza (default actual). Evidencia: `injectDraftStatusField` marca el campo `_status` como `localized` (`packages/core/src/versions/status.ts`), y la persistencia/lectura reutiliza la capa de F2 (`mergeLocalizedWrite`/`resolveLocalizedDoc`); aserciones de mapa crudo por locale en `test/core/integration/localization-status.int.spec.ts`.
+- [x] Publish/unpublish acotados por defecto al locale de la operación (`locale` o locale de la petición), sin tocar los demás locales. Evidencia: `update`/`updateGlobal` envuelven el string de `_status` bajo el locale activo (`packages/core/src/local-api/operations.ts`); `statusIntent` en `updateGlobalOperation` garantiza que el publish/unpublish por locale persista en la fila principal del global; aserciones R6.4 (incluida despublicación por locale en globals) en `localization-status.int.spec.ts`.
+- [x] `publishAllLocales`/`unpublishAllLocales` en `update`/`updateGlobal` (Local API y REST): fijan el status de todos los locales con acceso del usuario, con independencia del locale activo; sin efecto cuando el `_status` no está localizado. Evidencia: `applyStatusAllLocales` (`packages/core/src/local-api/operations.ts`, respeta `filterAvailableLocales`), opciones en `packages/core/src/local-api/types.ts`, body en REST `packages/astro/src/pages/api/[col]/[id].ts` y `globals/[global].ts`; aserciones R6.5/R6.7 en `localization-status.int.spec.ts`.
+- [x] `locale: 'all'` + `_status: 'published'`/`'draft'` equivalente a publicar/despublicar todos los locales. Evidencia: rama `returnAllLocales` de `applyStatusAllLocales`; aserciones con `'all'` y `'*'` en `localization-status.int.spec.ts`.
+- [x] Snapshots de versión que preserven el objeto de status por locale completo. Evidencia: `injectDraftStatusField` aplicado al owner en `packages/core/src/versions/operations.ts` (el snapshot se presenta al locale pedido y el raw conserva el mapa completo); aserciones de snapshot en `localization-status.int.spec.ts`.
+- [x] Tests de integración del ciclo por locale y de las variantes all-locales (versions/drafts). Evidencia: `test/core/integration/localization-status.int.spec.ts` (4 tests: detección R6.1–R6.3, ciclo por locale R6.4, all-locales R6.5–R6.7, globals y snapshots R6.8; 2026-11-27, en verde junto a `localization-persistence`, `versions-drafts-test`, `versions-store-test` y `localization-rest`).
 
 ## Fase 5 — Admin (R8, R4)
 

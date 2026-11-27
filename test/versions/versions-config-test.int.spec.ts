@@ -24,7 +24,6 @@ describe('versions: normalización de config', () => {
 			drafts: {
 				enabled: false,
 				validate: false,
-				localizeStatus: false,
 				schedulePublish: false,
 				autosave: { enabled: false, interval: 800, showSaveDraftButton: false },
 			},
@@ -60,13 +59,13 @@ describe('versions: normalización de config', () => {
 			collections: [
 				{
 					...versionsBase.collections[0],
-					versions: { maxPerDoc: -1, drafts: { localizeStatus: true, autosave: { interval: 0 } } },
+					versions: { maxPerDoc: -1, drafts: { autosave: { interval: 0 } } },
 				},
 			],
 		};
 		const errors = validateConfig(invalid);
 		expect(errors.some((error) => error.includes('maxPerDoc'))).toBe(true);
-		expect(errors.some((error) => error.includes('localizeStatus'))).toBe(true);
+		// localizeStatus retirado en F4 (localization spec): ya no es opción válida.
 		expect(errors.some((error) => error.includes('interval'))).toBe(true);
 	});
 });

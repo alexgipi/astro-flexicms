@@ -160,7 +160,7 @@ if (collection && user && userID) {
         const rawCollection = getRawCollection(flexicmsConfig, collection.slug);
         if (rawCollection) {
             meta = await buildFormMeta({
-                collection: injectDraftStatusField(rawCollection, "collection"),
+                collection: injectDraftStatusField(rawCollection, "collection", flexicmsConfig),
                 user,
                 config: flexicmsConfig,
                 mode: "edit",
