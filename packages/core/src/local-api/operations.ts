@@ -59,6 +59,8 @@ import { draftsEnabled, injectDraftStatusField, resolveDraftWriteMode } from '..
 import { matchesAccessWhere } from '../versions/access';
 import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, getOrderRankDefinitions, injectOrderFields, validateOrderKeys } from '../orderable';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
+import { resolveLocaleContext, type LocaleResolution } from '../localization/resolve';
+import { hasLocalizedFields, mergeLocalizedWrite, resolveLocalizedDoc, validationLocaleView, wrapLocalizedDefaults } from '../localization/fields';
 import type {
 	CountOptions,
 	CountResult,
@@ -440,6 +442,12 @@ export async function resolveJoins(
 		joins?: FindOptions['joins'];
 		skipJoins?: boolean;
 		/**
+		 * Locale/fallback de la operación (localization/spec R7): los docs unidos
+		 * por cada join se resuelven con el mismo locale que el documento padre.
+		 */
+		locale?: FindOptions['locale'];
+		fallbackLocale?: FindOptions['fallbackLocale'];
+		/**
 		 * Override de la profundidad de populate de los docs devueltos por cada
 		 * join. Default: `join.maxDepth ?? 0` (parity API). El Admin usa `depth: 1`
 		 * para renderizar los labels (`useAsTitle`) de las columnas relación.
@@ -524,6 +532,8 @@ export async function resolveJoins(
 						context: options.context,
 						skipJoins: true,
 						showHiddenFields: options.showHiddenFields,
+						locale: options.locale,
+						fallbackLocale: options.fallbackLocale,
 					});
 					const all = !onField || canQueryScope
 						? result.docs
@@ -581,6 +591,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	if (options.draft === true && !draftsEnabled(collection, 'collection')) {
 		throw new APIError(`Drafts is not enabled for '${collection.slug}'`, 400);
 	}
+	const localization = resolveLocaleContext(config, options);
 
 	const context = createHookContext(options.context);
 	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
@@ -661,6 +672,9 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 				await latestVersionSnapshot(config.db, collection, 'collection', row.id as string | number) ?? row,
 			));
 		}
+		// localization/spec R7: los raw de BD (o el snapshot de versión) traen
+		// objetos por locale; se resuelven antes de access/search/proyección.
+		if (localization) rows = rows.map((row) => resolveLocalizedDoc(collection, row, localization, config));
 		if (applyDraftReadAccess) rows = rows.filter((row) => matchesAccessWhere(row, readResolution as Where));
 		return rows;
 	};
@@ -679,10 +693,22 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 			populate: options.populate,
 			select,
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+			localization,
 		}, config.db, config);
 		docs = restoreOrderFields(docs, sourceDocs, collection, config, options.showHiddenFields);
 		if (!options.skipJoins) {
-			docs = await resolveJoins(flexicms, collection, docs, options);
+			docs = await resolveJoins(flexicms, collection, docs, {
+				user: options.user,
+				context: options.context,
+				overrideAccess: options.overrideAccess,
+				select: options.select,
+				showHiddenFields: options.showHiddenFields,
+				joins: options.joins,
+				skipJoins: options.skipJoins,
+				depth: options.depth,
+				locale: options.locale,
+				fallbackLocale: options.fallbackLocale,
+			});
 		}
 		if (options.overrideAccess === false) {
 			docs = await stripFieldAccess({ owner: collection, req, docs });
@@ -752,6 +778,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 	if (options.draft === true && !draftsEnabled(collection, 'collection')) {
 		throw new APIError(`Drafts is not enabled for '${collection.slug}'`, 400);
 	}
+	const localization = resolveLocaleContext(config, options);
 	const id = options.id;
 
 	const context = createHookContext(options.context);
@@ -787,6 +814,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 	if (options.draft === true) {
 		doc = await latestVersionSnapshot(config.db, collection, 'collection', id) ?? doc;
 	}
+	if (localization) doc = resolveLocalizedDoc(collection, doc, localization, config);
 	if (applyDraftReadAccess && !matchesAccessWhere(doc, readResolution as Where)) throw notFoundError();
 
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
@@ -808,9 +836,19 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		populate: options.populate,
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+		localization,
 	}, config.db, config);
 	docs = restoreOrderFields(docs, sourceDocs, collection, config, options.showHiddenFields);
-	docs = await resolveJoins(flexicms, collection, docs, options);
+	docs = await resolveJoins(flexicms, collection, docs, {
+		user: options.user,
+		context: options.context,
+		overrideAccess: options.overrideAccess,
+		select: options.select,
+		showHiddenFields: options.showHiddenFields,
+		joins: options.joins,
+		locale: options.locale,
+		fallbackLocale: options.fallbackLocale,
+	});
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: collection, req, docs });
 	}
@@ -840,6 +878,8 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 export async function countOperation(flexicms: FlexiCms, options: CountOptions): Promise<CountResult> {
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
+	// R7.4: se valida el locale (error sin `localization`); el conteo no depende de él.
+	resolveLocaleContext(config, options);
 
 	const context = createHookContext(options.context);
 	const readResolution = await opAccess({
@@ -930,6 +970,24 @@ export async function findDistinctOperation(
 		offset,
 	});
 
+	// localization/spec R7.1: sobre un campo `localized` el valor crudo es un
+	// objeto por locale; se resuelve al locale activo y se deduplica en memoria
+	// (limitación documentada: `totalDocs` puede sobrecontar tras el colapso).
+	const localization = resolveLocaleContext(config, options);
+	if (localization && !localization.returnAllLocales &&
+		flattenContainerFields(collection.fields).some((f) => f.name === field && (f as CollectionField & { localized?: boolean }).localized === true)) {
+		const seen = new Set<unknown>();
+		const resolved = values
+			.map((value) => resolveLocalizedDoc(collection, { [field]: value }, localization, config)[field])
+			.filter((value): value is unknown => {
+				if (value === undefined) return false;
+				if (seen.has(value)) return false;
+				seen.add(value);
+				return true;
+			});
+		return { ...paginationMeta(resolved.length, page, limit), values: resolved, field, perPage: limit };
+	}
+
 	return { ...paginationMeta(total, page, limit), values, field, perPage: limit };
 }
 
@@ -951,11 +1009,15 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const localization = resolveLocaleContext(config, options);
 
 	// L14 `duplicateFromID`: parte del documento origen, ejecuta `beforeDuplicate`
 	// por campo y aplica el sufijo ` (Duplicated)` a los campos únicos (con
 	// reintento ` (Duplicated N)`), aplicando `data` encima al final.
+	// El base se resuelve al locale activo (hooks/casting ven valores planos);
+	// `rawBase` conserva los mapas por locale para el merge de persistencia.
 	let baseData: Record<string, unknown>;
+	let rawBase: Record<string, unknown> | undefined;
 	if (options.duplicateFromID === undefined) {
 		baseData = options.data;
 	} else {
@@ -964,9 +1026,10 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		}
 		const source = await config.db.get(collection.slug, options.duplicateFromID);
 		if (!source) throw notFoundError();
-		const base: Record<string, unknown> = { ...source };
-		for (const key of DUPLICATE_RESET_FIELDS) delete base[key];
-		for (const definition of getOrderRankDefinitions(config, collection.slug)) delete base[definition.field];
+		rawBase = { ...source };
+		for (const key of DUPLICATE_RESET_FIELDS) delete rawBase[key];
+		for (const definition of getOrderRankDefinitions(config, collection.slug)) delete rawBase[definition.field];
+		const base: Record<string, unknown> = resolveLocalizedDoc(collection, rawBase, localization, config);
 
 		await runFieldHooks('beforeDuplicate', {
 			fields: collection.fields,
@@ -1069,7 +1132,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		: writeBody;
 	const validateArgs = collectionHookArgs(ctx, { operation: 'create', data: dataForValidation });
 	await runCollectionTransform(collection.hooks?.beforeValidate, validateArgs, 'data');
-	let record: Record<string, unknown> = { id, ...buildRecord(collection, validateArgs.data) };
+	let record: Record<string, unknown> = { id, ...buildRecord(collection, validateArgs.data, localization?.codes) };
 	if (uploadFile) Object.assign(record, uploadMetadata(uploadFile));
 	applyFieldDefaults(collection.fields, record, { user: options.user ?? null, req: options.req });
 	normalizeArrayFieldValues(collection.fields, record, config, true);
@@ -1129,8 +1192,13 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		for (const name of UPLOAD_MANAGED_FIELDS) delete record[name];
 		if (uploadFile) Object.assign(record, uploadMetadata(uploadFile));
 	}
-	const validationErrors = validateFieldsData(collection.fields, record, {
-		data: record,
+	// localization: escrituras de mapa completo (`locale: 'all'`, restore) se
+	// validan al locale activo, como cualquier escritura por locale.
+	const validationRecord = localization
+		? resolveLocalizedDoc(collection, record, validationLocaleView(localization), config)
+		: record;
+	const validationErrors = validateFieldsData(collection.fields, validationRecord, {
+		data: validationRecord,
 		operation: 'create',
 		req: options.req,
 		skipRequired: draftMode.isDraft && record._status !== 'published' && !draftMode.validate,
@@ -1144,11 +1212,14 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (hasAuth(collection) && (data.username === undefined || data.username === null || data.username === '')) {
 		data.username = await generateUsername(config.db, collection.slug, data.email);
 	}
+	const validationData = localization
+		? resolveLocalizedDoc(collection, data, validationLocaleView(localization), config)
+		: data;
 
 	const relationshipErrors = await validateRelationshipFilters({
 		collection,
-		data,
-		fullData: data,
+		data: validationData,
+		fullData: validationData,
 		operation: 'create',
 		db: config.db,
 		req: options.req,
@@ -1156,8 +1227,8 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
 	const uploadErrors = await validateUploadReferences({
 		collection,
-		data,
-		fullData: data,
+		data: validationData,
+		fullData: validationData,
 		operation: 'create',
 		user: options.user,
 		context,
@@ -1166,12 +1237,15 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		req: options.req,
 	});
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
-	const invalid = await findInvalidRelations(collection, data, config.db);
+	const invalid = await findInvalidRelations(collection, validationData, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 	// App-layer unique validation (defensa en profundidad sobre el índice de BD).
+	// Los campos `localized` se excluyen: la columna guarda un objeto por locale,
+	// no un escalar comparable (la unicidad efectiva queda en el índice de BD).
 	for (const field of flattenContainerFields(collection.fields)) {
 		if (!effectiveUnique(field)) continue;
+		if ((field as CollectionField & { localized?: boolean }).localized === true) continue;
 		const value = (record as Record<string, unknown>)[field.name];
 		if (value === undefined || value === null || value === '') continue;
 		const existing = await config.db.list(collection.slug, { where: { [field.name]: { equals: value as any } }, limit: 1 });
@@ -1186,11 +1260,14 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		Object.assign(record, storedUpload, uploadMetadata(uploadFile));
 		Object.assign(data, storedUpload, uploadMetadata(uploadFile));
 	}
+	// localization/spec R7.5: los campos `localized` se envuelven bajo el locale
+	// activo; con duplicateFromID se preservan los demás locales del origen.
+	const persistData = mergeLocalizedWrite(collection, rawBase, data, localization, config);
 	let persisted: Record<string, unknown>;
 	try {
 		if (config.db.transaction && options.disableTransaction !== true) {
 			persisted = await config.db.transaction(async (tx) => {
-				const created = await tx.create(collection.slug, data);
+				const created = await tx.create(collection.slug, persistData);
 				await saveVersionSnapshot({
 					db: tx,
 					config,
@@ -1203,7 +1280,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 				return created;
 			});
 		} else {
-			persisted = await config.db.create(collection.slug, data);
+			persisted = await config.db.create(collection.slug, persistData);
 			await saveVersionSnapshot({
 				db: config.db,
 				config,
@@ -1224,7 +1301,10 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		}
 		throw error;
 	}
-	const changeOut = collectionHookArgs(ctx, { operation: 'create', data: record, doc: persisted });
+	// El doc de `afterChange` y de la respuesta se devuelve localizado al locale
+	// activo (parity Payload); `persisted` crudo queda para el email de verificación.
+	const persistedView = resolveLocalizedDoc(collection, persisted, localization, config);
+	const changeOut = collectionHookArgs(ctx, { operation: 'create', data: record, doc: persistedView });
 	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
 	await runFieldHooks('afterChange', {
 		fields: collection.fields,
@@ -1242,6 +1322,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
+			localization,
 		}, config.db, config);
 		doc = populated ?? doc;
 	}
@@ -1481,7 +1562,11 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		collectionHookArgs(ctx, { operation: 'duplicate', args: { id } }),
 	);
 
-	const base: Record<string, unknown> = { ...row };
+	const localization = resolveLocaleContext(config, options);
+	// Vista al locale activo para hooks/sufijos; `rawRow` conserva los mapas por
+	// locale para el merge de persistencia (R7.5: duplicar copia todos los locales).
+	const rawRow: Record<string, unknown> = { ...row };
+	const base: Record<string, unknown> = resolveLocalizedDoc(collection, rawRow, localization, config);
 	for (const key of DUPLICATE_RESET_FIELDS) delete base[key];
 	for (const definition of getOrderRankDefinitions(config, collection.slug)) delete base[definition.field];
 
@@ -1499,6 +1584,15 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 
 	const fields = duplicateSuffixFields(collection);
 	const fieldNames = fields.map((field) => field.name);
+	// Los campos `localized` se sufijan sobre el valor del locale activo (el mapa
+	// resultante difiere del origen), pero no participan del chequeo app-layer:
+	// la columna guarda objetos por locale, no escalares comparables.
+	const localizedFieldNames = new Set(
+		flattenContainerFields(collection.fields)
+			.filter((field) => (field as CollectionField & { localized?: boolean }).localized === true)
+			.map((field) => field.name),
+	);
+	const collideNames = fieldNames.filter((name) => !localizedFieldNames.has(name));
 
 	for (let attempt = 1; attempt <= DUPLICATE_MAX_ATTEMPTS; attempt++) {
 		const candidate: Record<string, unknown> = { ...base };
@@ -1513,7 +1607,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 				modified = true;
 			}
 		}
-		if (modified && (await collides(config.db, collection.slug, fieldNames, candidate))) continue;
+		if (modified && (await collides(config.db, collection.slug, collideNames, candidate))) continue;
 
 		const writeBody = override
 			? candidate
@@ -1543,7 +1637,10 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 		const persistDuplicate = async (db: DatabaseAdapter) => {
-			const created = await db.create(collection.slug, { id: randomUUID(), ...writeBody });
+			const created = await db.create(collection.slug, {
+				id: randomUUID(),
+				...mergeLocalizedWrite(collection, rawRow, writeBody, localization, config),
+			});
 			const savedVersion = await saveVersionSnapshot({
 				db,
 				config,
@@ -1558,7 +1655,8 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		const persisted = config.db.transaction && options.disableTransaction !== true
 			? await config.db.transaction(persistDuplicate)
 			: await persistDuplicate(config.db);
-		const changeOut = collectionHookArgs(ctx, { operation: 'duplicate', data: writeBody, doc: persisted });
+		const persistedView = resolveLocalizedDoc(collection, persisted, localization, config);
+		const changeOut = collectionHookArgs(ctx, { operation: 'duplicate', data: writeBody, doc: persistedView });
 		await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
 		await runFieldHooks('afterChange', {
 			fields: collection.fields,
@@ -1567,8 +1665,8 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 			context: ctx.context,
 			operation: 'duplicate',
 			collection,
-			previousDoc: row,
-			previousSiblingDoc: row,
+			previousDoc: base,
+			previousSiblingDoc: base,
 			user: options.user ?? null,
 			overrideAccess: override,
 			flexicms,
@@ -1625,13 +1723,17 @@ async function updateByIdOperation(
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
+	const localization = resolveLocaleContext(config, options);
 	const mainExisting = await config.db.get(collection.slug, id);
 	if (!mainExisting) throw notFoundError();
 	// Un documento en papelera no es editable por la API sin `trash: true` (S15).
 	if (collection.trash && options.trash !== true && isTrashed(mainExisting)) throw notFoundError();
-	const existing = draftMode.isDraft
+	const rawExisting = draftMode.isDraft
 		? await latestVersionSnapshot(config.db, collection, 'collection', id) ?? mainExisting
 		: mainExisting;
+	// localization/spec R7.5: hooks/validación ven el doc al locale activo; el
+	// raw conserva todos los locales para el merge de escritura y el snapshot.
+	const existing = resolveLocalizedDoc(collection, rawExisting, localization, config);
 	normalizeArrayFieldValues(collection.fields, existing, config);
 
 	let writeBody = override
@@ -1646,7 +1748,7 @@ async function updateByIdOperation(
 	} catch (error) {
 		throw new APIError(error instanceof Error ? error.message : String(error), 400);
 	}
-	let patchData = buildPatch(collection, writeBody);
+	let patchData = buildPatch(collection, writeBody, localization?.codes);
 	// `restore` limpia el sello de papelera. `deletedAt` no es un campo declarado
 	// de la colección (lo inyecta el esquema), así que `buildPatch` no puede
 	// escribirlo: sin esta inyección el documento seguiría en el trash (S16).
@@ -1785,9 +1887,13 @@ async function updateByIdOperation(
 			}
 		}
 	}
-	const validationErrors = orderOnlyField ? [] : validateFieldsData(collection.fields, patchData, {
-		data: { ...existing, ...patchData },
-		siblingData: { ...existing, ...patchData },
+	// localization: escrituras de mapa completo se validan al locale activo.
+	const validationPatch = localization
+		? resolveLocalizedDoc(collection, patchData, validationLocaleView(localization), config)
+		: patchData;
+	const validationErrors = orderOnlyField ? [] : validateFieldsData(collection.fields, validationPatch, {
+		data: { ...existing, ...validationPatch },
+		siblingData: { ...existing, ...validationPatch },
 		operation: 'update',
 		req: options.req,
 		id,
@@ -1798,10 +1904,13 @@ async function updateByIdOperation(
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
 	const data = await prepareAuthWriteData(collection, patchData);
+	const validationData = localization
+		? resolveLocalizedDoc(collection, data, validationLocaleView(localization), config)
+		: data;
 	const relationshipErrors = await validateRelationshipFilters({
 		collection,
-		data,
-		fullData: { ...existing, ...data },
+		data: validationData,
+		fullData: { ...existing, ...validationData },
 		operation: 'update',
 		db: config.db,
 		req: options.req,
@@ -1809,8 +1918,8 @@ async function updateByIdOperation(
 	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
 	const uploadErrors = await validateUploadReferences({
 		collection,
-		data,
-		fullData: { ...existing, ...data },
+		data: validationData,
+		fullData: { ...existing, ...validationData },
 		operation: 'update',
 		user: options.user,
 		context,
@@ -1819,7 +1928,7 @@ async function updateByIdOperation(
 		req: options.req,
 	});
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
-	const invalid = await findInvalidRelations(collection, data, config.db);
+	const invalid = await findInvalidRelations(collection, validationData, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 	let storedUpload: StoredUpload | undefined;
@@ -1827,6 +1936,9 @@ async function updateByIdOperation(
 		storedUpload = await storeUpload({ collection, id, file: uploadFile, data: { ...existing, ...patchData } });
 		Object.assign(data, storedUpload, uploadMetadata(uploadFile));
 	}
+	// localization/spec R7.5: el patch se envuelve bajo el locale activo sin
+	// pisar los demás locales del raw existente.
+	const persistData = mergeLocalizedWrite(collection, rawExisting, data, localization, config);
 	let result: Record<string, unknown> | null;
 	try {
 		const persist = async (db: DatabaseAdapter) => {
@@ -1836,20 +1948,22 @@ async function updateByIdOperation(
 			}
 			let updated: Record<string, unknown> | null;
 			if (saveDraftOnly) {
-				updated = { ...existing, ...data, id, updatedAt: new Date() };
+				// El snapshot de draft se construye sobre el raw (todos los locales) y
+				// el patch ya localizado (persistData).
+				updated = { ...rawExisting, ...persistData, id, updatedAt: new Date() };
 				// Los borradores nunca publicados viven en la fila base con _status 'draft'.
 				// Persistimos ahí también para que la búsqueda (que consulta la fila base)
 				// los encuentre. Los documentos publicados editados como borrador mantienen
 				// su fila base publicada intacta (solo snapshot de versión).
 				if (mainExisting._status !== 'published') {
-					await db.update(collection.slug, id, data);
+					await db.update(collection.slug, id, persistData);
 				}
 				if (orderOnlyField) {
-					const persistedRank = await db.update(collection.slug, id, { [orderOnlyField]: data[orderOnlyField] });
+					const persistedRank = await db.update(collection.slug, id, { [orderOnlyField]: persistData[orderOnlyField] });
 					if (!persistedRank) throw notFoundError();
 				}
 			} else {
-				updated = await db.update(collection.slug, id, data);
+				updated = await db.update(collection.slug, id, persistData);
 			}
 			if (!updated) throw notFoundError();
 			normalizeArrayFieldValues(collection.fields, updated, config);
@@ -1897,10 +2011,13 @@ async function updateByIdOperation(
 		}
 	}
 
+	// El doc de `afterChange` y de la respuesta se devuelve localizado al locale
+	// activo; el raw (`result`) ya quedó preservado en el snapshot de versión.
+	const resultView = resolveLocalizedDoc(collection, result, localization, config);
 	const changeOut = collectionHookArgs(ctx, {
 		operation: 'update',
 		data: patchData,
-		doc: result,
+		doc: resultView,
 		previousDoc: existing,
 	});
 	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
@@ -1922,6 +2039,7 @@ async function updateByIdOperation(
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
+			localization,
 		}, config.db, config);
 		doc = populated ?? doc;
 	}
@@ -1976,6 +2094,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	const collection = resolveCollection(config, options.collection);
 	const draftMode = resolveDraftWriteMode(collection, 'collection', options);
 	const override = options.overrideAccess ?? true;
+	const localization = resolveLocaleContext(config, options);
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
@@ -1995,7 +2114,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	if (draftMode.isDraft && writeBody._status !== 'published') {
 		writeBody = { ...writeBody, _status: 'draft' };
 	}
-	const patchData = buildPatch(collection, writeBody);
+	const patchData = buildPatch(collection, writeBody, localization?.codes);
 
 	if (!override) {
 		const updateResolution = await resolveAccess({
@@ -2038,9 +2157,12 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 
 	const runUpdate = async (db: DatabaseAdapter, rows: Record<string, unknown>[]) => {
 		for (const mainRow of rows) {
-			const row = draftMode.isDraft
+			const rawRow = draftMode.isDraft
 				? await latestVersionSnapshot(db, collection, 'collection', mainRow.id as string | number) ?? mainRow
 				: mainRow;
+			// localization/spec R7.5: el pipeline ve la fila al locale activo; el
+			// raw conserva los demás locales para el merge de escritura.
+			const row = resolveLocalizedDoc(collection, rawRow, localization, config);
 			normalizeArrayFieldValues(collection.fields, row, config);
 			try {
 				const prefix = `Document ${String(row.id)}: `;
@@ -2096,8 +2218,11 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					explicitFields: flagInBody,
 				});
 				validateOrderKeys(perRow, config, collection.slug);
-				const vErrors = validateFieldsData(collection.fields, perRow, {
-					data: perRow,
+				const validationPerRow = localization
+					? resolveLocalizedDoc(collection, perRow, validationLocaleView(localization), config)
+					: perRow;
+				const vErrors = validateFieldsData(collection.fields, validationPerRow, {
+					data: validationPerRow,
 					operation: 'update',
 					req: options.req,
 					skipRequired: draftMode.isDraft && perRow._status !== 'published' && !draftMode.validate,
@@ -2108,8 +2233,8 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				}
 				const relationshipErrors = await validateRelationshipFilters({
 					collection,
-					data: perRow,
-					fullData: { ...row, ...perRow },
+					data: validationPerRow,
+					fullData: { ...row, ...validationPerRow },
 					operation: 'update',
 					db,
 					req: options.req,
@@ -2118,15 +2243,15 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					errors.push(`${prefix}${relationshipErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
 					continue;
 				}
-				const invalidRowRelations = await findInvalidRelations(collection, perRow, db);
+				const invalidRowRelations = await findInvalidRelations(collection, validationPerRow, db);
 				if (invalidRowRelations.length > 0) {
 					errors.push(`${prefix}${invalidRelationsMessage(invalidRowRelations)}`);
 					continue;
 				}
 				const uploadErrors = await validateUploadReferences({
 					collection,
-					data: perRow,
-					fullData: { ...row, ...perRow },
+					data: validationPerRow,
+					fullData: { ...row, ...validationPerRow },
 					operation: 'update',
 					user: options.user,
 					context,
@@ -2139,10 +2264,11 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					continue;
 				}
 				const data = await prepareAuthWriteData(collection, perRow);
+				const persistRow = mergeLocalizedWrite(collection, rawRow, data, localization, config);
 				const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
 				const updated = saveDraftOnly
-					? { ...row, ...data, id: row.id, updatedAt: new Date() }
-					: await db.update(collection.slug, String(row.id), data);
+					? { ...rawRow, ...persistRow, id: rawRow.id, updatedAt: new Date() }
+					: await db.update(collection.slug, String(rawRow.id), persistRow);
 				if (updated) {
 					normalizeArrayFieldValues(collection.fields, updated, config);
 					const savedVersion = await saveVersionSnapshot({
@@ -2162,7 +2288,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					const changeOut = collectionHookArgs(ctx, {
 						operation: 'update',
 						data: perRow,
-						doc: visibleUpdated,
+						doc: resolveLocalizedDoc(collection, visibleUpdated, localization, config),
 						previousDoc: row,
 					});
 					await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
@@ -2235,6 +2361,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	const id = options.id!;
 	const override = options.overrideAccess ?? true;
 	const softDelete = collection.trash === true && options.trash !== false;
+	const localization = resolveLocaleContext(config, options);
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
@@ -2277,7 +2404,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	if (softDelete) {
 		const updated = await config.db.update(collection.slug, id, { deletedAt: new Date().toISOString() });
 		if (!updated) throw notFoundError();
-		const [visible] = await finalDocs([updated as Document], collection, options.showHiddenFields);
+		const [visible] = await finalDocs([resolveLocalizedDoc(collection, updated, localization, config) as Document], collection, options.showHiddenFields);
 		let responseDoc = visible;
 		if (!override) {
 			const [stripped] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -2306,7 +2433,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted, args: { trash: false } }),
 	);
 
-	const [visible] = await finalDocs([deleted as Document], collection, options.showHiddenFields);
+	const [visible] = await finalDocs([resolveLocalizedDoc(collection, deleted, localization, config) as Document], collection, options.showHiddenFields);
 	let responseDoc = visible;
 	if (!override) {
 		[responseDoc] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
@@ -2322,6 +2449,7 @@ async function deleteManyOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
 	const override = options.overrideAccess ?? true;
+	const localization = resolveLocaleContext(config, options);
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
@@ -2362,7 +2490,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 						collection.hooks?.afterDelete,
 						collectionHookArgs(ctx, { operation: 'delete', id: String(row.id), doc: deleted, args: { trash: softDelete } }),
 					);
-					docs.push(deleted as Document);
+					docs.push(resolveLocalizedDoc(collection, deleted, localization, config) as Document);
 				}
 			} catch (error) {
 				errors.push(`Document ${String(row.id)}: ${friendlyDbError(error)}`);
@@ -2423,6 +2551,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 	if (options.draft === true && !draftsEnabled(global, 'global')) {
 		throw new APIError(`Drafts is not enabled for '${global.slug}'`, 400);
 	}
+	const localization = resolveLocaleContext(config, options);
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(global, options.user ?? null, config, context, flexicms);
@@ -2449,11 +2578,15 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 				.map((f) => [f.name, emptyValue(f)]),
 		);
 		if (draftsEnabled(global, 'global')) defaults._status = 'draft';
-		doc = await config.db.create(global.slug, { id: global.slug, ...defaults });
+		// localization/spec R5.3: los defaults de campos `localized` se persisten
+		// bajo el `defaultLocale` desde el bootstrap de la fila.
+		const rawDefaults = wrapLocalizedDefaults(global, defaults, config);
+		doc = await config.db.create(global.slug, { id: global.slug, ...rawDefaults });
 	}
 	if (options.draft === true) {
 		doc = await latestVersionSnapshot(config.db, global, 'global') ?? doc;
 	}
+	if (localization) doc = resolveLocalizedDoc(global, doc, localization, config);
 
 	if (readResolution !== true && !applyDraftReadAccess) {
 		const constrained = await resolveNestedWhere(
@@ -2476,6 +2609,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		populate: options.populate,
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+		localization,
 	}, config.db, config);
 	docs = await resolveJoins(flexicms, global, docs, options);
 	if (options.overrideAccess === false) {
@@ -2518,6 +2652,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const global = resolveGlobal(config, options.slug);
 	const draftMode = resolveDraftWriteMode(global, 'global', options);
 	const override = options.overrideAccess ?? true;
+	const localization = resolveLocaleContext(config, options);
 	let inputData = draftMode.isDraft && options.data._status !== 'published'
 		? { ...options.data, _status: 'draft' }
 		: options.data;
@@ -2548,11 +2683,16 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'update', args: { body: options.data } }));
 
 	const mainExisting = await config.db.get(global.slug, global.slug);
-	const existing = draftMode.isDraft
+	const rawExisting = draftMode.isDraft
 		? await latestVersionSnapshot(config.db, global, 'global') ?? mainExisting
 		: mainExisting;
+	// localization/spec R7.5: el pipeline ve el global al locale activo; el raw
+	// conserva todos los locales para el merge de escritura y el snapshot.
+	const existing = rawExisting
+		? resolveLocalizedDoc(global, rawExisting, localization, config)
+		: rawExisting;
 	if (existing) normalizeArrayFieldValues(global.fields, existing, config);
-	let data = buildPatch(global, inputData);
+	let data = buildPatch(global, inputData, localization?.codes);
 
 	const validateArgs = globalHookArgs(ctx, {
 		operation: 'update',
@@ -2591,8 +2731,12 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		flexicms,
 	});
 
-	const validationErrors = validateFieldsData(global.fields, data, {
-		data,
+	// localization: escrituras de mapa completo se validan al locale activo.
+	const validationData = localization
+		? resolveLocalizedDoc(global, data, validationLocaleView(localization), config)
+		: data;
+	const validationErrors = validateFieldsData(global.fields, validationData, {
+		data: validationData,
 		operation: 'update',
 		req: options.req,
 		skipRequired: draftMode.isDraft && data._status !== 'published' && !draftMode.validate,
@@ -2600,8 +2744,8 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 	const relationshipErrors = await validateRelationshipFilters({
 		collection: global,
-		data,
-		fullData: { ...(existing ?? {}), ...data },
+		data: validationData,
+		fullData: { ...(existing ?? {}), ...validationData },
 		operation: 'update',
 		db: config.db,
 		req: options.req,
@@ -2609,8 +2753,8 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
 	const uploadErrors = await validateUploadReferences({
 		collection: global,
-		data,
-		fullData: { ...(existing ?? {}), ...data },
+		data: validationData,
+		fullData: { ...(existing ?? {}), ...validationData },
 		operation: 'update',
 		user: options.user,
 		context,
@@ -2620,7 +2764,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	});
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
 
-	const invalid = await findInvalidRelations(global, data, config.db);
+	const invalid = await findInvalidRelations(global, validationData, config.db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 	const changeArgs = globalHookArgs(ctx, {
@@ -2632,12 +2776,15 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	data = changeArgs.data;
 	normalizeArrayFieldValues(global.fields, data, config);
 
+	// localization/spec R7.5: el patch se envuelve bajo el locale activo sin
+	// pisar los demás locales del raw existente.
+	const persistData = mergeLocalizedWrite(global, rawExisting ?? undefined, data, localization, config);
 	const persistGlobal = async (db: DatabaseAdapter) => {
 		const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
 		let persisted = saveDraftOnly
-			? { ...(existing ?? { id: global.slug }), ...data, id: global.slug, updatedAt: new Date() }
-			: await db.update(global.slug, global.slug, data);
-		if (!persisted) persisted = await db.create(global.slug, { id: global.slug, ...data });
+			? { ...(rawExisting ?? { id: global.slug }), ...persistData, id: global.slug, updatedAt: new Date() }
+			: await db.update(global.slug, global.slug, persistData);
+		if (!persisted) persisted = await db.create(global.slug, { id: global.slug, ...persistData });
 		normalizeArrayFieldValues(global.fields, persisted, config);
 		const savedVersion = await saveVersionSnapshot({
 			db,
@@ -2656,10 +2803,12 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const doc = config.db.transaction && options.disableTransaction !== true
 		? await config.db.transaction(persistGlobal)
 		: await persistGlobal(config.db);
+	// El doc de `afterChange` y de la respuesta se devuelve al locale activo.
+	const docView = resolveLocalizedDoc(global, doc, localization, config);
 	const changeOut = globalHookArgs(ctx, {
 		operation: 'update',
 		data,
-		doc,
+		doc: docView,
 		...(existing ? { previousDoc: existing } : {}),
 	});
 	await runGlobalTransform(global.hooks?.afterChange, changeOut, 'doc');
@@ -2682,6 +2831,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(global, [out], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
+			localization,
 		}, config.db, config);
 		out = populated ?? out;
 	}

@@ -8,3 +8,10 @@ export {
 	resolveLocalizedValue,
 	type LocaleResolution,
 } from './resolve';
+export {
+	hasLocalizedFields,
+	isLocaleValueMap,
+	mergeLocalizedWrite,
+	resolveLocalizedDoc,
+	wrapLocalizedDefaults,
+} from './fields';

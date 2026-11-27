@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 🚧 En curso. Fase 1 implementada (tipos, validación y resolvers compartidos, con tests unitarios); Fases 2–6 pendientes.
+- **Estado:** 🚧 En curso. Fases 1–2 implementadas (tipos/validación/resolvers y persistencia `localized` con round-trip por locale, contenedores y versions); Fases 3–6 pendientes.
 
 ## Fase 1 — Tipos y validación (R1, R2, R3)
 
@@ -14,11 +14,11 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 2 — Persistencia `localized` (R5)
 
-- [ ] Soportar `localized: true` en la capa de operaciones para todos los tipos con `name`, incluidos `array`/`blocks`/`group` (sets localizados completos).
-- [ ] Escrituras por locale sin sobrescribir los demás locales; lectura con fallback y objeto completo con `locale: 'all'`.
-- [ ] PostgreSQL y (condicional) MongoDB: mismo round-trip.
-- [ ] Advertencia al convertir campos existentes a/desde `localized`: cubierta por el warning de data-loss de `database/migrations/` (R4, caso nominal), no tarea propia de esta spec.
-- [ ] Tests de integración de persistencia y round-trip por locale.
+- [x] Soportar `localized: true` en la capa de operaciones para todos los tipos con `name`, incluidos `array`/`blocks`/`group` (sets localizados completos). Evidencia: `packages/core/src/localization/fields.ts` (`mergeLocalizedWrite`/`resolveLocalizedDoc`, R5.4 con walkers recursivos y subcampos por fila); cableado en `packages/core/src/local-api/operations.ts` (create/update por id y por where/delete/duplicate/globals) y `packages/core/src/versions/operations.ts` (snapshots presentados al locale pedido); casting locale-aware en `packages/core/src/casting.ts` y `normalizeArrayFieldValues` consciente de mapas por locale.
+- [x] Escrituras por locale sin sobrescribir los demás locales; lectura con fallback y objeto completo con `locale: 'all'`. Evidencia: `test/core/integration/localization-persistence.int.spec.ts` (merge por locale, fallback declarado/explícito/deshabilitado, `'all'`/`'*'`, escritura de mapa completo, duplicate y restore de versión).
+- [x] PostgreSQL y (condicional) MongoDB: mismo round-trip. Evidencia: PostgreSQL live verificado con columnas JSONB y round-trip por locale (`test/core/integration/localization-postgres.int.spec.ts`, ejecutado con `DATABASE_URL`); la suite de persistencia corre sobre la capa adapter-agnóstica; el caso MongoDB live queda condicional a `MONGO_URI` (mismo patrón `skipIf` que `versions/versions-adapter.int.spec.ts`).
+- [x] Advertencia al convertir campos existentes a/desde `localized`: cubierta por el warning de data-loss de `database/migrations/` (R4, caso nominal), no tarea propia de esta spec. Evidencia: el diff de esquema clasifica el cambio de tipo (`packages/db/src/schema-diff.ts`, `typeChange` con reason `localized ↔ simple`).
+- [x] Tests de integración de persistencia y round-trip por locale. Evidencia: `pnpm --filter flexicms-test-suite exec vitest run core/integration/localization-persistence.int.spec.ts core/integration/localization-postgres.int.spec.ts` (2 + 1 tests en verde, 2026-11-27).
 
 ## Fase 3 — Recuperación en APIs (R7)
 

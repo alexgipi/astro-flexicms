@@ -8,6 +8,8 @@ import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
 import { APIError, forbiddenError, notFoundError } from '../local-api/errors';
 import { versionsTableName } from './store';
 import { isTrashed } from '../trash';
+import { resolveLocaleContext } from '../localization/resolve';
+import { resolveLocalizedDoc } from '../localization/fields';
 import type { FlexiCms } from '../local-api/types';
 import type {
 	Document,
@@ -74,10 +76,20 @@ async function presentVersion(
 	flexicms: FlexiCms,
 	owner: Collection | Global,
 	row: Record<string, unknown>,
-	options: { user?: Record<string, unknown> | null; overrideAccess?: boolean; showHiddenFields?: boolean; depth?: number; context?: import('../flexi/types').HookContext },
+	options: {
+		user?: Record<string, unknown> | null;
+		overrideAccess?: boolean;
+		showHiddenFields?: boolean;
+		depth?: number;
+		context?: import('../flexi/types').HookContext;
+		/** localization/spec R7.1: el snapshot se devuelve al locale pedido. */
+		locale?: string;
+		fallbackLocale?: string | string[] | false;
+	},
 	scope: 'collection' | 'global',
 ): Promise<VersionDocument> {
-	const snapshot = normalizedSnapshot(row);
+	const localization = resolveLocaleContext(flexicms.config, options);
+	const snapshot = resolveLocalizedDoc(owner, normalizedSnapshot(row), localization, flexicms.config);
 	const depth = options.depth ?? flexicms.config.defaultDepth ?? 2;
 	const canRead = options.overrideAccess === false
 		? async (collection: Collection, id: string): Promise<Where | false> => {
@@ -86,7 +98,7 @@ async function presentVersion(
 			return resolution === true ? {} : resolution;
 		}
 		: undefined;
-	let [version] = await populate(owner, [snapshot], depth, { canRead }, flexicms.config.db, flexicms.config);
+	let [version] = await populate(owner, [snapshot], depth, { canRead, localization }, flexicms.config.db, flexicms.config);
 	if (!version) version = snapshot;
 	if (options.showHiddenFields !== true) {
 		[version] = stripHiddenFields([version], owner);

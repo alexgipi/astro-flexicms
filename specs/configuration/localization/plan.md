@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** 🚧 En curso. Fase 1 implementada (tipos, validación y resolvers compartidos, con tests unitarios); Fases 2–6 pendientes.
+- **Estado:** 🚧 En curso. Fases 1–2 implementadas (tipos/validación/resolvers y persistencia `localized` con round-trip por locale, contenedores y versions); Fases 3–6 pendientes.
 
 ## Estado actual (brechas)
 

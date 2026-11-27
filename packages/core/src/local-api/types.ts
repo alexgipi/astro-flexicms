@@ -46,7 +46,19 @@ export interface JoinQueryOptions {
 /** Query options de todos los joins: `false` desactiva la resolución (parity Payload). */
 export type JoinsOptions = false | Record<string, JoinQueryOptions>;
 
-export interface FindOptions extends CommonOperationOptions, ReadOperationOptions {
+/**
+ * Opciones de localización de contenido (localization/spec R7.1, cierra L12).
+ * `locale` acepta cualquier locale configurado o `'all'`/`'*'` (lectura de
+ * objetos por locale completos, R7.3); `fallbackLocale` acepta un locale, un
+ * array, `false` o los tokens `'null'`/`'false'`/`'none'` para deshabilitarlo.
+ * Sin `localization` en la config, pasarlas es un error (R7.4).
+ */
+export interface LocalizationOperationOptions {
+	locale?: string;
+	fallbackLocale?: string | string[] | false;
+}
+
+export interface FindOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	trash?: boolean;
 	draft?: boolean;
@@ -89,7 +101,7 @@ export interface VersionDocument extends Document {
 	createdBy?: { type: 'user'; id: string; collection?: string } | { type: 'system' };
 }
 
-export interface FindVersionsOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface FindVersionsOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	/** `true` incluye las versiones de documentos que están en papelera. */
 	trash?: boolean;
@@ -104,19 +116,19 @@ export interface FindVersionsResult extends PaginationMeta {
 	docs: VersionDocument[];
 }
 
-export interface FindVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface FindVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	id: string;
 	/** `true` permite leer una versión cuyo documento está en papelera. */
 	trash?: boolean;
 }
 
-export interface RestoreVersionOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface RestoreVersionOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	id: string;
 }
 
-export interface FindGlobalVersionsOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface FindGlobalVersionsOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	slug: string;
 	where?: Where;
 	sort?: SortKey[];
@@ -125,17 +137,17 @@ export interface FindGlobalVersionsOptions extends CommonOperationOptions, ReadO
 	offset?: number;
 }
 
-export interface FindGlobalVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface FindGlobalVersionByIDOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	slug: string;
 	id: string;
 }
 
-export interface RestoreGlobalVersionOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface RestoreGlobalVersionOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	slug: string;
 	id: string;
 }
 
-export interface FindByIDOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface FindByIDOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	id: string | number;
 	/** `true` devuelve un documento que está en papelera (parity Payload). */
@@ -145,7 +157,7 @@ export interface FindByIDOptions extends CommonOperationOptions, ReadOperationOp
 	joins?: JoinsOptions;
 }
 
-export interface CountOptions extends CommonOperationOptions {
+export interface CountOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	where?: Where;
 }
@@ -159,7 +171,7 @@ export interface CountResult {
  * `where` (con el access control aplicado). `sort` acepta el shape de
  * `FindOptions` o un string con el nombre del campo (parity Payload).
  */
-export interface FindDistinctOptions extends CommonOperationOptions {
+export interface FindDistinctOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	field: string;
 	where?: Where;
@@ -180,7 +192,7 @@ export interface FindDistinctResult extends PaginationMeta {
 	perPage: number;
 }
 
-export interface CreateOptions extends CommonOperationOptions {
+export interface CreateOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	data: Record<string, unknown>;
 	draft?: boolean;
@@ -198,7 +210,7 @@ export interface CreateOptions extends CommonOperationOptions {
 	duplicateFromID?: string | number;
 }
 
-export interface UpdateOptions extends CommonOperationOptions {
+export interface UpdateOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	/** `true` permite actualizar un documento que está en papelera (parity Payload). */
 	trash?: boolean;
@@ -214,7 +226,7 @@ export interface UpdateOptions extends CommonOperationOptions {
 	depth?: number;
 }
 
-export interface DeleteOptions extends CommonOperationOptions {
+export interface DeleteOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	id?: string | number;
 	where?: Where;
@@ -230,7 +242,7 @@ export interface DeleteOptions extends CommonOperationOptions {
  * pipeline completo de update (hooks, validación, versión) con el access
  * `delete` ya resuelto, igual que el resto de las acciones de trash.
  */
-export interface RestoreOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface RestoreOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	id: string | number;
 	/** `true` deja el documento publicado al restaurarlo. */
@@ -246,7 +258,7 @@ export interface RestoreOptions extends CommonOperationOptions, ReadOperationOpt
  * `read` sobre el documento origen y `create` sobre el resultante; los hooks
  * corren con `operation: 'duplicate'`, incluido `beforeDuplicate` por campo.
  */
-export interface DuplicateOptions extends CommonOperationOptions {
+export interface DuplicateOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	id: string | number;
 	disableVerificationEmail?: boolean;
@@ -266,14 +278,14 @@ export interface ManyResult {
 export type UpdateResult = Document | ManyResult;
 export type DeleteResult = Document | ManyResult;
 
-export interface FindGlobalOptions extends CommonOperationOptions, ReadOperationOptions {
+export interface FindGlobalOptions extends CommonOperationOptions, ReadOperationOptions, LocalizationOperationOptions {
 	slug: string;
 	draft?: boolean;
 	/** Query options por campo `join` (fields/join R5, parity Payload). */
 	joins?: JoinsOptions;
 }
 
-export interface UpdateGlobalOptions extends CommonOperationOptions {
+export interface UpdateGlobalOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	slug: string;
 	data: Record<string, unknown>;
 	draft?: boolean;

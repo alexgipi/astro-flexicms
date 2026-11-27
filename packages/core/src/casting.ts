@@ -1,6 +1,7 @@
 import type { Collection, CollectionField, FieldType, FlexiCmsConfig, Global } from './flexi';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields } from './layout';
+import { isLocaleValueMap } from './localization/fields';
 
 export function castValue(type: FieldType, value: unknown): unknown {
 	if (value === null || value === undefined) return null;
@@ -79,23 +80,37 @@ export function castValue(type: FieldType, value: unknown): unknown {
 	}
 }
 
-export function buildRecord(collection: Collection | Global, body: Record<string, unknown>): Record<string, unknown> {
+/**
+ * Códigos de locale activos, para que el casting reconozca escrituras de mapa
+ * completo (`locale: 'all'`, restore de versión) en campos `localized`.
+ */
+export type LocaleCodes = ReadonlySet<string>;
+
+export function buildRecord(
+	collection: Collection | Global,
+	body: Record<string, unknown>,
+	codes?: LocaleCodes,
+): Record<string, unknown> {
 	const data: Record<string, unknown> = {};
 	for (const field of flattenContainerFields(collection.fields)) {
 		if (field.type === 'join' || field.type === 'ui') continue;
 		const value = body[field.name];
 		if (value === undefined) continue;
-		data[field.name] = castField(field, value as FieldValue);
+		data[field.name] = castField(field, value as FieldValue, codes);
 	}
 	return data;
 }
 
-export function buildPatch(collection: Collection | Global, body: Record<string, unknown>): Record<string, unknown> {
+export function buildPatch(
+	collection: Collection | Global,
+	body: Record<string, unknown>,
+	codes?: LocaleCodes,
+): Record<string, unknown> {
 	const data: Record<string, unknown> = {};
 	for (const field of flattenContainerFields(collection.fields)) {
 		if (field.type === 'join' || field.type === 'ui') continue;
 		if (body[field.name] === undefined) continue;
-		data[field.name] = castField(field, body[field.name] as FieldValue);
+		data[field.name] = castField(field, body[field.name] as FieldValue, codes);
 	}
 	// `deletedAt` no se escribe desde el body público: trashear y restaurar son
 	// operaciones (`delete` / `restore`) con su propio access y hooks (S18).
@@ -156,6 +171,10 @@ export function emptyValue(field: CollectionField): unknown {
  *
  * Con `initializeMissing` se inicializan los campos ausentes al crear un doc;
  * las lecturas dejan intactos los campos omitidos por `select`.
+ *
+ * Localización (R5.3/R5.4): un contenedor `localized` persiste como mapa por
+ * locale; cada valor del mapa es el contenedor de ese locale y se normaliza
+ * igual. Los valores con shape no-map (legacy, R5.5) siguen el camino estándar.
  */
 export function normalizeArrayFieldValues(
 	fields: readonly CollectionField[],
@@ -169,38 +188,28 @@ export function normalizeArrayFieldValues(
 			if (!present && !initializeMissing) continue;
 
 			const raw = data[field.name];
-			const rows = Array.isArray(raw)
-				? raw
-				: raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length > 0
-					? [raw]
-					: [];
-			data[field.name] = rows;
-
-			if (field.type === 'array') {
-				const rowFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
-				for (const row of rows) {
-					if (row && typeof row === 'object' && !Array.isArray(row)) {
-						normalizeArrayFieldValues(rowFields, row as Record<string, unknown>, config, initializeMissing);
-					}
+			if (isLocaleContainerMap(field, raw)) {
+				const map: Record<string, unknown> = {};
+				for (const [code, entry] of Object.entries(raw)) {
+					map[code] = containerRows(field, entry, config, initializeMissing);
 				}
-			} else {
-				const blocks = resolveBlocks(field, config);
-				for (const row of rows) {
-					if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-					const blockType = String((row as Record<string, unknown>).blockType ?? '');
-					const block = blocks.find((candidate) => candidate.slug === blockType);
-					if (block) {
-						normalizeArrayFieldValues(block.fields, row as Record<string, unknown>, config, initializeMissing);
-					}
-				}
+				data[field.name] = map;
+				continue;
 			}
+			data[field.name] = containerRows(field, raw, config, initializeMissing);
 		} else if (field.type === 'group') {
 			const groupField = field as CollectionField & { fields?: CollectionField[]; name?: string };
 			if (!groupField.name) {
 				normalizeArrayFieldValues(groupField.fields ?? [], data, config, initializeMissing);
 			} else {
 				const value = data[field.name];
-				if (value && typeof value === 'object' && !Array.isArray(value)) {
+				if (isLocaleContainerMap(field, value)) {
+					for (const entry of Object.values(value)) {
+						if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+							normalizeArrayFieldValues(groupField.fields ?? [], entry as Record<string, unknown>, config, initializeMissing);
+						}
+					}
+				} else if (value && typeof value === 'object' && !Array.isArray(value)) {
 					normalizeArrayFieldValues(
 						groupField.fields ?? [],
 						value as Record<string, unknown>,
@@ -213,8 +222,58 @@ export function normalizeArrayFieldValues(
 	}
 }
 
-function castField(field: CollectionField, value: FieldValue): unknown {
+/** ¿Valor de un contenedor `localized` con shape de mapa por locale (no vacío)? */
+function isLocaleContainerMap(field: CollectionField, value: unknown): value is Record<string, unknown> {
+	return (field as CollectionField & { localized?: boolean }).localized === true &&
+		typeof value === 'object' && value !== null && !Array.isArray(value) &&
+		Object.keys(value as Record<string, unknown>).length > 0;
+}
+
+/** Normaliza el valor de un contenedor de filas (array/blocks) a su contrato de array. */
+function containerRows(
+	field: CollectionField & { fields?: CollectionField[] },
+	raw: unknown,
+	config: FlexiCmsConfig | undefined,
+	initializeMissing: boolean,
+): unknown[] {
+	const rows = Array.isArray(raw)
+		? raw
+		: raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length > 0
+			? [raw]
+			: [];
+	if (field.type === 'array') {
+		const rowFields = field.fields ?? [];
+		for (const row of rows) {
+			if (row && typeof row === 'object' && !Array.isArray(row)) {
+				normalizeArrayFieldValues(rowFields, row as Record<string, unknown>, config, initializeMissing);
+			}
+		}
+	} else {
+		const blocks = resolveBlocks(field, config);
+		for (const row of rows) {
+			if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+			const blockType = String((row as Record<string, unknown>).blockType ?? '');
+			const block = blocks.find((candidate) => candidate.slug === blockType);
+			if (block) {
+				normalizeArrayFieldValues(block.fields, row as Record<string, unknown>, config, initializeMissing);
+			}
+		}
+	}
+	return rows;
+}
+
+function castField(field: CollectionField, value: FieldValue, codes?: LocaleCodes): unknown {
 	if (field.type === 'join' || field.type === 'ui') return undefined;
+	// localization/spec R7.3/R5.4: escritura de mapa completo en un campo
+	// `localized` (locale 'all' / restore de versión). Cada valor por locale se
+	// castea con el mismo campo; sin `codes` el valor se trata como plano.
+	if (codes && (field as CollectionField & { localized?: boolean }).localized === true && isLocaleValueMap(value, codes)) {
+		const out: Record<string, unknown> = {};
+		for (const [code, entry] of Object.entries(value as Record<string, unknown>)) {
+			out[code] = castField(field, entry as FieldValue, codes);
+		}
+		return out;
+	}
 	if (field.type === 'row' || field.type === 'collapsible' || field.type === 'tabs') return undefined;
 	if (field.type === 'array' || field.type === 'blocks') {
 		if (value === null || value === undefined) return [];
@@ -224,12 +283,12 @@ function castField(field: CollectionField, value: FieldValue): unknown {
 				(item): item is Record<string, unknown> =>
 					Boolean(item) && typeof item === 'object' && !Array.isArray(item),
 			)
-			.map((item) => castRow(field, item));
+			.map((item) => castRow(field, item, codes));
 	}
 	if (field.type === 'group' && (field as { name?: string }).name) {
 		if (value === null || value === undefined) return null;
 		if (typeof value !== 'object' || Array.isArray(value)) return value;
-		return castGroup(field, value as Record<string, unknown>);
+		return castGroup(field, value as Record<string, unknown>, codes);
 	}
 	if (field.type === 'group') {
 		return undefined;
@@ -284,14 +343,14 @@ function castUploadValue(field: CollectionField, value: FieldValue): unknown {
  * y filtrando extras como `_key`). Un `blockType` desconocido deja el ítem con
  * solo su `blockType`/`blockName` para que la validación lo rechace (R1.3/R4.3).
  */
-function castRow(field: CollectionField, item: Record<string, unknown>): Record<string, unknown> {
+function castRow(field: CollectionField, item: Record<string, unknown>, codes?: LocaleCodes): Record<string, unknown> {
 	const row: Record<string, unknown> = {};
 	if (field.type === 'array') {
 		const rowFields = flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
 		for (const rowField of rowFields) {
 			const raw = item[rowField.name];
 			if (raw === undefined) continue;
-			row[rowField.name] = castField(rowField, raw as FieldValue);
+			row[rowField.name] = castField(rowField, raw as FieldValue, codes);
 		}
 		return row;
 	}
@@ -302,7 +361,7 @@ function castRow(field: CollectionField, item: Record<string, unknown>): Record<
 	for (const blockField of flattenContainerFields(block?.fields ?? [])) {
 		const raw = item[blockField.name];
 		if (raw === undefined) continue;
-		row[blockField.name] = castField(blockField, raw as FieldValue);
+		row[blockField.name] = castField(blockField, raw as FieldValue, codes);
 	}
 	return row;
 }
@@ -312,13 +371,13 @@ function castRow(field: CollectionField, item: Record<string, unknown>): Record<
  * contenedores de layout), descartando claves efímeras (`_key`) y props extra no
  * declaradas (group/spec R4).
  */
-function castGroup(field: CollectionField, item: Record<string, unknown>): Record<string, unknown> {
+function castGroup(field: CollectionField, item: Record<string, unknown>, codes?: LocaleCodes): Record<string, unknown> {
 	const group = flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
 	const out: Record<string, unknown> = {};
 	for (const nested of group) {
 		const raw = item[nested.name];
 		if (raw === undefined) continue;
-		out[nested.name] = castField(nested, raw as FieldValue);
+		out[nested.name] = castField(nested, raw as FieldValue, codes);
 	}
 	return out;
 }

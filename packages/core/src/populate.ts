@@ -5,6 +5,8 @@ import { knownColumns, projectNestedDocs, resolveSelectColumns } from './select'
 import { hiddenFieldNames, stripHiddenFields } from './auth/fields';
 import { flattenContainerFields, type FlattenedField } from './layout';
 import { addUploadURL, isUploadCollection } from './uploads/runtime';
+import { resolveLocalizedDoc } from './localization/fields';
+import type { LocaleResolution } from './localization/resolve';
 
 function relationshipRefs(value: unknown, field: CollectionField): { relationTo: string; id: string }[] {
 	const values = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
@@ -64,6 +66,10 @@ const HARD_DEFAULT_MAX_DEPTH = 0;
  * `group`/`array`/`blocks` del `populate`/`defaultPopulate` (select R8) y `url`/`sizes`
  * de las colecciones `upload` (select R14 — sin `url` materializada el doc poblado
  * no es utilizable). `storageKey`/`storageAdapter` se van en `stripHiddenFields`.
+ *
+ * localization/spec R7: los docs relacionados se resuelven al mismo locale que
+ * la operación padre (antes de proyectar, para que la proyección anidada trabaje
+ * sobre valores ya localizados).
  */
 async function finalizeRelated(
 	rows: Record<string, unknown>[],
@@ -71,8 +77,12 @@ async function finalizeRelated(
 	raw: SelectType | undefined,
 	force: readonly string[],
 	config: FlexiCmsConfig,
+	localization?: LocaleResolution | null,
 ): Promise<Record<string, unknown>[]> {
-	const projected = projectNestedDocs(rows, raw, target.fields, force);
+	const resolved = localization
+		? rows.map((row) => resolveLocalizedDoc(target, row, localization, config))
+		: rows;
+	const projected = projectNestedDocs(resolved, raw, target.fields, force);
 	const withUrls = isUploadCollection(target as Collection)
 		? await Promise.all(projected.map((row) => addUploadURL(target as Collection, row, config)))
 		: projected;
@@ -88,6 +98,7 @@ async function resolveLevel(
 	db: DatabaseAdapter,
 	canRead: ((target: Collection, id: string) => Promise<Where | false>) | undefined,
 	config: FlexiCmsConfig,
+	localization?: LocaleResolution | null,
 ): Promise<Record<string, unknown>[]> {
 	const relationships = relationFields(collection);
 	const effective = relationships
@@ -130,9 +141,9 @@ async function resolveLevel(
 				}
 				const childDepth = depth - 1;
 				const resolvedRows = childDepth > 0 && rows.length > 0
-					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db, canRead, config)
+					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db, canRead, config, localization)
 					: rows;
-				for (const row of await finalizeRelated(resolvedRows, relCollection, raw, force, config)) {
+				for (const row of await finalizeRelated(resolvedRows, relCollection, raw, force, config, localization)) {
 					resolvedByRef[`${relationTo}:${String(row.id)}`] = row;
 				}
 			}));
@@ -186,10 +197,10 @@ async function resolveLevel(
 				}
 				const childDepth = depth - 1;
 				const resolved = childDepth > 0 && rows.length > 0
-					? await resolveLevel(target, rows, childDepth, populateOptions, select, db, canRead, config)
+					? await resolveLevel(target, rows, childDepth, populateOptions, select, db, canRead, config, localization)
 					: rows;
 				byTarget[slug] = Object.fromEntries(
-					(await finalizeRelated(resolved, target, raw, force, config)).map((row) => [String(row.id), row]),
+					(await finalizeRelated(resolved, target, raw, force, config, localization)).map((row) => [String(row.id), row]),
 				);
 			}));
 			uploadById[field.name] = Object.fromEntries(
@@ -254,6 +265,8 @@ export interface PopulateOptions {
 	select?: string[];
 	/** Target collection read access. `false` omits the referenced document. */
 	canRead?: (collection: Collection, id: string) => Promise<Where | false>;
+	/** Resolución de locale aplicada a los docs relacionados incrustados (localization/spec R7). */
+	localization?: LocaleResolution | null;
 }
 
 export async function populate(
@@ -274,5 +287,6 @@ export async function populate(
 		db ?? config.db,
 		options.canRead,
 		config,
+		options.localization,
 	);
 }

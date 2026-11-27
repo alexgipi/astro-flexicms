@@ -50,6 +50,8 @@ export interface LocaleResolution {
 	fallbackChain: readonly string[];
 	/** `locale: 'all'`/`'*'`: devolver los objetos por locale completos. */
 	returnAllLocales: boolean;
+	/** Códigos de locale configurados; detecta valores con shape de mapa por locale. */
+	codes: ReadonlySet<string>;
 }
 
 function invalidLocaleError(value: unknown): APIError {
@@ -141,7 +143,7 @@ export function resolveLocaleContext(
 		push(defaultLocale);
 	}
 
-	return { activeLocale, fallbackChain: chain, returnAllLocales };
+	return { activeLocale, fallbackChain: chain, returnAllLocales, codes: new Set(byCode.keys()) };
 }
 
 /**

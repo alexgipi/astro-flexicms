@@ -156,18 +156,21 @@ describe('resolveLocaleContext (F1: R3.2, R7.4)', () => {
 			activeLocale: 'en',
 			fallbackChain: [],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de', 'ar']),
 		});
 		// es no declara fallback → cadena: defaultLocale (ya activa no entra).
 		expect(resolveLocaleContext(base, { locale: 'es' })).toEqual({
 			activeLocale: 'es',
 			fallbackChain: ['en'],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de', 'ar']),
 		});
 		// de declara fallbackLocale: en → en ya es el default; sin duplicados.
 		expect(resolveLocaleContext(base, { locale: 'de' })).toEqual({
 			activeLocale: 'de',
 			fallbackChain: ['en'],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de', 'ar']),
 		});
 	});
 
@@ -177,11 +180,13 @@ describe('resolveLocaleContext (F1: R3.2, R7.4)', () => {
 			activeLocale: 'es',
 			fallbackChain: ['de', 'en'],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de', 'ar']),
 		});
 		expect(resolveLocaleContext(base, { locale: 'ar', fallbackLocale: ['de', 'es'] })).toEqual({
 			activeLocale: 'ar',
 			fallbackChain: ['de', 'es', 'en'],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de', 'ar']),
 		});
 	});
 
@@ -192,6 +197,7 @@ describe('resolveLocaleContext (F1: R3.2, R7.4)', () => {
 				activeLocale: 'es',
 				fallbackChain: [],
 				returnAllLocales: false,
+				codes: new Set(['en', 'es', 'de', 'ar']),
 			});
 		}
 	});
@@ -204,11 +210,13 @@ describe('resolveLocaleContext (F1: R3.2, R7.4)', () => {
 			activeLocale: 'de',
 			fallbackChain: [],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de']),
 		});
 		expect(resolveLocaleContext(base, { locale: 'de', fallbackLocale: 'es' })).toEqual({
 			activeLocale: 'de',
 			fallbackChain: ['es'],
 			returnAllLocales: false,
+			codes: new Set(['en', 'es', 'de']),
 		});
 	});
 
@@ -220,6 +228,7 @@ describe('resolveLocaleContext (F1: R3.2, R7.4)', () => {
 			activeLocale: 'en',
 			fallbackChain: [],
 			returnAllLocales: true,
+			codes: new Set(['en', 'es', 'de', 'ar']),
 		});
 		expect(resolveLocaleContext(base, { locale: '*' })).toMatchObject({ returnAllLocales: true });
 		expect(() => resolveLocaleContext(base, { locale: 'fr' })).toThrowError(/locale inválido/);
@@ -240,6 +249,7 @@ describe('resolveLocaleContext (F1: R3.2, R7.4)', () => {
 			activeLocale: 'b',
 			fallbackChain: ['a'],
 			returnAllLocales: false,
+			codes: new Set(['a', 'b']),
 		});
 	});
 

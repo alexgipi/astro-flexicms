@@ -45,6 +45,7 @@ import { injectUploadFields } from './uploads/runtime';
 import { draftsEnabled, injectDraftStatusField } from './versions/status';
 import { latestVersionSnapshot, versionsTableName } from './versions/store';
 import { injectOrderFields } from './orderable';
+import { wrapLocalizedDefaults } from './localization/fields';
 import { parseSortParam } from './parse-sort';
 
 export { flexicmsConfig };
@@ -319,9 +320,10 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 			if (fields.some((field) => field.name === '_status')) {
 				defaults._status = 'draft';
 			}
+			// localization/spec R5.3: defaults `localized` bajo el `defaultLocale`.
 			await db.create(global.slug, {
 				id: global.slug,
-				...defaults,
+				...wrapLocalizedDefaults(global, defaults, config),
 			});
 		} else {
 			await syncColumns(db, global.slug, fields);
