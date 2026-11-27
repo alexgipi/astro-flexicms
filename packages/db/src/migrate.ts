@@ -60,7 +60,17 @@ export interface MigrationOptions {
 }
 
 /** Tabla de tracking de migraciones aplicadas (desviación 2 de la spec). */
-const MIGRATIONS_TABLE = '_flexicms_migrations';
+export const MIGRATIONS_TABLE = '_flexicms_migrations';
+
+/** Fila de tracking (F2): `batch` agrupa las migraciones aplicadas en una misma pasada. */
+export interface AppliedMigration {
+	name: string;
+	/**
+	 * Batch de aplicación (`migrate:down` revierte el último). Las filas legacy
+	 * anteriores al tracking por batch cuentan como batch 0.
+	 */
+	batch: number;
+}
 
 /** Ubicaciones comunes de migraciones (R1.3), en orden de búsqueda. */
 export const COMMON_MIGRATION_DIRS = ['src/migrations', 'migrations', 'dist/migrations'] as const;
@@ -144,7 +154,11 @@ export async function loadMigrations(dir: string): Promise<Migration[]> {
 /** Orden de aplicación (R2.1): orden de creación = orden lexicográfico del nombre. */
 const compareByName = (a: { name: string }, b: { name: string }): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-async function collectMigrations(options: MigrationOptions): Promise<Migration[]> {
+/**
+ * Lista combinada de migraciones (array en memoria + directorio resuelto),
+ * ordenada por nombre, sin ejecutar nada. `migrate:status` la consume (F2).
+ */
+export async function collectMigrations(options: MigrationOptions): Promise<Migration[]> {
 	const dir = await resolveMigrationDir(options.migrationDir ?? options.adapter.migrationDir);
 	const fromDir = dir ? await loadMigrations(dir) : [];
 	const merged = [...(options.migrations ?? []), ...fromDir].sort(compareByName);
@@ -158,12 +172,18 @@ async function collectMigrations(options: MigrationOptions): Promise<Migration[]
 	return merged;
 }
 
-/** Garantiza la tabla de tracking `_flexicms_migrations` (idempotente). */
+/** Garantiza la tabla de tracking `_flexicms_migrations` (idempotente; añade `batch` a tablas legacy). */
 async function ensureMigrationsTable(adapter: DatabaseAdapter): Promise<void> {
 	if (!(await adapter.tableExists(MIGRATIONS_TABLE))) {
-		await adapter.createTable(MIGRATIONS_TABLE, [{ name: 'name', type: 'text' }]);
+		await adapter.createTable(MIGRATIONS_TABLE, [
+			{ name: 'name', type: 'text' },
+			{ name: 'batch', type: 'number' },
+		]);
 	} else {
-		await adapter.ensureColumns(MIGRATIONS_TABLE, [{ name: 'name', type: 'text' }]);
+		await adapter.ensureColumns(MIGRATIONS_TABLE, [
+			{ name: 'name', type: 'text' },
+			{ name: 'batch', type: 'number' },
+		]);
 	}
 	await adapter.migrateTimestamps?.(MIGRATIONS_TABLE);
 }
@@ -176,9 +196,12 @@ function migrateArgs(options: MigrationOptions, db: DatabaseAdapter): MigrateUpA
 
 /**
  * Ejecuta las migraciones no aplicadas, en orden de creación (R2.1); el fallo
- * de una aborta el proceso. Cada `up` corre con el tracking dentro de una
+ * de una aborta el proceso (error enriquecido con su nombre) y deja las
+ * anteriores aplicadas. Cada `up` corre con el tracking dentro de una
  * transacción cuando el adapter la soporta (R3.1), y sin rollback automático
- * en modo degradado. Devuelve los nombres aplicados.
+ * en modo degradado. Todas las aplicadas en esta pasada comparten el mismo
+ * `batch` (F2: `migrate:down` revierte el último). Devuelve los nombres
+ * aplicados.
  */
 export async function runMigrations(options: MigrationOptions): Promise<string[]> {
 	const { adapter } = options;
@@ -186,20 +209,30 @@ export async function runMigrations(options: MigrationOptions): Promise<string[]
 
 	const migrations = await collectMigrations(options);
 	const applied = new Set(await listApplied(adapter));
+	const pending = migrations.filter((m) => !applied.has(m.name));
+	if (pending.length === 0) return [];
+
+	const batch = (await lastAppliedBatch(adapter)) + 1;
 	const ran: string[] = [];
 
-	for (const migration of migrations) {
-		if (applied.has(migration.name)) continue;
+	for (const migration of pending) {
 		const args = migrateArgs(options, adapter);
-		// adapter-interface R1.2: capacidad resuelta una sola vez por instancia.
-		if (adapterCapabilities(adapter).transactions) {
-			await adapter.transaction!(async (tx) => {
-				await migration.up({ ...args, db: tx });
-				await tx.create(MIGRATIONS_TABLE, { name: migration.name });
-			});
-		} else {
-			await migration.up(args);
-			await adapter.create(MIGRATIONS_TABLE, { name: migration.name });
+		try {
+			// adapter-interface R1.2: capacidad resuelta una sola vez por instancia.
+			if (adapterCapabilities(adapter).transactions) {
+				await adapter.transaction!(async (tx) => {
+					await migration.up({ ...args, db: tx });
+					await tx.create(MIGRATIONS_TABLE, { name: migration.name, batch });
+				});
+			} else {
+				await migration.up(args);
+				await adapter.create(MIGRATIONS_TABLE, { name: migration.name, batch });
+			}
+		} catch (error) {
+			throw new Error(
+				`La migración "${migration.name}" falló (batch ${batch}): ${error instanceof Error ? error.message : String(error)}`,
+				{ cause: error },
+			);
 		}
 		ran.push(migration.name);
 	}
@@ -234,14 +267,21 @@ export async function revertMigrations(options: MigrationOptions, names: string[
 			throw new Error(`La migración "${name}" no define \`down\`: no se puede revertir (spec migrations R1.1)`);
 		}
 		const args = migrateArgs(options, adapter);
-		if (adapterCapabilities(adapter).transactions) {
-			await adapter.transaction!(async (tx) => {
-				await migration.down!({ ...args, db: tx });
-				await removeTrackingRow(tx, name);
-			});
-		} else {
-			await migration.down!(args);
-			await removeTrackingRow(adapter, name);
+		try {
+			if (adapterCapabilities(adapter).transactions) {
+				await adapter.transaction!(async (tx) => {
+					await migration.down!({ ...args, db: tx });
+					await removeTrackingRow(tx, name);
+				});
+			} else {
+				await migration.down!(args);
+				await removeTrackingRow(adapter, name);
+			}
+		} catch (error) {
+			throw new Error(
+				`La migración "${name}" no se pudo revertir: ${error instanceof Error ? error.message : String(error)}`,
+				{ cause: error },
+			);
 		}
 		reverted.push(name);
 	}
@@ -256,10 +296,33 @@ async function removeTrackingRow(adapter: DatabaseAdapter, name: string): Promis
 	if (row) await adapter.delete(MIGRATIONS_TABLE, row.id as string | number);
 }
 
-export async function listApplied(adapter: DatabaseAdapter): Promise<string[]> {
+/**
+ * Filas de tracking aplicadas, en orden de aplicación (F2). Las filas legacy
+ * sin `batch` cuentan como batch 0.
+ */
+export async function listAppliedEntries(adapter: DatabaseAdapter): Promise<AppliedMigration[]> {
 	if (!(await adapter.tableExists(MIGRATIONS_TABLE))) return [];
 	const rows = await adapter.list(MIGRATIONS_TABLE, {
 		sort: [{ field: 'createdAt', direction: 'asc' }],
 	});
-	return rows.map((r) => String(r.name ?? r.id)).filter((r) => r.length > 0 && r !== '');
+	return rows
+		.map((r) => ({ name: String(r.name ?? r.id), batch: Number(r.batch ?? 0) || 0 }))
+		.filter((e) => e.name.length > 0 && e.name !== '');
+}
+
+/** Nombres aplicados, en orden de aplicación. */
+export async function listApplied(adapter: DatabaseAdapter): Promise<string[]> {
+	return (await listAppliedEntries(adapter)).map((e) => e.name);
+}
+
+/** Último batch aplicado (0 si no hay migraciones aplicadas). */
+export async function lastAppliedBatch(adapter: DatabaseAdapter): Promise<number> {
+	const entries = await listAppliedEntries(adapter);
+	return entries.reduce((max, e) => Math.max(max, e.batch), 0);
+}
+
+/** Nombres aplicados en `batch`, en orden de aplicación (`migrate:down`, R2.4). */
+export async function appliedInBatch(adapter: DatabaseAdapter, batch: number): Promise<string[]> {
+	const entries = await listAppliedEntries(adapter);
+	return entries.filter((e) => e.batch === batch).map((e) => e.name);
 }

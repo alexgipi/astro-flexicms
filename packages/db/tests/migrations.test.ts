@@ -4,8 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
 	COMMON_MIGRATION_DIRS,
+	appliedInBatch,
 	generateMigrationName,
+	lastAppliedBatch,
 	listApplied,
+	listAppliedEntries,
 	loadMigrations,
 	migrationTimestamp,
 	resolveMigrationDir,
@@ -19,12 +22,11 @@ import type { DatabaseAdapter } from '../src/types';
 import type { FlexiCms } from '@flexicms/core/local-api/types';
 
 /**
- * spec `specs/database/migrations/` Fase 1 — formato (`up`/`down` +
- * `MigrateUpArgs`), carga desde `migrationDir`, cableado en ambos adapters y
- * naming por timestamp. El tracking en `_flexicms_migrations` y la
- * transaccionalidad por migración ya estaban cubiertas por
- * `migrate.test.ts` (adapter-interface F2); aquí se verifican sobre el
- * formato nuevo.
+ * spec `specs/database/migrations/` Fases 1–2 — formato (`up`/`down` +
+ * `MigrateUpArgs`), carga desde `migrationDir`, cableado en ambos adapters,
+ * naming por timestamp y tracking por batch. La transaccionalidad por
+ * migración ya estaba cubierta por `migrate.test.ts` (adapter-interface F2);
+ * aquí se verifica sobre el formato nuevo.
  */
 
 interface FakeAdapter {
@@ -300,6 +302,62 @@ describe('migrations F1 — orden y mezcla array + directorio (R2.1)', () => {
 			migrationDir: dir,
 			migrations: [{ name: '2026_11_27_000001_file', up: async () => {} }],
 		})).rejects.toThrow(/duplicada/);
+	});
+});
+
+describe('migrations F2 — batches y errores con nombre (R2.1, R2.4)', () => {
+	it('cada pasada de runMigrations asigna un batch nuevo y correlativo', async () => {
+		const { adapter } = makeAdapter(true);
+		const a: Migration = { name: '2026_11_27_100000_a', up: async () => {} };
+		await runMigrations({ adapter, migrations: [a] });
+		const b: Migration = { name: '2026_11_27_100001_b', up: async () => {} };
+		await runMigrations({ adapter, migrations: [a, b] });
+
+		const entries = await listAppliedEntries(adapter);
+		expect(entries).toEqual([
+			{ name: '2026_11_27_100000_a', batch: 1 },
+			{ name: '2026_11_27_100001_b', batch: 2 },
+		]);
+		expect(await lastAppliedBatch(adapter)).toBe(2);
+		expect(await appliedInBatch(adapter, 2)).toEqual(['2026_11_27_100001_b']);
+		expect(await appliedInBatch(adapter, 1)).toEqual(['2026_11_27_100000_a']);
+	});
+
+	it('sin pendientes no consume batch (idempotente de pasada vacía)', async () => {
+		const { adapter } = makeAdapter(true);
+		const a: Migration = { name: '2026_11_27_100000_a', up: async () => {} };
+		await runMigrations({ adapter, migrations: [a] });
+		await runMigrations({ adapter, migrations: [a] });
+
+		expect(await lastAppliedBatch(adapter)).toBe(1);
+	});
+
+	it('el error de up queda enriquecido con el nombre de la migración', async () => {
+		const { adapter } = makeAdapter(true);
+		const failing: Migration = {
+			name: '2026_11_27_100000_fail',
+			up: async () => {
+				throw new Error('kaboom');
+			},
+		};
+
+		await expect(runMigrations({ adapter, migrations: [failing] }))
+			.rejects.toThrow(/La migración "2026_11_27_100000_fail" falló .*kaboom/);
+	});
+
+	it('el error de down queda enriquecido con el nombre de la migración', async () => {
+		const { adapter } = makeAdapter(true);
+		const a: Migration = {
+			name: '2026_11_27_100000_a',
+			up: async () => {},
+			down: async () => {
+				throw new Error('undo-kaboom');
+			},
+		};
+		await runMigrations({ adapter, migrations: [a] });
+
+		await expect(revertMigrations({ adapter, migrations: [a] }, ['2026_11_27_100000_a']))
+			.rejects.toThrow(/La migración "2026_11_27_100000_a" no se pudo revertir.*undo-kaboom/);
 	});
 });
 

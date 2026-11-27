@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-27
-- **Estado:** ⚠️ Fase 1 completada (formato `up`/`down` + `MigrateUpArgs`/`MigrateDownArgs`, carga desde `migrationDir` cableado en ambos adapters, naming por timestamp); F2 (CLI), F3 (warning de data-loss), F4 (flujo/prod) y F5 (cierre) pendientes.
+- **Estado:** ⚠️ Fases 1–2 completadas (formato `up`/`down` + `MigrateUpArgs`, carga desde `migrationDir`, naming por timestamp; CLI `flexicms` con los 7 comandos y tracking por batch); F3 (warning de data-loss), F4 (flujo/prod) y F5 (cierre) pendientes.
 
 ## Fase 1 — Formato y tracking (R1)
 
@@ -15,11 +15,11 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 2 — CLI de comandos (R2)
 
-- [ ] `flexicms migrate` (pendientes en orden, abort al fallo).
-- [ ] `flexicms migrate:create [nombre]` con `--skip-empty` y `--force-accept-warning`.
-- [ ] `flexicms migrate:status` (tabla aplicadas/pendientes).
-- [ ] `flexicms migrate:down` (último batch), `migrate:refresh`, `migrate:reset` y `migrate:fresh`.
-- [ ] Tests de comandos contra Postgres (live) y Mongo (condicional `MONGO_URI`).
+- [x] `flexicms migrate` (pendientes en orden, abort al fallo) — `packages/cli` (`runMigrateCLI`), tie-in `pnpm --dir templates/basic flexicms` verificado; errores de `up`/`down` enriquecidos con el nombre de la migración (`packages/db/src/migrate.ts`).
+- [x] `flexicms migrate:create [nombre]` con `--skip-empty` y `--force-accept-warning` — plantilla `up`/`down` con naming por timestamp (R1.4); flags parseados, su efecto completo (diff) llega en F3/F4.
+- [x] `flexicms migrate:status` (tabla aplicadas/pendientes) — `buildMigrationStatus` + render; batch por fila.
+- [x] `flexicms migrate:down` (último batch), `migrate:refresh`, `migrate:reset` y `migrate:fresh` — tracking `batch` en `_flexicms_migrations` (legacy = batch 0); `fresh` dropea entidades de la config con gates `dropTable`/versions.
+- [x] Tests de comandos contra Postgres (live) y Mongo (condicional `MONGO_URI`) — `packages/cli/tests/cli.test.ts` (20 unit con adapter fake) y `test/migrations/migrate-cli.int.spec.ts` (PostgreSQL live verde sobre base desechable; Mongo `skipIf` sin `MONGO_URI`); `pnpm test:cli`, `pnpm test:adapter-interface` (51), `pnpm test:migrations`.
 
 ## Fase 3 — Warning de data-loss (R4)
 

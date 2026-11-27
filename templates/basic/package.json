@@ -11,6 +11,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "tsc --noEmit",
+    "flexicms": "tsx node_modules/@flexicms/cli/src/cli.ts",
     "db:migrate-timestamps": "pnpm --filter @flexicms/db run migrate:timestamps",
     "db:migrate-hasmany-arrays": "pnpm --filter @flexicms/db run migrate:hasmany-arrays",
     "db:migrate-point-geojson": "pnpm --filter @flexicms/db run migrate:point-geojson"
@@ -19,6 +20,7 @@
     "@astrojs/node": "^11.1.5",
     "@astrojs/svelte": "^9.0.1",
     "@flexicms/astro": "workspace:*",
+    "@flexicms/cli": "workspace:*",
     "@flexicms/core": "workspace:*",
     "@flexicms/db": "workspace:*",
     "@flexicms/email-nodemailer": "workspace:*",

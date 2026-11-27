@@ -3,7 +3,7 @@
 - **Referencia:** `specs/README.md`; documentación de referencia `docs/database/migrations.mdx` (Payload como inspiración; su contrato se adopta con las desviaciones de esta spec).
 - **Ámbito:** sistema de migraciones de esquema y datos de FlexiCMS: archivo de migración (`up`/`down`), comandos CLI completos, directorio de migraciones, una transacción por migración, flujo push vs migraciones, `prodMigrations`, workflows por entorno y el **warning de pérdida de datos** ante cambios destructivos de esquema (agnóstico del adapter: Postgres y MongoDB).
 - **Última actualización:** 2026-11-27
-- **Estado:** ⚠️ Fase 1 implementada: formato `up`/`down` con `MigrateUpArgs`/`MigrateDownArgs`, carga desde `migrationDir` (cableado en ambos adapters), naming por timestamp y primitivo de reversión (`packages/db/src/migrate.ts`, `packages/db/tests/migrations.test.ts`). Pendientes: CLI (F2), warning de data-loss (F3), flujo/prod (F4), cierre (F5).
+- **Estado:** ⚠️ Fases 1–2 implementadas: formato `up`/`down` con `MigrateUpArgs`/`MigrateDownArgs`, carga desde `migrationDir` (cableado en ambos adapters), naming por timestamp y CLI `flexicms` con los 7 comandos + tracking por batch (`packages/db/src/migrate.ts`, `packages/cli`, `packages/db/tests/migrations.test.ts`, `packages/cli/tests/cli.test.ts`, `test/migrations/migrate-cli.int.spec.ts`). Pendientes: warning de data-loss (F3), flujo/prod (F4), cierre (F5).
 - **Depende de:** interface `DatabaseAdapter` (`packages/db/src/types.ts`, ver `../adapter-interface/`), `packages/db/src/migrate.ts`, `../transactions/` (transacción por migración), `../postgres-adapter/` (push/`ensureSchema`), `../../configuration/localization/` (caso nominal del warning: `localized`).
 
 ## Desviaciones frente a la doc de Payload
@@ -73,7 +73,7 @@ Todos los comandos son accesibles vía el CLI de FlexiCMS (tie-in estilo `pnpm f
 ## Definition of Done
 
 - [x] Migraciones con `up`/`down` y `MigrateUpArgs`/`MigrateDownArgs` (`flexicms`, `req`, `db`/`session`); `migrationDir` cableado en ambos adapters con detección de ubicaciones comunes. — F1: `packages/db/src/migrate.ts` (`pnpm test:adapter-interface`, `packages/db/tests/migrations.test.ts`)
-- [ ] Comandos `migrate`, `migrate:create [nombre]` (`--skip-empty`, `--force-accept-warning`), `migrate:status`, `migrate:down`, `migrate:refresh`, `migrate:reset`, `migrate:fresh` operativos contra Postgres y MongoDB.
+- [x] Comandos `migrate`, `migrate:create [nombre]` (`--skip-empty`, `--force-accept-warning`), `migrate:status`, `migrate:down`, `migrate:refresh`, `migrate:reset`, `migrate:fresh` operativos contra Postgres y MongoDB. — F2: `packages/cli` + `test/migrations/migrate-cli.int.spec.ts` (PostgreSQL live verde sobre base desechable; MongoDB condicional `MONGO_URI`, `skipIf` como el resto de suites live)
 - [ ] Una transacción por migración cuando el adapter las soporta (R3), con aviso en modo degradado.
 - [ ] Warning de data-loss en `migrate:create`, en la aplicación y en `push` (R4): detección de cambios destructivos, conteo de filas, prompt `y/N`, `--accept-data-loss` en CI, abort sin flag; conversión `localized` cubierta por tests.
 - [ ] `prodMigrations` ejecutando solo en producción al inicializar.

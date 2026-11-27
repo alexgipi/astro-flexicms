@@ -1,0 +1,432 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+	MIGRATION_TEMPLATE,
+	buildMigrationStatus,
+	loadFlexicmsConfigFile,
+	runMigrateCLI,
+} from '../src/index';
+import { listAppliedEntries } from '@flexicms/db/migrate';
+import type { DatabaseAdapter } from '@flexicms/db';
+import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+
+/**
+ * spec `specs/database/migrations/` Fase 2 — superficie de comandos del CLI
+ * (`pnpm flexicms <comando>`). Los comandos corren contra un adapter fake con
+ * archivos de migración reales en un directorio temporal; los tests live
+ * (PostgreSQL/Mongo) viven en `test/migrations/migrate-cli.int.spec.ts`.
+ */
+
+interface FakeAdapter {
+	adapter: DatabaseAdapter;
+	calls: string[];
+	rows: Map<string, Record<string, unknown>[]>;
+}
+
+function makeAdapter(withDropTable = true, withTransaction = true): FakeAdapter {
+	const tables = new Set<string>();
+	const rows = new Map<string, Record<string, unknown>[]>();
+	const calls: string[] = [];
+	let autoId = 0;
+	const adapter: DatabaseAdapter = {
+		async tableExists(name) {
+			return tables.has(name);
+		},
+		async createTable(name) {
+			tables.add(name);
+			if (!rows.has(name)) rows.set(name, []);
+		},
+		async ensureColumns() {},
+		async ensureIndexes() {},
+		async list(name) {
+			return [...(rows.get(name) ?? [])];
+		},
+		async get() {
+			return null;
+		},
+		async count() {
+			return 0;
+		},
+		async create(name, data) {
+			calls.push(`create:${name}`);
+			const entry = { ...data, id: String(++autoId) };
+			rows.get(name)?.push(entry);
+			return entry;
+		},
+		async update() {
+			return null;
+		},
+		async delete(name, id) {
+			calls.push(`delete:${name}`);
+			const list = rows.get(name);
+			if (!list) return null;
+			const index = list.findIndex((r) => String(r.id) === String(id));
+			if (index === -1) return null;
+			const [removed] = list.splice(index, 1);
+			return removed;
+		},
+		async dropTable(name) {
+			calls.push(`drop:${name}`);
+			tables.delete(name);
+			rows.delete(name);
+		},
+		getVersionsTableName(slug, scope) {
+			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
+		},
+		async ensureVersionStore() {},
+		...(withTransaction
+			? {
+				async transaction<T>(fn: (tx: DatabaseAdapter) => Promise<T>): Promise<T> {
+					calls.push('transaction');
+					return fn(adapter);
+				},
+			}
+			: {}),
+		...(withDropTable ? {} : { dropTable: undefined }),
+	};
+	return { adapter, calls, rows };
+}
+
+function makeConfig(adapter: DatabaseAdapter, extra: { versions?: boolean; sessions?: boolean } = {}): FlexiCmsConfig {
+	return {
+		collections: [{
+			slug: 'posts',
+			fields: [{ name: 'title', type: 'text' }],
+			...(extra.versions ? { versions: true } : {}),
+			...(extra.sessions ? { auth: { useSessions: true } } : {}),
+		}],
+		globals: [],
+		db: adapter,
+	} as unknown as FlexiCmsConfig;
+}
+
+function makeIO() {
+	const lines: string[] = [];
+	const errors: string[] = [];
+	return {
+		io: {
+			print: (message: string) => void lines.push(message),
+			error: (message: string) => void errors.push(message),
+		},
+		lines,
+		errors,
+	};
+}
+
+const MIGRATION_FILE = (name: string, body: string[]) => body.join('\n');
+
+const BASIC_UP_DOWN = [
+	'export async function up() {}',
+	'export async function down() {}',
+	'',
+];
+
+let tmpRoot: string;
+
+beforeEach(async () => {
+	tmpRoot = await mkdtemp(path.join(tmpdir(), 'flexicms-cli-'));
+});
+
+afterEach(async () => {
+	await rm(tmpRoot, { recursive: true, force: true });
+});
+
+describe('migrations F2 — flexicms migrate (R2.1)', () => {
+	it('aplica las pendientes del directorio en orden y las trackea por batch', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100000_a.mjs'), MIGRATION_FILE('a', BASIC_UP_DOWN));
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100001_b.mjs'), MIGRATION_FILE('b', BASIC_UP_DOWN));
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual(['Applied: 2026_11_27_100000_a', 'Applied: 2026_11_27_100001_b']);
+		const entries = await listAppliedEntries(adapter);
+		expect(entries.map((e) => e.batch)).toEqual([1, 1]);
+	});
+
+	it('segunda pasada sin pendientes: "No pending migrations."', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100000_a.mjs'), MIGRATION_FILE('a', BASIC_UP_DOWN));
+		const config = makeConfig(adapter);
+		const { io, lines } = makeIO();
+		await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io });
+		lines.length = 0;
+
+		const code = await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual(['No pending migrations.']);
+	});
+
+	it('el fallo de una migración aborta con exit 1 y nombra la migración', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(
+			path.join(adapter.migrationDir, '2026_11_27_100000_boom.mjs'),
+			['export async function up() { throw new Error("kaboom"); }', 'export async function down() {}', ''].join('\n'),
+		);
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(1);
+		expect(errors[0]).toContain('2026_11_27_100000_boom');
+		expect(errors[0]).toContain('kaboom');
+	});
+});
+
+describe('migrations F2 — flexicms migrate:create (R2.2)', () => {
+	it('crea la plantilla en src/migrations (default R1.3) con timestamp + slug', async () => {
+		const { adapter } = makeAdapter();
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'Add Title Field!'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(lines[0]).toMatch(/^Migration created: src[\\/]migrations[\\/]\d{4}_\d{2}_\d{2}_\d{6}_add_title_field\.ts$/);
+		const dir = path.join(tmpRoot, 'src', 'migrations');
+		const files = await import('node:fs/promises').then((fs) => fs.readdir(dir));
+		expect(files).toEqual([expect.stringMatching(/^\d{4}_\d{2}_\d{2}_\d{6}_add_title_field\.ts$/)]);
+		const content = await import('node:fs/promises').then((fs) => fs.readFile(path.join(dir, files[0]), 'utf8'));
+		expect(content).toBe(MIGRATION_TEMPLATE);
+		expect(content).toContain('MigrateUpArgs');
+		expect(content).toContain('MigrateDownArgs');
+	});
+
+	it('reutiliza un directorio de ubicación común si ya existe (migrations/)', async () => {
+		const { adapter } = makeAdapter();
+		const dir = path.join(tmpRoot, 'migrations');
+		await mkdir(dir, { recursive: true });
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(lines[0]).toMatch(/^Migration created: migrations[\\/]\d{4}_\d{2}_\d{2}_\d{6}\.ts$/);
+	});
+
+	it('acepta --skip-empty y --force-accept-warning (efecto completo con el diff de F3/F4)', async () => {
+		const { adapter } = makeAdapter();
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(
+			['migrate:create', 'x', '--skip-empty', '--force-accept-warning'],
+			{ cwd: tmpRoot, config: makeConfig(adapter), io },
+		);
+
+		expect(code).toBe(0);
+		expect(errors).toEqual([]);
+	});
+
+	it('un flag desconocido es exit 1 con error explícito', async () => {
+		const { adapter } = makeAdapter();
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'x', '--nope'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(1);
+		expect(errors[0]).toContain('Flag desconocido');
+	});
+});
+
+describe('migrations F2 — flexicms migrate:status (R2.3)', () => {
+	it('muestra aplicadas con batch y pendientes', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100000_a.mjs'), MIGRATION_FILE('a', BASIC_UP_DOWN));
+		const config = makeConfig(adapter);
+		const { io, lines } = makeIO();
+		await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100001_b.mjs'), MIGRATION_FILE('b', BASIC_UP_DOWN));
+		lines.length = 0;
+
+		const code = await runMigrateCLI(['migrate:status'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual([
+			'Migraciones (migrations)',
+			'Aplicadas:',
+			'  2026_11_27_100000_a  (batch 1)',
+			'Pendientes:',
+			'  2026_11_27_100001_b',
+		]);
+	});
+
+	it('buildMigrationStatus expone el estado sin renderizar', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100000_a.mjs'), MIGRATION_FILE('a', BASIC_UP_DOWN));
+		await runMigrateCLI(['migrate'], { cwd: tmpRoot, config: makeConfig(adapter), io: makeIO().io });
+
+		const status = await buildMigrationStatus({ cwd: tmpRoot, config: makeConfig(adapter) });
+
+		expect(status.dir).toBe(path.join(tmpRoot, 'migrations'));
+		expect(status.applied.map((e) => e.name)).toEqual(['2026_11_27_100000_a']);
+		expect(status.pending).toEqual([]);
+	});
+});
+
+describe('migrations F2 — flexicms migrate:down / reset / refresh (R2.4–R2.6)', () => {
+	async function seedTwoBatches(adapter: DatabaseAdapter, config: FlexiCmsConfig) {
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100000_a.mjs'), MIGRATION_FILE('a', BASIC_UP_DOWN));
+		await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io: makeIO().io });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100001_b.mjs'), MIGRATION_FILE('b', BASIC_UP_DOWN));
+		await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io: makeIO().io });
+	}
+
+	it('migrate:down revierte solo el último batch', async () => {
+		const { adapter } = makeAdapter();
+		const config = makeConfig(adapter);
+		await seedTwoBatches(adapter, config);
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:down'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual(['Reverted: 2026_11_27_100001_b']);
+		const entries = await listAppliedEntries(adapter);
+		expect(entries.map((e) => e.name)).toEqual(['2026_11_27_100000_a']);
+	});
+
+	it('migrate:down sin nada aplicado lo comunica y devuelve 0', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:down'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual(['No migrations to revert.']);
+	});
+
+	it('migrate:reset revierte todas en orden inverso', async () => {
+		const { adapter } = makeAdapter();
+		const config = makeConfig(adapter);
+		await seedTwoBatches(adapter, config);
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:reset'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual(['Reverted: 2026_11_27_100001_b', 'Reverted: 2026_11_27_100000_a']);
+		expect(await listAppliedEntries(adapter)).toEqual([]);
+	});
+
+	it('migrate:refresh revierte todas y las vuelve a aplicar', async () => {
+		const { adapter } = makeAdapter();
+		const config = makeConfig(adapter);
+		await seedTwoBatches(adapter, config);
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:refresh'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual([
+			'Reverted: 2026_11_27_100001_b',
+			'Reverted: 2026_11_27_100000_a',
+			'Applied: 2026_11_27_100000_a',
+			'Applied: 2026_11_27_100001_b',
+		]);
+		const entries = await listAppliedEntries(adapter);
+		expect(entries.map((e) => e.name)).toEqual(['2026_11_27_100000_a', '2026_11_27_100001_b']);
+	});
+});
+
+describe('migrations F2 — flexicms migrate:fresh (R2.7)', () => {
+	it('dropea las entidades de la config (versions, sesiones, tracking) y re-aplica', async () => {
+		const { adapter } = makeAdapter();
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_11_27_100000_a.mjs'), MIGRATION_FILE('a', BASIC_UP_DOWN));
+		const config = makeConfig(adapter, { versions: true, sessions: true });
+		await runMigrateCLI(['migrate'], { cwd: tmpRoot, config, io: makeIO().io });
+		// Entidades pre-existentes de la config (como las crearía ensureSchema).
+		await adapter.createTable('posts', []);
+		await adapter.createTable('_posts_versions', []);
+		await adapter.createTable('flexicms_sessions', []);
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:fresh'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual([
+			'Dropped: _posts_versions',
+			'Dropped: posts',
+			'Dropped: flexicms_sessions',
+			'Dropped: _flexicms_migrations',
+			'Applied: 2026_11_27_100000_a',
+		]);
+	});
+
+	it('sin dropTable es error explícito y exit 1 (adapter-interface R1.2)', async () => {
+		const { adapter } = makeAdapter(false);
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:fresh'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(1);
+		expect(errors[0]).toContain('dropTable');
+	});
+});
+
+describe('migrations F2 — despacho y carga de config', () => {
+	it('comando desconocido: exit 1 con usage', async () => {
+		const { adapter } = makeAdapter();
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:nope'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(1);
+		expect(errors[0]).toContain('Comando desconocido');
+		expect(errors[1]).toContain('Uso: flexicms');
+	});
+
+	it('sin comando: usage y exit 1; --help: usage y exit 0', async () => {
+		const { adapter } = makeAdapter();
+		const noArgs = makeIO();
+		expect(await runMigrateCLI([], { cwd: tmpRoot, config: makeConfig(adapter), io: noArgs.io })).toBe(1);
+		expect(noArgs.lines[0]).toContain('Uso: flexicms');
+
+		const help = makeIO();
+		expect(await runMigrateCLI(['--help'], { cwd: tmpRoot, config: makeConfig(adapter), io: help.io })).toBe(0);
+	});
+
+	it('loadFlexicmsConfigFile carga flexicms.config.ts del cwd', async () => {
+		await writeFile(
+			path.join(tmpRoot, 'flexicms.config.ts'),
+			['export default {', '  collections: [],', '  globals: [],', '  db: {},', '};', ''].join('\n'),
+		);
+
+		const config = await loadFlexicmsConfigFile(tmpRoot);
+
+		expect(config.db).toBeDefined();
+		expect(config.collections).toEqual([]);
+	});
+
+	it('loadFlexicmsConfigFile sin config es error explícito', async () => {
+		await expect(loadFlexicmsConfigFile(tmpRoot)).rejects.toThrow(/No se encontró flexicms\.config/);
+	});
+
+	it('sin config en cwd, un comando falla con error claro (exit 1)', async () => {
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate'], { cwd: tmpRoot, io });
+
+		expect(code).toBe(1);
+		expect(errors[0]).toMatch(/No se encontró flexicms\.config/);
+	});
+});

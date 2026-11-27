@@ -39,10 +39,15 @@ export type { MongoAdapterOptions } from './mongo';
 export {
 	runMigrations,
 	revertMigrations,
+	collectMigrations,
 	loadMigrations,
 	resolveMigrationDir,
 	generateMigrationName,
 	migrationTimestamp,
+	listApplied,
+	listAppliedEntries,
+	lastAppliedBatch,
+	appliedInBatch,
 	COMMON_MIGRATION_DIRS,
 } from './migrate';
-export type { Migration, MigrationOptions, MigrateUpArgs, MigrateDownArgs } from './migrate';
+export type { Migration, MigrationOptions, MigrateUpArgs, MigrateDownArgs, AppliedMigration } from './migrate';
