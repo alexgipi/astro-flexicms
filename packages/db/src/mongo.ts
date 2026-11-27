@@ -187,6 +187,12 @@ export interface MongoAdapterOptions {
 	uri?: string;
 	dbName?: string;
 	client?: MongoClient;
+	/**
+	 * Directorio de migraciones (spec `specs/database/migrations/` R1.3).
+	 * Default: búsqueda en ubicaciones comunes (`./src/migrations`,
+	 * `./migrations`, `./dist/migrations`).
+	 */
+	migrationDir?: string;
 }
 
 export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
@@ -225,6 +231,9 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 
 	return {
 		nativeGeo: true,
+		// migrations R1.3: la opción viaja en el adapter para que los runners
+		// la lean (patrón de atributo del contrato, igual que `nativeGeo`).
+		migrationDir: options.migrationDir,
 		getVersionsTableName(slug, scope) {
 			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
 		},

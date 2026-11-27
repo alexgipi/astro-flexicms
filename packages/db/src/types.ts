@@ -145,8 +145,8 @@ export type OptionalAdapterMethod =
 	| 'getVersionsTableName'
 	| 'geoCandidates';
 
-/** Miembros opcionales completos de la interface: métodos (R1.2) + flag (R1.3). */
-export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo';
+/** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
+export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir';
 
 /**
  * Contrato público de los adapters de base de datos de FlexiCMS
@@ -253,6 +253,15 @@ export interface DatabaseAdapter {
 	 * memoria del core (R2.3).
 	 */
 	nativeGeo?: boolean;
+	/**
+	 * **Atributo de configuración (patrón R1.3).** Directorio de migraciones
+	 * del adapter, propagado desde la opción `migrationDir` de su factoría
+	 * (spec `specs/database/migrations/` R1.3). Los runners de migración lo
+	 * leen como fallback cuando `MigrationOptions.migrationDir` no lo trae;
+	 * los adapters custom pueden omitirlo (se buscan las ubicaciones comunes
+	 * `./src/migrations`, `./migrations`, `./dist/migrations`).
+	 */
+	migrationDir?: string;
 	/**
 	 * **Opcional (R1.2).** Candidatos (id + punto) dentro de un bbox —
 	 * prefilter SQL para la reescritura geo del core (postgres). Sin él el

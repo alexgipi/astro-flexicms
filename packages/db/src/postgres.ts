@@ -13,6 +13,12 @@ export interface PostgresAdapterOptions {
 	/** Suffix used for separate Versions tables (default `_versions`). */
 	versionsSuffix?: string;
 	transactionOptions?: { isolationLevel?: 'read uncommitted' | 'read committed' | 'repeatable read' | 'serializable' } | false;
+	/**
+	 * Directorio de migraciones (spec `specs/database/migrations/` R1.3;
+	 * pendiente G1 de postgres-adapter). Default: búsqueda en ubicaciones
+	 * comunes (`./src/migrations`, `./migrations`, `./dist/migrations`).
+	 */
+	migrationDir?: string;
 }
 
 export const postgresColumnType = (field: CollectionField): string => {
@@ -518,6 +524,9 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 	const drizzleDb = drizzle(new Pool(options.pool));
 	const jsonbColumns = new Map<string, Set<string>>();
 	const adapter = createAdapter(drizzleDb, idType, pushEnabled, versionsSuffix, jsonbColumns);
+	// migrations R1.3: la opción viaja en el adapter para que los runners la
+	// lean (patrón de atributo del contrato, igual que `nativeGeo`).
+	adapter.migrationDir = options.migrationDir;
 
 	if (!transactionsEnabled) return adapter;
 

@@ -35,5 +35,14 @@ export type { AdapterCapabilities } from './capabilities';
 export { postgresAdapter } from './postgres';
 export type { PostgresAdapterOptions } from './postgres';
 export { mongoAdapter } from './mongo';
-export { runMigrations } from './migrate';
-export type { Migration, MigrationOptions } from './migrate';
+export type { MongoAdapterOptions } from './mongo';
+export {
+	runMigrations,
+	revertMigrations,
+	loadMigrations,
+	resolveMigrationDir,
+	generateMigrationName,
+	migrationTimestamp,
+	COMMON_MIGRATION_DIRS,
+} from './migrate';
+export type { Migration, MigrationOptions, MigrateUpArgs, MigrateDownArgs } from './migrate';

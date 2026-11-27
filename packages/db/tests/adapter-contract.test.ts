@@ -58,9 +58,11 @@ const _ensureVersionStore: Equal<NonNullable<DatabaseAdapter['ensureVersionStore
 const _getVersionsTableName: Equal<NonNullable<DatabaseAdapter['getVersionsTableName']>, (slug: string, scope: 'collection' | 'global') => string> = true;
 const _geoCandidates: Equal<NonNullable<DatabaseAdapter['geoCandidates']>, (name: string, field: string, bounds: GeoBounds) => Promise<GeoCandidate[]>> = true;
 
-// ————— R1.3: flags de capacidad declarados —————
+// ————— R1.3: flags/atributos de capacidad declarados —————
 
 const _nativeGeo: Equal<DatabaseAdapter['nativeGeo'], boolean | undefined> = true;
+// migrations R1.3: atributo de configuración del adapter (patrón R1.3).
+const _migrationDir: Equal<DatabaseAdapter['migrationDir'], string | undefined> = true;
 
 // ————— Asignabilidad: conforme = exactamente los 10 obligatorios —————
 
