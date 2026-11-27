@@ -17,7 +17,7 @@ const pages: Collection = {
     }
   },
   fields: [
-    { name: "title", type: "text", label: "Title", required: true },
+    { name: "title", type: "text", label: "Title", required: true, localized: true },
     {
       type: "ui",
       label: "Ayuda",

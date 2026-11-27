@@ -29,6 +29,11 @@ function resolveConfigPath(): string | null {
 }
 
 export default function flexicmsIntegration(options?: { config?: any }): AstroIntegration {
+  // True cuando el dev server se está apagando ('astro:server:done'). Evita
+  // que un último reload del watcher dispare el push de esquema contra el
+  // module runner de Vite ya cerrado ("Vite module runner has been closed").
+  let serverClosing = false;
+
   return {
     name: '@flexicms/astro',
     hooks: {
@@ -80,15 +85,24 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
           // la config/collections, el push de esquema corre en el momento con
           // warning de data-loss + confirmación sobre la TTY del dev server.
           // Sin TTY (CI/preview) `confirmDataLoss` retiene y avisa por log.
-          if (process.env.NODE_ENV !== 'production' && process.env.FLEXICMS_DB_PUSH !== '0') {
+          if (process.env.NODE_ENV !== 'production' && process.env.FLEXICMS_DB_PUSH !== '0' && !serverClosing) {
             try {
               await ensureSchema(fresh as FlexiCmsConfig);
             } catch (error) {
               const detail = error instanceof Error ? error.message : String(error);
-              server.config?.logger?.error(`[flexicms] Error al aplicar el push de esquema: ${detail}`);
+              // Durante el teardown el module runner de Vite se cierra y un
+              // reload tardío puede fallar aquí; no es un error operable.
+              if (/module runner has been closed/i.test(detail) || serverClosing) {
+                server.config?.logger?.info(`[flexicms] Push de esquema omitido (server cerrándose): ${detail}`);
+              } else {
+                server.config?.logger?.error(`[flexicms] Error al aplicar el push de esquema: ${detail}`);
+              }
             }
           }
         });
+      },
+      'astro:server:done': () => {
+        serverClosing = true;
       },
     },
   };

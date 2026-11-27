@@ -36,20 +36,13 @@ export { postgresAdapter } from './postgres';
 export type { PostgresAdapterOptions } from './postgres';
 export { mongoAdapter } from './mongo';
 export type { MongoAdapterOptions } from './mongo';
-export {
-	runMigrations,
-	revertMigrations,
-	collectMigrations,
-	loadMigrations,
-	resolveMigrationDir,
-	generateMigrationName,
-	migrationTimestamp,
-	listApplied,
-	listAppliedEntries,
-	lastAppliedBatch,
-	appliedInBatch,
-	COMMON_MIGRATION_DIRS,
-} from './migrate';
+// Nota: NO re-exportar valores de './migrate' desde el barrel. migrate.ts usa
+// `import()` dinámico con URLs resueltas en runtime para cargar migraciones, y
+// al entrar al grafo SSR de Vite (vía este barrel) dispara un warning de
+// análisis en el dev server, aunque la app nunca ejecuta migraciones. El CLI
+// importa por el subpath '@flexicms/db/migrate', que no pasa por Vite. Los
+// re-exports de tipo sí se mantienen: `export type` se borra en compilación y
+// no arrastra el módulo al grafo.
 export type { Migration, MigrationOptions, MigrateUpArgs, MigrateDownArgs, AppliedMigration, DataLossControl } from './migrate';
 export {
 	classifySchemaChanges,
