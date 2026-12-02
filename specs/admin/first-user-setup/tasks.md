@@ -15,12 +15,14 @@
 - [ ] Definir una consulta eficiente y consistente con los adapters soportados.
 - [ ] Mantener intacto el comportamiento si no hay colección de auth para el Admin.
 
-## Fase 2 — Rutas y formulario de setup
+## Fase 2 — Rutas y formulario de alta
 
-- [ ] Añadir `/admin/create-first-user` reutilizando o reproduciendo el formulario de login (`AuthLayout`, mismos estilos/estructura) con estados de carga, validación y error.
-- [ ] Adaptar el middleware: redirigir al setup solo si la colección admin está vacía; conservar login/guard en el resto de los casos.
-- [ ] Impedir que una visita directa al setup muestre el formulario cuando ya existe un usuario.
-- [ ] Cubrir campos requeridos, auth.verify y el flujo de login tras la creación.
+- [ ] Redirección desde `/admin/login`: si la colección admin está vacía, `302` a `/admin/create-first-user` (conservando `?redirect=` válido); sin cambios en el middleware ni en el resto de rutas.
+- [ ] Añadir `/admin/create-first-user` con aspecto forgot-password: `AuthLayout` **sin logo**, cabecera (título + descripción) y form, con estados de carga, validación y error.
+- [ ] Claves i18n nuevas en `@flexicms/translations` (`auth.createFirstUserTitle` = `Welcome`, `auth.createFirstUserDescription` = `To begin, create your first user.`) con valores en `en`/`es`/`ca`/`fr`.
+- [ ] Form dinámico desde los campos de la colección de usuario con los mismos componentes del form de documento; excluir campos `join` e internos (`hidden`/`writeProtected`); Email/Password/Confirm Password requeridos por defecto (validación de coincidencia con `auth.passwordMismatch`); el resto requerido solo con `required: true`.
+- [ ] Impedir que una visita directa al alta muestre el formulario cuando ya existe un usuario.
+- [ ] Cubrir auth.verify y el flujo de login tras la creación.
 
 ## Fase 3 — Creación segura del primer usuario
 

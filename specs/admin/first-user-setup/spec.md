@@ -23,15 +23,17 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
 
 ### R2 — Enrutamiento del Admin vacío
 
-- **R2.1** Si la colección de autenticación del Admin está vacía, `GET /admin` redirige con `302` a `/admin/create-first-user`.
-- **R2.2** Mientras la colección siga vacía, las rutas del Admin distintas de `/admin/create-first-user` conducen al setup, incluida `/admin/login`, para no ofrecer un login sin cuentas.
-- **R2.3** `/admin/create-first-user` es accesible solo mientras la colección está vacía. Si ya existe un usuario, la ruta no muestra el formulario: redirige a `/admin` si la sesión tiene acceso al Admin, o a `/admin/login` en caso contrario.
-- **R2.4** Si existe al menos un usuario, se conserva el flujo normal de la guarda documentado en `../auth/`.
+- **R2.1** La comprobación del estado vacío vive en la página de login: si la colección de autenticación del Admin está vacía, `GET /admin/login` redirige con `302` a `/admin/create-first-user` (conservando un eventual `?redirect=` válido). El resto de rutas del Admin **no** realiza la comprobación: la guarda existente de `../auth/` sigue llevando a login, que es quien decide si redirigir al alta. Así cualquier acceso protegido ya cubierto converge en login sin tocar el middleware por ruta.
+- **R2.2** `/admin/create-first-user` es accesible solo mientras la colección está vacía. Si ya existe un usuario, la ruta no muestra el formulario: redirige a `/admin` si la sesión tiene acceso al Admin, o a `/admin/login` en caso contrario.
+- **R2.3** Si existe al menos un usuario, `/admin/login` muestra el formulario de login normal (sin redirección al alta) y se conserva el flujo de la guarda documentado en `../auth/`.
 
 ### R3 — Formulario y creación inicial
 
-- **R3.1** `/admin/create-first-user` presenta un formulario de alta que **reutiliza o reproduce el aspecto del formulario de login del Admin** (mismo `AuthLayout`, estilos y estructura visual), recogiendo las credenciales y los campos adicionales necesarios para crear un documento válido en la colección de autenticación configurada.
-- **R3.2** El formulario recoge las credenciales y los campos adicionales necesarios para crear un documento válido en la colección de autenticación configurada; no muestra campos internos o gestionados por FlexiCMS.
+- **R3.1** `/admin/create-first-user` se ve como el formulario de forgot-password: `AuthLayout` **sin logo**, solo la cabecera (título + descripción) y el form. Cabecera: título `Welcome`, descripción `To begin, create your first user.` — incluidas en i18n con claves nuevas en `@flexicms/translations` (p. ej. `auth.createFirstUserTitle` / `auth.createFirstUserDescription`) y valores en los cuatro idiomas (`en`/`es`/`ca`/`fr`).
+- **R3.2** El formulario es **dinámico según los campos de la colección de usuario** y renderiza cada campo igual que el formulario de documento de esa colección (mismos componentes de render: text, number, select, group, array, etc.). Reglas:
+  - Los campos **`join` no aparecen** en este form.
+  - Los campos internos o gestionados por FlexiCMS (`hidden`/`writeProtected`) no se muestran.
+  - **Email, Password y Confirm Password se incluyen siempre y son requeridos por defecto** (Confirm Password es un campo solo-form con validación de coincidencia, error `auth.passwordMismatch` existente). El resto de campos es requerido solo si declara `required: true`.
 - **R3.3** La creación se realiza en servidor mediante el pipeline de FlexiCMS para usuarios con auth. Debe ejecutar validación y hooks, derivar los campos de auth gestionados y hashear la contraseña; no se permite persistir directamente en el adapter.
 - **R3.4** Los errores de validación se muestran junto al formulario sin revelar secretos ni detalles internos de la base de datos.
 - **R3.5** Con `auth.verify` activo, el resultado informa que debe completarse la verificación y no inicia una sesión antes de verificar la cuenta. Sin verificación, al completar la creación se dirige al login normal.
@@ -49,14 +51,15 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
 - **R5.1** Tests cubren colección vacía y no vacía, tanto con `admin.user` explícito como con el fallback a la primera colección con `auth`.
 - **R5.2** Tests comprueban que usuarios/documentos de otras colecciones no alteran la decisión y que no disponer de colección admin no habilita el setup.
 - **R5.3** Tests cubren creación válida, validación, hooks, hash/ocultamiento de contraseña, modo `auth.verify`, errores y la guarda de Access Control.
-- **R5.4** Tests concurrentes prueban el invariante de un solo usuario inicial; tests HTTP prueban redirects, acceso directo a `/admin/create-first-user` después del bootstrap y ausencia de regresiones en `/api/*`.
+- **R5.4** Tests concurrentes prueban el invariante de un solo usuario inicial; tests HTTP prueban el redirect de `/admin/login` al alta con colección vacía, el login normal con usuarios, acceso directo a `/admin/create-first-user` después del bootstrap y ausencia de regresiones en `/api/*`.
 - **R5.5** Typecheck y build de Astro completan sin errores.
+- **R5.6** Tests cubren las claves i18n nuevas en los cuatro idiomas (`en`/`es`/`ca`/`fr`) y la generación dinámica del form: exclusión de campos `join` e internos, Email/Password/Confirm Password requeridos por defecto y `required: true` para el resto.
 
 ## Criterios de aceptación (Definition of Done)
 
 - [ ] R1: el estado vacío se consulta en la colección de auth del Admin y no se filtra información de usuarios.
-- [ ] R2: `/admin` conduce al setup solo durante el estado vacío; con usuarios se mantiene la autenticación normal.
-- [ ] R3: el formulario crea el usuario inicial a través del pipeline de auth y respeta verificación y Access Control.
+- [ ] R2: `/admin/login` redirige al alta solo durante el estado vacío; `/admin/create-first-user` se cierra tras el bootstrap; con usuarios se mantiene la autenticación normal.
+- [ ] R3: el formulario dinámico (aspecto forgot-password, sin logo, campos de la colección sin `join` ni internos, i18n `Welcome`/`To begin, create your first user.`) crea el usuario inicial a través del pipeline de auth y respeta verificación y Access Control.
 - [ ] R4: el alta no queda abierta después del bootstrap y resiste intentos concurrentes.
 - [ ] R5: pruebas de integración, typecheck y build cubren los flujos y regresiones descritos.
 

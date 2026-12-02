@@ -24,10 +24,11 @@
 
 1. Reutilizar `getAdminUserCollection()` como única fuente de la colección que se inspecciona.
 2. Definir una comprobación server-side del estado vacío, independiente del access de lectura expuesto al visitante.
-3. Integrar `/admin/create-first-user` con la rama de `/admin` del middleware para priorizar bootstrap sobre login solo mientras no haya usuarios.
+3. Integrar la redirección en la página de `/admin/login` (no en el middleware): el login comprueba el estado vacío y redirige a `/admin/create-first-user`; la guarda existente sigue llevando todo acceso protegido a login, así que ninguna otra ruta necesita la comprobación.
 4. Crear el primer usuario mediante una operación acotada que reutilice el pipeline de auth/Local API sin habilitar registro público general.
-5. Elegir una estrategia atómica compatible con los adapters y despliegues soportados para impedir altas concurrentes; no depender de locks en memoria del proceso.
-6. Añadir pruebas unitarias/integración/HTTP de rutas, seguridad, verificación, permisos y concurrencia; confirmar build y typecheck.
+5. Formulario dinámico: renderizar los campos de la colección con los mismos componentes del form de documento, filtrando `join` e internos, con Email/Password/Confirm Password requeridos por defecto; claves i18n nuevas en `@flexicms/translations` (título `Welcome`, descripción `To begin, create your first user.`).
+6. Elegir una estrategia atómica compatible con los adapters y despliegues soportados para impedir altas concurrentes; no depender de locks en memoria del proceso.
+7. Añadir pruebas unitarias/integración/HTTP de rutas, seguridad, verificación, permisos, i18n y concurrencia; confirmar build y typecheck.
 
 ## Riesgos y decisiones
 
