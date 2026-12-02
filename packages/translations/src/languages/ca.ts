@@ -68,6 +68,7 @@ const ca = {
 		createFirstUserTitle: 'Benvingut',
 		createFirstUserDescription: 'Per començar, crea el teu primer usuari.',
 		createFirstUserFailed: 'No s’ha pogut crear el primer usuari. Torna-ho a provar.',
+		createFirstUserPageTitle: 'Crear el primer usuari',
 	},
 	admin: {
 		breadcrumb: 'Fil d’Ariadna',

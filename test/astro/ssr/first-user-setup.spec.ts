@@ -59,7 +59,7 @@ describe('first-user-setup: rutas del Admin (R2)', () => {
 	it('el alta usa AuthLayout sin logo y con el titleKey nuevo', () => {
 		const page = read('pages/admin/create-first-user.astro');
 		assert.ok(page.includes('AuthLayout'), 'Debe usar AuthLayout');
-		assert.ok(page.includes('titleKey="auth.createFirstUserTitle"'), 'El title usa la clave i18n nueva');
+		assert.ok(page.includes('titleKey="auth.createFirstUserPageTitle"'), 'El title usa la clave i18n nueva');
 		assert.ok(!page.includes('GraphicsLogo') && !page.includes('graphicsLogo'), 'Sin logo (aspecto forgot-password)');
 	});
 });

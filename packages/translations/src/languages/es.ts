@@ -79,6 +79,7 @@ const es = {
 		createFirstUserTitle: 'Bienvenido',
 		createFirstUserDescription: 'Para comenzar, crea tu primer usuario.',
 		createFirstUserFailed: 'No se pudo crear el primer usuario. Inténtalo de nuevo.',
+		createFirstUserPageTitle: 'Crear el primer usuario',
 	},
 	admin: {
 		breadcrumb: 'Ruta de navegación',

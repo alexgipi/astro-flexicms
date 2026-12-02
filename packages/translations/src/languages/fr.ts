@@ -68,6 +68,7 @@ const fr = {
 		createFirstUserTitle: 'Bienvenue',
 		createFirstUserDescription: 'Pour commencer, créez votre premier utilisateur.',
 		createFirstUserFailed: 'Impossible de créer le premier utilisateur. Veuillez réessayer.',
+		createFirstUserPageTitle: 'Créer le premier utilisateur',
 	},
 	admin: {
 		breadcrumb: 'Fil d’Ariane',

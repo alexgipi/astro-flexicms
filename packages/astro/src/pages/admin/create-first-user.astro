@@ -59,11 +59,11 @@ function prepareFirstUserFields(list: readonly FormFieldMeta[]): FormFieldMeta[]
 	// R3.2: Email, Password y Confirm Password van siempre arriba del todo,
 	// aunque la colección los declare en otra posición o los inyecte auth;
 	// el resto de campos conserva el orden declarado.
-	const filtered = list.filter((f) => f.type !== "join");
+	const filtered = list.filter((f) => f.type !== 'join');
 	const mapped = filtered.map((f) => ({
 		...f,
 		required:
-			f.required === true || f.name === "email" || f.kind === "password"
+			f.required === true || f.name === 'email' || f.kind === 'password'
 				? true
 				: f.required,
 		allowedCreate: true,
@@ -97,7 +97,7 @@ if (rawColl) {
 }
 ---
 
-<AuthLayout titleKey="auth.createFirstUserTitle">
+<AuthLayout titleKey="auth.createFirstUserPageTitle">
 	{meta ? (
 		<FirstUserForm
 			client:load
