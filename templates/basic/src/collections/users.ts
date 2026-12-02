@@ -134,7 +134,6 @@ const users: Collection = {
   //   avatar: true
   // },
   fields: [
-    { name: "name", type: "text", label: "Name", required: true },
     {
       name: "email",
       type: "email",
@@ -145,6 +144,53 @@ const users: Collection = {
       // El cambio de email del storefront pasa por su flujo de verificación,
       // no por el PATCH genérico del documento.
       access: { update: () => false },
+    },
+    {
+      name: 'name',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'surname',
+      type: "text"
+    },
+    {
+      type: 'group',
+      name: 'address',
+      fields: [
+        {
+          name: 'city',
+          type: "text"
+        },
+        {
+          name: 'postal_code',
+          type: 'number'
+        }
+      ]
+    },
+    {
+      name: "payment_methods",
+      type: "array",
+      label: {
+        es: "Metodos de pago",
+        en: "Payment methods"
+      },
+      labels: {
+        singular: {
+          es: "Metodo de pago",
+          en: "Payment method"
+        },
+        plural: {
+          es: "Metodos de pago",
+          en: "Payment methods"
+        }
+      },
+      fields: [
+        {
+          name: "provider",
+          type: "text",
+        }
+      ]
     },
     {
       name: "role",
@@ -188,7 +234,6 @@ const users: Collection = {
       writeProtected: true,
       access: { create: () => false, update: () => false },
     },
-    { name: "phone", type: "text", label: "Teléfono" },
     {
       name: "addresses",
       type: "array",
@@ -208,12 +253,6 @@ const users: Collection = {
       type: "checkbox",
       label: "Acepta recibir comunicaciones de marketing por email",
       defaultValue: false,
-    },
-    {
-      name: "avatar",
-      type: "relationship",
-      label: "Avatar",
-      relationTo: "media",
     },
   ],
 };
