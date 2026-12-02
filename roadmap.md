@@ -1,6 +1,6 @@
 # Roadmap FlexiCMS
 
-- **Última actualización:** 2026-11-25
+- **Última actualización:** 2026-12-02
 - **Rol:** estado de memoria y priorización de trabajo entre sesiones. **No es una spec**: no define contratos ni Definition of Done. La fuente única del estado de las specs sigue siendo `specs/README.md`; este archivo solo fija el **orden de trabajo** y las **brechas sin spec propia**.
 
 ## 1. Diagnóstico
@@ -13,7 +13,7 @@ La paridad plena con Payload pende de dos frentes: **brechas transversales sin s
 
 | # | Brecha | Qué desbloquea | Evidencia |
 | --- | --- | --- | --- |
-| 1 | i18n de contenido y APIs | REST R17/R18 (`locale`/`fallback-locale`), Local API L12, `localized` en campos, `localesSuffix`, `localizeStatus` en Versions | `specs/local-api/plan.md` G6; `specs/versions/plan.md` G8 |
+| 1 | i18n de contenido y APIs | ✅ Completado: spec `configuration/localization/` creada y F1–F6 cerradas (2026-11-27; refinements 2026-11-28). Desbloquea REST R17/R18, Local API L12, `localized` en campos | `specs/configuration/localization/`, `specs/local-api/plan.md` G6; `specs/versions/plan.md` G8 |
 | 2 | Jobs queue/worker | `schedulePublish` (V1.7/V4.11) | `specs/versions/plan.md` G7 |
 | 3 | Document locks | `overrideLock` (Local API L13) | `specs/local-api/plan.md` G7 |
 | 4 | Generación de tipos TS | Local API L36, `typescriptSchema` (common R9); paridad con `payload generate:types` | `specs/local-api/plan.md` G9 |
@@ -23,7 +23,7 @@ La paridad plena con Payload pende de dos frentes: **brechas transversales sin s
 
 0. **Higiene de suite** — ✅ aserción bloqueante resuelta (oleada-blocks-check ya pasaba; además se cerraron 4 tests rojos: admin-account, admin-dashboard-groups, richtext-field-check y trash — este último vía capability `versions` en MemoryDatabase). `pnpm test` en verde (66 + 10 skipped). ⏳ QA visual pendiente en navegador (i18n F5, `admin/field-sidebar`, `admin/form-drawer`) para convertir ⚠️ en ✅ antes de features nuevas.
 1. **`admin/first-user-setup`** — spec ya escrita completa (R1–R5) y sin implementar. Bloqueador de adopción: sin primer usuario no hay instalación usable. Esfuerzo pequeño, impacto inmediato.
-2. **i18n de contenido** — la feature insignia de Payload que falta. Requiere **crear primero la spec transversal** (`spec.md`/`plan.md`/`tasks.md` + fila en la tabla de `specs/README.md`): `localized` en campos, `locale`/`fallbackLocale` en Local API y REST, `req.locale`, `localesSuffix`. Desbloquea ~6 pendientes citados en 5 áreas.
+2. **i18n de contenido** — ✅ Completado (2026-11-27, F1–F6; refinements 2026-11-28). La spec transversal `configuration/localization/` se creó y cerró; desbloqueó REST R17/R18, Local API L12, `localized` en campos y `_status` localizado.
 3. **Jobs queue/worker** — nueva spec transversal; desbloquea `schedulePublish` y abre la puerta a workflows tipo Payload.
 4. **Siguientes** — generación de tipos TS, document locks, completar Postgres adapter (6/17 opciones), rich-text (validación, MongoDB, `editor.features`, `blocks`), `permissions` en auth (shape sin fijar).
 
