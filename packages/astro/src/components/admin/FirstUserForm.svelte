@@ -202,7 +202,7 @@
             <p>{t("auth.createFirstUserDescription")}</p>
         </div>
 
-        <div class="form__fields">
+        <div class="admin-auth-form__render-fields render-fields">
             {#each fields as f, i (f.name || `first-user-field-${i}`)}
                 {#if visibleInForm(f)}
                     <FieldRenderer
@@ -252,10 +252,7 @@
 {/if}
 
 <style>
-    .form__fields {
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        gap: calc(var(--base) * 0.75);
+    .admin-auth-field {
+        margin-bottom: 20px;
     }
 </style>

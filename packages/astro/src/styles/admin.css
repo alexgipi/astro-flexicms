@@ -411,6 +411,12 @@ h2 {
     line-height: 32px;
 }
 
+h3 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 24px;
+}
+
 h4 {
     letter-spacing: -.375px;
     margin: 0;
