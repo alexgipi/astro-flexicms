@@ -17,7 +17,7 @@
 
 ## Fase 2 — Rutas y formulario de setup
 
-- [ ] Añadir `/admin/setup` con `AuthLayout` y estados de carga, validación y error.
+- [ ] Añadir `/admin/create-first-user` reutilizando o reproduciendo el formulario de login (`AuthLayout`, mismos estilos/estructura) con estados de carga, validación y error.
 - [ ] Adaptar el middleware: redirigir al setup solo si la colección admin está vacía; conservar login/guard en el resto de los casos.
 - [ ] Impedir que una visita directa al setup muestre el formulario cuando ya existe un usuario.
 - [ ] Cubrir campos requeridos, auth.verify y el flujo de login tras la creación.

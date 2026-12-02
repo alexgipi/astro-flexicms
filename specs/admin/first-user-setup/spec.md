@@ -1,8 +1,8 @@
 # Spec Alta inicial del usuario Admin — FlexiCMS
 
 - **Referencia:** `../auth/` (autenticación y guarda del Admin) y `../../authentication/` (auth de colecciones).
-- **Ámbito:** bootstrap del usuario de la colección de autenticación que protege el Admin cuando aún no contiene documentos: ruta `/admin/setup`, formulario y creación segura del primer usuario.
-- **Última actualización:** 2026-10-09
+- **Ámbito:** bootstrap del usuario de la colección de autenticación que protege el Admin cuando aún no contiene documentos: ruta `/admin/create-first-user`, formulario y creación segura del primer usuario.
+- **Última actualización:** 2026-12-02
 - **Estado:** propuesta; pendiente de implementación.
 - **Depende de:** `../auth/`, `../../authentication/` y `../../local-api/`.
 
@@ -19,18 +19,18 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
 - **R1.1** El estado inicial se determina consultando en servidor la colección devuelta por `getAdminUserCollection()`.
 - **R1.2** La colección está vacía cuando no contiene ningún usuario; documentos de otras colecciones no afectan el resultado.
 - **R1.3** La comprobación no depende del `read` público de la colección y no expone al navegador el listado ni el total de usuarios.
-- **R1.4** Si no hay colección de autenticación del Admin, el bootstrap no se habilita: `/admin/setup` responde como ruta no disponible y se conserva el comportamiento existente de auth opcional.
+- **R1.4** Si no hay colección de autenticación del Admin, el bootstrap no se habilita: `/admin/create-first-user` responde como ruta no disponible y se conserva el comportamiento existente de auth opcional.
 
 ### R2 — Enrutamiento del Admin vacío
 
-- **R2.1** Si la colección de autenticación del Admin está vacía, `GET /admin` redirige con `302` a `/admin/setup`.
-- **R2.2** Mientras la colección siga vacía, las rutas del Admin distintas de `/admin/setup` conducen al setup, incluida `/admin/login`, para no ofrecer un login sin cuentas.
-- **R2.3** `/admin/setup` es accesible solo mientras la colección está vacía. Si ya existe un usuario, la ruta no muestra el formulario: redirige a `/admin` si la sesión tiene acceso al Admin, o a `/admin/login` en caso contrario.
+- **R2.1** Si la colección de autenticación del Admin está vacía, `GET /admin` redirige con `302` a `/admin/create-first-user`.
+- **R2.2** Mientras la colección siga vacía, las rutas del Admin distintas de `/admin/create-first-user` conducen al setup, incluida `/admin/login`, para no ofrecer un login sin cuentas.
+- **R2.3** `/admin/create-first-user` es accesible solo mientras la colección está vacía. Si ya existe un usuario, la ruta no muestra el formulario: redirige a `/admin` si la sesión tiene acceso al Admin, o a `/admin/login` en caso contrario.
 - **R2.4** Si existe al menos un usuario, se conserva el flujo normal de la guarda documentado en `../auth/`.
 
 ### R3 — Formulario y creación inicial
 
-- **R3.1** `/admin/setup` presenta un formulario de alta con el layout de autenticación del Admin (`AuthLayout`).
+- **R3.1** `/admin/create-first-user` presenta un formulario de alta que **reutiliza o reproduce el aspecto del formulario de login del Admin** (mismo `AuthLayout`, estilos y estructura visual), recogiendo las credenciales y los campos adicionales necesarios para crear un documento válido en la colección de autenticación configurada.
 - **R3.2** El formulario recoge las credenciales y los campos adicionales necesarios para crear un documento válido en la colección de autenticación configurada; no muestra campos internos o gestionados por FlexiCMS.
 - **R3.3** La creación se realiza en servidor mediante el pipeline de FlexiCMS para usuarios con auth. Debe ejecutar validación y hooks, derivar los campos de auth gestionados y hashear la contraseña; no se permite persistir directamente en el adapter.
 - **R3.4** Los errores de validación se muestran junto al formulario sin revelar secretos ni detalles internos de la base de datos.
@@ -49,7 +49,7 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
 - **R5.1** Tests cubren colección vacía y no vacía, tanto con `admin.user` explícito como con el fallback a la primera colección con `auth`.
 - **R5.2** Tests comprueban que usuarios/documentos de otras colecciones no alteran la decisión y que no disponer de colección admin no habilita el setup.
 - **R5.3** Tests cubren creación válida, validación, hooks, hash/ocultamiento de contraseña, modo `auth.verify`, errores y la guarda de Access Control.
-- **R5.4** Tests concurrentes prueban el invariante de un solo usuario inicial; tests HTTP prueban redirects, acceso directo a `/admin/setup` después del bootstrap y ausencia de regresiones en `/api/*`.
+- **R5.4** Tests concurrentes prueban el invariante de un solo usuario inicial; tests HTTP prueban redirects, acceso directo a `/admin/create-first-user` después del bootstrap y ausencia de regresiones en `/api/*`.
 - **R5.5** Typecheck y build de Astro completan sin errores.
 
 ## Criterios de aceptación (Definition of Done)

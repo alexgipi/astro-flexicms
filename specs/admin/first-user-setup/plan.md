@@ -1,6 +1,6 @@
 # Plan Alta inicial del usuario Admin — FlexiCMS
 
-- **Última actualización:** 2026-10-09
+- **Última actualización:** 2026-12-02
 - **Estado:** propuesta; pendiente de implementación.
 - **Referencia:** `spec.md`.
 - **Depende de:** `../auth/`, `../../authentication/` y `../../local-api/`.
@@ -9,7 +9,7 @@
 
 - `getAdminUserCollection()` resuelve la colección de auth desde `admin.user` o la primera colección con `auth` (`src/lib/collections.ts`).
 - La rama de Admin del middleware resuelve sesión, aplica `access.admin` y redirige a login cuando no hay sesión (`src/middleware.ts`).
-- Hay páginas de login, forgot-password, reset y verify; no existe `/admin/setup` ni detección de colección vacía (`src/pages/admin/`).
+- Hay páginas de login, forgot-password, reset y verify; no existe `/admin/create-first-user` ni detección de colección vacía (`src/pages/admin/`).
 - La Local API `create` ejecuta el pipeline de validación, hooks y preparación de auth (`src/lib/local-api/operations.ts`); el CRUD REST genérico no es por sí mismo un contrato de bootstrap.
 
 ## Brechas frente al contrato
@@ -24,7 +24,7 @@
 
 1. Reutilizar `getAdminUserCollection()` como única fuente de la colección que se inspecciona.
 2. Definir una comprobación server-side del estado vacío, independiente del access de lectura expuesto al visitante.
-3. Integrar `/admin/setup` con la rama de `/admin` del middleware para priorizar bootstrap sobre login solo mientras no haya usuarios.
+3. Integrar `/admin/create-first-user` con la rama de `/admin` del middleware para priorizar bootstrap sobre login solo mientras no haya usuarios.
 4. Crear el primer usuario mediante una operación acotada que reutilice el pipeline de auth/Local API sin habilitar registro público general.
 5. Elegir una estrategia atómica compatible con los adapters y despliegues soportados para impedir altas concurrentes; no depender de locks en memoria del proceso.
 6. Añadir pruebas unitarias/integración/HTTP de rutas, seguridad, verificación, permisos y concurrencia; confirmar build y typecheck.
