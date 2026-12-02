@@ -2,6 +2,7 @@
 import AuthLayout from '../../layouts/AuthLayout.astro';
 import LoginForm from '../../components/admin/LoginForm.svelte';
 import { getAdminUserCollection } from "@flexicms/core/collections";
+import { getFirstUserState } from "@flexicms/core/auth/first-user";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../i18n";
 
 const adminCollection = getAdminUserCollection();
@@ -10,13 +11,27 @@ const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, fl
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 
 const rawRedirect = Astro.url.searchParams.get("redirect");
-const redirect =
+const validRedirect =
 	rawRedirect &&
 	rawRedirect.startsWith("/") &&
 	!rawRedirect.startsWith("//") &&
 	!rawRedirect.startsWith("/\\")
 		? rawRedirect
-		: "/admin";
+		: null;
+const redirect = validRedirect ?? "/admin";
+
+// first-user-setup R2.1: con la colección de auth del Admin vacía, el login
+// redirige al alta inicial conservando un `?redirect=` válido. La guarda del
+// middleware sigue llevando cualquier acceso protegido aquí, así que ninguna
+// otra ruta del Admin necesita esta comprobación.
+if (adminCollection) {
+	const state = await getFirstUserState(flexicmsConfig);
+	if (state.collection && state.empty) {
+		const setupUrl = new URL("/admin/create-first-user", Astro.url);
+		if (validRedirect) setupUrl.searchParams.set("redirect", validRedirect);
+		return Astro.redirect(setupUrl.pathname + setupUrl.search, 302);
+	}
+}
 ---
 
 <AuthLayout titleKey="auth.logInTitle">

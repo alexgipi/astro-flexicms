@@ -1,0 +1,105 @@
+---
+import AuthLayout from '../../layouts/AuthLayout.astro';
+import FirstUserForm from '../../components/admin/FirstUserForm.svelte';
+import flexicmsConfig from '@flexicms/config';
+import { getAdminUserCollection } from '@flexicms/core/collections';
+import { getCollection as getRawCollection } from '@flexicms/core/flexi/config-helpers';
+import { getFirstUserState } from '@flexicms/core/auth/first-user';
+import { buildFormMeta, type FormFieldMeta } from '@flexicms/core/admin/form-meta';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from '../../i18n';
+
+export const prerender = false;
+
+const adminCollection = getAdminUserCollection(flexicmsConfig);
+const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
+
+const rawRedirect = Astro.url.searchParams.get('redirect');
+const validRedirect =
+	rawRedirect &&
+	rawRedirect.startsWith('/') &&
+	!rawRedirect.startsWith('//') &&
+	!rawRedirect.startsWith('/\\')
+		? rawRedirect
+		: null;
+
+/**
+ * R1.4: sin colección de auth para el Admin, el bootstrap no se habilita y la
+ * ruta responde como no disponible (se conserva el comportamiento de auth
+ * opcional).
+ */
+if (!adminCollection) {
+	return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+}
+
+// R2.2: el alta solo existe mientras la colección está vacía. Con al menos un
+// usuario, redirige al Admin si la sesión tiene acceso, o al login.
+const state = await getFirstUserState(flexicmsConfig);
+if (!state.empty) {
+	if (Astro.locals.user) {
+		const adminAccess = await resolveAccess({
+			owner: adminCollection,
+			operation: 'admin',
+			req: buildAccessRequest(adminCollection, Astro.locals.user, flexicmsConfig),
+		});
+		if (adminAccess === true) return Astro.redirect('/admin', 302);
+	}
+	return Astro.redirect('/admin/login', 302);
+}
+
+/**
+ * R3.2: form dinámico con los mismos componentes del form de documento. La meta
+ * se construye server-side y se filtra: sin campos `join` ni internos (ya
+ * excluidos por `buildFormMeta`), con el access de campos neutralizado para el
+ * bootstrap (sin usuario aún) y Email/Password requeridos por defecto.
+ */
+function prepareFirstUserFields(list: readonly FormFieldMeta[]): FormFieldMeta[] {
+	return list
+		.filter((f) => f.type !== 'join')
+		.map((f) => ({
+			...f,
+			required:
+				f.required === true || f.name === 'email' || f.kind === 'password'
+					? true
+					: f.required,
+			allowedCreate: true,
+			allowedUpdate: true,
+			allowedRead: f.kind === 'password' ? false : true,
+			fields: f.fields ? prepareFirstUserFields(f.fields) : f.fields,
+			tabs: f.tabs?.map((tab) => ({ ...tab, fields: prepareFirstUserFields(tab.fields) })),
+			blocks: f.blocks?.map((block) => ({ ...block, fields: prepareFirstUserFields(block.fields) })),
+		}));
+}
+
+const rawColl = getRawCollection(flexicmsConfig, adminCollection.slug);
+let meta: Awaited<ReturnType<typeof buildFormMeta>> | null = null;
+if (rawColl) {
+	const flexicms = getFlexicms();
+	meta = await buildFormMeta({
+		collection: rawColl,
+		user: null,
+		config: flexicmsConfig,
+		mode: 'create',
+	});
+	meta.fields = prepareFirstUserFields(meta.fields);
+}
+---
+
+<AuthLayout titleKey="auth.createFirstUserTitle">
+	{meta ? (
+		<FirstUserForm
+			client:load
+			fields={meta.fields}
+			verifyEnabled={meta.verifyEnabled}
+			redirect={validRedirect ?? '/admin'}
+			i18n={adminI18nClientConfig}
+		/>
+	) : (
+		<p class="admin-auth-note" {...getAdminI18nTextAttributes('admin.authCollectionMissing')}>
+			{t('admin.authCollectionMissing')}
+		</p>
+	)}
+</AuthLayout>
+

@@ -65,6 +65,9 @@ const ca = {
 		enterPassword: 'Introdueix una contrasenya.', invalidResetExpired: 'L’enllaç de restabliment no és vàlid o ha caducat.', resetting: 'S’està restablint…', resetPassword: 'Restableix la contrasenya',
 		verificationFailed: 'No s’ha pogut verificar el correu. L’enllaç pot no ser vàlid o haver caducat.',
 		logInFailed: 'No s’ha pogut iniciar la sessió. Torna-ho a provar.',
+		createFirstUserTitle: 'Benvingut',
+		createFirstUserDescription: 'Per començar, crea el teu primer usuari.',
+		createFirstUserFailed: 'No s’ha pogut crear el primer usuari. Torna-ho a provar.',
 	},
 	admin: {
 		breadcrumb: 'Fil d’Ariadna',

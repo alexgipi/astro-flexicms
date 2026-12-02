@@ -76,6 +76,9 @@ const es = {
 		enterPassword: 'Introduce una contraseña.', invalidResetExpired: 'El enlace de restablecimiento no es válido o ha expirado.', resetting: 'Restableciendo…', resetPassword: 'Restablecer contraseña',
 		verificationFailed: 'No se pudo verificar el correo. El enlace puede no ser válido o haber expirado.',
 		logInFailed: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
+		createFirstUserTitle: 'Bienvenido',
+		createFirstUserDescription: 'Para comenzar, crea tu primer usuario.',
+		createFirstUserFailed: 'No se pudo crear el primer usuario. Inténtalo de nuevo.',
 	},
 	admin: {
 		breadcrumb: 'Ruta de navegación',

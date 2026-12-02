@@ -3,7 +3,7 @@
 - **Referencia:** `../auth/` (autenticación y guarda del Admin) y `../../authentication/` (auth de colecciones).
 - **Ámbito:** bootstrap del usuario de la colección de autenticación que protege el Admin cuando aún no contiene documentos: ruta `/admin/create-first-user`, formulario y creación segura del primer usuario.
 - **Última actualización:** 2026-12-02
-- **Estado:** propuesta; pendiente de implementación.
+- **Estado:** implementado (fases 1–4 completadas).
 - **Depende de:** `../auth/`, `../../authentication/` y `../../local-api/`.
 
 ## Contexto
@@ -57,11 +57,13 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] R1: el estado vacío se consulta en la colección de auth del Admin y no se filtra información de usuarios.
-- [ ] R2: `/admin/login` redirige al alta solo durante el estado vacío; `/admin/create-first-user` se cierra tras el bootstrap; con usuarios se mantiene la autenticación normal.
-- [ ] R3: el formulario dinámico (aspecto forgot-password, sin logo, campos de la colección sin `join` ni internos, i18n `Welcome`/`To begin, create your first user.`) crea el usuario inicial a través del pipeline de auth y respeta verificación y Access Control.
-- [ ] R4: el alta no queda abierta después del bootstrap y resiste intentos concurrentes.
-- [ ] R5: pruebas de integración, typecheck y build cubren los flujos y regresiones descritos.
+- [x] R1: el estado vacío se consulta en la colección de auth del Admin y no se filtra información de usuarios.
+- [x] R2: `/admin/login` redirige al alta solo durante el estado vacío; `/admin/create-first-user` se cierra tras el bootstrap; con usuarios se mantiene la autenticación normal.
+- [x] R3: el formulario dinámico (aspecto forgot-password, sin logo, campos de la colección sin `join` ni internos, i18n `Welcome`/`To begin, create your first user.`) crea el usuario inicial a través del pipeline de auth y respeta verificación y Access Control.
+- [x] R4: el alta no queda abierta después del bootstrap y resiste intentos concurrentes.
+- [x] R5: pruebas de integración, typecheck y build cubren los flujos y regresiones descritos.
+
+Evidencia: `test/astro/integration/first-user.int.spec.ts` (estado inicial, creación, hooks/hash, validación, `auth.verify`, Access Control, filtrado de campos y concurrencia), `test/astro/ssr/first-user-setup.spec.ts` (rutas, form, i18n 4 idiomas y HTTP live condicional), `pnpm test:first-user`, `pnpm exec tsc --noEmit` (sin errores nuevos) y `pnpm --dir templates/basic build`.
 
 ## Fuera de alcance
 

@@ -65,6 +65,9 @@ const fr = {
 		enterPassword: 'Saisissez un mot de passe.', invalidResetExpired: 'Le lien de réinitialisation est invalide ou a expiré.', resetting: 'Réinitialisation…', resetPassword: 'Réinitialiser le mot de passe',
 		verificationFailed: 'Impossible de vérifier l’adresse e-mail. Le lien est peut-être invalide ou expiré.',
 		logInFailed: 'Impossible de se connecter. Veuillez réessayer.',
+		createFirstUserTitle: 'Bienvenue',
+		createFirstUserDescription: 'Pour commencer, créez votre premier utilisateur.',
+		createFirstUserFailed: 'Impossible de créer le premier utilisateur. Veuillez réessayer.',
 	},
 	admin: {
 		breadcrumb: 'Fil d’Ariane',

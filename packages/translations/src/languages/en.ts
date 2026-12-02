@@ -80,6 +80,9 @@ const en = {
 		resetPassword: 'Reset password',
 		verificationFailed: 'Could not verify the email. The link may be invalid or expired.',
 		logInFailed: 'Could not login. Please try again.',
+		createFirstUserTitle: 'Welcome',
+		createFirstUserDescription: 'To begin, create your first user.',
+		createFirstUserFailed: 'Could not create the first user. Please try again.',
 	},
 	admin: {
 		breadcrumb: 'Breadcrumb',

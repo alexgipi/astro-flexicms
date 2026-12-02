@@ -65,7 +65,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			return new Response('Not Found', { status: 404, statusText: 'Not Found' });
 		}
 
-		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout', '/admin/forgot-password']);
+		// `/admin/create-first-user` es público mientras la colección de auth del
+		// Admin está vacía (first-user-setup R2.2); la propia página cierra el
+		// bootstrap cuando ya existe un usuario.
+		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout', '/admin/forgot-password', '/admin/create-first-user']);
 		const PUBLIC_ADMIN_PREFIXES = ['/admin/reset/', '/admin/verify/'];
 		const isPublic = PUBLIC_ADMIN_PATHS.has(pathname) || PUBLIC_ADMIN_PREFIXES.some((p) => pathname.startsWith(p));
 

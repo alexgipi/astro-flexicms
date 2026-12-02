@@ -266,6 +266,11 @@
       "import": "./src/auth/fields.ts",
       "default": "./src/auth/fields.ts"
     },
+    "./auth/first-user": {
+      "types": "./src/auth/first-user.ts",
+      "import": "./src/auth/first-user.ts",
+      "default": "./src/auth/first-user.ts"
+    },
     "./auth/jwt": {
       "types": "./src/auth/jwt.ts",
       "import": "./src/auth/jwt.ts",
