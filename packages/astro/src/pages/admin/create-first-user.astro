@@ -56,21 +56,31 @@ if (!state.empty) {
  * bootstrap (sin usuario aún) y Email/Password requeridos por defecto.
  */
 function prepareFirstUserFields(list: readonly FormFieldMeta[]): FormFieldMeta[] {
-	return list
-		.filter((f) => f.type !== 'join')
-		.map((f) => ({
-			...f,
-			required:
-				f.required === true || f.name === 'email' || f.kind === 'password'
-					? true
-					: f.required,
-			allowedCreate: true,
-			allowedUpdate: true,
-			allowedRead: f.kind === 'password' ? false : true,
-			fields: f.fields ? prepareFirstUserFields(f.fields) : f.fields,
-			tabs: f.tabs?.map((tab) => ({ ...tab, fields: prepareFirstUserFields(tab.fields) })),
-			blocks: f.blocks?.map((block) => ({ ...block, fields: prepareFirstUserFields(block.fields) })),
-		}));
+	// R3.2: Email, Password y Confirm Password van siempre arriba del todo,
+	// aunque la colección los declare en otra posición o los inyecte auth;
+	// el resto de campos conserva el orden declarado.
+	const filtered = list.filter((f) => f.type !== "join");
+	const mapped = filtered.map((f) => ({
+		...f,
+		required:
+			f.required === true || f.name === "email" || f.kind === "password"
+				? true
+				: f.required,
+		allowedCreate: true,
+		allowedUpdate: true,
+		allowedRead: f.kind === "password" ? false : true,
+		fields: f.fields ? prepareFirstUserFields(f.fields) : f.fields,
+		tabs: f.tabs?.map((tab) => ({ ...tab, fields: prepareFirstUserFields(tab.fields) })),
+		blocks: f.blocks?.map((block) => ({ ...block, fields: prepareFirstUserFields(block.fields) })),
+	}));
+	const email = mapped.find((f) => f.name === "email");
+	const password = mapped.find((f) => f.kind === "password");
+	const rest = mapped.filter((f) => f !== email && f !== password);
+	const ordered: FormFieldMeta[] = [];
+	if (email) ordered.push(email);
+	if (password) ordered.push(password);
+	ordered.push(...rest);
+	return ordered;
 }
 
 const rawColl = getRawCollection(flexicmsConfig, adminCollection.slug);
