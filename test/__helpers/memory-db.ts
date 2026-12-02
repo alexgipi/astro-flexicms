@@ -92,6 +92,11 @@ export class MemoryDatabase implements DatabaseAdapter {
 		if (!this.tables.has(name)) this.tables.set(name, new Map());
 	}
 
+	/** Versions: nombre canónico de la tabla de snapshots (paridad con Postgres/Mongo). */
+	getVersionsTableName(slug: string, scope: 'collection' | 'global'): string {
+		return scope === 'global' ? `_global_${slug}_versions` : `_${slug}_versions`;
+	}
+
 	/**
 	 * Tipos declarados por tabla/columna para el diff de cambios de tipo del
 	 * push de esquema (migrations R4.5). Sin declaración se infiere 'unknown'

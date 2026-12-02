@@ -209,7 +209,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; `localizeStatus` retirado (V1.6 sustituida por `configuration/localization/` F4); GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` bloqueado por aserción ajena a Versions en `test/fields/oleada-blocks-check.int.spec.ts`; jobs para `schedulePublish` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
+| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; `localizeStatus` retirado (V1.6 sustituida por `configuration/localization/` F4); GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore; `pnpm test` en verde desde 2026-12-02; jobs para `schedulePublish` | `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:ssr`, typecheck/build |
 
 ### upload
 

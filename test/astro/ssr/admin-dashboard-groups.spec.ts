@@ -36,8 +36,8 @@ it('Dashboard: compila cards por tipo y cards de grupos localizados mixtos', () 
 
 it('Dashboard: el index conserva group para agrupar y excluye group false', () => {
 	const page = readFileSync('../packages/astro/src/pages/admin/index.astro', 'utf8');
-	assert.ok(page.includes('accessible.filter((collection) => collection.admin?.group !== false)'));
-	assert.ok(page.includes('visible.filter((global) => global.admin?.group !== false)'));
+	assert.match(page, /accessible\.filter\(\s*\(collection\) => collection\.admin\?\.group !== false,?\s*\)/);
+	assert.match(page, /visible\.filter\(\s*\(global\) => global\.admin\?\.group !== false,?\s*\)/);
 	assert.ok(page.includes('collections={dashboardCollections}'));
 	assert.ok(page.includes('globals={dashboardGlobals}'));
 });

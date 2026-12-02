@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; la suite general se detiene en la aserción `filterOptions se serializa al cliente` de `test/fields/oleada-blocks-check.int.spec.ts` (fuera de Versions). `schedulePublish` depende de jobs; `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
+- **Última actualización:** 2026-12-02
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter. La suite general (`pnpm test`) pasa en verde (66 archivos + 10 skipped; 355 tests + 45 skipped) desde 2026-12-02 tras cerrar la deuda de aserciones y la capability `versions` en MemoryDatabase. `schedulePublish` depende de jobs; `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
@@ -91,5 +91,5 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Tests verifican reuso dentro del ciclo, autosave nuevo después de publicar, stale revision, badges, publicación, restore e historial preservado (`versions-store-test.ts`, `versions-admin-test.ts`, `versions-api-test.ts`, `versions-drafts-test.ts`).
 - [ ] UI tiene SSR/security compilation checks; falta QA Admin en navegador (lista/diff/teclado/responsive).
 - [x] `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm typecheck`, `pnpm test:ssr` y `pnpm build` verdes.
-- [ ] `pnpm test` completa: actualmente se detiene en `test/fields/oleada-blocks-check.int.spec.ts` (`filterOptions se serializa al cliente`), antes de llegar a la suite Versions; la falla no involucra archivos ni lógica de Versions.
+- [x] `pnpm test` completa: suite en verde (66 archivos + 10 skipped; 355 tests + 45 skipped) desde 2026-12-02 tras la higiene de aserciones (admin-account, admin-dashboard-groups, richtext-field-check, trash) y la capability `versions` en MemoryDatabase.
 - [ ] Al cerrar cada fase actualizar `spec.md` DoD, `plan.md`, este checklist y `specs/README.md` en el mismo commit.

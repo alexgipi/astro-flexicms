@@ -75,7 +75,7 @@ assert.match(field, /onupdate=\{handleUpdate\}/);
 assert.doesNotMatch(field, /docToPlainText\(/);
 
 // Y el renderer lo engancha al draft.
-assert.match(renderer, /field\.type === 'richText'[\s\S]*?<RichTextField[\s\S]*?oninput=\{\(v\) => emit\(v\)\}/);
+assert.match(renderer, /field\.type === ['"]richText['"][\s\S]*?<RichTextField[\s\S]*?oninput=\{\(v\) => emit\(v\)\}/);
 
 // ── Parte ejecutable: el documento llega intacto al body ──────────────────────────
 

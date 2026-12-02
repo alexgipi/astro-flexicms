@@ -21,7 +21,7 @@ La paridad plena con Payload pende de dos frentes: **brechas transversales sin s
 
 ## 3. Orden priorizado (acordado 2026-11-25)
 
-0. **Higiene de suite** — arreglar la aserción que bloquea `pnpm test` completo (`test/fields/oleada-blocks-check.int.spec.ts`, señalada en `specs/versions/plan.md`) y cerrar el QA visual pendiente (i18n F5, `admin/field-sidebar`, `admin/form-drawer`) para convertir ⚠️ en ✅ antes de features nuevas.
+0. **Higiene de suite** — ✅ aserción bloqueante resuelta (oleada-blocks-check ya pasaba; además se cerraron 4 tests rojos: admin-account, admin-dashboard-groups, richtext-field-check y trash — este último vía capability `versions` en MemoryDatabase). `pnpm test` en verde (66 + 10 skipped). ⏳ QA visual pendiente en navegador (i18n F5, `admin/field-sidebar`, `admin/form-drawer`) para convertir ⚠️ en ✅ antes de features nuevas.
 1. **`admin/first-user-setup`** — spec ya escrita completa (R1–R5) y sin implementar. Bloqueador de adopción: sin primer usuario no hay instalación usable. Esfuerzo pequeño, impacto inmediato.
 2. **i18n de contenido** — la feature insignia de Payload que falta. Requiere **crear primero la spec transversal** (`spec.md`/`plan.md`/`tasks.md` + fila en la tabla de `specs/README.md`): `localized` en campos, `locale`/`fallbackLocale` en Local API y REST, `req.locale`, `localesSuffix`. Desbloquea ~6 pendientes citados en 5 áreas.
 3. **Jobs queue/worker** — nueva spec transversal; desbloquea `schedulePublish` y abre la puerta a workflows tipo Payload.

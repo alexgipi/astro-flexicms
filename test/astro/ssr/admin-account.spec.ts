@@ -12,11 +12,11 @@ it('renders the authenticated user profile and appends CMS preferences', () => {
 	assert.ok(injector.includes("r('/admin/account', '../pages/admin/account.astro')"));
 	assert.ok(route.includes('getAdminUserCollection(flexicmsConfig)'));
 	assert.ok(route.includes('const user = Astro.locals.user ?? null'));
-	assert.ok(route.includes('const userID = user?.id'));
-	assert.ok(route.includes("operation: 'read', req, id: userID"));
-	assert.ok(route.includes("operation: 'update', req, id: userID"));
+	assert.match(route, /const userID =\s*user\?\.id/);
+	assert.match(route, /operation:\s*["']read["'][\s\S]*?id:\s*userID/);
+	assert.match(route, /operation:\s*["']update["'][\s\S]*?id:\s*userID/);
 	assert.ok(route.includes('<DocForm'));
-	assert.ok(route.includes('<AccountSettings i18n={adminI18nClientConfig} initialTheme={initialTheme} client:load />'));
+	assert.match(route, /<AccountSettings[\s\S]*?i18n=\{adminI18nClientConfig\}[\s\S]*?initialTheme=\{initialTheme\}[\s\S]*?client:load/);
 	assert.ok(!route.includes('Astro.params'));
 });
 
@@ -25,7 +25,7 @@ it('moves the language selector out of the sidebar and shows theme radio options
 	const settings = read('../packages/astro/src/components/admin/AccountSettings.svelte');
 
 	assert.ok(!sidebar.includes('LanguageSelector'));
-	assert.ok(sidebar.includes('<LogoutButton i18n={i18n} />'));
+	assert.ok(sidebar.includes('<LogoutButton {i18n} />'));
 	assert.ok(settings.includes('<LanguageSelector {i18n} />'));
 	assert.ok(settings.includes('<RadioField options={themeOptions} bind:value={theme}'));
 	assert.ok(settings.includes("let theme = $state(initialTheme)"));
