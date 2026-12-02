@@ -305,7 +305,7 @@ export async function toNestedFieldMeta(
 		...(field.type === 'slug'
 			? {
 					useAsSlug: field.useAsSlug ?? 'title',
-					autogenName: (field as SlugFieldType).checkboxName ?? generateFieldName(field.name),
+					autogenName: (field as SlugFieldType).lockName ?? (field as SlugFieldType).checkboxName ?? generateFieldName(field.name),
 					slugify: client.slugify ?? null,
 			  }
 			: {}),

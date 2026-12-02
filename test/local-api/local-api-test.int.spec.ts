@@ -7,16 +7,10 @@ import { getCollection } from '@flexicms/core/flexi/config-helpers';
 import { APIError, ValidationError, createFlexicms, getFlexicms } from '@flexicms/core/local-api';
 import type { FlexiCms } from '@flexicms/core/local-api';
 
-import { localApiAppConfig, postData, sentEmails } from './fixtures/app-config';
+import { localApiAppConfig, pageData, postData, sentEmails } from './fixtures/app-config';
 
 // Migrado de scripts/tests/local-api-test.ts (parte determinista). La paridad con
 // REST vive en `local-api-rest.int.spec.ts`, que solo corre con TEST_LIVE.
-const slugify = (value: string): string =>
-	value
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '');
-
 const created: Array<{ collection: string; id: string }> = [];
 let flexicms: FlexiCms;
 
@@ -60,11 +54,12 @@ describe('local API: instancia y singleton', () => {
 });
 
 describe('local API: create de posts', () => {
-	it('aplica defaults, autogenera el slug y ejecuta afterChange', async () => {
+	it('preserva slug explícito, aplica defaults y ejecuta afterChange', async () => {
 		const title = `Local API ${randomUUID()}`;
+		const explicitSlug = 'slug-provided-by-caller';
 		const post = track(
 			'posts',
-			(await flexicms.create({ collection: 'posts', data: postData({ title }) })) as {
+			(await flexicms.create({ collection: 'posts', data: postData({ title, slug: explicitSlug }) })) as {
 				id: string;
 				slug: string;
 				status: string;
@@ -74,11 +69,28 @@ describe('local API: create de posts', () => {
 		);
 
 		expect(typeof post.id).toBe('string');
-		expect(post.slug).toBe(slugify(title));
+		expect(post.slug).toBe(explicitSlug);
 		expect(post.status).toBe('draft');
 		expect(typeof post.attribution).toBe('string');
 		expect(post.attribution.length).toBeGreaterThan(0);
 		expect(post.hooked_after_change).toBe(true);
+	});
+
+	it('cambiar el campo fuente no regenera el slug al actualizar', async () => {
+		const post = track(
+			'posts',
+			(await flexicms.create({
+				collection: 'posts',
+				data: postData({ title: `Original ${randomUUID()}`, slug: 'slug-manual-fijo' }),
+			})) as { id: string; slug: string },
+		);
+
+		const updated = await flexicms.update({
+			collection: 'posts',
+			id: post.id,
+			data: { title: `Renamed ${randomUUID()}` },
+		});
+		expect((updated as { slug: string }).slug).toBe('slug-manual-fijo');
 	});
 });
 
@@ -276,12 +288,13 @@ describe('local API: duplicate', () => {
 });
 
 describe('local API: create con duplicateFromID', () => {
-	it('copia los campos no sobrescritos y regenera el slug', async () => {
+	it('copia los campos no sobrescritos sin regenerar el slug automáticamente', async () => {
 		const pageSource = track(
 			'pages',
-			(await flexicms.create({ collection: 'pages', data: { title: `Base ${randomUUID()}`, body: 'cuerpo' } })) as {
+			(await flexicms.create({ collection: 'pages', data: pageData({ title: `Base ${randomUUID()}`, body: 'cuerpo' }) })) as {
 				id: string;
 				body: string;
+				slug: string;
 			},
 		);
 		const pageCopy = track(
@@ -296,7 +309,7 @@ describe('local API: create con duplicateFromID', () => {
 		expect(pageCopy.body).toBe('cuerpo');
 		expect(pageCopy.title.startsWith('Copia ')).toBe(true);
 		expect(pageCopy.id).not.toBe(pageSource.id);
-		expect(pageCopy.slug).toBe(slugify(pageCopy.title));
+		expect(pageCopy.slug).toBe(pageSource.slug);
 	});
 
 	it('devuelve 404 si el original no existe', async () => {
@@ -313,7 +326,7 @@ describe('local API: findDistinct', () => {
 		for (const compact of [true, true, false]) {
 			const page = (await flexicms.create({
 				collection: 'pages',
-				data: { title: `Distinct ${randomUUID()}`, compact },
+				data: pageData({ title: `Distinct ${randomUUID()}`, compact }),
 			})) as { id: string };
 			pages.push(track('pages', page));
 		}
@@ -334,7 +347,7 @@ describe('local API: findDistinct', () => {
 				'pages',
 				(await flexicms.create({
 					collection: 'pages',
-					data: { title: `DistinctSort ${randomUUID()}`, compact },
+					data: pageData({ title: `DistinctSort ${randomUUID()}`, compact }),
 				})) as { id: string; title: string },
 			);
 		const first = await withCompact(true);
@@ -490,7 +503,7 @@ describe('local API: select, depth y populate', () => {
 	it('select:{} devuelve solo id y select incluye siempre id', async () => {
 		const page = track(
 			'pages',
-			(await flexicms.create({ collection: 'pages', data: { title: `Select A ${randomUUID()}`, body: 'hola' } })) as {
+			(await flexicms.create({ collection: 'pages', data: pageData({ title: `Select A ${randomUUID()}`, body: 'hola' }) })) as {
 				id: string;
 				title: string;
 			},
@@ -517,14 +530,14 @@ describe('local API: select, depth y populate', () => {
 	it('ordena en base de datos con SortKey[] de una y varias claves', async () => {
 		const p1 = track(
 			'pages',
-			(await flexicms.create({ collection: 'pages', data: { title: `Sort A ${randomUUID()}` } })) as {
+			(await flexicms.create({ collection: 'pages', data: pageData({ title: `Sort A ${randomUUID()}` }) })) as {
 				id: string;
 				title: string;
 			},
 		);
 		const p2 = track(
 			'pages',
-			(await flexicms.create({ collection: 'pages', data: { title: `Sort B ${randomUUID()}` } })) as {
+			(await flexicms.create({ collection: 'pages', data: pageData({ title: `Sort B ${randomUUID()}` }) })) as {
 				id: string;
 				title: string;
 			},

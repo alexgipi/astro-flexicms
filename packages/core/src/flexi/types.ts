@@ -394,10 +394,12 @@ export interface TextareaFieldType extends FieldBase {
 	admin?: AdminField & TextareaAdminOptions;
 }
 
-/** `type: 'slug'` — campo slug autogenerable (R1.3, `../slug/`). */
+/** `type: 'slug'` — campo slug con generación explícita (R1.3, `../slug/`). */
 export interface SlugFieldType extends FieldBase {
 	type: 'slug';
-	/** Nombre del flag boolean que controla la autogeneración (default: '{name}_generateSlug'). */
+	/** Nombre del flag boolean que controla el bloqueo (default: '{name}_locked'). true = bloqueado (solo lectura). */
+	lockName?: string;
+	/** @deprecated Usar `lockName`. Se mantiene por compatibilidad. */
 	checkboxName?: string;
 	/** Desactiva el índice unique de BD para permitir compuestos o no únicos (default: false). */
 	disableUnique?: boolean;

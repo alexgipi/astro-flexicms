@@ -15,6 +15,7 @@
 		type DraftFmt,
 	} from '@flexicms/core/admin/field-form';
 	import { isSerializedFieldFunction, rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
+	import { defaultSlugify } from '@flexicms/core/slugify';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
 	import FieldRenderer from './FieldRenderer.svelte';
@@ -35,6 +36,7 @@
 		draftsEnabled = false,
 		draftsValidate = false,
 		autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
+		slugLocks = {},
 		revertVersionId = null,
 		canUpdate = true,
 	}: {
@@ -47,6 +49,7 @@
 		draftsEnabled?: boolean;
 		draftsValidate?: boolean;
 		autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
+		slugLocks?: Record<string, boolean>;
 		revertVersionId?: string | null;
 		canUpdate?: boolean;
 		i18n: AdminI18nClientConfig;
@@ -56,6 +59,7 @@
 	const translation = provideTranslation(i18n);
 	const { t } = translation;
 	const localeContext = localeConfig ? provideLocale(localeConfig) : undefined;
+	const activeLocale = $derived(localeContext ? localeContext.locale.activeLocale : '');
 
 	setContext('flexicms:ownerGlobal', () => slug);
 	let relatedDrawer = $state<FormDrawerOpenRequest | null>(null);
@@ -110,8 +114,11 @@
 	}
 
 	let doc = $state<Record<string, unknown>>(initial ?? {});
+	let slugUnlocked = $state<Record<string, boolean>>(
+		Object.fromEntries(Object.entries(slugLocks).map(([name, locked]) => [name, !locked])),
+	);
 	let currentVersionsCount = $state(versionsCount);
-	let draft = $state<Record<string, unknown>>(formatDraft(doc));
+	let draft = $state<Record<string, unknown>>(formatDraft(doc, activeLocale));
 	let error = $state('');
 	let message = $state('');
 	let fieldErrors = $state<Record<string, string>>({});
@@ -119,13 +126,14 @@
 	let autosaveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let lastSavedAt = $state<string | null>(typeof doc.updatedAt === 'string' ? doc.updatedAt : null);
 	let activeSave = $state(false);
-	let lastAutosaveFingerprint = $state('');
-	let lastFailedAutosaveFingerprint = $state('');
-	let lastPersistedFingerprint = $state('');
+	// R8.2: huellas de autosave por locale — mismo arreglo que DocForm.
+	let lastAutosaveFingerprints = $state<Record<string, string>>({});
+	let lastFailedAutosaveFingerprints = $state<Record<string, string>>({});
+	const lastAutosaveFingerprint = $derived(lastAutosaveFingerprints[activeLocale] ?? '');
+	const lastFailedAutosaveFingerprint = $derived(lastFailedAutosaveFingerprints[activeLocale] ?? '');
 	let lastAutosaveRevision = 0;
 
 	// Localización de contenido (localization/spec R8)
-	const activeLocale = $derived(localeContext ? localeContext.locale.activeLocale : '');
 	const activeRtl = $derived(localeContext?.locale.rtl === true);
 	const localizedStatus = $derived.by(() => {
 		if (!localeContext || !draftsEnabled) return false;
@@ -149,7 +157,9 @@
 
 	function markDraftSaved(locale: string): void {
 		if (!locale) return;
-		savedDraftFingerprints[locale] = JSON.stringify(draft);
+		// Huella de contenido (sin `_status`): el status lo gestionan las
+		// acciones publish/unpublish, no las ediciones del borrador.
+		savedDraftFingerprints[locale] = autosaveFingerprint(draft);
 		delete draftsByLocale[locale];
 	}
 
@@ -160,16 +170,36 @@
 		untrack(() => {
 			const dirty =
 				lastLocale !== '' &&
-				JSON.stringify(draft) !== (savedDraftFingerprints[lastLocale] ?? '');
+				autosaveFingerprint(draft) !== (savedDraftFingerprints[lastLocale] ?? '');
+			// Con autosave operativo no se interrumpe el cambio de locale con el
+			// aviso: el contenido se persiste solo y el borrador pendiente queda
+			// en memoria (R8.2).
+			const autosaveCoversLocale = draftsEnabled && autosaveOptions.enabled;
 			if (dirty) {
-				if (!confirm(t('form.unsavedLocaleChanges', { locale: lastLocale }))) {
+				if (!autosaveCoversLocale && !confirm(t('form.unsavedLocaleChanges', { locale: lastLocale }))) {
 					localeContext.locale.setLocale(lastLocale);
 					return;
 				}
 				draftsByLocale[lastLocale] = { ...draft };
 			}
 			lastLocale = next;
-			draft = draftsByLocale[next] ?? formatDraft(doc, next);
+			const cachedDraft = draftsByLocale[next];
+			const freshDraft = formatDraft(doc, next);
+			// El `_status` del select es estado derivado del servidor; al
+			// restaurar un borrador en memoria se re-sincroniza con el status
+			// persistido del locale, conservando el contenido no guardado.
+			draft = cachedDraft ? { ...cachedDraft, _status: freshDraft._status } : freshDraft;
+			// Cada locale parte de su propio snapshot; una primera visita no es un
+			// cambio sin guardar. `_status` queda fuera de la huella.
+			savedDraftFingerprints[next] ??= autosaveFingerprint(draft);
+			// Sin línea base de autosave/persist, el cambio de locale parecería
+			// una edición y programaría un autosave espurio (R8.2).
+			if (!Object.hasOwn(lastAutosaveFingerprints, next)) {
+				lastAutosaveFingerprints[next] = autosaveFingerprint(toBody());
+			}
+			if (!Object.hasOwn(lastPersistedFingerprints, next)) {
+				lastPersistedFingerprints[next] = autosaveFingerprint(toBody());
+			}
 		});
 	});
 
@@ -212,12 +242,90 @@
 		message = '';
 	}
 
-	function toBody(): Record<string, unknown> {
+	function toBody(source: Record<string, unknown> = draft): Record<string, unknown> {
 		const body: Record<string, unknown> = {};
-		for (const field of effectiveFields(fields)) body[field.name] = serializeDraftValue(field, draft[field.name]);
+		for (const field of effectiveFields(fields)) {
+			body[field.name] = serializeDraftValue(field, source[field.name]);
+			if (field.autogenName) body[field.autogenName] = !(slugUnlocked[field.name] ?? true);
+		}
 		return body;
 	}
 
+	/**
+	 * R8.4/R6.5: body para publicar/despublicar todos los locales en globals.
+	 * Los campos `localized` viajan como mapas completos por locale
+	 * (`locale: 'all'`, R7.3): estado persistido + borrador del locale activo +
+	 * borradores en memoria de los demás locales (R8.2). Sin esto, la acción
+	 * solo cambiaba el `_status` y la fila principal conservaba el contenido
+	 * anterior.
+	 */
+	function allLocalesBody(): Record<string, unknown> {
+		const body = toBody(draft);
+		if (!localeContext) return body;
+		// El borrador activo manda sobre un stash previo del mismo locale.
+		const localeDrafts: Record<string, Record<string, unknown>> = {
+			...draftsByLocale,
+			[activeLocale]: draft,
+		};
+		for (const field of effectiveFields(fields)) {
+			if (field.localized !== true || field.name === '_status') continue;
+			const serverValue = doc[field.name];
+			const map: Record<string, unknown> = {};
+			if (serverValue && typeof serverValue === 'object' && !Array.isArray(serverValue)) {
+				Object.assign(map, serverValue as Record<string, unknown>);
+			} else if (serverValue !== undefined && serverValue !== null) {
+				map[localeContext.locale.defaultLocale] = serverValue;
+			}
+			for (const [code, localeDraft] of Object.entries(localeDrafts)) {
+				map[code] = serializeDraftValue(field, localeDraft[field.name]);
+			}
+			body[field.name] = map;
+		}
+		return body;
+	}
+
+	/**
+	 * Tras publicar/despublicar todos los locales, las líneas base de todos
+	 * los locales reconocen el contenido promocionado (sin autosaves espurios
+	 * ni valores antiguos al volver a un locale).
+	 */
+	function markAllLocalesSaved(): void {
+		if (!localeContext) return;
+		for (const option of localeContext.locale.locales) {
+			const code = option.code;
+			const localeDraft = code === activeLocale ? draft : formatDraft(doc, code);
+			savedDraftFingerprints[code] = autosaveFingerprint(localeDraft);
+			const fingerprint = autosaveFingerprint(toBody(localeDraft));
+			lastAutosaveFingerprints[code] = fingerprint;
+			lastPersistedFingerprints[code] = fingerprint;
+			delete draftsByLocale[code];
+		}
+	}
+
+	function slugifyValue(field: FormFieldMeta, source: string): string {
+		const custom = rehydrateFieldFunction<
+			(args: { valueToSlugify: string; data: Record<string, unknown> }) => string
+		>(field.slugify);
+		if (custom) {
+			try {
+				return custom({ valueToSlugify: source, data: draft });
+			} catch {
+				// Un slugify custom que falla en el cliente no debe romper el formulario.
+			}
+		}
+		return defaultSlugify(source);
+	}
+
+	function regenerateSlug(field: FormFieldMeta): void {
+		if (field.useAsSlug) draft[field.name] = slugifyValue(field, String(draft[field.useAsSlug] ?? ''));
+	}
+
+	// Baseline por locale, inicializado durante SSR para evitar el flash de
+	// Publish activo; cada locale compara contra su propia huella.
+	let lastPersistedFingerprints = $state<Record<string, string>>({
+		[activeLocale]: autosaveFingerprint(toBody()),
+	});
+	const lastPersistedFingerprint = $derived(lastPersistedFingerprints[activeLocale] ?? '');
 	const publishUnchanged = $derived(
 		draftsEnabled && isUnchangedPublished(effectiveStatus, toBody(), lastPersistedFingerprint),
 	);
@@ -260,6 +368,9 @@
 
 	async function save(action: 'default' | 'draft' | 'publish' | 'unpublish' | 'autosave' = 'default') {
 		const saveAction = action === 'default' && draftsEnabled ? 'publish' : action;
+		// R8.2: locale capturado al iniciar el guardado; una respuesta tardía no
+		// debe actualizar las huellas del locale que quedó activo.
+		const saveLocale = activeLocale;
 		if (activeSave) return;
 		if (saveAction === 'publish' && publishUnchanged) return;
 		resetMessage();
@@ -329,8 +440,12 @@
 			// Tras escribir un locale se recargan los mapas completos (R8.2).
 			await refreshLocalizedDoc();
 			if (formUnchanged) {
-				if (saveAction === 'autosave') syncDraftFromServer();
-				else {
+				if (saveAction === 'autosave') {
+					syncDraftFromServer();
+					// El contenido autosavado está persistido: la línea base del
+					// locale debe reconocerlo (sin avisos en falso al cambiar).
+					markDraftSaved(saveLocale);
+				} else {
 					initDraft();
 					markDraftSaved(activeLocale);
 				}
@@ -340,12 +455,12 @@
 				: new Date().toISOString();
 			if (formUnchanged) {
 				const fingerprint = autosaveFingerprint(toBody());
-				lastAutosaveFingerprint = fingerprint;
-				lastPersistedFingerprint = fingerprint;
+				lastAutosaveFingerprints[saveLocale] = fingerprint;
+				lastPersistedFingerprints[saveLocale] = fingerprint;
 			}
 			await refreshVersionsCount();
 			if (saveAction === 'autosave') {
-				lastFailedAutosaveFingerprint = '';
+				delete lastFailedAutosaveFingerprints[saveLocale];
 				autosaveStatus = 'saved';
 			}
 			message = saveAction === 'autosave' ? '' : saveAction === 'draft' ? t('notifications.draftSaved') : t('notifications.saved');
@@ -354,7 +469,7 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 			if (saveAction === 'autosave') {
-				lastFailedAutosaveFingerprint = autosaveInputFingerprint;
+				lastFailedAutosaveFingerprints[saveLocale] = autosaveInputFingerprint;
 				autosaveStatus = 'error';
 			}
 			toast.error(error);
@@ -368,16 +483,23 @@
 		if (activeSave || !localizedStatus) return;
 		activeSave = true;
 		try {
-			const res = await fetch(`/api/globals/${slug}?draft=true&${publish ? 'publish-all-locales' : 'unpublish-all-locales'}=true`, {
+			const body = allLocalesBody();
+			body._status = publish ? 'published' : 'draft';
+			const res = await fetch(`/api/globals/${slug}?draft=true&${publish ? 'publish-all-locales' : 'unpublish-all-locales'}=true&locale=all`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ _status: publish ? 'published' : 'draft' }),
+				body: JSON.stringify(body),
 			});
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const updatedDoc = (await res.json()) as Record<string, unknown>;
 			doc = updatedDoc;
 			await refreshLocalizedDoc();
-			draft = { ...draft, _status: formatDraft(doc, activeLocale)._status };
+			// Refresca el borrador del locale activo y las líneas base de todos
+			// los locales: el contenido promocionado es el estado persistido.
+			draft = formatDraft(doc, activeLocale);
+			markAllLocalesSaved();
+			lastSavedAt = typeof updatedDoc.updatedAt === 'string' ? updatedDoc.updatedAt : new Date().toISOString();
+			await refreshVersionsCount();
 			message = t('notifications.saved');
 			toast.success(message);
 		} catch (e) {
@@ -410,13 +532,11 @@
 		let cancelled = false;
 		void (async () => {
 			if (!initial) await load();
-			else if (localeContext && await refreshLocalizedDoc()) {
-				// R8.2: el SSR entrega el locale resuelto; se bootstrapean los mapas completos.
-				initDraft();
-			}
+			// Los datos de las páginas de Admin llegan localizados desde SSR; no
+			// hace falta una petición cliente que cambie el estado de los botones.
 			if (cancelled) return;
-			lastAutosaveFingerprint = autosaveFingerprint(toBody());
-			lastPersistedFingerprint = autosaveFingerprint(toBody());
+			lastAutosaveFingerprints[activeLocale] = autosaveFingerprint(toBody());
+			lastPersistedFingerprints[activeLocale] = autosaveFingerprint(toBody());
 			if (lastLocale) markDraftSaved(lastLocale);
 			if (typeof doc.updatedAt === 'string') lastSavedAt = doc.updatedAt;
 			autosaveReady = true;
@@ -469,6 +589,9 @@
 					errors={fieldErrors}
 					mode="edit"
 					disabled={isFieldDisabled(field, 'edit')}
+					autogenActive={slugUnlocked[field.name] ?? true}
+					onAutogenToggle={(unlocked) => { slugUnlocked[field.name] = unlocked; }}
+					onRegenerate={field.autogenName && field.useAsSlug ? () => regenerateSlug(field) : undefined}
 				onJoinRefresh={(path, value) => { draft[path] = value; }}
 					{draftsEnabled}
 					oninput={(path, value) => {

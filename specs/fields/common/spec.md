@@ -134,7 +134,7 @@ La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección 
 | --- | --- | --- | --- | --- |
 | `text` | `../text/` | `text.md`, `textarea.md` | ✅ banco de pruebas (common Fases 1-6) | banco de pruebas de infra común |
 | `textarea` | dentro de `text` | `textarea.md` | ✅ banco de pruebas | variante multilínea |
-| `slug` | `../slug/` | `text.md` (Slug Field) | ✅ nativo (2026-09-27) | flag `{name}_generateSlug`; `useAsSlug`/`slugify`/`checkboxName`/`disableUnique` + UI |
+| `slug` | `../slug/` | `text.md` (Slug Field) | ✅ nativo (2026-09-27) | flag `{name}_locked`; `useAsSlug`/`slugify`/`lockName`/`disableUnique` + Lock/Unlock/Generate UI |
 | `upload` | `../upload/` | `upload.md` | ✅ implementado | tipo/persistencia/populate + picker/modal; sistema binario en `../../upload/` |
 | `checkbox` | `../checkbox/` | `checkbox.md` | ✅ (2026-09-19) | renombrado `boolean`; required presencia |
 | `number` | `../number/` | `number.md` | ✅ (2026-09-19) | min/max/step; `hasMany` pendiente |

@@ -140,12 +140,12 @@ for (const form of [docForm, globalView]) {
 	assert(form.includes('lastFailedAutosaveFingerprint'), 'failed autosave payload is tracked');
 	assert(form.includes('validationFieldErrorsFromResponse'), 'server field errors are shown inline');
 	assert(form.includes('isUnchangedPublished'), 'unchanged Publish is guarded in the form handler');
-	assert(form.includes('lastPersistedFingerprint = fingerprint'), 'saved content baseline is refreshed after successful saves');
+	assert(form.includes('lastPersistedFingerprints[saveLocale] = fingerprint'), 'saved content baseline is refreshed after successful saves for the saved locale');
 	assert(form.includes('adminDocumentStatus'), 'status badge derives from the active version status');
 	assert(form.includes('await refreshVersionsCount()'), 'version counter refreshes after successful saves');
 }
-assert(docForm.includes('if (saveAction === "autosave") syncDraftFromServer()'), 'collection autosave applies hook-transformed values to the visible draft');
-assert(globalView.includes("if (saveAction === 'autosave') syncDraftFromServer()"), 'global autosave applies hook-transformed values to the visible draft');
+assert(docForm.includes('syncDraftFromServer();') && docForm.includes('markDraftSaved(saveLocale);'), 'collection autosave applies hook-transformed values to the visible draft and refreshes the saved baseline');
+assert(globalView.includes('syncDraftFromServer();') && globalView.includes('markDraftSaved(saveLocale);'), 'global autosave applies hook-transformed values to the visible draft and refreshes the saved baseline');
 assert(docForm.includes('preserveDraftKeys') && globalView.includes('preserveDraftKeys'), 'autosave reconciliation preserves nested row keys');
 assert(docForm.includes('/versions?${params}'), 'collection count refresh is scoped to the current document');
 assert(globalView.includes('/versions?limit=1'), 'global count refresh queries the global history');

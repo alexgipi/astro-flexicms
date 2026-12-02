@@ -192,13 +192,24 @@ it('DocForm edits per locale: all-locales bootstrap, per-locale save and all-loc
 	compile(src, { filename: 'DocForm.svelte', generate: 'server' });
 	assert.ok(src.includes('provideLocale'), 'DocForm must initialize the locale context');
 	assert.ok(src.includes("locale=${encodeURIComponent(activeLocale)}"), 'Saving must scope the write to the active locale (R7.5)');
-	assert.ok(src.includes('draftsByLocale[next] ?? initDraft(next)'), 'Switching locale must swap drafts without reloading');
-	assert.ok(src.includes("t('form.unsavedLocaleChanges'"), 'Switching locale with unsaved changes must warn (R8.2)');
+	assert.ok(src.includes('const cachedDraft = draftsByLocale[next]') && src.includes('{ ...cachedDraft, _status: freshDraft._status } : freshDraft'), 'Switching locale must restore stashed edits with the persisted status of that locale');
+	assert.ok(src.includes("t('form.unsavedLocaleChanges'"), 'Switching locale with unsaved changes must warn when autosave is off (R8.2)');
+	assert.ok(src.includes('const autosaveCoversLocale =') && src.includes('!autosaveCoversLocale && !confirm('), 'With autosave enabled the locale switch must not be interrupted by the unsaved-changes prompt');
+	assert.ok(src.includes('markDraftSaved(saveLocale)'), 'A successful autosave must refresh the saved baseline so the prompt does not fire falsely');
 	assert.ok(src.includes('refreshLocalizedDoc'), 'The form must reload the full locale maps (locale=all, R7.3)');
 	assert.ok(src.includes('dir={activeRtl ? "rtl" : undefined}'), 'RTL locales must flip the form direction (R8.3)');
 	assert.ok(src.includes('effectiveStatus'), 'Status display and actions must follow the selected locale (R8.4)');
 	assert.ok(src.includes('saveStatusAllLocales'), 'The form must expose publish/unpublish-all-locales actions (R6.5)');
 	assert.ok(src.includes('publish-all-locales'), 'The all-locales action must hit the REST equivalent');
+	assert.ok(src.includes('allLocalesBody'), 'Publishing all locales must promote the form content of every locale, not only the status (R6.5)');
+	assert.ok(src.includes('=true&locale=all'), 'The all-locales action must write with locale=all so localized maps persist completely (R7.3)');
+	assert.ok(src.includes('markAllLocalesSaved'), 'Publishing all locales must refresh the baselines of every locale');
+	assert.ok(src.includes('savedDraftFingerprints[next] ??= autosaveFingerprint(draft)'), 'Each locale must get a clean content baseline on first visit');
+	assert.ok(src.includes('embedded && !trashed'), 'A regular edit form must use the all-locales SSR bootstrap instead of refetching after hydration');
+	assert.ok(src.includes('[activeLocale]: autosaveFingerprint(toBody())'), 'Publish unchanged must be disabled in the first SSR render for the active locale');
+	assert.ok(src.includes('const saveLocale = activeLocale'), 'save() must capture the active locale when the request starts');
+	assert.ok(src.includes('lastAutosaveFingerprints[saveLocale] = fingerprint'), 'Successful saves refresh the autosave fingerprint of the saved locale only');
+	assert.ok(src.includes('Object.hasOwn(lastAutosaveFingerprints, next)'), 'Switching locale must seed the new locale baseline before autosave can compare');
 });
 
 it('GlobalView edits globals per locale with the same guarantees (R8.2/R8.4)', () => {
@@ -207,10 +218,31 @@ it('GlobalView edits globals per locale with the same guarantees (R8.2/R8.4)', (
 	assert.ok(src.includes('provideLocale'));
 	assert.ok(src.includes("locale=${encodeURIComponent(activeLocale)}"));
 	assert.ok(src.includes("t('form.unsavedLocaleChanges'"));
+	assert.ok(src.includes('const autosaveCoversLocale =') && src.includes('!autosaveCoversLocale && !confirm('), 'With autosave enabled the global locale switch must not be interrupted by the prompt');
+	assert.ok(src.includes('{ ...cachedDraft, _status: freshDraft._status } : freshDraft'), 'Restoring a stashed global draft must re-sync the persisted locale status');
+	assert.ok(src.includes('markDraftSaved(saveLocale)'), 'A successful global autosave must refresh the saved baseline');
 	assert.ok(src.includes('refreshLocalizedDoc'));
 	assert.ok(src.includes("dir={activeRtl ? 'rtl' : undefined}"), 'RTL locales must flip the global form direction (R8.3)');
 	assert.ok(src.includes('saveStatusAllLocales'));
 	assert.ok(src.includes('publish-all-locales'));
+	assert.ok(src.includes('allLocalesBody'), 'Publishing all locales must promote the global content of every locale');
+	assert.ok(src.includes('=true&locale=all'), 'The global all-locales action must write with locale=all');
+	assert.ok(src.includes('markAllLocalesSaved'), 'Publishing all locales must refresh the global baselines');
+	assert.ok(src.includes('savedDraftFingerprints[next] ??= autosaveFingerprint(draft)'), 'Each global locale must get a clean content baseline on first visit');
+	assert.ok(src.includes('let draft = $state<Record<string, unknown>>(formatDraft(doc, activeLocale))'), 'Global SSR must format the initial draft for the active locale');
+	assert.ok(src.includes('[activeLocale]: autosaveFingerprint(toBody())'), 'Global Publish must be disabled in the first SSR render when unchanged');
+	assert.ok(src.includes('const saveLocale = activeLocale'), 'save() must capture the active locale when the request starts');
+	assert.ok(src.includes('lastPersistedFingerprints[saveLocale] = fingerprint'), 'Successful saves refresh the baseline of the saved locale only');
+	assert.ok(!src.includes('else if (localeContext && await refreshLocalizedDoc())'), 'An SSR-hydrated global must not refetch locale maps on mount');
+});
+
+it('SSR edit pages request complete locale maps, including localized status', () => {
+	const collectionPage = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8');
+	const globalPage = readFileSync('../packages/astro/src/pages/admin/g/[global].astro', 'utf8');
+	assert.ok(collectionPage.includes('locale: "all"'), 'Collection edit SSR must load all localized fields and statuses');
+	assert.ok(globalPage.includes("locale: 'all'"), 'Global edit SSR must load all localized fields and statuses');
+	assert.ok(collectionPage.includes('field.localized === true) merged[field.name] = allLocalesDoc[field.name]'), 'Collection SSR must merge localized maps after resolving the active locale');
+	assert.ok(globalPage.includes('field.localized === true) merged[field.name] = allLocalesDoc[field.name]'), 'Global SSR must merge localized maps after resolving the active locale');
 });
 
 it('admin pages pass the locale config to the collection/global forms', () => {

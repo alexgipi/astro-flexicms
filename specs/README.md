@@ -119,7 +119,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [fields/common](fields/common/) | ✅ Infraestructura común (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks, `access` recursivo) y `localized` de valores de contenido (`configuration/localization/` F1–F2) | Layout (`width`), `virtual`, `admin.components.*`, `condition` anidada | `pnpm test:fields:option2`, `pnpm test:select`, `pnpm test:admin-field-sidebar`, `pnpm --filter flexicms-test-suite exec vitest run core/unit/collection-labels.unit.spec.ts core/unit/localization-config.unit.spec.ts` |
 | [fields/text](fields/text/) | ✅ Banco de pruebas | `hasMany`, layout | `pnpm test:oleada:a` |
-| [fields/slug](fields/slug/) | ✅ Nativo (Opción 2); edit respeta flag guardado/defaults y `disableUnique` limpia índices únicos legados | Cobertura E2E de PATCH y colisión `unique` | `pnpm test:fields:option2`, `pnpm test:local-api`, `pnpm test:versions:adapter` |
+| [fields/slug](fields/slug/) | ✅ Nativo; Lock/Unlock + Generate explícito, sin regeneración al teclear ni al guardar; `{name}_locked` y `disableUnique` | Cobertura HTTP de regeneración explícita y colisión `unique` | `pnpm test:fields:option2`, `pnpm test:local-api`, `pnpm test:versions:adapter` |
 | [fields/checkbox](fields/checkbox/) | ✅ | — | `pnpm test:oleada:a` |
 | [fields/number](fields/number/) | ✅ `min`/`max` | `hasMany` (UI y validación per-ítem) | `pnpm test:oleada:a` |
 | [fields/date](fields/date/) | ✅ Casting, ISO 8601 y validación | `admin.date` y picker configurable | `pnpm test:oleada:a` |

@@ -1057,6 +1057,7 @@ export function validateFieldConfig(
 			useAsSlug?: unknown;
 			slugify?: unknown;
 			checkboxName?: unknown;
+			lockName?: unknown;
 			disableUnique?: unknown;
 		};
 		const source = (slugField.useAsSlug as string | undefined) ?? 'title';
@@ -1070,6 +1071,13 @@ export function validateFieldConfig(
 		}
 		if (slugField.slugify !== undefined && typeof slugField.slugify !== 'function') {
 			errors.push(`${owner}.${field.name}.slugify debe ser una función`);
+		}
+		if (slugField.lockName !== undefined) {
+			if (typeof slugField.lockName !== 'string' || !slugField.lockName.trim() || !/^[a-zA-Z0-9_]+$/.test(slugField.lockName)) {
+				errors.push(`${owner}.${field.name}.lockName debe ser un string válido de identificador`);
+			} else if (flattenContainerFields(fields).some((f) => f !== field && f.name === slugField.lockName)) {
+				errors.push(`${owner}.${field.name}.lockName: '${slugField.lockName}' colisiona con un campo existente`);
+			}
 		}
 		if (slugField.checkboxName !== undefined) {
 			if (typeof slugField.checkboxName !== 'string' || !slugField.checkboxName.trim() || !/^[a-zA-Z0-9_]+$/.test(slugField.checkboxName)) {

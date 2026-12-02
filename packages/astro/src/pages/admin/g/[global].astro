@@ -13,6 +13,7 @@ import { ensureSchema } from "@flexicms/core/collections";
 import type { FormFieldMeta } from "@flexicms/core/admin/form-meta";
 import { injectDraftStatusField } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import { generateFieldName, slugAutogenDefaults, slugFields } from "@flexicms/core/slug";
 import { resolveAccess } from "@flexicms/core/access";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../../i18n";
 import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../localization";
@@ -43,6 +44,7 @@ let draftsEnabled = false;
 let draftsValidate = false;
 let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
 let canUpdate = false;
+let slugLocks: Record<string, boolean> = {};
 
 if (g) {
 	const versionsConfig = normalizeVersionsConfig(g, "global");
@@ -62,13 +64,22 @@ if (g) {
 		const loaded = await flexicms.findGlobal({
 			slug: g.slug,
 			draft: draftsEnabled,
+			showHiddenFields: true,
+			...(adminLocaleClientConfig ? { locale: adminLocaleClientConfig.activeLocale } : {}),
 			user,
 			context,
 			overrideAccess: false,
 		});
+		slugLocks = slugAutogenDefaults(g, loaded);
+		const visibleLoaded = { ...loaded };
+		for (const field of slugFields(g)) {
+			const lockName = generateFieldName(field.name, field.lockName, field.checkboxName);
+			delete visibleLoaded[lockName];
+			delete visibleLoaded[field.checkboxName ?? `${field.name}_generateSlug`];
+		}
 		// Igual que en colecciones: las filas del join se resuelven con `depth: 1`
 		// para que las columnas relación rendericen el `useAsTitle` del target.
-		const [enriched] = await resolveJoins(flexicms, g, [loaded], {
+		const [enriched] = await resolveJoins(flexicms, g, [visibleLoaded], {
 			user,
 			context,
 			overrideAccess: false,
@@ -106,6 +117,26 @@ if (g) {
 				}),
 			),
 		);
+		// Mantén la lectura activa para resolver relaciones y trae el mapa completo
+		// localizado en SSR, antes de que GlobalView renderice sus acciones.
+		if (flexicmsConfig.localization && doc) {
+			const allLocalesDoc = await flexicms.findGlobal({
+				slug: g.slug,
+				draft: draftsEnabled,
+				locale: 'all',
+				depth: 0,
+				user,
+				context,
+				overrideAccess: false,
+			});
+			if (allLocalesDoc) {
+				const merged = { ...doc };
+				for (const field of fields) {
+					if (field.localized === true) merged[field.name] = allLocalesDoc[field.name];
+				}
+				doc = merged;
+			}
+		}
 	} catch {
 		notFound = true;
 	}
@@ -125,6 +156,7 @@ if (g) {
 			label={g.label}
 			fields={fields}
 			initial={doc}
+			slugLocks={slugLocks}
 			versionsHref={versionsHref}
 			versionsCount={versionsCount}
 			draftsEnabled={draftsEnabled}

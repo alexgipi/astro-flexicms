@@ -251,10 +251,24 @@ export const localApiAppConfig: FlexiCmsConfig = createLocalApiAppConfig(new Mem
  * `gallery` y un bloque en `layout`: el helper aporta el mínimo válido y cada
  * caso sobrescribe lo que necesita.
  */
-export const postData = (data: Record<string, unknown>): Record<string, unknown> => ({
-	zone: 'Zona test',
-	zone_2: 'Zona 2 test',
-	gallery: [{ url: 'https://example.test/default.jpg', alt: 'default' }],
-	layout: [{ blockType: 'quote', text: 'default' }],
-	...data,
-});
+export const postData = (data: Record<string, unknown>): Record<string, unknown> => {
+	const title = String(data.title ?? 'test');
+	const slug = String(data.slug ?? title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
+	return {
+		zone: 'Zona test',
+		zone_2: 'Zona 2 test',
+		gallery: [{ url: 'https://example.test/default.jpg', alt: 'default' }],
+		layout: [{ blockType: 'quote', text: 'default' }],
+		slug,
+		...data,
+	};
+};
+
+/** Page fixture supplies a slug explicitly; Local API no longer autogenerates it. */
+export const pageData = (data: Record<string, unknown>): Record<string, unknown> => {
+	const title = String(data.title ?? 'test');
+	return {
+		...data,
+		slug: data.slug ?? title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
+	};
+};

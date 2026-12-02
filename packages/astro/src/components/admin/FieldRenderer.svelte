@@ -52,18 +52,12 @@
         disabled: boolean;
         /** Actualiza el draft en un path; los custom components pueden usar cualquier path. */
         oninput: (path: string, value: unknown) => void;
-        /** Extra (top-level): campo slug autogenerado, checkbox "Autogenerar". */
+        /** Estado editable/desbloqueado del campo slug. */
         autogenActive?: boolean;
         onAutogenToggle?: (checked: boolean) => void;
-        /** Extra (top-level): regenerar slugs desde el campo fuente al teclear. */
-        onSourceSlug?: () => void;
         /** Extra (top-level, `slug`): regenerar **este** slug desde su campo `useAsSlug`. */
         onRegenerate?: () => void;
-        /**
-         * Validación en vivo del campo (sobrescribe la default de tipo).
-         * DocForm la provee para respetar autogen; sin ella se usa
-         * `validateFieldMeta` igual que en el server.
-         */
+        /** Validación en vivo del campo (sobrescribe la default de tipo). */
         liveValidate?: (
             path: string,
             field: FormFieldMeta,
@@ -88,7 +82,6 @@
         oninput,
         autogenActive = false,
         onAutogenToggle = undefined,
-        onSourceSlug = undefined,
         onRegenerate = undefined,
         liveValidate = undefined,
         variantOptionsInitial = null,
@@ -126,9 +119,8 @@
 
     const required = $derived(
         Boolean(
-            !(field.type === "group" && !field.name) &&
-                field.required &&
-                !(field.autogenName && autogenActive),
+                !(field.type === "group" && !field.name) &&
+                field.required,
         ),
     );
 
@@ -155,7 +147,6 @@
 
     function emit(newValue: unknown) {
         oninput(path, newValue);
-        onSourceSlug?.();
         // Valida el campo (live override o default de tipo) y, si es array, cada fila.
         errors[path] = liveValidate
             ? (liveValidate(path, field, newValue) ?? "")
@@ -276,7 +267,6 @@
                 {oninput}
                 {autogenActive}
                 {onAutogenToggle}
-                {onSourceSlug}
                 {liveValidate}
             />
         {:else if field.type === "collapsible"}
@@ -292,7 +282,6 @@
                 {oninput}
                 {autogenActive}
                 {onAutogenToggle}
-                {onSourceSlug}
                 {liveValidate}
             />
         {:else if field.type === "group"}
@@ -308,7 +297,6 @@
                 {oninput}
                 {autogenActive}
                 {onAutogenToggle}
-                {onSourceSlug}
                 {liveValidate}
             />
         {:else}
@@ -324,7 +312,6 @@
                 {oninput}
                 {autogenActive}
                 {onAutogenToggle}
-                {onSourceSlug}
                 {liveValidate}
             />
         {/if}

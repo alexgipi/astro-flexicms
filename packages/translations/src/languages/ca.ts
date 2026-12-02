@@ -106,7 +106,7 @@ const ca = {
 		selectedDocuments: 'Documents seleccionats', editDocument: 'Edita el document', removeDocument: 'Treu el document', createRelatedDocument: 'Crea un document relacionat',
 		closeRelatedForm: 'Tanca el formulari relacionat', relatedForm: 'Formulari relacionat',
 		noResults: 'Sense resultats', viewAll: 'Mostra’ls tots', loading: 'S’està carregant…', manualOrder: 'Ordre manual', sidebarFields: 'Camps de la barra lateral', latitude: 'Latitud', longitude: 'Longitud',
-		regenerate: 'Regenera', autogenerateFromSource: 'Genera automàticament des del camp d’origen', exampleLongitude: 'p. ex. 2.1734', exampleLatitude: 'p. ex. 41.3851', bold: 'Negreta',
+		regenerate: 'Regenera', lock: 'Bloqueja', unlock: 'Desbloqueja', autogenerateFromSource: 'Genera automàticament des del camp d’origen', exampleLongitude: 'p. ex. 2.1734', exampleLatitude: 'p. ex. 41.3851', bold: 'Negreta',
 		noMoreDocuments: 'No hi ha més documents disponibles.', noDocumentsFound: 'No s’han trobat documents.', selectDocument: 'Selecciona un document…', searchOrSelectRelated: 'Cerca o selecciona un document relacionat',
 		openSelector: 'Obre el selector', closeSelector: 'Tanca el selector', cannotLoadOptions: 'No s’han pogut carregar les opcions.', collection: 'Col·lecció', selectedFiles: 'Fitxers seleccionats',
 		searchFiles: 'Cerca fitxers', availableFiles: 'Fitxers disponibles', noCollectionsAvailable: 'No hi ha col·leccions disponibles per a aquest camp.', closeDialog: 'Tanca el diàleg', dropFile: 'Deixa anar el fitxer aquí', requiredData: 'Dades necessàries', noFilesFound: 'No s’han trobat fitxers.',

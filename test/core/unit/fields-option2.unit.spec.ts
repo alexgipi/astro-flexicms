@@ -11,13 +11,13 @@ import { readFileSync } from 'node:fs';
 
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
 import { toClientField } from '@flexicms/core/flexi/client-field';
-import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectSlugFields, slugAutogenDefaults, withEffectiveUnique } from '@flexicms/core/slug';
+import { applySlugAutogenerate, effectiveUnique, generateFieldName, injectGlobalSlugFields, injectSlugFields, slugAutogenDefaults, withEffectiveUnique } from '@flexicms/core/slug';
 import { defaultSlugify } from '@flexicms/core/slugify';
 import { effectiveFields } from '@flexicms/core/admin/field-form';
 import { sanitizeUiHtml } from '@flexicms/core/admin/ui-html';
 import { resolveUiFieldLink } from '@flexicms/core/admin/ui-link';
 import { isSerializedFieldFunction, rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
-import type { Collection, CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import type { Collection, CollectionField, FlexiCmsConfig, Global } from '@flexicms/core/flexi/types';
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 
@@ -167,7 +167,7 @@ it('los overrides de id/createdAt se aceptan tambien dentro de un layout', () =>
 // ---------------------------------------------------------------------------
 
 it('generateFieldName respeta checkboxName', () => {
-	assert.equal(generateFieldName('slug'), 'slug_generateSlug');
+	assert.equal(generateFieldName('slug'), 'slug_locked');
 	assert.equal(generateFieldName('slug', 'custom'), 'custom');
 });
 
@@ -182,9 +182,9 @@ it('injectSlugFields inyecta el flag con checkboxName custom', () => {
 	} as unknown as Collection;
 	const names = injectSlugFields(collection).map((f) => (f as { name: string }).name);
 	assert.ok(names.includes('gen'), `esperaba el flag 'gen' en ${JSON.stringify(names)}`);
-	assert.ok(!names.includes('slug_generateSlug'));
+	assert.ok(!names.includes('slug_locked'));
 	const flag = injectSlugFields(collection).find((field) => 'name' in field && field.name === 'gen');
-	assert.equal(flag?.defaultValue, true, 'el flag oculto declara true como default');
+	assert.equal(flag?.defaultValue, false, 'el flag oculto declara false como default (desbloqueado)');
 });
 
 it('el editor de slug respeta el flag persistido y solo defaulta true si falta', () => {
@@ -196,13 +196,17 @@ it('el editor de slug respeta el flag persistido y solo defaulta true si falta',
 			{ name: 'slug', type: 'slug', useAsSlug: 'title' },
 		],
 	} as unknown as Collection;
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_locked: true }), { slug: true });
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_locked: false }), { slug: false });
+	assert.deepEqual(slugAutogenDefaults(collection, {}), { slug: false }, 'nuevo doc desbloqueado por defecto');
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_locked: null }), { slug: false });
+	// legacy
 	assert.deepEqual(slugAutogenDefaults(collection, { slug_generateSlug: true }), { slug: true });
 	assert.deepEqual(slugAutogenDefaults(collection, { slug_generateSlug: false }), { slug: false });
-	assert.deepEqual(slugAutogenDefaults(collection, {}), { slug: true }, 'legacy sin flag usa el default activo');
-	assert.deepEqual(slugAutogenDefaults(collection, { slug_generateSlug: null }), { slug: true });
+	assert.deepEqual(slugAutogenDefaults(collection, { slug_locked: null, slug_generateSlug: true }), { slug: true });
 });
 
-it('PATCH legacy con flag null conserva default auto hasta que el usuario lo apague', () => {
+it('PATCH legacy convierte el flag antiguo a locked sin regenerar automáticamente', () => {
 	const collection = {
 		slug: 'slug-legacy-patch',
 		label: 'Slug legacy patch',
@@ -212,9 +216,9 @@ it('PATCH legacy con flag null conserva default auto hasta que el usuario lo apa
 		],
 	} as unknown as Collection;
 	const patch: Record<string, unknown> = { title: 'Nuevo título' };
-	applySlugAutogenerate(collection, patch, { flagInBody: new Set(['title']), existing: { slug_generateSlug: null } });
-	assert.equal(patch.slug_generateSlug, true);
-	assert.equal(patch.slug, 'nuevo-titulo');
+	applySlugAutogenerate(collection, patch, { flagInBody: new Set(['title']), existing: { slug_generateSlug: true } });
+	assert.equal(patch.slug_locked, true);
+	assert.equal(patch.slug, undefined);
 });
 
 it('edit captura el flag raw antes del populate que elimina hidden fields', () => {
@@ -222,6 +226,31 @@ it('edit captura el flag raw antes del populate que elimina hidden fields', () =
 	const stateIndex = source.indexOf('slugAutogenDefaults(coll, doc)');
 	const populateIndex = source.indexOf('const [populatedDoc] = await populate(');
 	assert.ok(stateIndex >= 0 && populateIndex >= 0 && stateIndex < populateIndex);
+});
+
+it('escribir en cualquier campo no invoca regeneración live de slug', () => {
+	const renderer = readFileSync('../packages/astro/src/components/admin/FieldRenderer.svelte', 'utf8');
+	const form = readFileSync('../packages/astro/src/components/admin/DocForm.svelte', 'utf8');
+	const globalForm = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
+	assert.ok(!renderer.includes('onSourceSlug'));
+	assert.ok(!form.includes('function onSourceInput('));
+	assert.ok(form.includes('onRegenerate={f.autogenName && f.useAsSlug'));
+	assert.ok(globalForm.includes('onRegenerate={field.autogenName && field.useAsSlug'));
+});
+
+it('los globals inyectan y persisten el flag slug_locked sin generar al guardar', () => {
+	const global = {
+		slug: 'global-slug-test',
+		label: 'Global slug test',
+		fields: [
+			{ name: 'title', type: 'text' },
+			{ name: 'slug', type: 'slug', useAsSlug: 'title' },
+		],
+	} as unknown as Global;
+	assert.ok(injectGlobalSlugFields(global).some((field) => 'name' in field && field.name === 'slug_locked'));
+	const data: Record<string, unknown> = { title: 'New title', slug: 'stable-slug', slug_locked: false };
+	applySlugAutogenerate(global, data, { flagInBody: new Set(['slug_locked']) });
+	assert.equal(data.slug, 'stable-slug');
 });
 
 it('disableUnique anula el indice unique (BD y Admin)', () => {
@@ -252,7 +281,7 @@ it('toClientField serializa slugify y expone useAsSlug/autogenName', () => {
 	assert.equal(client.admin, undefined);
 });
 
-it('applySlugAutogenerate: create regenera desde useAsSlug', () => {
+it('applySlugAutogenerate: create no regenera automáticamente desde useAsSlug', () => {
 	const collection = {
 		slug: 'c',
 		label: 'C',
@@ -263,8 +292,8 @@ it('applySlugAutogenerate: create regenera desde useAsSlug', () => {
 	} as unknown as Collection;
 	const data: Record<string, unknown> = { title: 'Hola Mundo' };
 	applySlugAutogenerate(collection, data);
-	assert.equal(data.slug, defaultSlugify('Hola Mundo'));
-	assert.equal(data.slug_generateSlug, true);
+	assert.equal(data.slug, undefined);
+	assert.equal(data.slug_locked, false);
 });
 
 it('applySlugAutogenerate: flag ausente en PATCH hereda de existing y respeta slug manual', () => {
@@ -279,14 +308,14 @@ it('applySlugAutogenerate: flag ausente en PATCH hereda de existing y respeta sl
 
 	const manual: Record<string, unknown> = { slug: 'mi-slug', title: 'Otro' };
 	applySlugAutogenerate(collection, manual, {
-		existing: { slug_generateSlug: false, title: 'Titulo viejo' },
+		existing: { slug_locked: true, title: 'Titulo viejo' },
 	});
 	assert.equal(manual.slug, 'mi-slug');
-	assert.equal(manual.slug_generateSlug, false);
+	assert.equal(manual.slug_locked, true);
 
-	const auto: Record<string, unknown> = { title: 'Titulo viejo' };
-	applySlugAutogenerate(collection, auto, { existing: { slug_generateSlug: true } });
-	assert.equal(auto.slug, defaultSlugify('Titulo viejo'));
+	const unlocked: Record<string, unknown> = { title: 'Titulo viejo', slug: 'slug-existente' };
+	applySlugAutogenerate(collection, unlocked, { existing: { slug_locked: false, slug: 'slug-existente' } });
+	assert.equal(unlocked.slug, 'slug-existente');
 });
 
 it('applySlugAutogenerate: flag explicito + checkboxName custom + slugify propio', () => {
@@ -305,15 +334,15 @@ it('applySlugAutogenerate: flag explicito + checkboxName custom + slugify propio
 		],
 	} as unknown as Collection;
 
-	const on: Record<string, unknown> = { title: 'abc', gen: true };
+	const on: Record<string, unknown> = { title: 'abc', gen: false };
 	applySlugAutogenerate(collection, on, { flagInBody: new Set(['gen']) });
-	assert.equal(on.slug, 'ABC');
-	assert.equal(on.gen, true);
+	assert.equal(on.slug, undefined);
+	assert.equal(on.gen, false);
 
-	const off: Record<string, unknown> = { title: 'abc', gen: false, slug: 'manual' };
+	const off: Record<string, unknown> = { title: 'abc', gen: true, slug: 'manual' };
 	applySlugAutogenerate(collection, off, { flagInBody: new Set(['gen']) });
 	assert.equal(off.slug, 'manual');
-	assert.equal(off.gen, false);
+	assert.equal(off.gen, true);
 });
 
 it('validateConfig rechaza checkboxName invalido o colisionado', () => {
@@ -329,8 +358,8 @@ it('validateConfig rechaza checkboxName invalido o colisionado', () => {
 	const collision = validateConfig(
 		withFields([
 			{ name: 'title', type: 'text' },
-			{ name: 'slug_generateSlug', type: 'checkbox' },
-			{ name: 'slug', type: 'slug', useAsSlug: 'title', checkboxName: 'slug_generateSlug' },
+			{ name: 'slug_locked', type: 'checkbox' },
+			{ name: 'slug', type: 'slug', useAsSlug: 'title', checkboxName: 'slug_locked' },
 		] as CollectionField[]),
 	);
 	assert.equal(collision.length, 1);

@@ -38,7 +38,7 @@ import { populate } from './populate';
 import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from './search';
 import { DEFAULT_LIMIT, paginationMeta, type PaginationMeta } from './pagination';
 import { hasAuth, normalizeAuth } from './auth/fields';
-import { injectSlugFields, withEffectiveUnique } from './slug';
+import { injectGlobalSlugFields, injectSlugFields, withEffectiveUnique } from './slug';
 import { flattenContainerFields, flattenFieldPaths, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
 import { backfillUsernames } from './auth/usernames';
@@ -317,7 +317,8 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	}
 
 	for (const global of config.globals ?? []) {
-		const fields = schemaFields(injectDraftStatusField(global, 'global', config).fields);
+		const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
+		const fields = schemaFields(injectDraftStatusField(globalWithSlugLocks, 'global', config).fields);
 		if (!(await db.tableExists(global.slug))) {
 			await db.createTable(global.slug, fields);
 			const defaults = Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)]));
@@ -327,7 +328,7 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 			// localization/spec R5.3: defaults `localized` bajo el `defaultLocale`.
 			await db.create(global.slug, {
 				id: global.slug,
-				...wrapLocalizedDefaults(global, defaults, config),
+				...wrapLocalizedDefaults(globalWithSlugLocks, defaults, config),
 			});
 		} else {
 			await syncColumns(db, global.slug, fields);

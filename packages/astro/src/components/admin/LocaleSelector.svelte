@@ -171,6 +171,7 @@
 <style>
 	.locale-selector {
 		display: inline-flex;
+		margin-right: var(--base);
 	}
 
 	.locale-trigger {

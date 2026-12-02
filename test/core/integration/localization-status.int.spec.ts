@@ -16,6 +16,8 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
  *   `_status` fijan todos los locales.
  * - R6.8: mismos parámetros en globals.
  * - Snapshots de versión que preservan el mapa de status por locale completo.
+ * - V4.4 (regresión): el guardado draft/autosave con `_status: 'draft'` no pisa
+ *   la fila base publicada del locale activo, en colecciones y globals.
  */
 
 const tables = new Map<string, Record<string, unknown>[]>();
@@ -77,7 +79,7 @@ const config = {
 		// R6.1: drafts + campo localized → _status localizado automáticamente.
 		slug: 'pages', labels: { singular: 'Page', plural: 'Pages' },
 		fields: [{ name: 'title', type: 'text', localized: true }],
-		versions: { maxPerDoc: 10, drafts: true },
+		versions: { maxPerDoc: 10, drafts: { autosave: { interval: 800 } } },
 	}, {
 		// R6.3: drafts sin campos localized → _status string aunque haya
 		// localization en la config raíz.
@@ -88,7 +90,7 @@ const config = {
 	globals: [{
 		slug: 'site', label: 'Site',
 		fields: [{ name: 'tagline', type: 'text', localized: true }],
-		versions: { max: 10, drafts: true },
+		versions: { max: 10, drafts: { autosave: true } },
 	}],
 } as unknown as FlexiCmsConfig;
 const flexicms = createFlexicms(config, true);
@@ -135,9 +137,11 @@ it('localization F4: publish/unpublish por locale (R6.4)', async () => {
 	assert.equal((await flexicms.findByID({ collection: 'pages', id, locale: 'en' }))?._status, 'draft');
 	assert.equal((await flexicms.findByID({ collection: 'pages', id, locale: 'de' }))?._status, 'draft', 'de cae por fallback a en');
 
-	// Unpublish por locale tampoco toca los demás.
+	// Unpublish por locale tampoco toca los demás (V4.10: sin modo draft; con
+	// `draft: true`, `_status: 'draft'` es el default del borrador, no una
+	// despublicación).
 	await flexicms.update({
-		collection: 'pages', id, locale: 'es', draft: true,
+		collection: 'pages', id, locale: 'es',
 		data: { _status: 'draft' },
 	});
 	raw = await adapter.get('pages', id);
@@ -160,6 +164,14 @@ it('localization F4: publishAllLocales/unpublishAllLocales y locale all (R6.5, R
 	});
 	let raw = await adapter.get('pages', id);
 	assert.deepEqual(raw?._status, { en: 'published', es: 'published', de: 'published' }, 'publishAllLocales fija el mapa completo');
+	// La lectura `draft: true` + `locale: 'all'` (la que usa el Admin para el
+	// select de status) también refleja el mapa completo publicado.
+	const draftAll = await flexicms.findByID({ collection: 'pages', id, draft: true, locale: 'all' });
+	assert.deepEqual(
+		(draftAll as Record<string, unknown> | null)?._status,
+		{ en: 'published', es: 'published', de: 'published' },
+		'la lectura draft=all ve todos los locales publicados',
+	);
 
 	// unpublishAllLocales.
 	await flexicms.update({
@@ -193,13 +205,72 @@ it('localization F4: publishAllLocales/unpublishAllLocales y locale all (R6.5, R
 	assert.equal((await adapter.get('notes', note.id as string))?._status, 'published', 'el publish normal aplica; el status sigue siendo string');
 });
 
+it('localization F4: draft/autosave no despublica el locale activo (V4.4)', async () => {
+	const doc = await flexicms.create({ collection: 'pages', data: { title: 'Live' } });
+	const id = doc.id as string;
+	await flexicms.update({ collection: 'pages', id, locale: 'en', draft: true, data: { _status: 'published' } });
+	await flexicms.update({ collection: 'pages', id, locale: 'es', draft: true, data: { _status: 'published' } });
+	assert.deepEqual(
+		(await adapter.get('pages', id))?._status,
+		{ en: 'published', es: 'published' },
+		'setup: en y es publicados',
+	);
+
+	// El autosave del Admin lleva `_status: 'draft'` (default del borrador): no
+	// debe pisar la fila base publicada del locale activo (V4.4).
+	await flexicms.update({
+		collection: 'pages', id, locale: 'en', draft: true, autosave: true,
+		data: { title: 'Live (edited)', _status: 'draft' },
+	});
+	let raw = await adapter.get('pages', id);
+	assert.deepEqual(raw?._status, { en: 'published', es: 'published' }, 'el autosave no despublica la fila base');
+	assert.deepEqual(raw?.title, { en: 'Live' }, 'la fila base conserva el contenido publicado');
+
+	// La lectura draft refleja la edición (Changed) sin alterar la publicación.
+	const draftView = await flexicms.findByID({ collection: 'pages', id, draft: true, locale: 'en' });
+	assert.equal(draftView?.title, 'Live (edited)');
+	assert.equal(draftView?._status, 'draft');
+
+	// Un guardado draft manual (Save as draft) tampoco despublica.
+	await flexicms.update({
+		collection: 'pages', id, locale: 'es', draft: true,
+		data: { title: 'Live (es edit)', _status: 'draft' },
+	});
+	raw = await adapter.get('pages', id);
+	assert.deepEqual(raw?._status, { en: 'published', es: 'published' }, 'el guardado draft no despublica la fila base');
+
+	// V4.4: el borrador de un documento nunca publicado sigue reflejándose en
+	// la fila base para que la búsqueda lo encuentre.
+	const fresh = await flexicms.create({ collection: 'pages', data: { title: 'Fresh' } });
+	await flexicms.update({
+		collection: 'pages', id: fresh.id as string, locale: 'en', draft: true,
+		data: { title: 'Fresh (edit)', _status: 'draft' },
+	});
+	const rawFresh = await adapter.get('pages', fresh.id as string);
+	assert.deepEqual(rawFresh?._status, { en: 'draft' }, 'el nunca publicado sigue reflejándose en la fila base');
+	assert.deepEqual(rawFresh?.title, { en: 'Fresh (edit)' }, 'el reflejo del nunca publicado persiste el contenido');
+
+	// R6.4/R6.8: globals — el autosave no despublica el locale activo.
+	await flexicms.updateGlobal({ slug: 'site', locale: 'en', draft: true, data: { _status: 'published' } });
+	await flexicms.updateGlobal({ slug: 'site', locale: 'es', draft: true, data: { _status: 'published' } });
+	await flexicms.updateGlobal({
+		slug: 'site', locale: 'en', draft: true, autosave: true,
+		data: { tagline: 'Fresh tagline', _status: 'draft' },
+	});
+	const rawGlobal = await adapter.get('site', 'site');
+	assert.equal((rawGlobal?._status as Record<string, unknown>).en, 'published', 'el autosave del global no despublica en');
+	assert.equal((rawGlobal?._status as Record<string, unknown>).es, 'published', 'el autosave del global no despublica es');
+	assert.deepEqual(rawGlobal?.tagline, { en: 'Built with FlexiCMS' }, 'la fila principal del global conserva el contenido publicado');
+});
+
 it('localization F4: globals y snapshots de versión (R6.8, snapshots)', async () => {
 	// R6.8 — el mismo ciclo por locale en globals.
 	await flexicms.updateGlobal({ slug: 'site', locale: 'es', draft: true, data: { _status: 'published' } });
 	let rawGlobal = await adapter.get('site', 'site');
 	assert.deepEqual(rawGlobal?._status, { en: 'draft', es: 'published' }, 'updateGlobal publica solo el locale de la operación');
-	// R6.8 — unpublish por locale también persiste en la fila principal.
-	await flexicms.updateGlobal({ slug: 'site', locale: 'es', draft: true, data: { _status: 'draft' } });
+	// R6.8 — unpublish por locale también persiste en la fila principal
+	// (V4.10: sin modo draft).
+	await flexicms.updateGlobal({ slug: 'site', locale: 'es', data: { _status: 'draft' } });
 	rawGlobal = await adapter.get('site', 'site');
 	assert.deepEqual(rawGlobal?._status, { en: 'draft', es: 'draft' }, 'updateGlobal despublica solo el locale de la operación');
 
@@ -231,4 +302,39 @@ it('localization F4: globals y snapshots de versión (R6.8, snapshots)', async (
 		'draft',
 		'el mismo snapshot en en muestra el status de en',
 	);
+});
+
+it('localization F4: publishAllLocales con locale all promociona el contenido (R6.5, V4.5)', async () => {
+	const doc = await flexicms.create({ collection: 'pages', data: { title: 'Old' } });
+	const id = doc.id as string;
+	await flexicms.update({ collection: 'pages', id, locale: 'en', draft: true, data: { _status: 'published' } });
+
+	// Ediciones draft en cada locale (como el autosave del Admin): la fila
+	// publicada no se toca (V4.4).
+	await flexicms.update({ collection: 'pages', id, locale: 'en', draft: true, autosave: true, data: { title: 'New en', _status: 'draft' } });
+	await flexicms.update({ collection: 'pages', id, locale: 'es', draft: true, autosave: true, data: { title: 'New es', _status: 'draft' } });
+	assert.deepEqual((await adapter.get('pages', id))?.title, { en: 'Old' }, 'la fila publicada conserva el contenido previo');
+
+	// El Admin publica todos los locales con los mapas completos (locale: 'all',
+	// R7.3): promociona el contenido de cada locale, no solo el `_status`.
+	await flexicms.update({
+		collection: 'pages', id, locale: 'all', draft: true, publishAllLocales: true,
+		data: { title: { en: 'New en', es: 'New es' }, _status: 'published' },
+	});
+	const main = await adapter.get('pages', id);
+	assert.deepEqual(main?.title, { en: 'New en', es: 'New es' }, 'la fila principal promociona el contenido editado de cada locale');
+	assert.deepEqual(main?._status, { en: 'published', es: 'published', de: 'published' }, 'y fija el status de todos los locales');
+	assert.equal((await flexicms.findByID({ collection: 'pages', id, locale: 'es' }))?.title, 'New es', 'la lectura sin draft refleja el contenido promocionado');
+	assert.equal((await flexicms.findByID({ collection: 'pages', id, locale: 'en' }))?.title, 'New en');
+
+	// R6.8: globals — la misma promoción de contenido con locale: 'all'.
+	await flexicms.updateGlobal({
+		slug: 'site', locale: 'all', draft: true, publishAllLocales: true,
+		data: { tagline: { en: 'Tag en', es: 'Tag es' }, _status: 'published' },
+	});
+	const rawGlobal = await adapter.get('site', 'site');
+	assert.equal((rawGlobal?.tagline as Record<string, unknown>).en, 'Tag en', 'el global promociona el contenido de en');
+	assert.equal((rawGlobal?.tagline as Record<string, unknown>).es, 'Tag es', 'el global promociona el contenido de es');
+	assert.equal((rawGlobal?._status as Record<string, unknown>).en, 'published', 'el global publica en');
+	assert.equal((rawGlobal?._status as Record<string, unknown>).es, 'published', 'el global publica es');
 });

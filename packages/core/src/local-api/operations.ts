@@ -38,7 +38,7 @@ import { resolveGeoWhere } from '../geo-where';
 import { isIncludeSelect, knownColumns, projectNestedDocs, resolveSelectColumns } from '../select';
 import { buildSearchWhere, matchesSearch, SEARCH_TERM_MAX } from '../search';
 import { DEFAULT_LIMIT, paginationMeta } from '../pagination';
-import { injectSlugFields, applySlugAutogenerate, effectiveUnique } from '../slug';
+import { injectGlobalSlugFields, injectSlugFields, applySlugAutogenerate, effectiveUnique } from '../slug';
 import { defaultSlugify } from '../slugify';
 import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from '../auth/fields';
 import { generateUsername } from '../auth/usernames';
@@ -56,7 +56,7 @@ import { adapterCapabilities } from '@flexicms/db/capabilities';
 import { parseSortParam } from '../parse-sort';
 import { latestVersionSnapshot, saveVersionSnapshot, snapshotFromVersionRecord } from '../versions/store';
 import { isTrashed } from '../trash';
-import { draftsEnabled, injectDraftStatusField, isStatusLocalized, resolveDraftWriteMode } from '../versions/status';
+import { draftsEnabled, injectDraftStatusField, isStatusLocalized, resolveDraftWriteMode, statusForLocale } from '../versions/status';
 import { matchesAccessWhere } from '../versions/access';
 import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, getOrderRankDefinitions, injectOrderFields, validateOrderKeys } from '../orderable';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
@@ -1997,7 +1997,17 @@ async function updateByIdOperation(
 	let result: Record<string, unknown> | null;
 	try {
 		const persist = async (db: DatabaseAdapter) => {
-			const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
+			// localization/spec R6.4–R6.6 + versions V4.5: con drafts, `_status:
+			// 'published'` o un mapa por locale (publicar/despublicar todos los
+			// locales, `locale: 'all'`) expresan intención de status y persisten en
+			// la fila principal; el `_status: 'draft'` del guardado draft/autosave
+			// es el default del borrador y queda confinado al almacén de
+			// versiones. La comparación anterior (`data._status !== 'published'`)
+			// hacía que el mapa expandido por `applyStatusAllLocales` contara
+			// como guardado de borrador.
+			const statusIntent = Object.hasOwn(data, '_status')
+				&& (typeof data._status !== 'string' || data._status === 'published');
+			const saveDraftOnly = draftMode.isDraft && !statusIntent;
 			if (orderOnlyField && !Object.hasOwn(data, orderOnlyField)) {
 				throw new APIError('La clave de orden no puede ser eliminada durante la actualización.', 400);
 			}
@@ -2009,8 +2019,13 @@ async function updateByIdOperation(
 				// Los borradores nunca publicados viven en la fila base con _status 'draft'.
 				// Persistimos ahí también para que la búsqueda (que consulta la fila base)
 				// los encuentre. Los documentos publicados editados como borrador mantienen
-				// su fila base publicada intacta (solo snapshot de versión).
-				if (mainExisting._status !== 'published') {
+				// su fila base publicada intacta (solo snapshot de versión). Con el
+				// `_status` localizado la fila base es un mapa por locale: se considera
+				// publicada según el locale activo (`statusForLocale` aplica la cadena de
+				// fallback de R3.2); la comparación de strings anterior era siempre
+				// falsa con un mapa y cada guardado draft/autosave pisaba la fila base,
+				// despublicando el locale activo.
+				if (statusForLocale(mainExisting._status, localization) !== 'published') {
 					await db.update(collection.slug, id, persistData);
 				}
 				if (orderOnlyField) {
@@ -2321,7 +2336,11 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				const data = await prepareAuthWriteData(collection, perRow);
 				await applyStatusAllLocales(collection, 'collection', data, rawRow, options, config, localization);
 				const persistRow = mergeLocalizedWrite(collection, rawRow, data, localization, config);
-				const saveDraftOnly = draftMode.isDraft && data._status !== 'published';
+				// R6.4–R6.6/V4.5: igual que el update por id, el `_status: 'draft'`
+				// del guardado draft no es intención de status.
+				const rowStatusIntent = Object.hasOwn(data, '_status')
+					&& (typeof data._status !== 'string' || data._status === 'published');
+				const saveDraftOnly = draftMode.isDraft && !rowStatusIntent;
 				const updated = saveDraftOnly
 					? { ...rawRow, ...persistRow, id: rawRow.id, updatedAt: new Date() }
 					: await db.update(collection.slug, String(rawRow.id), persistRow);
@@ -2603,7 +2622,8 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
  */
 export async function findGlobalOperation(flexicms: FlexiCms, options: FindGlobalOptions): Promise<Document> {
 	const { config } = flexicms;
-	const global = resolveGlobal(config, options.slug);
+	const resolvedGlobal = resolveGlobal(config, options.slug);
+	const global = { ...resolvedGlobal, fields: injectGlobalSlugFields(resolvedGlobal) };
 	if (options.draft === true && !draftsEnabled(global, 'global')) {
 		throw new APIError(`Drafts is not enabled for '${global.slug}'`, 400);
 	}
@@ -2705,16 +2725,10 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
  */
 export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateGlobalOptions): Promise<Document> {
 	const { config } = flexicms;
-	const global = resolveGlobal(config, options.slug);
+	const resolvedGlobal = resolveGlobal(config, options.slug);
+	const global = { ...resolvedGlobal, fields: injectGlobalSlugFields(resolvedGlobal) };
 	const draftMode = resolveDraftWriteMode(global, 'global', options);
 	const override = options.overrideAccess ?? true;
-	// localization/spec R6.4/R6.5: una operación con `_status` (publish/unpublish
-	// por locale, `publishAllLocales`/`unpublishAllLocales`, `locale: 'all'` +
-	// `_status`) no es un guardado de borrador: debe persistir en la fila
-	// principal, aunque `applyStatusAllLocales` convierta el status en mapa.
-	const statusIntent = Object.hasOwn(options.data, '_status')
-		|| options.publishAllLocales === true
-		|| options.unpublishAllLocales === true;
 	const localization = resolveLocaleContext(config, options);
 	let inputData = draftMode.isDraft && options.data._status !== 'published'
 		? { ...options.data, _status: 'draft' }
@@ -2756,6 +2770,10 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		: rawExisting;
 	if (existing) normalizeArrayFieldValues(global.fields, existing, config);
 	let data = buildPatch(global, inputData, localization?.codes);
+	applySlugAutogenerate(global, data, {
+		flagInBody: new Set(Object.keys(inputData)),
+		existing: existing ?? undefined,
+	});
 
 	const validateArgs = globalHookArgs(ctx, {
 		operation: 'update',
@@ -2840,6 +2858,17 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	normalizeArrayFieldValues(global.fields, data, config);
 
 	await applyStatusAllLocales(global, 'global', data, rawExisting ?? undefined, options, config, localization);
+	// localization/spec R6.4/R6.5 + versions V4.5: `_status: 'published'`, un
+	// mapa por locale (publicar/despublicar todos los locales, `locale: 'all'`)
+	// o los flags all-locales expresan intención de status y persisten en la
+	// fila principal; el `_status: 'draft'` del guardado draft/autosave es el
+	// default del borrador, no una despublicación (antes cualquier `_status`
+	// contaba como intent y el autosave del Admin despublicaba el locale activo
+	// del global en cada guardado).
+	const statusIntent = options.publishAllLocales === true
+		|| options.unpublishAllLocales === true
+		|| (Object.hasOwn(data, '_status')
+			&& (typeof data._status !== 'string' || data._status === 'published'));
 	// localization/spec R7.5: el patch se envuelve bajo el locale activo sin
 	// pisar los demás locales del raw existente.
 	const persistData = mergeLocalizedWrite(global, rawExisting ?? undefined, data, localization, config);

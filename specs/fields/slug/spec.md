@@ -7,7 +7,7 @@
 
 ## Contexto
 
-`slug` es un `text` con generación automática: al guardar, se regenera desde el campo `useAsSlug` (p.ej. `title`) salvo que el flag `{name}_generateSlug` esté desactivado. En la UI, Payload muestra un checkbox para bloquear el valor y un botón de regenerar; FlexiCMS ya implementa la autogeneración server-side y el flag oculto.
+`slug` es un `text` con generación explícita: sólo se regenera desde el campo `useAsSlug` (p.ej. `title`) al pulsar **Generate**. El flag `{name}_locked` bloquea el valor (solo lectura); no hay escritura en vivo ni regeneración al guardar. En la UI, Payload muestra lock/unlock + regenerate; FlexiCMS implementa el flag oculto y los botones.
 
 ## Requisitos
 
@@ -17,7 +17,7 @@
 interface SlugFieldType extends FieldBase {
 	name: string;
 	type: 'slug';
-	/** Flag autogenerado (tipo checkbox, hidden): `{name}_generateSlug`. */
+	/** Flag de bloqueo (boolean, hidden): `{name}_locked`. */
 }
 ```
 
@@ -31,18 +31,19 @@ interface SlugFieldType extends FieldBase {
 | `name` | slug | `slug` | Nombre del campo (igual que cualquier data field; requerido en FlexiCMS). |
 | `useAsSlug` | slug | `title` | Nombre del campo top-level del que se genera. |
 | `slugify` | slug | `defaultSlugify` | Función `({ valueToSlugify, data, req }) => string`; `req` es opcional hasta que la capa de operaciones lo exponga en todos los puntos de llamada. |
-| `checkboxName` | slug | `{name}_generateSlug` | Nombre del flag boolean. |
+| `lockName` | slug | `{name}_locked` | Nombre del flag boolean de bloqueo. `checkboxName` se conserva como alias deprecated. |
 | `disableUnique` | slug | `false` | No crear índice `unique` (para unique compuesto). |
 | `required` | slug | `true` | Ver R3. |
 | `index` / `unique` | slug | — | Índices de BD (comportamiento common). |
 | `admin.position` | slug | — | Posición en el Admin (común). |
 
-### R3 — Semántica del flag `{name}_generateSlug`
+### R3 — Semántica del flag `{name}_locked`
 
-- `true` (por defecto): al guardar, `data[slug] = slugify(data[useAsSlug] ?? prev)`.
-- `false`: el slug es manual; se respeta el valor enviado o el almacenado.
-- Flag ausente en el body de un PATCH → se conserva un `false` explícitamente persistido; si el flag previo es `true`, `null` o falta (registro legacy), se usa el default `true`.
-- En create, el checkbox inicia activo. En edit, el Admin refleja el valor persistido: solo `false` lo desactiva; un flag `null`/ausente de documentos legacy usa el default `true`.
+- `true`: el input es de solo lectura y el botón visible es **Unlock**.
+- `false` (default): el input es editable y se muestran **Generate** y **Lock**.
+- Cambiar `useAsSlug`, guardar o autosalvar nunca modifica automáticamente el slug.
+- Sólo la acción explícita **Generate** calcula el slug en el Admin; el valor generado se guarda como cualquier otra edición.
+- Flag ausente en PATCH → conserva el valor persistido; los documentos legacy con `{name}_generateSlug` preservan su estado visual al migrarse.
 - El flag es una columna oculta persistida. No se expone en respuestas API ordinarias; el Admin lee su estado del documento raw server-side antes de que populate elimine fields hidden.
 
 ### R4 — Validación default
@@ -66,14 +67,14 @@ Motivo: los slugs no siempre son únicos por sí solos (composite keys, slugs po
 
 - `index`/`unique`/`required` → columnas/índices (común), sujetos a `disableUnique` (R4bis).
 - `condition`/`hidden`/`access` → según common, sobre el campo slug.
-- El flag `{name}_generateSlug` es **hidden**, se inyecta con `defaultValue: true` (`injectSlugFields`) y se persiste, aunque no se exponga en respuestas API ordinarias.
+- El flag `{name}_locked` es **hidden**, se inyecta con `defaultValue: false` (`injectSlugFields`) y se persiste, aunque no se exponga en respuestas API ordinarias.
 
 ### R6 — UI (Admin)
 
-- Input de texto; en `readonly` mientras el flag de autogeneración está activo, editable al desactivarlo.
-- Checkbox “Autogenerar desde el campo fuente”, que conmuta el flag.
-- Botón **Regenerar**: recalcula el slug en el cliente desde el campo fuente usando el `slugify` del campo. Funciona con la autogeneración activa o desactivada (Payload solo lo ofrece al bloquear; aquí es siempre útil para recuperar el valor canónico).
-- El `slugify` configurado viaja al cliente serializado (`fn.toString()`) y se rehidrata con `rehydrateFieldFunction`, de modo que la regeneración del cliente usa **la misma** función que el servidor.
+- Input de texto; en `readonly` mientras el campo está bloqueado (`locked`), editable al desbloquearlo.
+- Botón **Unlock** (cuando está bloqueado) y **Lock** + **Regenerate** (cuando está desbloqueado); sin checkbox.
+- Botón **Regenerate**: recalcula el slug en el cliente desde el campo fuente usando el `slugify` del campo.
+- El `slugify` configurado viaja al cliente serializado (`fn.toString()`) y se rehidrata con `rehydrateFieldFunction`; solo el botón del Admin lo ejecuta.
 - El botón se conecta siempre que el campo tenga `onRegenerate` (`FieldRenderer` lo propaga desde `DocForm`).
 
 
@@ -105,22 +106,22 @@ Motivo: los slugs no siempre son únicos por sí solos (composite keys, slugs po
 	useAsSlug: 'title',
 	unique: true,
 	disableUnique: true, // la unicidad la garantiza el índice compuesto
-	checkboxName: 'localeSlug_generate',
+	lockName: 'localeSlug_locked',
 }
 ```
 
 ## Criterios de aceptación (Definition of Done)
 
-- [x] `SlugFieldType` en la unión con `useAsSlug`/`slugify`/`checkboxName`/`disableUnique`.
-- [x] `injectSlugFields` inyecta `{name}_generateSlug` (checkbox hidden) si no está declarado, respetando `checkboxName`.
-- [x] `applySlugAutogenerate` correcto en POST y PATCH (con `existing`).
-- [x] `validateConfig`: `useAsSlug` existe y es de tipo string; `checkboxName` válido y sin colisión; `useAsSlug`/`slugify` solo con `type: 'slug'`.
+- [x] `SlugFieldType` en la unión con `useAsSlug`/`slugify`/`lockName`/`disableUnique`.
+- [x] `injectSlugFields` inyecta `{name}_locked` (hidden, default false) si no está declarado.
+- [x] POST/PATCH preservan estado de bloqueo y nunca regeneran el slug automáticamente.
+- [x] `validateConfig`: `useAsSlug` existe y es de tipo string; `lockName` válido y sin colisión; `useAsSlug`/`slugify` solo con `type: 'slug'`.
 - [x] `disableUnique` sin índice `unique` ni hint en el Admin; la sincronización elimina índices únicos simples legados (`test/versions/versions-adapter.int.spec.ts`).
-- [x] UI: input + checkbox de bloqueo + botón Regenerar, con el `slugify` del campo.
-- [x] Edit refleja el flag oculto persistido (`false` permanece manual; true/null/ausente activa autogeneración).
+- [x] UI: input + Lock/Unlock + botón Generate, con el `slugify` del campo; escribir en fuente no altera el slug.
+- [x] Edit refleja el flag oculto persistido y documentos legacy conservan su estado visual.
 
 ## Desviaciones del contrato
 
 - Tipo **nativo** vs. helper `slugField()` de Payload (compactibilidad de config del usuario).
 - `slugify` recibe `data` (y futuro `req`); Payload firma idéntica salvo el request (aún no expuesto).
-- Payload `checkboxName` default `generateSlug`; FlexiCMS usa `{name}_generateSlug` para soportar múltiples slugs por colección (documentado en `slug.ts`).
+- `checkboxName` de Payload queda como alias deprecated en FlexiCMS; el flag predeterminado es `{name}_locked`.

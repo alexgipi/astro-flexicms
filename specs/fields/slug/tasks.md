@@ -2,38 +2,37 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-12
-- **Estado:** ✅ Implementado (Opción 2); edit refleja el flag persistido y el default true solo aplica si falta. Pendientes: cobertura E2E de PATCH y colisión `unique`.
+- **Última actualización:** 2026-11-28
+- **Estado:** ✅ Lock/unlock + Generate (sin escritura en vivo); flag renombrado a `{name}_locked`.
 
 ## Fase 1 — Integración con la unión (requiere common Fase 0/1)
 
 - [x] `SlugFieldType` en la unión (`src/lib/flexi/types.ts`)
-- [x] Flag usa `checkbox` tras el renombrado (common Fase 0)
-- [x] Flag oculto inyectado con `defaultValue: true`; solo `false` persistido desactiva autogeneración.
+- [x] Flag hidden `{name}_locked`, default `false` (unlocked).
 - [x] Casting/DB: sigue como `text` (`TEXT`/`string`)
 
 ## Fase 2 — Config y validación
 
 - [x] `validateConfig`: `useAsSlug` ∈ campos de la colección y de tipo string
-- [x] `validateConfig`: `checkboxName` string válido y sin colisión con otro campo
+- [x] `validateConfig`: `lockName` string válido y sin colisión con otro campo (`checkboxName` alias deprecated)
 - [x] `validateConfig`: `useAsSlug`/`slugify` rechazados fuera de `type: 'slug'`
 - [x] `defaultSlugify` documentado (NFD, diacríticos, `-`)
 - [x] Comprobación PATCH: flag ausente + `existing` no sobreescribe slug manual
-- [x] PATCH legacy con flag `null`/ausente mantiene autogeneración por default.
+- [x] POST/PATCH/autosave no regeneran automáticamente; preservan el valor del slug.
 - [x] `disableUnique`: sin índice `unique` (`schemaFields`) ni hint Admin (`toClientField`); al sincronizar se eliminan índices únicos simples legados (`packages/db/src/{postgres,mongo}.ts`, `test/versions/versions-adapter.int.spec.ts`)
 
 ## Fase 3 — UI (requiere Fase UI de common)
 
-- [x] `SlugField.svelte`: input + checkbox bloqueo + botón regenerar
-- [x] Botón Regenerar conectado desde `FieldRenderer` (`onRegenerate`), no condicionado al flag
+- [x] `SlugField.svelte`: input + Lock/Unlock + Generate, sin checkbox
+- [x] Solo el botón Generate regenera; escribir en el source no modifica el slug
 - [x] Regeneración cliente con el `slugify` del campo (serializado + rehidratado)
-- [x] `checkboxName` custom en el label del checkbox y en el flag oculto
+- [x] `lockName` custom en el flag oculto
 
 ## Fase 4 — Verificación
 
-- [x] Checks automáticos: `pnpm test:fields:option2` (generación, PATCH, flag custom, `disableUnique`, `slugify`)
-- [x] Check de estado Admin: true/false/null/ausente del flag almacenado produce el checkbox correcto en edit.
+- [x] Checks automáticos: `pnpm test:fields:option2` (no-regeneración, PATCH, flag custom, `disableUnique`, `slugify`)
+- [x] Estado Admin: se refleja el lock persistido; legacy `generateSlug` mantiene estado visual.
 - [ ] `GET /api/posts` devuelve el slug generado (y el flag oculto no sale en la API)
-- [ ] Cambiar `title` y guardar regenera el slug (flag true)
-- [ ] Con flag false, el slug manual no se toca
+- [x] Cambiar `title` y autosalvar no regenera el slug; solo Generate lo cambia
+- [ ] Cobertura HTTP: regeneración explícita seguida de guardado
 - [ ] `unique` choca → error legible

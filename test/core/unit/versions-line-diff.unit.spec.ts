@@ -35,7 +35,7 @@ describe('versions line diff', () => {
 			rich_body: null,
 			sections: [],
 			slug: 'new-page-edited-published-edited-anothertime',
-			slug_generateSlug: true,
+			slug_locked: false,
 			title: 'New page edited published edited anothertime',
 			updatedAt: '2026-10-17T02:09:20.561694+02',
 		};

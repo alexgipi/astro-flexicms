@@ -141,6 +141,8 @@ const es = {
 		exampleLongitude: 'p. ej. 2.1734',
 		exampleLatitude: 'p. ej. 41.3851',
 		regenerate: 'Regenerar',
+		lock: 'Bloquear',
+		unlock: 'Desbloquear',
 		autogenerateFromSource: 'Autogenerar desde el campo fuente',
 		bold: 'Negrita',
 		noMoreDocuments: 'No hay más documentos disponibles.', noDocumentsFound: 'No se encontraron documentos.', selectDocument: 'Seleccionar documento…',

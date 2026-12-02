@@ -13,8 +13,8 @@ assert.ok(
 	'GlobalView should initialize its document from the Astro-provided initial value',
 );
 assert.ok(
-	source.includes('let draft = $state<Record<string, unknown>>(formatDraft(doc));'),
-	'GlobalView should create draft values synchronously for its first SSR render',
+ source.includes('let draft = $state<Record<string, unknown>>(formatDraft(doc, activeLocale));'),
+ 'GlobalView should create draft values for the active locale synchronously in its first SSR render',
 );
 assert.ok(
 	source.includes("typeof doc.updatedAt === 'string' ? doc.updatedAt : null"),

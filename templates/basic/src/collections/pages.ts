@@ -33,7 +33,7 @@ const pages: Collection = {
       type: "slug",
       label: "Slug",
       useAsSlug: "title",
-      checkboxName: "slug_generateSlug",
+      lockName: "slug_locked",
       disableUnique: true,
       maxLength: 120,
       required: true,

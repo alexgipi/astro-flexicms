@@ -112,6 +112,7 @@ if (coll && id) {
                 collection: coll.slug,
                 id,
                 draft: true,
+                ...(adminLocaleClientConfig ? { locale: adminLocaleClientConfig.activeLocale } : {}),
                 depth: 0,
                 user,
                 overrideAccess: false,
@@ -187,6 +188,27 @@ if (coll && id) {
                 // El doc permite evaluar el access anidado con el `siblingData` real.
                 doc,
             });
+        // Se conserva la lectura del locale activo para poblar relaciones y se
+        // añade el mapa de valores localizado en SSR, antes de renderizar DocForm.
+        if (flexicmsConfig.localization && meta) {
+            const allLocalesDoc = await getFlexicms().findByID({
+                collection: coll.slug,
+                id,
+                draft: draftsEnabled,
+                locale: "all",
+                depth: 0,
+                user,
+                overrideAccess: false,
+                showHiddenFields: true,
+            });
+            if (allLocalesDoc) {
+                const merged = { ...doc };
+                for (const field of meta.fields) {
+                    if (field.localized === true) merged[field.name] = allLocalesDoc[field.name];
+                }
+                doc = merged;
+            }
+        }
         const [updateRes, deleteRes, trashRes, createRes] = await Promise.all([
             resolveAccess({ owner: coll, operation: "update", req, id, doc: persistedDocForAccess }),
             resolveAccess({ owner: coll, operation: "delete", req, id, doc: persistedDocForAccess }),
