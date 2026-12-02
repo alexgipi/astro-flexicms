@@ -12,6 +12,7 @@ export function injectAdminRoutes(injectRoute: InjectRoute) {
   r('/admin/account', '../pages/admin/account.astro');
   r('/admin/logout', '../pages/admin/logout.ts');
   r('/admin/login', '../pages/admin/login.astro');
+  r('/admin/create-first-user', '../pages/admin/create-first-user.astro');
   r('/admin/forgot-password', '../pages/admin/forgot-password.astro');
   r('/admin/reset/[token]', '../pages/admin/reset/[token].astro');
   r('/admin/verify/[token]', '../pages/admin/verify/[token].astro');

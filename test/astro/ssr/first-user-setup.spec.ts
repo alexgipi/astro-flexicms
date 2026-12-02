@@ -35,6 +35,19 @@ describe('first-user-setup: rutas del Admin (R2)', () => {
 		}
 	});
 
+	it('las rutas nuevas están registradas en los injectors de la integración', () => {
+		const adminInjector = read('injector/admin.ts');
+		assert.ok(
+			adminInjector.includes("'/admin/create-first-user'"),
+			'La página del alta debe inyectarse como ruta del Admin',
+		);
+		const apiInjector = read('injector/api.ts');
+		assert.ok(
+			apiInjector.includes("'/api/admin/create-first-user'"),
+			'El endpoint del bootstrap debe inyectarse como ruta de la API',
+		);
+	});
+
 	it('/admin/create-first-user se cierra tras el bootstrap y responde 404 sin colección auth (R1.4/R2.2)', () => {
 		const page = read('pages/admin/create-first-user.astro');
 		assert.ok(page.includes("status: 404"), 'Sin colección de auth la ruta no está disponible');

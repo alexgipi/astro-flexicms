@@ -22,6 +22,7 @@ export function injectApiRoutes(injectRoute: InjectRoute) {
   injectRoute({ pattern: '/api/[col]/verify/[token]', entrypoint: new URL('../pages/api/[col]/verify/[token].ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/versions', entrypoint: new URL('../pages/api/[col]/versions.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/versions/[id]', entrypoint: new URL('../pages/api/[col]/versions/[id].ts', import.meta.url), prerender: false });
+  injectRoute({ pattern: '/api/admin/create-first-user', entrypoint: new URL('../pages/api/admin/create-first-user.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/preferences', entrypoint: new URL('../pages/api/admin/preferences.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/related-form', entrypoint: new URL('../pages/api/admin/related-form.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/relationship-field/options', entrypoint: new URL('../pages/api/admin/relationship-field/options.ts', import.meta.url), prerender: false });
