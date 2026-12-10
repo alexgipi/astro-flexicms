@@ -1,4 +1,5 @@
-import { MongoClient, type Sort } from 'mongodb';
+import { MongoClient, type ClientSession, type Sort } from 'mongodb';
+import { randomUUID } from 'node:crypto';
 import type { DatabaseAdapter, DistinctOptions, ListOptions, Where } from './types';
 import type { FieldType, CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '@flexicms/core/layout';
@@ -188,6 +189,19 @@ export interface MongoAdapterOptions {
 	dbName?: string;
 	client?: MongoClient;
 	/**
+	 * transactions R1.3: objeto de configuración de sesión/transacción o `false`
+	 * para deshabilitar las transacciones globalmente (R4.1). Requiere una
+	 * conexión a **replica set** (o cluster sharded): sin ella FlexiCMS opera
+	 * en modo degradado **sin garantía all-or-nothing** y lo advierte al primer
+	 * intento de transacción (R1.2).
+	 */
+	transactionOptions?: {
+		readConcern?: 'local' | 'majority' | 'linearizable' | 'snapshot' | 'available';
+		writeConcern?: { w?: number | 'majority'; j?: boolean; wtimeoutMS?: number };
+		readPreference?: 'primary' | 'primaryPreferred' | 'secondary' | 'secondaryPreferred' | 'nearest';
+		maxCommitTimeMS?: number;
+	} | false;
+	/**
 	 * Directorio de migraciones (spec `specs/database/migrations/` R1.3).
 	 * Default: búsqueda en ubicaciones comunes (`./src/migrations`,
 	 * `./migrations`, `./dist/migrations`).
@@ -208,23 +222,24 @@ export interface MongoAdapterOptions {
 	allowIDOnCreate?: boolean;
 }
 
-export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
-	const client = options.client ?? new MongoClient(options.uri ?? 'mongodb://127.0.0.1:27017');
-	const database = client.db(options.dbName ?? 'flexicms');
-	const pointFieldPaths = new Map<string, Set<string>>();
-	const orderableRankFields = new Map<string, Set<string>>();
+/**
+ * Session activa de una transacción (transactions R2.2): las ops del adapter
+ * acotado participan de la transacción; si el handle ya no existe, falla con
+ * error explícito en lugar de correr fuera de la transacción en silencio.
+ */
+type SessionOf = () => ClientSession;
 
-	const capturePointFields = (name: string, fields: CollectionField[]): void => {
-		const paths = new Set(
-			flattenFieldPaths(fields)
-				.filter((f) => f.field.type === 'point')
-				.map((f) => f.path),
-		);
-		if (paths.size > 0) pointFieldPaths.set(name, paths);
-		orderableRankFields.set(name, new Set(flattenContainerFields(fields)
-			.filter((field) => (field as CollectionField & { orderableRank?: boolean }).orderableRank === true)
-			.map((field) => field.name)));
-	};
+/**
+ * Factoría del adapter Mongo: `getSession` define si las operaciones de datos
+ * participan de una transacción activa (threads `{ session }` en cada op).
+ */
+function createMongoAdapter(
+	database: ReturnType<MongoClient['db']>,
+	pointFieldPaths: Map<string, Set<string>>,
+	orderableRankFields: Map<string, Set<string>>,
+	getSession?: SessionOf,
+): DatabaseAdapter {
+	const session = (): ClientSession | undefined => getSession?.();
 
 	const toStoredPoint = (value: unknown): unknown => {
 		if (value === null || value === undefined) return value;
@@ -244,14 +259,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 
 	return {
 		nativeGeo: true,
-		// migrations R1.3: la opción viaja en el adapter para que los runners
-		// la lean (patrón de atributo del contrato, igual que `nativeGeo`).
-		migrationDir: options.migrationDir,
-		// migrations R5.4: la inicialización lee este atributo en producción.
-		prodMigrations: options.prodMigrations === true,
-		// postgres-adapter R10 (`allowIDOnCreate`): la Local API lo consulta al
-		// crear para respetar un `id` explícito en `data`.
-		allowIDOnCreate: options.allowIDOnCreate === true,
+
 		getVersionsTableName(slug, scope) {
 			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
 		},
@@ -268,7 +276,6 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		},
 
 		async createTable(name, fields) {
-			capturePointFields(name, fields);
 			const required = ['id'];
 			const properties: Record<string, unknown> = {
 				id: { bsonType: 'string' },
@@ -335,7 +342,6 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		},
 
 		async ensureIndexes(name, fields) {
-			capturePointFields(name, fields);
 			const collection = database.collection(name);
 			await collection.createIndex({ id: 1 }, { unique: true });
 			const seen = new Set<string>();
@@ -424,7 +430,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 
 		async list(name, options: ListOptions = {}) {
 			const pointFields = pointFieldPaths.get(name) ?? null;
-			const cursor = database.collection(name).find(buildFilter(options.where, pointFields));
+			const cursor = database.collection(name).find(buildFilter(options.where, pointFields), { session: session() });
 			if (!options.near) {
 				const sort: Record<string, 1 | -1> = {};
 				if (options.sort?.length) {
@@ -455,7 +461,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 			const pointFields = pointFieldPaths.get(name) ?? null;
 			const raw = await database
 				.collection(name)
-				.distinct(field, buildFilter(options.where, pointFields));
+				.distinct(field, buildFilter(options.where, pointFields), { session: session() });
 			const desc = options.sort?.[0]?.direction === 'desc';
 			const values = raw
 				.filter((value) => value !== null && value !== undefined)
@@ -472,13 +478,16 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				projection = { _id: 0 };
 				for (const col of options.select) projection[col] = 1;
 			}
-			const doc = await database.collection(name).findOne({ id }, projection ? { projection } : undefined);
+			const doc = await database.collection(name).findOne(
+				{ id },
+				projection ? { projection, session: session() } : { session: session() },
+			);
 			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
 		},
 
 		async count(name, where) {
 			const pointFields = pointFieldPaths.get(name) ?? null;
-			return database.collection(name).countDocuments(buildFilter(where, pointFields));
+			return database.collection(name).countDocuments(buildFilter(where, pointFields), { session: session() });
 		},
 
 		async create(name, data) {
@@ -491,7 +500,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 			for (const key of Object.keys(doc)) {
 				if (doc[key] === null) delete doc[key];
 			}
-			const result = await database.collection(name).insertOne(doc);
+			const result = await database.collection(name).insertOne(doc, { session: session() });
 			doc = toJSON({ _id: result.insertedId, ...doc });
 			return normalizePoint(name, doc, pointFieldPaths);
 		},
@@ -504,14 +513,167 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 			const doc = await database.collection(name).findOneAndUpdate(
 				{ id },
 				{ $set: updateData },
-				{ returnDocument: 'after' },
+				{ returnDocument: 'after', session: session() },
 			);
 			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
 		},
 
 		async delete(name, id) {
-			const doc = await database.collection(name).findOneAndDelete({ id });
+			const doc = await database.collection(name).findOneAndDelete({ id }, { session: session() });
 			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
 		},
 	};
+}
+
+export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
+	const client = options.client ?? new MongoClient(options.uri ?? 'mongodb://127.0.0.1:27017');
+	const database = client.db(options.dbName ?? 'flexicms');
+	const pointFieldPaths = new Map<string, Set<string>>();
+	const orderableRankFields = new Map<string, Set<string>>();
+
+	const capturePointFields = (name: string, fields: CollectionField[]): void => {
+		const paths = new Set(
+			flattenFieldPaths(fields)
+				.filter((f) => f.field.type === 'point')
+				.map((f) => f.path),
+		);
+		if (paths.size > 0) pointFieldPaths.set(name, paths);
+		orderableRankFields.set(name, new Set(flattenContainerFields(fields)
+			.filter((field) => (field as CollectionField & { orderableRank?: boolean }).orderableRank === true)
+			.map((field) => field.name)));
+	};
+
+	// `ensureColumns`/`createTable`/`ensureIndexes` capturan los campos
+	// point/orderable; se declaran aquí sobre el adapter base para compartir
+	// los maps con la factoría (transactions F3: el adapter acotado hereda el
+	// mismo registro).
+	const adapter = createMongoAdapter(database, pointFieldPaths, orderableRankFields);
+	const baseCreateTable = adapter.createTable.bind(adapter);
+	adapter.createTable = async (name: string, fields: CollectionField[]) => {
+		capturePointFields(name, fields);
+		await baseCreateTable(name, fields);
+	};
+	const baseEnsureColumns = adapter.ensureColumns.bind(adapter);
+	adapter.ensureColumns = async (name: string, fields: CollectionField[]) => {
+		capturePointFields(name, fields);
+		await baseEnsureColumns(name, fields);
+	};
+	const baseEnsureIndexes = adapter.ensureIndexes.bind(adapter);
+	adapter.ensureIndexes = async (name: string, fields: CollectionField[]) => {
+		capturePointFields(name, fields);
+		await baseEnsureIndexes(name, fields);
+	};
+	// migrations R1.3: la opción viaja en el adapter para que los runners
+	// la lean (patrón de atributo del contrato, igual que `nativeGeo`).
+	adapter.migrationDir = options.migrationDir;
+	// migrations R5.4: la inicialización lee este atributo en producción.
+	adapter.prodMigrations = options.prodMigrations === true;
+	// postgres-adapter R10 (`allowIDOnCreate`): la Local API lo consulta al
+	// crear para respetar un `id` explícito en `data`.
+	adapter.allowIDOnCreate = options.allowIDOnCreate === true;
+
+	// transactions R3 — registro de transacciones activas (ID → ClientSession).
+	const activeTransactions = new Map<string, ClientSession>();
+	const transactionsEnabled = options.transactionOptions !== false;
+	const transactionOptions = options.transactionOptions === false ? undefined : options.transactionOptions;
+
+	let replicaSetProbe: Promise<boolean> | null = null;
+	let degradedWarned = false;
+	const warnDegraded = (): void => {
+		if (degradedWarned) return;
+		degradedWarned = true;
+		console.warn(
+			'[flexicms:db] mongoAdapter: sin replica set las transacciones no están disponibles — modo degradado sin garantía all-or-nothing (specs/database/transactions R1.2). Conecta a un replica set para habilitarlas.',
+		);
+	};
+	const supportsTransactions = async (): Promise<boolean> => {
+		replicaSetProbe ??= (async () => {
+			await client.connect();
+			const type =
+				(client as unknown as { topology?: { description?: { type?: string } } }).topology?.description?.type ?? '';
+			return type.startsWith('ReplicaSet') || type.startsWith('Sharded');
+		})();
+		return replicaSetProbe;
+	};
+
+	const defaultTransactionOptions = transactionOptions
+		? {
+			...(transactionOptions.readConcern ? { readConcern: { level: transactionOptions.readConcern } } : {}),
+			...(transactionOptions.writeConcern ? { writeConcern: transactionOptions.writeConcern } : {}),
+			...(transactionOptions.readPreference ? { readPreference: transactionOptions.readPreference } : {}),
+			...(transactionOptions.maxCommitTimeMS !== undefined ? { maxCommitTimeMS: transactionOptions.maxCommitTimeMS } : {}),
+		}
+		: undefined;
+
+	const takeSession = (id: string): ClientSession => {
+		const active = activeTransactions.get(id);
+		if (!active) throw new Error(`mongoAdapter: la transacción '${id}' no está activa (commit/rollback previo)`);
+		activeTransactions.delete(id);
+		return active;
+	};
+
+	adapter.beginTransaction = async () => {
+		if (!transactionsEnabled) return null;
+		const supported = await supportsTransactions().catch(() => false);
+		if (!supported) {
+			warnDegraded();
+			return null;
+		}
+		const session = client.startSession(
+			defaultTransactionOptions ? { defaultTransactionOptions } : undefined,
+		);
+		session.startTransaction(defaultTransactionOptions);
+		const id = randomUUID();
+		activeTransactions.set(id, session);
+		return id;
+	};
+
+	adapter.commitTransaction = async (id: string) => {
+		const session = takeSession(id);
+		try {
+			await session.commitTransaction();
+		} finally {
+			await session.endSession();
+		}
+	};
+
+	adapter.rollbackTransaction = async (id: string) => {
+		const session = takeSession(id);
+		try {
+			await session.abortTransaction();
+		} finally {
+			await session.endSession();
+		}
+	};
+
+	adapter.transactionAdapter = (id: string): DatabaseAdapter => {
+		if (!activeTransactions.has(id)) {
+			throw new Error(
+				`mongoAdapter: la transacción '${id}' no está activa. Un hook async no awaited no debe propagar req.transactionID (specs/database/transactions R2.4).`,
+			);
+		}
+		return createMongoAdapter(database, pointFieldPaths, orderableRankFields, () => {
+			const session = activeTransactions.get(id);
+			if (!session) throw new Error(`mongoAdapter: la transacción '${id}' terminó durante la operación`);
+			return session;
+		});
+	};
+
+	if (transactionsEnabled) {
+		// transactions F1: callback sobre el mismo registro del acceso directo.
+		adapter.transaction = async <T>(fn: (scoped: DatabaseAdapter) => Promise<T>): Promise<T> => {
+			const id = await adapter.beginTransaction!();
+			if (id === null) return fn(adapter);
+			try {
+				const result = await fn(adapter.transactionAdapter!(id));
+				await adapter.commitTransaction!(id);
+				return result;
+			} catch (error) {
+				await adapter.rollbackTransaction!(id).catch(() => undefined);
+				throw error;
+			}
+		};
+	}
+
+	return adapter;
 }
