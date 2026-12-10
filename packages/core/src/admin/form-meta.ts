@@ -6,7 +6,7 @@ import { buildAccessRequest, resolveAccess } from '../access';
 import { createHookContext } from '../hooks/context';
 import { generateFieldName } from '../slug';
 import { resolveBlocks } from '../flexi/blocks';
-import { getDefaultCollectionLabels } from '../flexi/labels';
+import { formatFieldLabel, getDefaultCollectionLabels } from '../flexi/labels';
 import { flattenContainerFields } from '../layout';
 import type { BlockConfig } from '../flexi/types';
 import type { SortKey, Where } from '@flexicms/db';
@@ -493,7 +493,7 @@ function resolveJoinMeta(
 		const f = flattenContainerFields(target?.fields ?? []).find((x) => x.name === name);
 		const m: { name: string; label: ConfiguredLabel; useAsTitle?: string } = {
 			name,
-			label: f?.label ?? (name === 'id' ? 'ID' : name),
+			label: f?.label ?? (name === 'id' ? 'ID' : formatFieldLabel(name)),
 		};
 		if (f && (f.type === 'relationship' || f.type === 'upload') && typeof f.relationTo === 'string') {
 			const related = config.collections.find((c) => c.slug === f.relationTo);

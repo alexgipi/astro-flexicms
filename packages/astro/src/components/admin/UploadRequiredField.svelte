@@ -2,7 +2,7 @@
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import PointField from './PointField.svelte';
 	import { requiredFieldBlockReason, requiredFieldJsonHint, usesJsonRequiredFieldEditor } from '@flexicms/core/admin/upload-required-fields';
-	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	const translation = getTranslation();
 	const { t } = translation;
 
@@ -48,7 +48,7 @@
 </script>
 
 <div class="urf-required-field">
-		<label for={controlId}>{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}<span aria-hidden="true"> *</span></label>
+		<label for={controlId}>{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name))}<span aria-hidden="true"> *</span></label>
 		{#if field.type === 'checkbox'}
 			<input
 				id={controlId}

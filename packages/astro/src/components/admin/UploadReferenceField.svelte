@@ -4,7 +4,7 @@
 	import UploadRequiredField from './UploadRequiredField.svelte';
 	import { serializeRequiredCreateFields, requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
 	import { getTranslation } from '../../svelte-i18n.svelte';
-	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
 	const translation = getTranslation();
 	const { t } = translation;
@@ -583,7 +583,7 @@
 			<dialog open class="urf-modal" aria-labelledby={`urf-modal-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
 				<header class="urf-modal-header">
 					<div>
-						<p class="urf-eyebrow">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</p>
+						<p class="urf-eyebrow">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name))}</p>
 						<h2 id={`urf-modal-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
 							{modalMode === 'existing' ? t('upload.selectFileTitle') : t('upload.uploadNewTitle')}
 						</h2>

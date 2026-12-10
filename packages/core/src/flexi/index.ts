@@ -5,7 +5,13 @@ import { registerGlobalBlocks } from './blocks-registry';
 export { generateKeyBetween, generateNKeysBetween, getJoinOrderFieldName, ORDERABLE_DIGITS } from '../orderable';
 
 export { getFlexicms } from '../local-api/instance';
-export { getDefaultCollectionLabels, resolveConfiguredLabel, resolveCollectionLabels } from './labels';
+export {
+	defaultFieldSingular,
+	formatFieldLabel,
+	getDefaultCollectionLabels,
+	resolveConfiguredLabel,
+	resolveCollectionLabels,
+} from './labels';
 export type { FlexiCms } from '../local-api/types';
 
 export type {

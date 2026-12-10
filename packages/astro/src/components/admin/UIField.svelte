@@ -2,7 +2,7 @@
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { sanitizeUiHtml } from '@flexicms/core/admin/ui-html';
 	import { resolveUiFieldLink } from '@flexicms/core/admin/ui-link';
-	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 
 	interface Props {
@@ -12,7 +12,7 @@
 
 	let { field, data }: Props = $props();
 	const translation = getTranslation();
-	const label = $derived(resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name));
+	const label = $derived(resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name)));
 
 	const safeHtml = $derived(field.description ? sanitizeUiHtml(field.description) : '');
 	const link = $derived(field.link ? resolveUiFieldLink(field.link, data) : null);

@@ -2,6 +2,7 @@ import type { CollectionField, ConfiguredLabel, FieldType, UIFieldLink } from '.
 import type { Where } from '@flexicms/db';
 import { isPlainWhere, validateFieldConfig } from './config-helpers';
 import { effectiveUnique } from '../slug';
+import { formatFieldLabel } from './labels';
 import { resolveBlocks } from './blocks';
 import {
 	serializeFieldFunction,
@@ -183,7 +184,9 @@ export function sanitizeFields(fields: readonly CollectionField[]): CollectionFi
 		const rawName = (field as { name?: string }).name;
 		const sanitized: Record<string, unknown> = {
 			...clean,
-			label: clean.label ?? rawName,
+			// Default Payload-style: sin `label` configurado se muestra el name
+			// formateado (`userSurname` → 'User Surname', `postal_code` → 'Postal_code').
+			label: clean.label ?? formatFieldLabel(rawName ?? ''),
 			required: clean.required === true,
 			index: clean.index === true,
 			unique: clean.unique === true,
@@ -228,7 +231,7 @@ export function toClientField(field: CollectionField): ClientField {
 	const client: ClientField = {
 		name: fieldName ?? '',
 		type: field.type,
-		label: field.label ?? fieldName ?? '',
+		label: field.label ?? formatFieldLabel(fieldName ?? ''),
 		required: field.required === true,
 	};
 

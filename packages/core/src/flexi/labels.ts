@@ -34,6 +34,26 @@ function generatedSingular(plural: string): string {
 	return plural;
 }
 
+/**
+ * Default field label, matching Payload: first letter uppercased and camelCase
+ * boundaries split with a space, keeping underscores intact.
+ * `userSurname` → 'User Surname'; `postal_code` → 'Postal_code'.
+ */
+export function formatFieldLabel(name: string): string {
+	if (!name) return '';
+	const spaced = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/**
+ * Default singular label for array-like fields, matching Payload: the field
+ * name singularized (when it looks like a plural) and formatted.
+ * `payment_methods` → 'Payment_method'; `address` → 'Address'; `news` → 'News'.
+ */
+export function defaultFieldSingular(name: string): string {
+	return formatFieldLabel(generatedSingular(formatFieldLabel(name)));
+}
+
 export function getDefaultCollectionLabels(slug: string): { singular: string; plural: string } {
 	const plural = humanizeSlug(slug);
 	const singular = generatedSingular(plural);

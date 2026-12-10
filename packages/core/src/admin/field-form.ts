@@ -1,7 +1,7 @@
 import type { CollectionField, ValidateContext } from '../flexi/types';
 import { rehydrateFieldFunction } from '../flexi/field-functions';
 import type { SerializedFieldFunction } from '../flexi/field-functions';
-import { resolveConfiguredLabel } from '../flexi/labels';
+import { formatFieldLabel, resolveConfiguredLabel } from '../flexi/labels';
 import { defaultValidateType } from '../validation';
 import type { FormFieldMeta, FormTabsMeta } from './form-meta';
 import { rowKey } from './path';
@@ -700,7 +700,7 @@ function walkFields(
 									!Array.isArray(item) &&
 									!allowed.includes(String((item as Record<string, unknown>).blockType ?? '')),
 							);
-							if (bad) out[path] = `El campo ${resolveConfiguredLabel(field.label, 'en', 'en', field.name)} contiene un bloque no permitido según filterOptions`;
+							if (bad) out[path] = `El campo ${resolveConfiguredLabel(field.label, 'en', 'en', formatFieldLabel(field.name))} contiene un bloque no permitido según filterOptions`;
 						}
 					} catch {
 						/* rehydration/ejecución fallan => se permite */

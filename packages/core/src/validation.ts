@@ -1,7 +1,7 @@
 import type { CollectionField, ValidateContext } from './flexi/types';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields } from './layout';
-import { resolveConfiguredLabel } from './flexi/labels';
+import { formatFieldLabel, resolveConfiguredLabel } from './flexi/labels';
 
 export interface FieldError {
 	field: string;
@@ -37,7 +37,7 @@ export function email(value: unknown): boolean {
 	return typeof value === 'string' && value.trim() !== '' && EMAIL_REGEX.test(value.trim());
 }
 
-const label = (field: CollectionField): string => resolveConfiguredLabel(field.label, 'en', 'en', (field as { name?: string }).name ?? 'campo');
+const label = (field: CollectionField): string => resolveConfiguredLabel(field.label, 'en', 'en', formatFieldLabel((field as { name?: string }).name ?? '') || 'campo');
 const requiredMsg = (field: CollectionField): string =>
 	`El campo ${label(field)} es obligatorio`;
 const emptyString = (value: unknown): boolean =>

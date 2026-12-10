@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
-	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
 	import { setContext } from 'svelte';
@@ -124,7 +124,13 @@
 
 {#if !isPresentational || field.label}
 	<div class="group-field__header">
-		{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name ?? '')}
+		<header>
+			<h3 class="group-field__title">
+				<span class="field-label" for="field-{field.name}">
+					{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name ?? ''))}
+				</span>
+			</h3>
+		</header>
 	</div>
 {/if}
 <div class="render-fields render-fields--margins-small">
@@ -160,8 +166,20 @@
 </div>
 
 <style>
-	.group-field__header {
-		font-weight: 600;
-		font-size: 1.05rem;
-	}
+    .group-field__header {
+        margin-bottom: calc(var(--base) / 2);
+        align-items: center;
+        gap: 10px;
+        display: flex;
+    }
+
+    .group-field__header > header {
+        gap: calc(var(--base) / 4);
+        flex-direction: column;
+        display: flex;
+    }
+
+    .group-field__title {
+        margin-bottom: 0;
+    }
 </style>

@@ -1,5 +1,5 @@
 import type { FormFieldMeta } from './form-meta';
-import { resolveConfiguredLabel } from '../flexi/labels';
+import { formatFieldLabel, resolveConfiguredLabel } from '../flexi/labels';
 
 const scalarFieldTypes = new Set([
 	'text', 'slug', 'email', 'textarea', 'code', 'number', 'date', 'checkbox', 'select', 'radio', 'point',
@@ -16,7 +16,7 @@ const blockedFieldTypes = new Set(['array', 'blocks', 'group', 'relationship', '
  */
 export function requiredFieldBlockReason(field: FormFieldMeta): string | undefined {
 	if (!blockedFieldTypes.has(field.type)) return undefined;
-	return `«${resolveConfiguredLabel(field.label, 'en', 'en', field.name)}» es de tipo ${field.type} y no se puede completar desde la subida rápida. Créalo desde su colección y selecciónalo aquí.`;
+	return `«${resolveConfiguredLabel(field.label, 'en', 'en', formatFieldLabel(field.name))}» es de tipo ${field.type} y no se puede completar desde la subida rápida. Créalo desde su colección y selecciónalo aquí.`;
 }
 
 export function usesJsonRequiredFieldEditor(field: FormFieldMeta): boolean {
@@ -77,7 +77,7 @@ export function serializeRequiredCreateFields(
 		try {
 			parsed = parseJsonValue(value);
 		} catch {
-			errors.push(`${resolveConfiguredLabel(field.label, 'en', 'en', field.name)}: introduce un JSON válido.`);
+			errors.push(`${resolveConfiguredLabel(field.label, 'en', 'en', formatFieldLabel(field.name))}: introduce un JSON válido.`);
 			continue;
 		}
 		setAtPath(serialized, field.name, parsed);

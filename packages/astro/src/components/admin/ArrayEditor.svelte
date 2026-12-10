@@ -7,7 +7,11 @@
 		rehydrateFieldFunction,
 	} from '@flexicms/core/flexi/field-functions';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
-	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import {
+		defaultFieldSingular,
+		formatFieldLabel,
+		resolveConfiguredLabel,
+	} from '@flexicms/core/flexi/labels';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
@@ -45,9 +49,11 @@
 		onvalidate,
 	}: Props = $props();
 
-	const singular = $derived(resolveConfiguredLabel(field.labels?.singular ?? field.label, translation.i18n.language, translation.i18n.fallbackLanguage, 'Fila'));
-	const plural = $derived(resolveConfiguredLabel(field.labels?.plural ?? field.label, translation.i18n.language, translation.i18n.fallbackLanguage, 'filas'));
-	const addLabel = $derived(field.addRowLabel ?? t('fields.addRow', { label: plural.toLowerCase() }));
+	/** Label del header: el configurado o, por defecto, el name formateado (Payload-style). */
+	const arrayLabel = $derived(resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name)));
+	/** Singular para el botón «Add»: labels.singular o el name singularizado (Payload-style). */
+	const singular = $derived(resolveConfiguredLabel(field.labels?.singular, translation.i18n.language, translation.i18n.fallbackLanguage, defaultFieldSingular(field.name)));
+	const addLabel = $derived(field.addRowLabel ?? t('fields.addRow', { label: singular }));
 	const minRows = $derived(field.minRows ?? 0);
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);
@@ -168,7 +174,7 @@
 </script>
 
 <div
-	class="ae"
+	class="ae array-field"
 	class:ae-disabled={disabled}
 	use:sortableList={{
 		disabled: disabled || !sortable,
@@ -177,29 +183,35 @@
 		onEnd: onSortEnd,
 	}}
 >
-	{#if rows.length > 0}
-		<div class="ae-header">
-			<span class="ae-label">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, field.name)}</span>
-			<span class="ae-bulk">
-				<button
-					type="button"
-					class="ae-btntext"
-					disabled={rows.every((row) => isCollapsed(row))}
-					onclick={collapseAll}
-				>
-					{t('fields.collapseAll')}
-				</button>
-				<button
-					type="button"
-					class="ae-btntext"
-					disabled={rows.every((row) => !isCollapsed(row))}
-					onclick={showAll}
-				>
-					{t('fields.showAll')}
-				</button>
-			</span>
+	<header class="array-field__header">
+		<div class="array-field__header-wrap">
+			<div class="array-field__header-content">
+				<h3 class="array-field__title">
+					<span class="field-label" for="field-{field.name}">{arrayLabel}</span>
+				</h3>
+			</div>
+			{#if rows.length > 0}
+				<span class="ae-bulk">
+					<button
+						type="button"
+						class="ae-btntext"
+						disabled={rows.every((row) => isCollapsed(row))}
+						onclick={collapseAll}
+					>
+						{t('fields.collapseAll')}
+					</button>
+					<button
+						type="button"
+						class="ae-btntext"
+						disabled={rows.every((row) => !isCollapsed(row))}
+						onclick={showAll}
+					>
+						{t('fields.showAll')}
+					</button>
+				</span>
+			{/if}
 		</div>
-	{/if}
+	</header>
 
 	{#each rows as row, i (row._key as string)}
 		<fieldset class="ae-row" disabled={disabled}>
@@ -296,21 +308,28 @@
 </div>
 
 <style>
-	.ae {
-		display: grid;
-		gap: var(--admin-space-2);
+
+	.array-field, .array-field__header {
+        gap: calc(var(--base) / 2);
+        flex-direction: column;
+        display: flex;
 	}
 
-	.ae-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-2);
+	.array-field__header-wrap {
+        justify-content: space-between;
+        align-items: flex-end;
+        width: 100%;
+        display: flex;
 	}
 
-	.ae-label {
-		font-weight: 600;
-		font-size: 1.05rem;
+	.array-field__header-content {
+        align-items: center;
+        gap: 10px;
+        display: flex;
+	}
+
+	.array-field__title {
+        margin-bottom: 0;
 	}
 
 	.ae-bulk {

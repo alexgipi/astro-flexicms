@@ -5,7 +5,10 @@
 	import type { SerializedFieldFunction } from '@flexicms/core/flexi/field-functions';
 	import type { FormFieldMeta, FormBlocksMeta } from '@flexicms/core/admin/form-meta';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
-	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import {
+		defaultFieldSingular,
+		resolveConfiguredLabel,
+	} from '@flexicms/core/flexi/labels';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
@@ -46,8 +49,9 @@
 		onvalidate,
 	}: Props = $props();
 
-	const plural = $derived(resolveConfiguredLabel(field.labels?.plural ?? field.label, translation.i18n.language, translation.i18n.fallbackLanguage, 'bloques'));
-	const addLabel = $derived(t('fields.addRow', { label: plural.toLowerCase() }));
+	/** Singular para el botón «Add»: labels.singular o el name singularizado (Payload-style). */
+	const singular = $derived(resolveConfiguredLabel(field.labels?.singular, translation.i18n.language, translation.i18n.fallbackLanguage, defaultFieldSingular(field.name)));
+	const addLabel = $derived(t('fields.addRow', { label: singular }));
 	const minRows = $derived(field.minRows ?? 0);
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);

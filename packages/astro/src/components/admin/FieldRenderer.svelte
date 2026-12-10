@@ -1,6 +1,9 @@
 <script lang="ts">
     import { getTranslation } from "../../svelte-i18n.svelte";
-    import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
+    import {
+        formatFieldLabel,
+        resolveConfiguredLabel,
+    } from "@flexicms/core/flexi/labels";
     const translation = getTranslation();
     const { t } = translation;
     import { getContext } from "svelte";
@@ -66,6 +69,10 @@
         variantOptionsInitial?: VariantOptionGroupsBootstrap | null;
         onJoinRefresh?: (path: string, value: unknown) => void;
         draftsEnabled?: boolean;
+        /** Oculta el hint de unicidad en presentaciones especiales del campo. */
+        hideUniqueHint?: boolean;
+        /** Permite reemplazar el placeholder predeterminado del campo password. */
+        passwordPlaceholder?: string;
     }
 
     let {
@@ -87,6 +94,8 @@
         variantOptionsInitial = null,
         onJoinRefresh = undefined,
         draftsEnabled = false,
+        hideUniqueHint = false,
+        passwordPlaceholder = undefined,
     }: Props = $props();
 
     const getOwnerCollection = getContext<(() => string) | undefined>(
@@ -133,6 +142,16 @@
 
     /** Id del control para el `<label for>` (los arrays no tienen control único). */
     const controlId = $derived("fld-" + path.replace(/\./g, "-"));
+
+    /** Label visible: el configurado o, por defecto, el name formateado (Payload-style). */
+    const fieldLabel = $derived(
+        resolveConfiguredLabel(
+            field.label,
+            translation.i18n.language,
+            translation.i18n.fallbackLanguage,
+            formatFieldLabel(field.name ?? ""),
+        ),
+    );
 
     /** Path base de un contenedor de layout: su `path` llega con sufijo '.' (por no tener nombre). */
     const containerBase = $derived(
@@ -365,10 +384,10 @@
                     withinGroup}
             >
                 <FieldWrapper
-                    label={field.label}
+                    label={fieldLabel}
                     {required}
                     readOnlyHint={disabled}
-                    uniqueHint={field.unique === true}
+                    uniqueHint={field.unique === true && !hideUniqueHint}
                     localized={field.localized === true}
                     description={field.description}
                     error={errors[path]}
@@ -713,9 +732,9 @@
                             inputType="password"
                             id={controlId}
                             value={String(value ?? "")}
-                            placeholder={mode === "edit"
+                            placeholder={passwordPlaceholder ?? (mode === "edit"
                                 ? t("fields.keepCurrentPassword")
-                                : ""}
+                                : "")}
                             autoComplete="new-password"
                             required={required && mode === "create"}
                             {disabled}
