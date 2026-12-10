@@ -199,6 +199,13 @@ export interface MongoAdapterOptions {
 	 * producción** (`NODE_ENV=production`). Default `false`.
 	 */
 	prodMigrations?: boolean;
+	/**
+	 * `allowIDOnCreate` (spec `specs/database/postgres-adapter/` R10 /
+	 * `specs/database/mongodb-adapter/` R3.6): con `true`, la Local API
+	 * respeta el `id` recibido en `data` al crear en lugar de generarlo.
+	 * Default `false` (el `id` recibido se ignora).
+	 */
+	allowIDOnCreate?: boolean;
 }
 
 export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
@@ -242,6 +249,9 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		migrationDir: options.migrationDir,
 		// migrations R5.4: la inicialización lee este atributo en producción.
 		prodMigrations: options.prodMigrations === true,
+		// postgres-adapter R10 (`allowIDOnCreate`): la Local API lo consulta al
+		// crear para respetar un `id` explícito en `data`.
+		allowIDOnCreate: options.allowIDOnCreate === true,
 		getVersionsTableName(slug, scope) {
 			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
 		},

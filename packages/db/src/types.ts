@@ -147,7 +147,7 @@ export type OptionalAdapterMethod =
 	| 'geoCandidates';
 
 /** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
-export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir' | 'prodMigrations';
+export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir' | 'prodMigrations' | 'allowIDOnCreate';
 
 /** Columna/key existente introspectada por el adapter (push de esquema, migrations R4). */
 export interface ExistingColumn {
@@ -286,6 +286,15 @@ export interface DatabaseAdapter {
 	 * de FlexiCMS lo consulta — nunca lo infiere.
 	 */
 	prodMigrations?: boolean;
+	/**
+	 * **Atributo de configuración (patrón R1.3, spec `specs/database/postgres-adapter/`
+	 * R10 / `specs/database/mongodb-adapter/` R3.6).** `allowIDOnCreate: true`
+	 * hace que la Local API respete el `id` recibido en `data` al crear en
+	 * lugar de generarlo. Lo fijan las factorías (`postgresAdapter`/
+	 * `mongoAdapter`) desde sus opciones; default `false` — el `id` recibido
+	 * se ignora y se genera uno nuevo.
+	 */
+	allowIDOnCreate?: boolean;
 	/**
 	 * **Opcional (R1.2).** Candidatos (id + punto) dentro de un bbox —
 	 * prefilter SQL para la reescritura geo del core (postgres). Sin él el

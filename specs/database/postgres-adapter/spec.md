@@ -20,7 +20,7 @@
 - **R7** `beforeSchemaInit` — hooks antes de inicializar el schema. No implementado.
 - **R8** `afterSchemaInit` — hooks después de inicializar el schema (columnas extra, índices compuestos). No implementado.
 - **R9** `generateSchemaOutputFile` — generación de schema a fichero. No implementado.
-- **R10** `allowIDOnCreate` — permitir especificar el ID en create. No implementado.
+- **R10** `allowIDOnCreate` — permitir especificar el ID en create. Implementado: opción en ambas factorías (`postgresAdapter`/`mongoAdapter`) propagada como atributo del contrato `DatabaseAdapter.allowIDOnCreate` (patrón R1.3); la Local API respeta el `id` de `data` en create cuando está habilitada (string no vacío o número finito; default: ignorar y generar).
 - **R11** `localesSuffix` — tablas `_locales` dedicadas. **Deferida por decisión de diseño:** la localización de contenido está implementada (`configuration/localization/` F1–F2) persistiendo campos `localized` como objeto JSONB inline (`packages/db/src/postgres.ts`), compatible con el modelo documental de MongoDB y con los snapshots de versions. Solo se reconsidera con indexado por locale a escala, reporting SQL cross-locale o escritura concurrente por locale no resuelta con merge por locale (`jsonb_set`).
 - **R12** `relationshipsSuffix` — tablas dedicadas de relaciones. No implementado (campos directos: `hasMany` con arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y relación polimórfica con `JSONB`).
 - **R13** `versionsSuffix` — sufijo configurable para las tablas de versiones, requerido por `../versions/spec.md` V2.1. Implementado en `PostgresAdapterOptions` (default `_versions`) y en `getVersionsTableName`.
@@ -36,7 +36,8 @@
 
 - [x] R1, R2, R4, R5 — `pool`, `push`, `idType`, `transactionOptions` funcionando (config real en `flexicms.config.ts`).
 - [x] R3 — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations` y `migrationDir` cableado en `PostgresAdapterOptions` (`packages/db/tests/migrations.test.ts`, migrations F1).
-- [ ] R6–R10, R12, R14–R15 — opciones de media/baja pendientes o deferidas (ver `tasks.md` por prioridad); R7/R8 (`beforeSchemaInit`/`afterSchemaInit`) y R10 (`allowIDOnCreate`) son las brechas reales de prioridad media.
+- [ ] R6–R9, R12, R14–R15 — opciones de media/baja pendientes o deferidas (ver `tasks.md` por prioridad); R7/R8 (`beforeSchemaInit`/`afterSchemaInit`) y R12 (`relationshipsSuffix`) son las brechas reales de prioridad media.
+- [x] R10 — `allowIDOnCreate` operativo en ambas factorías y respetado por la Local API (`packages/db/tests/allow-id-on-create.test.ts`, `test/local-api/allow-id-on-create.int.spec.ts`).
 - [x] R11 — decidido: localización inline como JSONB (`configuration/localization/`); `_locales` deferida con triggers de revisión documentados.
 - [x] R13 — `versionsSuffix` configura el nombre de los stores de versiones.
 - [x] R16 — decidido: blocks ya persisten como JSONB (`fields/blocks/`); la opción es moot.

@@ -15,8 +15,8 @@ export interface PostgresAdapterOptions {
 	transactionOptions?: { isolationLevel?: 'read uncommitted' | 'read committed' | 'repeatable read' | 'serializable' } | false;
 	/**
 	 * Directorio de migraciones (spec `specs/database/migrations/` R1.3;
-	 * pendiente G1 de postgres-adapter). Default: búsqueda en ubicaciones
-	 * comunes (`./src/migrations`, `./migrations`, `./dist/migrations`).
+	 * postgres-adapter R3 cerrado en migrations F1). Default: búsqueda en
+	 * ubicaciones comunes (`./src/migrations`, `./migrations`, `./dist/migrations`).
 	 */
 	migrationDir?: string;
 	/**
@@ -27,6 +27,12 @@ export interface PostgresAdapterOptions {
 	 * spec). Default `false`.
 	 */
 	prodMigrations?: boolean;
+	/**
+	 * `allowIDOnCreate` (spec `specs/database/postgres-adapter/` R10): con
+	 * `true`, la Local API respeta el `id` recibido en `data` al crear en
+	 * lugar de generarlo. Default `false` (el `id` recibido se ignora).
+	 */
+	allowIDOnCreate?: boolean;
 }
 
 export const postgresColumnType = (field: CollectionField): string => {
@@ -574,6 +580,9 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 	adapter.migrationDir = options.migrationDir;
 	// migrations R5.4: la inicialización lee este atributo en producción.
 	adapter.prodMigrations = options.prodMigrations === true;
+	// postgres-adapter R10 (`allowIDOnCreate`): la Local API lo consulta al
+	// crear para respetar un `id` explícito en `data`.
+	adapter.allowIDOnCreate = options.allowIDOnCreate === true;
 
 	if (!transactionsEnabled) return adapter;
 

@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-10
-- **Estado:** 7/17 opciones implementadas; pendientes: `relationshipsSuffix`, `allowIDOnCreate`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
+- **Estado:** 8/17 opciones implementadas; pendientes: `relationshipsSuffix`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
 
 ## Fase 1 — Prioridad Alta (R1–R5)
 
@@ -26,7 +26,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [ ] `localesSuffix` — **deferida por decisión de diseño**: la localización de contenido ya está implementada (`configuration/localization/` F1–F2) persistiendo campos `localized` como objeto JSONB inline (`packages/db/src/postgres.ts:33-35`), compatible con el modelo documental de MongoDB y con los snapshots de versions. Solo se reconsidera la tabla `_locales` dedicada si aparece indexado por locale a escala, reporting SQL cross-locale o escritura concurrente por locale que no se resuelva con merge por locale (`jsonb_set`).
 - [ ] `relationshipsSuffix` — tablas dedicadas de relaciones (hoy campos directos: `hasMany` como arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y polimórfica como `JSONB`)
 - [x] `versionsSuffix` — sufijo de tablas de versiones requerido por `../versions/spec.md` V2.1 (`pnpm test:versions:adapter`).
-- [ ] `allowIDOnCreate` — permitir IDs controlados por el cliente
+- [x] `allowIDOnCreate` — permitir IDs controlados por el cliente: opción en `PostgresAdapterOptions`/`MongoAdapterOptions` propagada como atributo del contrato `DatabaseAdapter.allowIDOnCreate` (patrón R1.3); la Local API la consulta en create y respeta el `id` de `data` (string no vacío o número finito; sin la opción se ignora y se genera). Tests: `packages/db/tests/allow-id-on-create.test.ts` (cableado en ambos adapters) + `test/local-api/allow-id-on-create.int.spec.ts` (comportamiento: id respetado/ignorado/inválido).
 - [ ] `beforeSchemaInit` — hooks antes de inicializar el schema
 - [ ] `afterSchemaInit` — hooks después de inicializar el schema (columnas extra, índices compuestos)
 

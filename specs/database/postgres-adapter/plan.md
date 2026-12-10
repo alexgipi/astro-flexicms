@@ -3,9 +3,9 @@
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
 - **Última actualización:** 2026-12-10
-- **Estado:** 7/17 opciones implementadas; pendientes: `relationshipsSuffix`, `allowIDOnCreate`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
+- **Estado:** 8/17 opciones implementadas; pendientes: `relationshipsSuffix`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
 
-> **Reconciliación (2026-12-10):** G1 (`migrationDir`) está cableado y testeado (migrations F1), con lo que las opciones implementadas suben a 7 (pool, push, idType, transactionOptions, migraciones + `migrationDir`, versionsSuffix). Reconciliación previa: antes de Versions había 5 capacidades (pool, push, idType, transactionOptions y sistema de migraciones); R13 (`versionsSuffix`) añadió la sexta. Mismo día, migrations F4 añade `prodMigrations` (spec `../migrations/` R5.4, ejecutada por la inicialización solo en producción) — opción de flujo, no una de las 17 de la doc de Payload.
+> **Reconciliación (2026-12-10):** G1 (`migrationDir`) cableado y testeado (migrations F1) y G5 (`allowIDOnCreate`) implementado con tests en ambos adapters, con lo que las opciones implementadas suben a 8 (pool, push, idType, transactionOptions, migraciones + `migrationDir`, versionsSuffix, allowIDOnCreate). Reconciliación previa: antes de Versions había 5 capacidades (pool, push, idType, transactionOptions y sistema de migraciones); R13 (`versionsSuffix`) añadió la sexta. Mismo día, migrations F4 añade `prodMigrations` (spec `../migrations/` R5.4, ejecutada por la inicialización solo en producción) — opción de flujo, no una de las 17 de la doc de Payload.
 
 ## Estado actual (implementado)
 
@@ -30,10 +30,10 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | # | Brecha | Requisito | Prioridad |
 |---|--------|-----------|-----------|
 | G1 | ~~`migrationDir` no cableado en `PostgresAdapterOptions`~~ | R3 | ✅ Cerrado (migrations F1): `packages/db/src/postgres.ts:21,574` + `packages/db/tests/migrations.test.ts:243-306` |
-| G2 | `localesSuffix` (i18n) | R11 | **Deferida por diseño**: la localización persiste inline como JSONB (`configuration/localization/` F1–F2, `packages/db/src/postgres.ts:33-35`); la tabla `_locales` solo se reconsidera con indexado por locale a escala, reporting SQL cross-locale o writes concurrentes por locale no resueltos con merge por locale |
+| G2 | `localesSuffix` (i18n) | R11 | **Deferida por diseño**: la localización persiste inline como JSONB (`configuration/localization/` F1–F2, `packages/db/src/postgres.ts:33-35`); la tabla `_locales` solo se reconsidera con indexado por locale a escala, reporting SQL cross-locale o writes concurrentes por locale no resueltos con merge por locale. Analizado 2026-12-10: ese merge (`jsonb_set`/`\|\|` en el adapter) **no** es un parche local — `mergeLocalizedWrite` persiste el mapa completo con los demás locales del raw leído al inicio de la petición, así que el objeto entrante pisaría igualmente una escritura concurrente; el fix real requiere que el update envíe solo las claves del locale activo (cambio de diseño del pipeline de localización, no solo del adapter) |
 | G3 | `relationshipsSuffix` | R12 | Media |
 | G4 | `versionsSuffix` (versioning) | R13, `../versions/spec.md` V2.1 | ✅ Implementado y probado por `test/versions/versions-adapter.int.spec.ts` |
-| G5 | `allowIDOnCreate` | R10 | Media |
+| G5 | `allowIDOnCreate` | R10 | ✅ Cerrado: atributo del contrato `DatabaseAdapter.allowIDOnCreate` (patrón R1.3) fijado por ambas factorías; la Local API lo consulta en create (`packages/core/src/local-api/operations.ts`). Tests: `packages/db/tests/allow-id-on-create.test.ts` + `test/local-api/allow-id-on-create.int.spec.ts` |
 | G6 | `beforeSchemaInit` / `afterSchemaInit` | R7/R8 | Media |
 | G7 | `schemaName`, `disableCreateDatabase`, `readReplicas`, `generateSchemaOutputFile` | R6, R9, R14–R15 | Baja/Deferida |
 | G8 | `blocksAsJSON` | R16 | **Moot**: el sistema de blocks existe (`fields/blocks/`) y ya persiste como JSONB por defecto; no hay variante relacional que configurar |
@@ -48,7 +48,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - G2: **deferida por diseño** — la localización ya persiste inline como JSONB (`configuration/localization/` F1–F2); ver triggers de revisión en la tabla de brechas.
 - G3: tablas dedicadas de relaciones; el approach JSONB/relaciones directas actual funciona.
 - G4: ~~implementar el sufijo de tabla~~ ✅ cerrado (`versionsSuffix`, default `_versions`).
-- G5: edge case de IDs controlados por el cliente.
+- G5: ~~edge case de IDs controlados por el cliente.~~ ✅ cerrado (atributo del contrato + Local API).
 - G6: hooks de schema para migrar DBs existentes / extensibilidad (columnas extra, índices compuestos).
 
 ### Baja — no implementar (deferidas)
@@ -58,7 +58,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 ## Orden sugerido
 
 1. ~~G1 (`migrationDir`)~~ — ✅ cerrado (migrations F1).
-2. Prioridad Media (G3, G5, G6) — según hoja de ruta de campos y extensibilidad. G2/G8 quedan cerrados por decisión de diseño (no requieren trabajo).
+2. Prioridad Media (G3, G6) — según hoja de ruta de campos y extensibilidad. G2/G8 quedan cerrados por decisión de diseño y G5 por implementación (no requieren trabajo).
 3. Baja — no planificable.
 
 ## Riesgos

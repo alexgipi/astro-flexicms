@@ -2,8 +2,8 @@
 
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
-- **Última actualización:** 2026-11-25
-- **Estado:** 📐 Propuesta. Base funcional operativa; opciones y acceso directo sin cubrir.
+- **Última actualización:** 2026-12-10
+- **Estado:** 📐 Propuesta. Base funcional operativa; opciones y acceso directo sin cubrir (excepciones: `migrationDir` y `allowIDOnCreate` ya implementados).
 
 ## Estado actual (brechas)
 
@@ -11,7 +11,7 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - `MongoAdapterOptions` solo expone `uri`/`dbName`/`client` — la doc define 17 opciones (R3): ninguna implementada salvo conexión.
 - No existe exposición de colecciones nativas (`flexicms.db.collections`, `.globals`, `.versions`).
 - Sin `transactionOptions` ni replica set (ver `../transactions/`): el adapter no implementa `transaction`.
-- Sin `collation`, `allowAdditionalKeys` (las claves adicionales ya se conservan hoy — decidir default), `allowIDOnCreate`, `migrationDir`, `compatibilityOptions`.
+- Sin `collation`, `allowAdditionalKeys` (las claves adicionales ya se conservan hoy — decidir default), `compatibilityOptions`. ~~`allowIDOnCreate`~~ implementado junto a `postgresAdapter` (R10) y ~~`migrationDir`~~ cableado en migrations F1.
 - Los joins/lookups no existen en Mongo en FlexiCMS: `useJoinAggregations`/`usePipelineInSortLookup`/`disableIndexHints` no tienen sujeto aún.
 
 ## Enfoque propuesto

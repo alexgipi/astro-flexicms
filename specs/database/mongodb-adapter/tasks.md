@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-25
-- **Estado:** 📐 Propuesta. Base funcional operativa; ninguna fase iniciada.
+- **Última actualización:** 2026-12-10
+- **Estado:** 📐 Propuesta. Base funcional operativa; ninguna fase iniciada. Excepciones ya cubiertas fuera de las fases: `migrationDir` (migrations F1) y `allowIDOnCreate` (R3.6, junto a `../postgres-adapter/` R10).
 
 ## Fase 1 — Conexión (R1)
 
@@ -20,7 +20,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 3 — Opciones de documento (R3.5–R3.9)
 
 - [ ] `allowAdditionalKeys` (default `false`, strip de claves fuera de schema) con test explícito.
-- [ ] `allowIDOnCreate`, `disableFallbackSort`, `useBigIntForNumberIDs`, `useAlternativeDropDatabase`.
+- [x] `allowIDOnCreate` — opción en `MongoAdapterOptions` propagada como atributo del contrato `DatabaseAdapter.allowIDOnCreate` (junto a `postgresAdapter`, spec `../postgres-adapter/` R10); la Local API respeta el `id` de `data` en create. Tests: `packages/db/tests/allow-id-on-create.test.ts` + `test/local-api/allow-id-on-create.int.spec.ts`.
+- [ ] `disableFallbackSort`, `useBigIntForNumberIDs`, `useAlternativeDropDatabase`.
 - [ ] `bulkOperationsSingleTransaction` junto a la Fase 3 de `../transactions/`.
 - [ ] Tests por opción con `MONGO_URI` condicional.
 

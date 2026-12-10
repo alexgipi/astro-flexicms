@@ -65,6 +65,8 @@ const _geoCandidates: Equal<NonNullable<DatabaseAdapter['geoCandidates']>, (name
 const _nativeGeo: Equal<DatabaseAdapter['nativeGeo'], boolean | undefined> = true;
 // migrations R1.3: atributo de configuración del adapter (patrón R1.3).
 const _migrationDir: Equal<DatabaseAdapter['migrationDir'], string | undefined> = true;
+// postgres-adapter R10 / mongodb-adapter R3.6: atributo de configuración (patrón R1.3).
+const _allowIDOnCreate: Equal<DatabaseAdapter['allowIDOnCreate'], boolean | undefined> = true;
 
 // ————— Asignabilidad: conforme = exactamente los 10 obligatorios —————
 

@@ -1167,7 +1167,19 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		ctx.req.file = uploadFile;
 	}
 
-	const id = randomUUID();
+	// postgres-adapter R10 (`allowIDOnCreate`): cuando el adapter lo declara, el
+	// `id` recibido en `data` se respeta en create (imports/seeds preservando
+	// identidades externas); sin la opción se genera como siempre y el recibido
+	// se ignora (paridad Payload: la opción es del adapter, no de la colección).
+	const explicitID = config.db.allowIDOnCreate === true ? options.data.id : undefined;
+	if (explicitID !== undefined && explicitID !== null) {
+		const valid = (typeof explicitID === 'string' && explicitID.trim() !== '') ||
+			(typeof explicitID === 'number' && Number.isFinite(explicitID));
+		if (!valid) {
+			throw new APIError('create: el `id` explícito debe ser un string no vacío o un número finito', 400);
+		}
+	}
+	const id = explicitID ?? randomUUID();
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'create', args: { body: options.data } }),

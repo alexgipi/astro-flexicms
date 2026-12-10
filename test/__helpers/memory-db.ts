@@ -105,6 +105,12 @@ export class MemoryDatabase implements DatabaseAdapter {
 	 */
 	declaredColumnTypes = new Map<string, Map<string, string>>();
 
+	/**
+	 * postgres-adapter R10 (`allowIDOnCreate`): el fake expone el mismo atributo
+	 * del contrato para que los tests de Local API puedan habilitarlo.
+	 */
+	allowIDOnCreate?: boolean;
+
 	async listColumns(name: string): Promise<ExistingColumn[]> {
 		const declared = this.declaredColumnTypes.get(name);
 		if (declared) {

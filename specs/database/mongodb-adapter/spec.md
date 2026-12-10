@@ -50,7 +50,7 @@ Implementables directamente sobre el driver nativo:
 - **R3.3 `migrationDir`** — directorio de migraciones (ver `../migrations/` R1.3).
 - **R3.4 `collation`** — comparación de strings por idioma (Mongo 3.4+); el locale se inyecta automáticamente desde el locale de la petición cuando está habilitada la localización (`../../configuration/localization/`); default locale `en`; ejemplo `{ strength: 3 }`. Advertencia documentada: afecta a orden/sort.
 - **R3.5 `allowAdditionalKeys`** — por defecto el adapter elimina las claves que no existen en el schema de FlexiCMS; `true` las conserva (documentado: el access control de FlexiCMS no aplica a esos datos).
-- **R3.6 `allowIDOnCreate`** — `true` usa el `id` recibido en `data` en create sin campo ID custom.
+- **R3.6 `allowIDOnCreate`** — `true` usa el `id` recibido en `data` en create sin campo ID custom. Implementado (2026-12-10): opción en `MongoAdapterOptions` propagada como atributo del contrato `DatabaseAdapter.allowIDOnCreate` (patrón R1.3, junto a `postgresAdapter`); la Local API la consulta en create. Tests: `packages/db/tests/allow-id-on-create.test.ts` + `test/local-api/allow-id-on-create.int.spec.ts`.
 - **R3.7 `disableFallbackSort`** — `true` deshabilita el sort de fallback al ordenar por campos no únicos (orden consistente vs performance).
 - **R3.8 `useAlternativeDropDatabase`** — `true` implementa drop como `deleteMany({})` sobre cada colección en vez de `dropDatabase` nativo (uso en tests).
 - **R3.9 `useBigIntForNumberIDs`** — `true` usa `BigInt` para IDs custom de tipo `number` (DBs sin `double`/`int32` para IDs).
