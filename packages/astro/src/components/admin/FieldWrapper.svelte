@@ -81,10 +81,6 @@
 </div>
 
 <style>
-	.fw {
-		display: grid;
-		gap: 5px;
-	}
 
 	.fw-row {
 		display: flex;

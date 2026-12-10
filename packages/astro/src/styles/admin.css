@@ -242,6 +242,22 @@
         --theme-elevation-1000: var(--color-base-1000);
     }
 
+    p {
+        margin: 0;
+    }
+
+    a {
+        color: currentColor;
+    }
+
+    svg {
+        vertical-align: middle;
+    }
+
+    button {
+        font: var(--font-body);
+    }
+
     .admin-shell-sidebar {
         opacity: 0;
         transition: opacity 0.2s;
@@ -265,16 +281,8 @@
         padding: 60px 1.53846rem;
     }
 
-    a {
-        color: currentColor;
-    }
-
-    svg {
-        vertical-align: middle;
-    }
-
-    button {
-        font: var(--font-body);
+    a.btn {
+        display: inline-block;
     }
 
     .btn {
