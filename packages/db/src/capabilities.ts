@@ -24,6 +24,13 @@ export const REQUIRED_ADAPTER_METHODS = [
 export interface AdapterCapabilities {
 	/** `transaction` all-or-nothing; sin ella no hay rollback automático entre pasos. */
 	transactions: boolean;
+	/**
+	 * Acceso directo por ID (transactions R3): `beginTransaction`/
+	 * `commitTransaction`/`rollbackTransaction` + `transactionAdapter`
+	 * (implícito con `transactions` en los adapters propios). Sin él, las ops
+	 * usan el callback `transaction` y `req.transactionID` no se comparte.
+	 */
+	transactionIDs: boolean;
 	/** `distinct` nativo (local-api L18); la operación falla con error explícito sin él. */
 	distinct: boolean;
 	/** `dropTable`; las operaciones destructivas lo exigen con error explícito. */
@@ -60,6 +67,11 @@ export function missingAdapterMethods(adapter: unknown): string[] {
 export function resolveAdapterCapabilities(adapter: DatabaseAdapter): AdapterCapabilities {
 	return {
 		transactions: isMethod(adapter, 'transaction'),
+		transactionIDs:
+			isMethod(adapter, 'beginTransaction') &&
+			isMethod(adapter, 'commitTransaction') &&
+			isMethod(adapter, 'rollbackTransaction') &&
+			isMethod(adapter, 'transactionAdapter'),
 		distinct: isMethod(adapter, 'distinct'),
 		dropTable: isMethod(adapter, 'dropTable'),
 		listColumns: isMethod(adapter, 'listColumns'),

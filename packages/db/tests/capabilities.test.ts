@@ -62,6 +62,15 @@ function makeFullAdapter(): DatabaseAdapter {
 		async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
 			return fn(this);
 		},
+		// transactions R3: acceso directo por ID.
+		async beginTransaction() {
+			return null;
+		},
+		async commitTransaction() {},
+		async rollbackTransaction() {},
+		transactionAdapter() {
+			return this as unknown as DatabaseAdapter;
+		},
 		async ensureVersionStore() {},
 		getVersionsTableName(slug: string, scope: 'collection' | 'global') {
 			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
@@ -112,6 +121,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 	it('un adapter solo-obligatorios no declara ninguna capacidad', () => {
 		expect(resolveAdapterCapabilities(makeRequiredOnlyAdapter())).toEqual({
 			transactions: false,
+			transactionIDs: false,
 			distinct: false,
 			dropTable: false,
 			listColumns: false,
@@ -127,6 +137,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 	it('un adapter completo declara todas las capacidades', () => {
 		expect(resolveAdapterCapabilities(makeFullAdapter())).toEqual({
 			transactions: true,
+			transactionIDs: true,
 			distinct: true,
 			dropTable: true,
 			listColumns: true,
@@ -155,6 +166,21 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 	it('nativeGeo solo se declara con true explícito (R1.3)', () => {
 		const flaggy = { ...makeRequiredOnlyAdapter(), nativeGeo: 'yes' } as unknown as DatabaseAdapter;
 		expect(resolveAdapterCapabilities(flaggy).nativeGeo).toBe(false);
+	});
+
+	it('transactionIDs exige los cuatro métodos de acceso directo (transactions R3)', () => {
+		const callbackOnly = {
+			...makeRequiredOnlyAdapter(),
+			async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
+				return fn(callbackOnly as unknown as DatabaseAdapter);
+			},
+		} as DatabaseAdapter;
+		expect(resolveAdapterCapabilities(callbackOnly)).toMatchObject({ transactions: true, transactionIDs: false });
+		const noAdapterMethod = {
+			...makeFullAdapter(),
+			transactionAdapter: undefined,
+		} as unknown as DatabaseAdapter;
+		expect(resolveAdapterCapabilities(noAdapterMethod).transactionIDs).toBe(false);
 	});
 });
 

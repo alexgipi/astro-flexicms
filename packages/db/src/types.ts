@@ -142,6 +142,10 @@ export type OptionalAdapterMethod =
 	| 'migrateTimestamps'
 	| 'distinct'
 	| 'transaction'
+	| 'beginTransaction'
+	| 'commitTransaction'
+	| 'rollbackTransaction'
+	| 'transactionAdapter'
 	| 'ensureVersionStore'
 	| 'getVersionsTableName'
 	| 'geoCandidates';
@@ -245,13 +249,40 @@ export interface DatabaseAdapter {
 	/** **Obligatorio (R1.1).** Elimina por `id` y devuelve el doc eliminado o `null`. */
 	delete(name: string, id: string | number): Promise<Record<string, unknown> | null>;
 	/**
-	 * **Opcional (R1.2).** Ejecuta `fn` con un adapter acotado a la transacción
-	 * activa, all-or-nothing: commit al success, rollback al fallo. Sin él no
-	 * hay atomicidad (la operación corre sin rollback automático). El contrato
-	 * ID de acceso directo (`beginTransaction`/…) vive en
-	 * `specs/database/transactions/` y se declarará aquí cuando llegue.
+	 * **Opcional (R1.2, spec `specs/database/transactions/` R3).** Ejecuta `fn`
+	 * con un adapter acotado a la transacción activa, all-or-nothing: commit al
+	 * success, rollback al fallo. Sin él no hay atomicidad (la operación corre
+	 * sin rollback automático). Reimplementado sobre el registro de
+	 * transacciones del adapter (el mismo de `beginTransaction`/…) cuando el
+	 * adapter soporta acceso directo por ID.
 	 */
 	transaction?<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T>;
+	/**
+	 * **Opcional (R1.2, transactions R3.1).** Inicia una transacción y devuelve
+	 * su ID, o `null` cuando las transacciones están deshabilitadas
+	 * (`transactionOptions: false`, R4.1) o degradadas (MongoDB sin replica
+	 * set, R1.2). El ID se comparte vía `req.transactionID` (R2.2) o se
+	 * inyecta en una petición sintética (R3.3).
+	 */
+	beginTransaction?(): Promise<string | null>;
+	/**
+	 * **Opcional (R1.2, transactions R3.2).** Confirma la transacción `id`;
+	 * error explícito si el ID no está activo (commit/rollback previo).
+	 */
+	commitTransaction?(id: string): Promise<void>;
+	/**
+	 * **Opcional (R1.2, transactions R3.2).** Descarta la transacción `id`;
+	 * error explícito si el ID no está activo.
+	 */
+	rollbackTransaction?(id: string): Promise<void>;
+	/**
+	 * **Opcional (R1.2, transactions R2.2/R3).** Adapter acotado a la
+	 * transacción activa `id`: las operaciones que ejecuta participan de esa
+	 * transacción. Error explícito si el ID no está activo — la causa nominal
+	 * es un hook async no awaited que propagó un `req.transactionID` ya
+	 * finalizado (R2.4).
+	 */
+	transactionAdapter?(id: string): DatabaseAdapter;
 	/**
 	 * **Opcional (R1.2).** Garantiza el envelope de versions dedicado
 	 * (R2.4). Sin él (junto con `getVersionsTableName`) la colección/global no

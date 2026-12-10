@@ -56,6 +56,11 @@ const _dropColumn: Equal<NonNullable<DatabaseAdapter['dropColumn']>, (name: stri
 const _migrateTimestamps: Equal<NonNullable<DatabaseAdapter['migrateTimestamps']>, (name: string) => Promise<void>> = true;
 const _distinct: Equal<NonNullable<DatabaseAdapter['distinct']>, (name: string, field: string, options?: DistinctOptions) => Promise<DistinctResult>> = true;
 const _transaction: Equal<NonNullable<DatabaseAdapter['transaction']>, <T>(fn: (adapter: DatabaseAdapter) => Promise<T>) => Promise<T>> = true;
+// transactions R3: acceso directo por ID sobre el registro del adapter.
+const _beginTransaction: Equal<NonNullable<DatabaseAdapter['beginTransaction']>, () => Promise<string | null>> = true;
+const _commitTransaction: Equal<NonNullable<DatabaseAdapter['commitTransaction']>, (id: string) => Promise<void>> = true;
+const _rollbackTransaction: Equal<NonNullable<DatabaseAdapter['rollbackTransaction']>, (id: string) => Promise<void>> = true;
+const _transactionAdapter: Equal<NonNullable<DatabaseAdapter['transactionAdapter']>, (id: string) => DatabaseAdapter> = true;
 const _ensureVersionStore: Equal<NonNullable<DatabaseAdapter['ensureVersionStore']>, (name: string) => Promise<void>> = true;
 const _getVersionsTableName: Equal<NonNullable<DatabaseAdapter['getVersionsTableName']>, (slug: string, scope: 'collection' | 'global') => string> = true;
 const _geoCandidates: Equal<NonNullable<DatabaseAdapter['geoCandidates']>, (name: string, field: string, bounds: GeoBounds) => Promise<GeoCandidate[]>> = true;
