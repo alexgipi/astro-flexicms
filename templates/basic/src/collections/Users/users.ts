@@ -135,17 +135,6 @@ const users: Collection = {
   // },
   fields: [
     {
-      name: "email",
-      type: "email",
-      label: "Email",
-      required: true,
-      unique: true,
-      admin: { placeholder: "tu@correo.com", autoComplete: "email" },
-      // El cambio de email del storefront pasa por su flujo de verificación,
-      // no por el PATCH genérico del documento.
-      access: { update: () => false },
-    },
-    {
       name: 'name',
       type: 'text',
       required: true,
@@ -153,6 +142,10 @@ const users: Collection = {
     {
       name: 'surname',
       type: "text"
+    },
+    {
+      name: 'userSurname',
+      type: 'text'
     },
     {
       type: 'group',
@@ -194,21 +187,17 @@ const users: Collection = {
     },
     {
       name: "role",
-      type: "text",
+      type: "select",
       label: "Role",
       defaultValue: "customer",
+      options: [
+        { label: "Admin", value: "admin" },
+        { label: "Customer", value: "customer" },
+      ],
       access: {
         create: ({ req }) => isAdminUser(req.user),
         update: ({ req }) => isAdminUser(req.user),
       },
-    },
-    {
-      name: "password",
-      type: "text",
-      label: "Password",
-      minLength: 8,
-      hidden: true,
-      writeProtected: true,
     },
     {
       name: "pendingEmail",
@@ -238,7 +227,18 @@ const users: Collection = {
       name: "addresses",
       type: "array",
       label: "Direcciones",
-      labels: { singular: "Dirección", plural: "Direcciones" },
+      labels: {
+        singular: {
+          es: "Dirección",
+          en: "Address",
+          ca: "Adreça"
+        },
+        plural: {
+          es: "Direcciones",
+          en: "Addresses",
+          ca: "Adreces"
+        }
+      },
       fields: [
         { name: "label", type: "text", label: "Etiqueta" },
         { name: "addressLine1", type: "text", label: "Dirección", required: true },

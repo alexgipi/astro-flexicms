@@ -11,7 +11,7 @@ import { en } from "@flexicms/translations/languages/en";
 import { es } from "@flexicms/translations/languages/es";
 import { ca } from "@flexicms/translations/languages/ca";
 import posts from "./src/collections/posts";
-import users from "./src/collections/users";
+import users from "./src/collections/Users/users";
 import media from "./src/collections/media";
 import pages from "./src/collections/pages";
 import products from "./src/collections/products";
