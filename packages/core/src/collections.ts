@@ -29,6 +29,8 @@ import {
 	classifySchemaChanges,
 	confirmDataLoss,
 	dropColumnCandidates,
+	migrationsApplied,
+	recordSchemaPushMarker,
 	typeChangeCandidates,
 	isInteractiveTTY,
 	ttyConfirm,
@@ -270,6 +272,37 @@ function schemaFields(fields: readonly CollectionField[]): FlattenedField[] {
 		.map((f) => withEffectiveUnique(f));
 }
 
+/**
+ * Campos efectivos de esquema de una colección — el mismo pipeline que
+ * `ensureSchema` (uploads inyectados, `deletedAt` de trash, slugs, `_status`
+ * de drafts, `_order` de orderable, poda de `join`/`ui`). Fuente única para
+ * el diff de `migrate:create` (spec migrations R2.2, F4): lo que el generador
+ * emite es exactamente lo que el push crearía.
+ */
+export function collectionSchemaFields(collection: Collection, config: FlexiCmsConfig): FlattenedField[] {
+	const uploadCollection = injectUploadFields(collection);
+	const withTrash = collection.trash
+		? { ...uploadCollection, fields: [...uploadCollection.fields, { name: 'deletedAt', type: 'date' } as CollectionField] }
+		: uploadCollection;
+	return schemaFields(injectOrderFields(injectDraftStatusField(
+		{ ...withTrash, fields: injectSlugFields(withTrash) },
+		'collection',
+		config,
+	), config).fields);
+}
+
+/**
+ * Campos efectivos de esquema de un global (slugs con lock, `_status` de
+ * drafts, poda de `join`/`ui`) — misma fuente única para `migrate:create`.
+ */
+export function globalSchemaFields(global: Global, config: FlexiCmsConfig): FlattenedField[] {
+	const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
+	return schemaFields(injectDraftStatusField(globalWithSlugLocks, 'global', config).fields);
+}
+
+/** El warning anti-mix (R5.2) se emite una sola vez por proceso. */
+let antiMixWarned = false;
+
 export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig()) {
 	const errors = validateConfigFromConfig(config);
 	if (errors.length > 0) {
@@ -280,22 +313,16 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	// adapter-interface R3.3: reporte informativo de capacidades opcionales,
 	// una sola vez por instancia de adapter (log, no fallo).
 	reportAdapterCapabilities(db);
+	// migrations R5.2 (F4): el push cambió algo estructural → se registra el
+	// marker (solo dev) y se avisa si la DB también usa migraciones.
+	let structuralChanges = false;
 	for (const collection of config.collections) {
-		const uploadCollection = injectUploadFields(collection);
-		const withTrash = collection.trash
-			? { ...uploadCollection, fields: [...uploadCollection.fields, { name: 'deletedAt', type: 'date' } as any] }
-			: uploadCollection;
-		const fields = schemaFields(
-			injectOrderFields(injectDraftStatusField(
-				{ ...withTrash, fields: injectSlugFields(withTrash) },
-				'collection',
-				config,
-			), config).fields,
-		);
+		const fields = collectionSchemaFields(collection, config);
 		if (!(await db.tableExists(collection.slug))) {
 			await db.createTable(collection.slug, fields);
+			structuralChanges = true;
 		} else {
-			await syncColumns(db, collection.slug, fields);
+			structuralChanges = (await syncColumns(db, collection.slug, fields)) || structuralChanges;
 		}
 		await db.ensureIndexes(collection.slug, fields);
 		if (collection.versions !== undefined) {
@@ -317,10 +344,11 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	}
 
 	for (const global of config.globals ?? []) {
+		const fields = globalSchemaFields(global, config);
 		const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
-		const fields = schemaFields(injectDraftStatusField(globalWithSlugLocks, 'global', config).fields);
 		if (!(await db.tableExists(global.slug))) {
 			await db.createTable(global.slug, fields);
+			structuralChanges = true;
 			const defaults = Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)]));
 			if (fields.some((field) => field.name === '_status')) {
 				defaults._status = 'draft';
@@ -331,7 +359,7 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 				...wrapLocalizedDefaults(globalWithSlugLocks, defaults, config),
 			});
 		} else {
-			await syncColumns(db, global.slug, fields);
+			structuralChanges = (await syncColumns(db, global.slug, fields)) || structuralChanges;
 		}
 		await db.ensureIndexes(global.slug, fields);
 		if (global.versions !== undefined) {
@@ -342,12 +370,42 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 			await db.ensureVersionStore!(versionsTableName(db, global, 'global'));
 		}
 	}
+
+	// migrations R5.2 (F4): registro del push — solo en dev, la DB de dev se
+	// trata como sandbox (R5.1); en producción el esquema se gestiona con
+	// migraciones. Best-effort: el marker no debe romper el boot.
+	if (structuralChanges && process.env.NODE_ENV !== 'production') {
+		try {
+			await recordSchemaPushMarker(db);
+			if (!antiMixWarned && (await migrationsApplied(db))) {
+				antiMixWarned = true;
+				console.warn(
+					'[flexicms:db] Push de esquema con cambios sobre una DB que también tiene migraciones aplicadas: push y migrate no se usan de forma intercambiable (spec migrations R5.2). Gestiona el esquema de esta DB con un solo método (migraciones, o push desactivando las migraciones en dev).',
+				);
+			}
+		} catch {
+			// El marker es diagnóstico: un fallo aquí no degrada el sync.
+		}
+	}
 }
 
-async function syncColumns(db: DatabaseAdapter, table: string, fields: FlattenedField[]) {
+/**
+ * Poda/sync de columnas de una tabla existente. Devuelve si el push aplicó
+ * cambios estructurales (drops confirmados, conversiones de tipo, columnas
+ * nuevas con introspección real) — la señal del marker anti-mix (R5.2).
+ */
+async function syncColumns(db: DatabaseAdapter, table: string, fields: FlattenedField[]): Promise<boolean> {
 	// adapter-interface R1.2: sin introspección de columnas no hay poda de esquema.
-	if (!adapterCapabilities(db).listColumns || !adapterCapabilities(db).dropColumn) return;
+	if (!adapterCapabilities(db).listColumns || !adapterCapabilities(db).dropColumn) return false;
 	const existing = await db.listColumns!(table);
+	let changed = false;
+	// Columnas nuevas: cuentan como cambio solo con introspección real de
+	// tipos (`columnTypeOf`); sin ella (Mongo `listColumns` → []) no se pueden
+	// distinguir de las ya persistidas en documentos.
+	if (adapterCapabilities(db).columnTypeOf) {
+		const existingNames = new Set(existing.map((entry) => entry.column));
+		if (fields.some((f) => !existingNames.has(f.name))) changed = true;
+	}
 	const wanted = [
 		'id',
 		'createdAt',
@@ -374,6 +432,7 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 			for (const candidate of candidates) {
 				await db.dropColumn!(table, candidate.column);
 			}
+			changed = true;
 		} else if (decision.reason === 'non-interactive') {
 			console.error(
 				`[flexicms:db] Poda omitida en "${table}": cambios destructivos sin confirmación (sin TTY y sin FLEXICMS_ACCEPT_DATA_LOSS). Columnas retenidas: ${retained}`,
@@ -386,21 +445,23 @@ async function syncColumns(db: DatabaseAdapter, table: string, fields: Flattened
 	// contra la DB real — caso nominal `localized` ↔ simple (R5.3, TEXT ↔ JSONB).
 	// Se confirma antes de convertir (drop + recreate con el tipo nuevo); sin
 	// confirmación la columna se retiene tal cual y la sync no destructiva sigue.
-	await syncColumnTypeChanges(db, table, fields, existing);
+	if (await syncColumnTypeChanges(db, table, fields, existing)) changed = true;
 	await db.ensureColumns(table, fields);
+	return changed;
 }
 
 /**
  * Diff de cambios de tipo del push de esquema (R4.5). El adapter aporta la
  * fuente única de tipos (`columnTypeOf`); sin ella no hay detección.
+ * Devuelve si aplicó conversiones (señal del marker anti-mix, R5.2).
  */
 async function syncColumnTypeChanges(
 	db: DatabaseAdapter,
 	table: string,
 	fields: readonly FlattenedField[],
 	existing: readonly { column: string; type: string }[],
-) {
-	if (!adapterCapabilities(db).columnTypeOf) return;
+): Promise<boolean> {
+	if (!adapterCapabilities(db).columnTypeOf) return false;
 	const changes = typeChangeCandidates(
 		table,
 		existing,
@@ -410,7 +471,7 @@ async function syncColumnTypeChanges(
 			localized: (f as FlattenedField & { localized?: boolean }).localized === true,
 		})),
 	);
-	if (changes.length === 0) return;
+	if (changes.length === 0) return false;
 	const destructive = await classifySchemaChanges(db, changes);
 	const decision = await confirmDataLoss(destructive, {
 		acceptDataLoss:
@@ -429,7 +490,7 @@ async function syncColumnTypeChanges(
 		);
 		// `ensureColumns` (al final de syncColumns) recrea las columnas con el
 		// tipo pedido por la config.
-		return;
+		return true;
 	}
 	const detail = destructive
 		.map((d) => (d.change.kind === 'typeChange' ? `"${d.change.column}" (${d.change.from} → ${d.change.to}; ${d.rows} filas)` : ''))
@@ -444,4 +505,5 @@ async function syncColumnTypeChanges(
 			`[flexicms:db] Cambios de tipo rechazados en "${table}". El esquema pedido por la config NO está aplicado: ${detail}. Corre "flexicms migrate:create" + "flexicms migrate" para aplicarlos.`,
 		);
 	}
+	return false;
 }

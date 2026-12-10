@@ -193,6 +193,12 @@ export interface MongoAdapterOptions {
 	 * `./migrations`, `./dist/migrations`).
 	 */
 	migrationDir?: string;
+	/**
+	 * `prodMigrations` (spec `specs/database/migrations/` R5.4): ejecuta las
+	 * migraciones pendientes al completar la inicialización, **solo en
+	 * producción** (`NODE_ENV=production`). Default `false`.
+	 */
+	prodMigrations?: boolean;
 }
 
 export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
@@ -234,6 +240,8 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		// migrations R1.3: la opción viaja en el adapter para que los runners
 		// la lean (patrón de atributo del contrato, igual que `nativeGeo`).
 		migrationDir: options.migrationDir,
+		// migrations R5.4: la inicialización lee este atributo en producción.
+		prodMigrations: options.prodMigrations === true,
 		getVersionsTableName(slug, scope) {
 			return `_${scope === 'global' ? 'global_' : ''}${slug}_versions`;
 		},

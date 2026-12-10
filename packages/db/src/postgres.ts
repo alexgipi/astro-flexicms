@@ -19,6 +19,14 @@ export interface PostgresAdapterOptions {
 	 * comunes (`./src/migrations`, `./migrations`, `./dist/migrations`).
 	 */
 	migrationDir?: string;
+	/**
+	 * `prodMigrations` (spec `specs/database/migrations/` R5.4): ejecuta las
+	 * migraciones pendientes al completar la inicialización, **solo en
+	 * producción** (`NODE_ENV=production`). Pensada para servidores
+	 * long-running; penaliza los cold starts serverless (documentado en la
+	 * spec). Default `false`.
+	 */
+	prodMigrations?: boolean;
 }
 
 export const postgresColumnType = (field: CollectionField): string => {
@@ -564,6 +572,8 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 	// migrations R1.3: la opción viaja en el adapter para que los runners la
 	// lean (patrón de atributo del contrato, igual que `nativeGeo`).
 	adapter.migrationDir = options.migrationDir;
+	// migrations R5.4: la inicialización lee este atributo en producción.
+	adapter.prodMigrations = options.prodMigrations === true;
 
 	if (!transactionsEnabled) return adapter;
 

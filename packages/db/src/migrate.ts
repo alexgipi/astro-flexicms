@@ -10,6 +10,7 @@ import type { HookRequest } from '@flexicms/core/flexi/types';
 import {
 	classifySchemaChanges,
 	confirmDataLoss,
+	readSchemaPushMarker,
 	type DataLossDecision,
 	type SchemaChange,
 } from './schema-diff';
@@ -83,10 +84,40 @@ export interface MigrationOptions {
 	req?: HookRequest;
 	/** R4.3: confirmación de destructivos declarados al aplicar/revertir. */
 	dataLoss?: DataLossControl;
+	/**
+	 * Canal de avisos del runner (R3.1 modo degradado, R5.2 anti-mix);
+	 * default `console.warn`. Inyectarlo permite capturarlo en tests y enrutar
+	 * al `io` del CLI.
+	 */
+	log?: (message: string) => void;
+}
+
+/**
+ * Avisos previos a una pasada de migraciones (R3.1/R5.2, F4): modo degradado
+ * sin transacciones y mezcla push/migraciones sobre la misma DB.
+ */
+async function warnRunMode(adapter: DatabaseAdapter, log: (message: string) => void): Promise<void> {
+	// R3.1/R3.2: sin capacidad de transacción (Postgres con
+	// `transactionOptions: false`, MongoDB sin replica set) cada migración
+	// corre sin rollback automático — se advierte antes de empezar, nunca
+	// en silencio.
+	if (!adapterCapabilities(adapter).transactions) {
+		log(
+			'[flexicms:migrate] El adapter no soporta transacciones: cada migración corre en modo degradado, sin rollback automático (spec migrations R3.1). Los cambios previos a un fallo pueden persistir.',
+		);
+	}
+	// R5.2: el push de dev y las migraciones no son intercambiables.
+	const pushedAt = await readSchemaPushMarker(adapter);
+	if (pushedAt !== null) {
+		log(
+			`[flexicms:migrate] Esta base de datos se ha sincronizado con push (último cambio estructural: ${pushedAt}). Push y migrate no se usan de forma intercambiable (spec migrations R5.2).`,
+		);
+	}
 }
 
 /** Tabla de tracking de migraciones aplicadas (desviación 2 de la spec). */
-export const MIGRATIONS_TABLE = '_flexicms_migrations';
+export { MIGRATIONS_TABLE } from './schema-diff';
+import { MIGRATIONS_TABLE } from './schema-diff';
 
 /** Fila de tracking (F2): `batch` agrupa las migraciones aplicadas en una misma pasada. */
 export interface AppliedMigration {
@@ -299,6 +330,8 @@ export async function runMigrations(options: MigrationOptions): Promise<string[]
 	const batch = (await lastAppliedBatch(adapter)) + 1;
 	const ran: string[] = [];
 
+	await warnRunMode(adapter, options.log ?? console.warn);
+
 	for (const migration of pending) {
 		await verifyDestructive(migration, options, 'apply the migration');
 		const args = migrateArgs(options, adapter);
@@ -341,6 +374,10 @@ export async function revertMigrations(options: MigrationOptions, names: string[
 	const byName = new Map(migrations.map((m) => [m.name, m]));
 	const applied = new Set(await listApplied(adapter));
 	const reverted: string[] = [];
+
+	if (names.some((name) => applied.has(name))) {
+		await warnRunMode(adapter, options.log ?? console.warn);
+	}
 
 	for (const name of [...names].reverse()) {
 		if (!applied.has(name)) continue;

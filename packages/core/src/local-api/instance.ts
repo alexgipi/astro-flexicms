@@ -38,7 +38,10 @@ import type { FlexiCms } from './types';
 /**
  * Crea una instancia de la Local API (AGENTS.md: el nombre canónico es
  * `flexicms`). `ensureSchema` corre perezosamente y se memoiza por instancia
- * (spec local-api L1).
+ * (spec local-api L1). Con `prodMigrations: true` en el adapter, las
+ * migraciones pendientes corren al completar esa inicialización, solo en
+ * producción (spec migrations R5.4). Las instancias `eager` (uso interno con
+ * adapter acotado a transacción) no disparan `prodMigrations`.
  */
 function configFingerprint(config: FlexiCmsConfig): string {
 	return createHash('sha256')
@@ -50,12 +53,44 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 	let schemaReady = eager;
 	let schemaFingerprint = eager ? configFingerprint(config) : '';
 	const isProd = process.env.NODE_ENV === 'production';
+	// migrations R5.4: `prodMigrations` corre una sola vez por instancia, al
+	// completar la inicialización (tras `ensureSchema`). Se marca como corrido
+	// aunque falle: el error se propaga a la operación que disparó la
+	// inicialización y reintenterlo en cada petición duplicaría el daño.
+	let prodMigrationsDone = false;
+	const runProdMigrations = async (): Promise<void> => {
+		if (prodMigrationsDone) return;
+		prodMigrationsDone = true;
+		if ((config.db as { prodMigrations?: boolean } | undefined)?.prodMigrations !== true) return;
+		// Import perezoso: `@flexicms/db/migrate` no debe entrar al grafo SSR
+		// de Vite salvo que las migraciones de producción se activen (ver la
+		// nota del barrel `@flexicms/db`).
+		const { runMigrations } = await import('@flexicms/db/migrate');
+		const ran = await runMigrations({
+			adapter: config.db,
+			flexicms,
+			dataLoss: {
+				// R4.3 en ejecución no interactiva: solo el env acepta
+				// destructivos; sin él el runner aborta y el arranque falla
+				// alto (parity R5.3: el deploy se rechaza).
+				acceptDataLoss:
+					process.env.FLEXICMS_ACCEPT_DATA_LOSS === '1' || process.env.FLEXICMS_ACCEPT_DATA_LOSS === 'true',
+				log: (message) => console.error(message),
+			},
+		});
+		if (ran.length > 0) {
+			console.info(
+				`[flexicms:db] prodMigrations (spec migrations R5.4): ${ran.length} migración(es) aplicadas al inicializar: ${ran.join(', ')}`,
+			);
+		}
+	};
 	const ensure = async (): Promise<void> => {
 		const next = configFingerprint(config);
 		if (schemaReady && (isProd || next === schemaFingerprint)) return;
 		await ensureSchemaFor(config);
 		schemaReady = true;
 		schemaFingerprint = next;
+		if (isProd) await runProdMigrations();
 	};
 
 	/**

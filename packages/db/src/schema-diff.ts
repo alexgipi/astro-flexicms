@@ -180,6 +180,60 @@ export function isInteractiveTTY(): boolean {
 	return process.stdin.isTTY === true && process.stdout.isTTY === true;
 }
 
+/**
+ * Tabla de tracking de migraciones aplicadas (desviación 2 de la spec). Vive
+ * aquí — y `./migrate` la re-exporta — porque este módulo es el canal seguro
+ * entre core y db: `migrate.ts` no debe entrar al grafo SSR de Vite (ver la
+ * nota del barrel `./index.ts`) y core necesita consultarla para el warning
+ * anti-mix (R5.2).
+ */
+export const MIGRATIONS_TABLE = '_flexicms_migrations';
+
+/** Tabla de metadata interna de FlexiCMS (anti-mix push/migraciones, R5.2). */
+export const META_TABLE = '_flexicms_meta';
+
+/** Clave del marker del último push de esquema con cambios estructurales (R5.2). */
+export const SCHEMA_PUSH_KEY = 'schemaPush';
+
+/**
+ * R5.2 — registra que el push de esquema cambió algo en esta DB (solo lo
+ * llama el push de dev: la DB de dev es sandbox, R5.1). Idempotente: crea la
+ * tabla de metadata si falta y actualiza la fecha si el marker ya existe.
+ */
+export async function recordSchemaPushMarker(adapter: DatabaseAdapter, at: Date = new Date()): Promise<void> {
+	if (!(await adapter.tableExists(META_TABLE))) {
+		await adapter.createTable(META_TABLE, [
+			{ name: 'key', type: 'text' },
+			{ name: 'value', type: 'text' },
+		]);
+	}
+	const rows = await adapter.list(META_TABLE);
+	const iso = at.toISOString();
+	const existing = rows.find((r) => String(r.key) === SCHEMA_PUSH_KEY);
+	if (existing === undefined) {
+		await adapter.create(META_TABLE, { key: SCHEMA_PUSH_KEY, value: iso });
+	} else {
+		await adapter.update(META_TABLE, existing.id as string | number, { value: iso });
+	}
+}
+
+/**
+ * R5.2 — fecha ISO del último push con cambios estructurales, o `null` si
+ * esta DB nunca se sincronizó con push (o la tabla de metadata no existe).
+ */
+export async function readSchemaPushMarker(adapter: DatabaseAdapter): Promise<string | null> {
+	if (!(await adapter.tableExists(META_TABLE))) return null;
+	const rows = await adapter.list(META_TABLE);
+	const marker = rows.find((r) => String(r.key) === SCHEMA_PUSH_KEY);
+	return marker === undefined ? null : String(marker.value ?? '') || null;
+}
+
+/** ¿Hay migraciones aplicadas en esta DB? (warning anti-mix del push, R5.2). */
+export async function migrationsApplied(adapter: DatabaseAdapter): Promise<boolean> {
+	if (!(await adapter.tableExists(MIGRATIONS_TABLE))) return false;
+	return (await adapter.count(MIGRATIONS_TABLE)) > 0;
+}
+
 /** Prompt `y/N` sobre stdin/stdout (readline); EOF/CI cuenta como "no". */
 export async function ttyConfirm(question: string): Promise<boolean> {
 	// `readline` se importa estáticamente (arriba): en el dev server el push de

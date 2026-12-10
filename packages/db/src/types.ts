@@ -147,7 +147,7 @@ export type OptionalAdapterMethod =
 	| 'geoCandidates';
 
 /** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
-export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir';
+export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir' | 'prodMigrations';
 
 /** Columna/key existente introspectada por el adapter (push de esquema, migrations R4). */
 export interface ExistingColumn {
@@ -278,6 +278,14 @@ export interface DatabaseAdapter {
 	 * `./src/migrations`, `./migrations`, `./dist/migrations`).
 	 */
 	migrationDir?: string;
+	/**
+	 * **Atributo de configuración (patrón R1.3, spec `specs/database/migrations/`
+	 * R5.4).** `prodMigrations: true` ejecuta las migraciones pendientes al
+	 * completar la inicialización, **solo en producción**. Lo fijan las factorías
+	 * (`postgresAdapter`/`mongoAdapter`) desde sus opciones; la inicialización
+	 * de FlexiCMS lo consulta — nunca lo infiere.
+	 */
+	prodMigrations?: boolean;
 	/**
 	 * **Opcional (R1.2).** Candidatos (id + punto) dentro de un bbox —
 	 * prefilter SQL para la reescritura geo del core (postgres). Sin él el
