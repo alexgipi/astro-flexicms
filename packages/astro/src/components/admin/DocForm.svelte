@@ -47,6 +47,7 @@
         children,
         slug,
         label,
+        description = undefined,
         mode,
         fields = [],
         useAsTitle,
@@ -79,6 +80,7 @@
     }: {
         slug: string;
         label: ConfiguredLabel;
+        description?: ConfiguredLabel;
         mode: "create" | "edit";
         fields: FormFieldMeta[];
         useAsTitle?: string;
@@ -119,6 +121,9 @@
     const { t } = translation;
     const localeContext = localeConfig ? provideLocale(localeConfig) : undefined;
     const collectionLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, slug));
+    const resolvedDescription = $derived(
+        resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, ''),
+    );
 
     setContext("flexicms:ownerCollection", () => slug);
     setContext("flexicms:ownerGlobal", () => "");
@@ -1392,7 +1397,7 @@
                 <div class="doc-tabs">
                     <div class="doc-tabs__tabs-container">
                         <ul class="doc-tabs__tabs">
-                            <div type="button" aria-disabled="true" aria-label="Edit" class="btn doc-tab doc-tab--active btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--disabled btn--withoutPopup" disabled="" title="Edit">
+                            <div aria-disabled="true" aria-label="Edit" class="btn doc-tab doc-tab--active btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--disabled btn--withoutPopup" title="Edit">
                                 <span class="btn__content">
                                     <span class="btn__label">
                                         <span class="doc-tab__label">Edit</span>
@@ -1433,6 +1438,11 @@
                 </div>
             {/if}
         </div>
+        {#if resolvedDescription}
+            <div class="doc-header__after-header">
+                <div class="custom-view-description">{resolvedDescription}</div>
+            </div>
+        {/if}
     </div>
 
     <form
@@ -1479,9 +1489,6 @@
                         <span class="status-label">{t('form.autosave')}</span>
                         <span class="status-value">{autosaveStatus === "saving" ? t('form.saving') : autosaveStatus === "error" ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>
                     </div>
-                {/if}
-                {#if versionsHref}
-                    <a class="admin-docform-versions" href={versionsHref} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>{t('form.versions', { count: currentVersionsCount })}</a>
                 {/if}
             </div>
 
@@ -1938,6 +1945,10 @@
         gap: 4px;
         display: flex;
         position: relative;
+    }
+
+    .doc-header__after-header {
+        padding-top: calc(var(--base) * .8);
     }
 
     .admin-docform-id,

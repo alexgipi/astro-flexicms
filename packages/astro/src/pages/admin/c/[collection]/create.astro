@@ -128,6 +128,7 @@ const titleLocalizedVariables = coll && canCreate
         <DocForm
             slug={coll.slug}
             label={coll.labels?.singular ?? defaultCollectionLabels?.singular ?? coll.slug}
+            description={coll.admin?.description}
             mode="create"
             useAsTitle={coll.admin?.useAsTitle}
             initial={initial}

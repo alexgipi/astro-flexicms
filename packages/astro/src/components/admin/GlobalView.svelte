@@ -22,13 +22,16 @@
 	import FormDrawer from './FormDrawer.svelte';
 	import type { FormDrawerOpenRequest, OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 	import { AUTOSAVE_REVISION_HEADER } from '@flexicms/core/versions/rest';
-	import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '@flexicms/core/versions/admin-state';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
+import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '@flexicms/core/versions/admin-state';
 
 	let {
 		i18n,
 		localeConfig = null,
 		slug,
 		label,
+		description = undefined,
 		fields = [],
 		initial = null,
 		versionsHref = null,
@@ -42,6 +45,7 @@
 	}: {
 		slug: string;
 		label: string;
+		description?: ConfiguredLabel;
 		fields: FormFieldMeta[];
 		initial?: Record<string, unknown> | null;
 		versionsHref?: string | null;
@@ -58,6 +62,9 @@
 	} = $props();
 	const translation = provideTranslation(i18n);
 	const { t } = translation;
+	const resolvedDescription = $derived(
+		resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, ''),
+	);
 	const localeContext = localeConfig ? provideLocale(localeConfig) : undefined;
 	const activeLocale = $derived(localeContext ? localeContext.locale.activeLocale : '');
 
@@ -562,6 +569,7 @@
 <section class="admin-global gutter--left gutter--right">
 	<Toaster position="bottom-right" richColors />
 	<h1 class="admin-global-title">{label}</h1>
+	{#if resolvedDescription}<p class="custom-view-description">{resolvedDescription}</p>{/if}
 	<div class="admin-global-actions" aria-live="polite">
 		<span>{t('form.status')} {adminDocumentStatus(draftsEnabled ? effectiveStatus : undefined, Boolean(revertVersionId)) === 'Draft' ? t('form.statusDraft') : adminDocumentStatus(draftsEnabled ? effectiveStatus : undefined, Boolean(revertVersionId)) === 'Changed' ? t('form.statusChanged') : t('form.statusPublished')}</span>
 		{#if autosaveOptions.enabled}<span>{autosaveStatus === 'saving' ? t('form.saving') : autosaveStatus === 'error' ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>{/if}

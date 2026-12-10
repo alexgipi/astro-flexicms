@@ -336,6 +336,7 @@ if (coll && doc) {
         <DocForm
             slug={coll.slug}
             label={coll.labels?.singular ?? defaultCollectionLabels?.singular ?? coll.slug}
+            description={coll.admin?.description}
             mode="edit"
             useAsTitle={coll.admin?.useAsTitle}
             fields={meta.fields}

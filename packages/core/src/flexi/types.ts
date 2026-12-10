@@ -749,7 +749,6 @@ export interface CollectionAdmin extends AdminNavigationOptions {
 	useAsTitle?: string;
 	defaultColumns?: string[];
 	searchFields?: string[];
-	description?: ConfiguredLabel;
 	pagination?: CollectionAdminPagination;
 }
 
@@ -762,6 +761,7 @@ export interface CollectionAdminPagination {
 export interface AdminNavigationOptions {
 	group?: string | Record<string, string> | false;
 	hidden?: boolean | ((user: Record<string, unknown> | null) => boolean);
+	description?: ConfiguredLabel;
 }
 
 export interface CookieAuthConfig {
