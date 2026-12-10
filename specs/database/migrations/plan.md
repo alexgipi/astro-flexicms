@@ -70,6 +70,7 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - Suites en verde: `pnpm test:adapter-interface` (82 tests), `pnpm test:cli` (26), `pnpm test:migrations` (PostgreSQL live sobre bases desechables: generación+apply, rollback real, degradado, anti-mix, `prodMigrations`; Mongo condicional `MONGO_URI`), `test/core/unit/schema-push-warning.unit.spec.ts` (13, marker/anti-mix con `MemoryDatabase`); typecheck de `@flexicms/db`/`core`/`cli`/`astro` sin errores nuevos.
 - Referencias cruzadas: la reconciliación de `postgres-adapter/plan.md` registra `prodMigrations`; `configuration/localization` R5.5 (la protección de `localized` ↔ simple vive en esta capa) queda literalmente cierta ahora que `migrate:create` difa; `mongodb-adapter` no requiere cambios (su base ya cablea `migrationDir` y el perfil sin introspección era el esperado).
+- **Reconciliación posterior (2026-12-10, `../transactions/` F1–F2):** el binding Local API↔transacción de R1.2 ya existe — los runners envuelven `up`/`down` en `adapter.transaction`, ahora reimplementado sobre el registro de transacciones (sin cambio de firma), y `MigrateUpArgs.req` lleva `req.transactionID` cuando la migración corre dentro de una ventana de la Local API.
 
 ## Decisiones y riesgos
 

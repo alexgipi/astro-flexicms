@@ -12,6 +12,7 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - ~~No hay validación de adapter en inicialización ni reporte de capacidades; el core chequea `typeof adapter.transaction === 'function'` de forma dispersa.~~ Cerrado en Fase 2.
 - No existe suite de conformance genérica: las verificaciones Mongo/Postgres están repartidas en suites por feature (`test:versions:adapter`, geo, etc.). — F3, emparejada con `mongodb-adapter` F5.
 - Atributo añadido por `../migrations/` F4 (2026-12-10): `DatabaseAdapter.prodMigrations` (patrón R1.3, junto a `migrationDir`; también en `OptionalAdapterMember`) — lo fijan ambas factorías desde sus opciones y lo consulta la inicialización. No cierra ninguna fase de esta spec; se consolidará en F4 (docs/referencias).
+- **Métodos añadidos por `../transactions/` F1 (2026-12-10):** `beginTransaction`/`commitTransaction`/`rollbackTransaction` + `transactionAdapter` en `OptionalAdapterMethod` con JSDoc R3 (la "segunda pasada" prevista se hizo ahí) y capacidad `transactionIDs` en el resolvedor. Los aserciones de contrato (`adapter-contract.test.ts`) cubren las cuatro firmas. Se consolidará en F4 (docs/referencias).
 - `docs/database/overview.mdx` (nueva) describe el concepto Payload; esta spec lo materializa como contrato propio.
 
 ## Enfoque propuesto

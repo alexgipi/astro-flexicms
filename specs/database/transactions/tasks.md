@@ -2,33 +2,33 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-25
-- **Estado:** 📐 Propuesta. Cobertura actual parcial; ninguna fase iniciada.
+- **Última actualización:** 2026-12-10
+- **Estado:** ⚠️ F1–F3 completadas (contrato ID sobre registro en ambos adapters, `req.transactionID` compartido con rollback conjunto y caveat de hooks async, Mongo replica set con degradación advertida); F4 parcial — suite de integración escrita y en verde unit, **corrida live pendiente de `DATABASE_URL`/`MONGO_URI`**.
 
 ## Fase 1 — Contrato ID sobre callback (R3)
 
-- [ ] Registro de transacciones activas (ID → handle interno) en los adapters.
-- [ ] `beginTransaction`/`commitTransaction`/`rollbackTransaction` opcionales en `DatabaseAdapter`; `null` sin soporte.
-- [ ] Reimplementar el callback `transaction()` sobre el mismo registro sin romper `migrate.ts` ni las ops actuales.
-- [ ] Tests unitarios del registro y de `null` cuando están deshabilitadas.
+- [x] Registro de transacciones activas (ID → handle interno) en los adapters — Postgres: `Map<ID, PoolClient>` sobre el pool (`packages/db/src/postgres.ts`); Mongo: `Map<ID, ClientSession>` (`packages/db/src/mongo.ts`).
+- [x] `beginTransaction`/`commitTransaction`/`rollbackTransaction` opcionales en `DatabaseAdapter`; `null` sin soporte — más `transactionAdapter(id)` (adapter acotado al handle, consumido por la ventana de F2 y por anidadas); unión `OptionalAdapterMethod` + capacidad `transactionIDs` (`packages/db/src/capabilities.ts`).
+- [x] Reimplementar el callback `transaction()` sobre el mismo registro sin romper `migrate.ts` ni las ops actuales — ambos adapters: begin → `fn(transactionAdapter)` → commit / rollback; `packages/db/tests/transactions.test.ts`, `packages/db/tests/{capabilities,adapter-contract}.test.ts`.
+- [x] Tests unitarios del registro y de `null` cuando están deshabilitadas — `packages/db/tests/transactions.test.ts` (12 tests: Postgres + Mongo con client falso).
 
 ## Fase 2 — `req.transactionID` (R2)
 
-- [ ] Adjuntar el ID de la transacción activa a `req.transactionID` en las ops de cambio de datos.
-- [ ] Reutilizar el handle activo en operaciones anidadas que reciben `req` (hooks incluidos); sin transacción nueva anidada.
-- [ ] Documentar y testear el caveat de hooks async no awaited (no propagar el ID).
-- [ ] Mantener `disableTransaction: true` por operación con test de aislamiento.
+- [x] Adjuntar el ID de la transacción activa a `req.transactionID` en las ops de cambio de datos — ventana `runWriteTransaction` estampa el ID en `options.req` y el `req` de hooks (`packages/core/src/local-api/operations.ts`); `OperationRequest` (HTTP, hook o sintético) en `packages/core/src/local-api/types.ts`.
+- [x] Reutilizar el handle activo en operaciones anidadas que reciben `req` (hooks incluidos); sin transacción nueva anidada — `afterChange`/`afterDelete` corren **dentro** de la ventana en create/update/duplicate/delete/updateGlobal; `test/core/unit/transactions-window.unit.spec.ts` (begin ×1 con write anidado).
+- [x] Documentar y testear el caveat de hooks async no awaited (no propagar el ID) — el ID permanece en `req` tras el commit (parity Payload): la llamada tardía falla con el error explícito de `transactionAdapter`; test con llamada diferida (`transactions-window.unit.spec.ts` R2.4).
+- [x] Mantener `disableTransaction: true` por operación con test de aislamiento — rama explícita de la ventana + test unit y live spec.
 
 ## Fase 3 — Mongo replica set (R1)
 
-- [ ] `transactionOptions` en `MongoAdapterOptions` (objeto de sesión o `false`).
-- [ ] Sesiones con `startSession`/`withTransaction` cuando el topology es replica set.
-- [ ] Warning de inicialización y modo degradado documentado sin replica set.
-- [ ] Tests condicionales `MONGO_URI` con replica set.
+- [x] `transactionOptions` en `MongoAdapterOptions` (objeto de sesión o `false`) — readConcern/writeConcern/readPreference/maxCommitTimeMS → `startSession({ defaultTransactionOptions })` + `startTransaction`.
+- [x] Sesiones con `startSession`/`startTransaction` cuando el topology es replica set — probe memoizada de `client.topology.description.type`; ops del adapter acotado con `{ session }` (`createMongoAdapter` factoría).
+- [x] Warning de inicialización y modo degradado documentado sin replica set — `beginTransaction → null` + un único `console.warn` por instancia (perezoso, al primer intento — R1.2); tests con client falso.
+- [x] Tests condicionales `MONGO_URI` con replica set — `test/transactions/transactions.int.spec.ts` (probe de replica set; sin él verifica el `null` de R1.2); corrida live pendiente de entorno.
 
 ## Fase 4 — Verificación y cierre
 
-- [ ] Suite de integración: Order + stock con rollback conjunto, anidadas vía hooks, acceso directo con ID sintético en script standalone.
-- [ ] Verificar Postgres live (default) y Mongo condicional.
-- [ ] Referencias cruzadas: `migrations/` R3 usa la nueva base; `adapter-interface/` documenta los métodos nuevos.
-- [ ] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.
+- [x] Suite de integración: Order + stock con rollback conjunto, anidadas vía hooks, acceso directo con ID sintético en script standalone — `test/transactions/transactions.int.spec.ts` (`pnpm test:transactions`): rollback físico, persistencia conjunta, ID sintético commit/rollback/ID-finalizado, degradado; bases desechables (patrón `test/migrations/`).
+- [ ] Verificar Postgres live (default) y Mongo condicional — **pendiente de `DATABASE_URL`/`MONGO_URI`**: las suites se saltan sin env (verificado en skip); unit + typecheck en verde.
+- [x] Referencias cruzadas: `migrations/` R3 usa la nueva base (callback reimplementado sobre el registro, sin cambio de firma); `adapter-interface/` documenta los métodos nuevos (JSDoc R3 + aserciones de contrato).
+- [ ] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit — DoD marcado salvo la corrida live; este mismo commit deja specs al día.

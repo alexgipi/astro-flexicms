@@ -2,23 +2,50 @@
 
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
-- **Última actualización:** 2026-11-25
-- **Estado:** 📐 Propuesta. Cobertura actual parcial: `transaction()` con callback e `isolationLevel` en Postgres, `disableTransaction` en Local API; Mongo sin transacciones y sin `req.transactionID`.
+- **Última actualización:** 2026-12-10
+- **Estado:** ⚠️ F1–F3 completadas; F4 parcial — suite de integración escrita y compila (`test/transactions/`, `pnpm test:transactions`), live pendiente de `DATABASE_URL`/`MONGO_URI` (se saltan sin env, como `test/migrations/`).
+
+## Fase 1 (2026-12-10) — implementado y decisiones
+
+- **Contrato:** cuatro métodos opcionales en `DatabaseAdapter` (`packages/db/src/types.ts`, adapter-interface R1.2): `beginTransaction(): Promise<string | null>` (null = deshabilitado/degradado, R3.1), `commitTransaction`/`rollbackTransaction` (error explícito con ID no activo), `transactionAdapter(id)` (adapter acotado al handle; error explícito nombrando R2.4 — la causa nominal del ID finalizado). En `OptionalAdapterMethod` + aserciones `Equal` en `adapter-contract.test.ts`.
+- **Capacidad única:** `AdapterCapabilities.transactionIDs` (`packages/db/src/capabilities.ts`) — los cuatro métodos juntos; el core consulta el resolvedor, sin `typeof` dispersos. No entra en el reporte de inicialización (se reporta `transactions`, que lo implica en los adapters propios).
+- **Postgres:** registro `Map<ID, PoolClient>` sobre el pool real. `beginTransaction` conecta un cliente dedicado, `BEGIN` (+ `SET TRANSACTION ISOLATION LEVEL` validado contra el union en la factoría); `transactionAdapter` construye el adapter con `drizzle(client)` — mismo `createAdapter`, mismas garantías. El callback `transaction(fn)` se **reimplementa sobre el mismo registro** (begin → fn(transactionAdapter) → commit / rollback): `migrate.ts` y las ops actuales no cambian de firma. Con `transactionOptions: false` los métodos de acceso directo existen y `beginTransaction → null` (R3.1 exige `null`, no ausencia de método).
+- **Tests:** `packages/db/tests/transactions.test.ts` (7: null deshabilitado, wiring, IDs desconocidos ×3, isolationLevel inválido) + `capabilities.test.ts` (`transactionIDs` parcial: callback sin ID no cuenta).
+
+## Fase 2 (2026-12-10) — implementado y decisiones
+
+- **Ventana única:** `runWriteTransaction(config, { reqs, disableTransaction }, persist)` en `packages/core/src/local-api/operations.ts`. Tres modos: (1) transacción compartida si algún `req` trae `transactionID` (persist sobre `transactionAdapter`, sin transacción nueva); (2) transacción propia por ID (begin → estampar ID en los `req` → commit/rollback); (3) degradado (`disableTransaction`, adapter sin transacciones, o `beginTransaction → null`) — con fallback al callback `transaction` para adapters custom que solo implementen el callback.
+- **Hooks dentro de la ventana:** `afterChange`/`afterDelete` corren ahora **dentro** de la transacción en create, update (id y where), duplicate, delete (soft y hard) y updateGlobal — decisión de parity con Payload: el rollback conjunto del DoD exige que los writes anidados de hooks compartan la transacción abierta. Cambio de timing visible: el hook fallido deshace el persist (antes el persist ya estaba committeado). `updateMany`/`deleteMany` ya corrían `afterChange` por fila dentro de su transacción.
+- **`req` de operación:** `OperationRequest = Request | HookRequest | { transactionID }` (`local-api/types.ts`, R3.3: la petición sintética del ejemplo de la spec tipa tal cual). Receptores internos ensanchados (`validation.ts`, `auth/email.ts`, `validateRelationshipFilters`, `validateUploadReferences`, `applyStatusAllLocales`, `ValidateContext`). `HookRequest`/`FlexiCmsRequest` documentan `transactionID`.
+- **R2.4 (parity Payload, decisión):** el ID **permanece** en el `req` tras el commit. La alternativa (limpiarlo en `finally`) hacía que la llamada async no-awaited abriera una transacción nueva en silencio — exactamente el peligro que R2.4 prohíbe. Con el ID finalizado, la llamada tardía falla con el error explícito de `transactionAdapter` (verificado con llamada diferida en el test).
+- **Tests:** `test/core/unit/transactions-window.unit.spec.ts` (7) sobre `MemoryDatabase` extendido con acceso directo por ID (mismo mecanismo de snapshot del callback — una sola fuente de verdad para el fake).
+
+## Fase 3 (2026-12-10) — implementado y decisiones
+
+- **Factoría:** `mongo.ts` se parte en `createMongoAdapter(database, pointFieldPaths, orderableRankFields, getSession?)` — las ops de datos pasan `{ session }` cuando el adapter está acotado a una transacción; el adapter base usa `getSession` ausente. `capturePointFields` vive en `mongoAdapter` (wrappers de `createTable`/`ensureColumns`/`ensureIndexes`) para compartir los maps con el adapter acotado.
+- **Replica set:** probe memoizada de `client.topology.description.type` (`ReplicaSet*`/`Sharded*`); `transactionOptions: false` deshabilita (sin `transaction`, R4.1). Sin replica set: `beginTransaction → null` + **un único** `console.warn` por instancia (R1.2, modo degradado explícito, nunca fallo de inicialización). Con replica set: `startSession({ defaultTransactionOptions })` + `startTransaction` — readConcern/writeConcern/readPreference/maxCommitTimeMS fluyen del objeto de `transactionOptions` (R1.3).
+- **Callback sobre el registro:** `transaction(fn)` con transacciones habilitadas degrada a `fn(adapter)` sin replica set — las ops de la Local API corren sin garantía all-or-nothing igual que antes, pero ahora con aviso.
+- **Tests:** client falso con topology declarada (`packages/db/tests/transactions.test.ts`, 5): deshabilitado, degradado con aviso único, wiring con replica set, callback degradado, IDs desconocidos.
+
+## Fase 4 (2026-12-10) — parcial
+
+- Suite de integración `test/transactions/transactions.int.spec.ts` + script `pnpm test:transactions`: PostgreSQL live sobre base desechable (Order + Items con rollback conjunto, persistencia conjunta sin fallo, ID sintético commit/rollback/ID-finalizado, `disableTransaction`, degradado con `transactionOptions: false`); Mongo condicional `MONGO_URI` con probe de replica set (rollback conjunto + ID sintético; sin replica set verifica el `null` de R1.2). **Compila y corre con `skipIf`; la corrida live queda pendiente de entorno** (sin `DATABASE_URL`/`MONGO_URI` las suites se saltan, como `test/migrations/`).
+- Referencias cruzadas: `adapter-interface/plan.md` (los métodos ID entraron al contrato, segunda pasada de JSDoc hecha aquí), `mongodb-adapter/plan.md` (`transactionOptions` cerrado por esta spec), `migrations/plan.md` (R1.2 — el binding `req.transactionID` ya existe).
 
 ## Estado actual (brechas)
 
-- `DatabaseAdapter.transaction?(fn)` (`packages/db/src/types.ts`) es **callback-based**: no hay IDs de transacción ni acceso directo `beginTransaction/commitTransaction/rollbackTransaction`.
-- Postgres (`packages/db/src/postgres.ts`): `transactionOptions?: { isolationLevel } | false`, envuelve ops multi-doc de la Local API (`packages/core/src/local-api/operations.ts`) con `disableTransaction` soportado. Implementado y probado.
-- Mongo (`packages/db/src/mongo.ts`): **no implementa `transaction`** — sin sesiones, sin detección de replica set. `MongoAdapterOptions` no expone `transactionOptions`.
-- No existe `req.transactionID` ni compartición de transacción vía `req`: las ops anidadas abren su propia transacción (callback) o ninguna.
-- Migraciones ya envuelven `up` en `adapter.transaction` si existe (`packages/db/src/migrate.ts`).
+- ~~`DatabaseAdapter.transaction?(fn)` es callback-based: no hay IDs de transacción ni acceso directo `beginTransaction/commitTransaction/rollbackTransaction`.~~ Cerrado en Fase 1.
+- ~~No existe `req.transactionID` ni compartición de transacción vía `req`: las ops anidadas abren su propia transacción (callback) o ninguna.~~ Cerrado en Fase 2.
+- ~~Mongo no implementa `transaction` — sin sesiones, sin detección de replica set. `MongoAdapterOptions` no expone `transactionOptions`.~~ Cerrado en Fase 3.
+- Migraciones ya envuelven `up`/`down` en `adapter.transaction` (`packages/db/src/migrate.ts`) — ahora reimplementado sobre el registro de Fase 1, sin cambios de firma.
+- Corrida live de la suite de integración (Postgres + Mongo con replica set) pendiente de `DATABASE_URL`/`MONGO_URI`.
 
 ## Enfoque propuesto
 
-1. **Fase 1 — Contrato ID sobre callback:** registro de transacciones activas en el adapter (ID → handle interno: `tx` de drizzle / `ClientSession` de Mongo); `beginTransaction/commitTransaction/rollbackTransaction` como métodos opcionales del `DatabaseAdapter` devolviendo `null` cuando no hay soporte. El callback existente se reimplmenta sobre el mismo registro.
-2. **Fase 2 — `req.transactionID`:** la Local API adjunta el ID de la transacción activa a `req`; las operaciones anidadas que reciben `req` reutilizan el handle en lugar de abrir transacción nueva. Caveat hooks async: quien no espera no propaga (guía + lint/test).
-3. **Fase 3 — Mongo:** `transactionOptions` en `MongoAdapterOptions` (objeto o `false`); sesiones con `startSession`/`withTransaction` cuando el topology es replica set (`clientTopology`/hello); advertencia en inicialización cuando no lo es y modo degradado documentado.
-4. **Fase 4 — Verificación:** suite de integración Order/Items con rollback, anidadas vía hooks, `disableTransaction`, acceso directo con ID sintético y degradación; Postgres live y Mongo condicional.
+1. ~~**Fase 1 — Contrato ID sobre callback:** registro de transacciones activas en el adapter (ID → handle interno); `beginTransaction/commitTransaction/rollbackTransaction` como métodos opcionales del `DatabaseAdapter` devolviendo `null` cuando no hay soporte. El callback existente se reimplmenta sobre el mismo registro.~~ ✅ F1.
+2. ~~**Fase 2 — `req.transactionID`:** la Local API adjunta el ID de la transacción activa a `req`; las operaciones anidadas que reciben `req` reutilizan el handle en lugar de abrir transacción nueva. Caveat hooks async: quien no espera no propaga (guía + lint/test).~~ ✅ F2.
+3. ~~**Fase 3 — Mongo:** `transactionOptions` en `MongoAdapterOptions` (objeto o `false`); sesiones cuando el topology es replica set; advertencia cuando no lo es y modo degradado documentado.~~ ✅ F3 (el warning es perezoso, al primer intento — la construcción del adapter no puede esperar la topology).
+4. **Fase 4 — Verificación:** suite de integración Order/Items con rollback, anidadas vía hooks, `disableTransaction`, acceso directo con ID sintético y degradación; Postgres live y Mongo condicional. ⚠️ Escrita y en verde unit; live pendiente de `DATABASE_URL`/`MONGO_URI`.
 
 ## Decisiones y riesgos
 

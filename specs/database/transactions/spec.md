@@ -2,8 +2,8 @@
 
 - **Referencia:** `specs/README.md`; documentación de referencia `docs/database/transactions.mdx` (Payload como inspiración; su contrato se adopta con las adaptaciones de esta spec).
 - **Ámbito:** transacciones de base de datos en FlexiCMS: habilitación por adapter, semántica all-or-nothing de operaciones de cambio de datos, compartición de transacción en operaciones anidadas vía `req`, acceso directo (`beginTransaction`/`commitTransaction`/`rollbackTransaction`) y deshabilitación (adapter y por operación).
-- **Última actualización:** 2026-11-25
-- **Estado:** 📐 Propuesta. Parcialmente cubierto hoy: Postgres implementa `transaction()` con callback y `transactionOptions`/`isolationLevel`; la Local API expone `disableTransaction`; el adapter Mongo no implementa transacciones.
+- **Última actualización:** 2026-12-10
+- **Estado:** ⚠️ F1–F3 completadas y F4 parcial: contrato ID sobre registro (F1, ambos adapters), `req.transactionID` compartido en anidadas con rollback conjunto y caveat de hooks async (F2, unit en verde), Mongo replica set con degradación advertida (F3); suite de integración escrita (`test/transactions/`, compila y corre con `skipIf`) — **la corrida live queda pendiente de `DATABASE_URL`/`MONGO_URI`** (las suites se saltan sin env, como el resto de las live del repo).
 - **Depende de:** interface `DatabaseAdapter` (`packages/db/src/types.ts`, ver `../adapter-interface/`), `../postgres-adapter/` (R5), `../mongodb-adapter/`, Local API (`../../local-api/`), `../migrations/` (una transacción por migración).
 
 ## Desviaciones frente a la doc de Payload
@@ -59,9 +59,9 @@ try {
 
 ## Definition of Done
 
-- [ ] Postgres con transacciones por defecto y `transactionOptions: false` operativo (ya cubierto; verificar con tests de esta spec).
-- [ ] MongoDB con transacciones sobre replica set (`transactionOptions` objeto), y degradación advertida sin replica set.
-- [ ] `req.transactionID` compartido en operaciones anidadas vía `req` (hooks incluidos) con rollback conjunto; caveat de hooks async cubierto por test.
-- [ ] `flexicms.db.beginTransaction/commitTransaction/rollbackTransaction` con ID sintético en Local API; `null` cuando están deshabilitadas.
-- [ ] `disableTransaction: true` por operación verificado (ya implementado; test de aislamiento).
-- [ ] Suite de integración: orden + stock con rollback (estilo Order/Items), anidadas, modo degradado; Postgres live y Mongo condicional `MONGO_URI` con replica set.
+- [x] Postgres con transacciones por defecto y `transactionOptions: false` operativo — registro ID → conexión dedicada del pool (`packages/db/src/postgres.ts`), callback `transaction()` reimplementado sobre el mismo registro; `packages/db/tests/transactions.test.ts` (disabled → `null`, IDs desconocidos → error explícito, `isolationLevel` validado). Live: `test/transactions/transactions.int.spec.ts` (degradado + disableTransaction).
+- [x] MongoDB con transacciones sobre replica set (`transactionOptions` objeto), y degradación advertida sin replica set — `packages/db/src/mongo.ts`: sesiones con `startSession`/`startTransaction` + threading `{ session }` en las ops del adapter acotado; probe de topology memoizada, `beginTransaction → null` + un único warning sin replica set (R1.2). Unit: `packages/db/tests/transactions.test.ts` (client falso con topology declarada). Live con replica set: pendiente de `MONGO_URI`.
+- [x] `req.transactionID` compartido en operaciones anidadas vía `req` (hooks incluidos) con rollback conjunto; caveat de hooks async cubierto por test — ventana `runWriteTransaction` (`packages/core/src/local-api/operations.ts`) en create/update/duplicate/delete (id/where)/globals; `HookRequest.transactionID`; `test/core/unit/transactions-window.unit.spec.ts` (7: anidada comparte, rollback conjunto, R2.4 con llamada diferida fallando explícito).
+- [x] `flexicms.db.beginTransaction/commitTransaction/rollbackTransaction` con ID sintético en Local API; `null` cuando están deshabilitadas — contrato `DatabaseAdapter` (adapter-interface R1.2), `OperationRequest` acepta `{ transactionID }` (R3.3); unit + live spec.
+- [x] `disableTransaction: true` por operación verificado (test de aislamiento) — rama explícita de la ventana; `test/core/unit/transactions-window.unit.spec.ts` + `test/transactions/transactions.int.spec.ts`.
+- [ ] Suite de integración en verde contra live: **PostgreSQL (`DATABASE_URL`) y Mongo con replica set (`MONGO_URI`) pendientes de entorno** — `test/transactions/transactions.int.spec.ts` (Order + Items con rollback conjunto, ID sintético commit/rollback, degradado; Mongo condicional con probe de replica set). Sin env las suites se saltan, igual que `test/migrations/`.

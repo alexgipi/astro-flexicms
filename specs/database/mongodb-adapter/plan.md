@@ -10,7 +10,7 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - `packages/db/src/mongo.ts` implementa la interface `DatabaseAdapter` completa: where-operators (incluido `like`/`contains` por regex), geo nativo `2dsphere` sobre storage GeoJSON, `distinct` en memoria con orden/limit, `ensureVersionStore` con índices, `nativeGeo: true` y `$jsonSchema` validators en `ensureIndexes`.
 - `MongoAdapterOptions` solo expone `uri`/`dbName`/`client` — la doc define 17 opciones (R3): ninguna implementada salvo conexión.
 - No existe exposición de colecciones nativas (`flexicms.db.collections`, `.globals`, `.versions`).
-- Sin `transactionOptions` ni replica set (ver `../transactions/`): el adapter no implementa `transaction`.
+- ~~Sin `transactionOptions` ni replica set (ver `../transactions/`): el adapter no implementa `transaction`.~~ Cerrado por `../transactions/` F3 (2026-12-10): `transactionOptions` (objeto de sesión o `false`) en `MongoAdapterOptions`, sesiones con probe memoizada de topology, modo degradado advertido sin replica set y acceso directo por ID (`beginTransaction`/`commitTransaction`/`rollbackTransaction`/`transactionAdapter` + callback reimplementado sobre el registro).
 - Sin `collation`, `allowAdditionalKeys` (las claves adicionales ya se conservan hoy — decidir default), `compatibilityOptions`. ~~`allowIDOnCreate`~~ implementado junto a `postgresAdapter` (R10) y ~~`migrationDir`~~ cableado en migrations F1.
 - Los joins/lookups no existen en Mongo en FlexiCMS: `useJoinAggregations`/`usePipelineInSortLookup`/`disableIndexHints` no tienen sujeto aún.
 
