@@ -1,4 +1,5 @@
 import type { CollectionField, ValidateContext } from './flexi/types';
+import type { OperationRequest } from './local-api/types';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields } from './layout';
 import { formatFieldLabel, resolveConfiguredLabel } from './flexi/labels';
@@ -14,7 +15,7 @@ export interface ValidateArgs {
 	operation: 'create' | 'update';
 	path?: string;
 	id?: string | number;
-	req?: Request;
+	req?: OperationRequest;
 	event?: 'onChange' | 'submit';
 	/** Internal draft mode: skip only required checks, retaining custom/type validation. */
 	skipRequired?: boolean;
@@ -23,7 +24,7 @@ export interface ValidateArgs {
 export interface DefaultValueArgs {
 	user?: Record<string, unknown> | null;
 	locale?: string;
-	req?: Request;
+	req?: OperationRequest;
 }
 
 /**

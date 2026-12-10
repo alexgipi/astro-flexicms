@@ -1,10 +1,12 @@
 import type { Collection, EmailMessage, FlexiCmsConfig } from '../flexi/types';
+import type { OperationRequest } from '../local-api/types';
 import { normalizeAuth } from './fields';
 
-export function resolveServerURL(config: FlexiCmsConfig, req: Request | undefined): string {
+export function resolveServerURL(config: FlexiCmsConfig, req: OperationRequest | undefined): string {
 	if (config.serverURL) return config.serverURL.replace(/\/+$/, '');
-	if (req) {
-		const url = new URL(req.url);
+	// El req sintético/de hook no siempre es un Request HTTP completo.
+	if (req && typeof (req as Request).url === 'string') {
+		const url = new URL((req as Request).url);
 		return `${url.origin}`;
 	}
 	return '';
@@ -22,7 +24,8 @@ export async function sendEmail(config: FlexiCmsConfig, args: EmailMessage): Pro
 export interface AuthEmailArgs {
 	config: FlexiCmsConfig;
 	collection: Collection;
-	req?: Request;
+	/** `req` de la operación (transactions R2.2): HTTP, hook o sintético. */
+	req?: OperationRequest;
 	user: Record<string, unknown>;
 	token: string;
 }

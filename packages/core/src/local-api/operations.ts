@@ -62,6 +62,10 @@ import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, get
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
 import { resolveLocaleContext, configLocales, type LocaleResolution } from '../localization/resolve';
 import { hasLocalizedFields, mergeLocalizedWrite, resolveLocalizedDoc, validationLocaleView, wrapLocalizedDefaults } from '../localization/fields';
+import {
+	operationTransactionID,
+	setOperationTransactionID,
+} from './types';
 import type {
 	CountOptions,
 	CountResult,
@@ -78,12 +82,72 @@ import type {
 	FindResponse,
 	FlexiCms,
 	ManyResult,
+	OperationRequest,
 	RemoveUploadFileOptions,
 	RestoreOptions,
 	UpdateGlobalOptions,
 	UpdateOptions,
 	UpdateResult,
 } from './types';
+
+/**
+ * Ventana transaccional de las operaciones de cambio de datos (transactions
+ * R2). Tres modos, en orden:
+ *
+ * 1. **Transacción compartida (R2.2):** algún `req` trae `transactionID` (la
+ *    operación corre anidada en otra, p. ej. desde un hook) → `persist` corre
+ *    sobre el handle activo, sin abrir transacción nueva; el commit/rollback
+ *    pertenece a la ventana exterior.
+ * 2. **Transacción propia por ID (R3):** el adapter soporta acceso directo →
+ *    `beginTransaction`, ID estampado en los `req` presentes (los hooks de la
+ *    ventana lo propagan), commit al success / rollback al fallo.
+ * 3. **Degradado:** `disableTransaction` (R4.2), adapter sin transacciones, o
+ *    `beginTransaction → null` (deshabilitado R4.1 / Mongo sin replica set
+ *    R1.2) → `persist` corre sin garantía all-or-nothing.
+ *
+ * Los adapters custom con solo el callback `transaction` usan el modo 3 vía
+ * callback (compatibilidad, adapter-interface F1).
+ */
+async function runWriteTransaction<T>(
+	config: FlexiCmsConfig,
+	window: { reqs?: (OperationRequest | undefined)[]; disableTransaction?: boolean },
+	persist: (db: DatabaseAdapter) => Promise<T>,
+): Promise<T> {
+	const db = config.db;
+	const sharedID = (window.reqs ?? [])
+		.map(operationTransactionID)
+		.find((id) => id !== undefined);
+	if (sharedID !== undefined) {
+		if (!db.transactionAdapter) {
+			throw new APIError(
+				'El adapter no soporta compartir la transacción activa vía req.transactionID (specs/database/transactions R2.2)',
+				500,
+			);
+		}
+		return persist(db.transactionAdapter(sharedID));
+	}
+	if (window.disableTransaction === true || !db.transaction) return persist(db);
+	if (adapterCapabilities(db).transactionIDs) {
+		const id = await db.beginTransaction!();
+		// null = deshabilitado/degradado en runtime (R3.1/R1.2): sin transacción.
+		if (id === null) return persist(db);
+		const stamped = (window.reqs ?? []).filter((req): req is OperationRequest => req !== undefined);
+		// R2.4 (parity Payload): el ID permanece en el `req` tras el commit. Un
+		// hook async no awaited que lo propague después de la ventana falla con
+		// error explícito (handle ya finalizado) en lugar de persistir en una
+		// transacción nueva sin que el caller lo sepa.
+		for (const req of stamped) setOperationTransactionID(req, id);
+		try {
+			const result = await persist(db.transactionAdapter!(id));
+			await db.commitTransaction!(id);
+			return result;
+		} catch (error) {
+			await db.rollbackTransaction!(id).catch(() => undefined);
+			throw error;
+		}
+	}
+	return db.transaction((tx) => persist(tx));
+}
 
 /** Colección de la config con slug y campos inyectados (slug flags) resueltos. */
 function resolveCollection(config: FlexiCmsConfig, slug: string): Collection {
@@ -108,7 +172,7 @@ async function applyStatusAllLocales(
 	scope: 'collection' | 'global',
 	data: Record<string, unknown>,
 	rawExisting: Record<string, unknown> | undefined,
-	options: { overrideAccess?: boolean; req?: Request; publishAllLocales?: boolean; unpublishAllLocales?: boolean; locale?: unknown },
+	options: { overrideAccess?: boolean; req?: OperationRequest; publishAllLocales?: boolean; unpublishAllLocales?: boolean; locale?: unknown },
 	config: FlexiCmsConfig,
 	localization: LocaleResolution | null,
 ): Promise<void> {
@@ -226,7 +290,7 @@ async function validateUploadReferences(args: {
 	context: HookContext;
 	flexicms: FlexiCms;
 	overrideAccess: boolean;
-	req?: Request;
+	req?: OperationRequest;
 }): Promise<{ field: string; message: string }[]> {
 	const errors: { field: string; message: string }[] = [];
 	const { config } = args.flexicms;
@@ -321,7 +385,7 @@ async function validateRelationshipFilters(args: {
 	fullData: Record<string, unknown>;
 	operation: 'create' | 'update';
 	db: DatabaseAdapter;
-	req?: Request;
+	req?: OperationRequest;
 }): Promise<{ field: string; message: string }[]> {
 	const errors: { field: string; message: string }[] = [];
 	for (const { path, field } of flattenFieldPaths(args.collection.fields).filter(({ field }) => field.type === 'relationship')) {
@@ -1322,9 +1386,17 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	// activo; con duplicateFromID se preservan los demás locales del origen.
 	const persistData = mergeLocalizedWrite(collection, rawBase, data, localization, config);
 	let persisted: Record<string, unknown>;
+	let doc: Document;
 	try {
-		if (config.db.transaction && options.disableTransaction !== true) {
-			persisted = await config.db.transaction(async (tx) => {
+		// transactions R2.2: la ventana cubre el persist y los hooks
+		// `afterChange` — los writes anidados desde hooks comparten la
+		// transacción (rollback conjunto) y `ctx.req` lleva `transactionID`.
+		const windowed = await runWriteTransaction(
+			config,
+			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+			async (tx) => {
+				// El doc de `afterChange` y de la respuesta se devuelve localizado al
+				// locale activo (parity Payload); `persisted` crudo queda para el email.
 				const created = await tx.create(collection.slug, persistData);
 				await saveVersionSnapshot({
 					db: tx,
@@ -1335,20 +1407,25 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 					snapshot: created,
 					user: options.user,
 				});
-				return created;
-			});
-		} else {
-			persisted = await config.db.create(collection.slug, persistData);
-			await saveVersionSnapshot({
-				db: config.db,
-				config,
-				owner: collection,
-				scope: 'collection',
-				parent: persisted.id as string | number,
-				snapshot: persisted,
-				user: options.user,
-			});
-		}
+				const persistedView = resolveLocalizedDoc(collection, created, localization, config);
+				const changeOut = collectionHookArgs(ctx, { operation: 'create', data: record, doc: persistedView });
+				await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+				await runFieldHooks('afterChange', {
+					fields: collection.fields,
+					data: changeOut.doc as Record<string, unknown>,
+					config,
+					context: ctx.context,
+					operation: 'create',
+					collection,
+					user: options.user ?? null,
+					overrideAccess: override,
+					flexicms,
+				});
+				return { persisted: created, doc: changeOut.doc as Document };
+			},
+		);
+		persisted = windowed.persisted;
+		doc = windowed.doc;
 	} catch (error) {
 		if (storedUpload) {
 			try {
@@ -1359,24 +1436,6 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		}
 		throw error;
 	}
-	// El doc de `afterChange` y de la respuesta se devuelve localizado al locale
-	// activo (parity Payload); `persisted` crudo queda para el email de verificación.
-	const persistedView = resolveLocalizedDoc(collection, persisted, localization, config);
-	const changeOut = collectionHookArgs(ctx, { operation: 'create', data: record, doc: persistedView });
-	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
-	await runFieldHooks('afterChange', {
-		fields: collection.fields,
-		data: changeOut.doc as Record<string, unknown>,
-		config,
-		context: ctx.context,
-		operation: 'create',
-		collection,
-		user: options.user ?? null,
-		overrideAccess: override,
-		flexicms,
-	});
-
-	let doc = changeOut.doc as Document;
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
@@ -1386,7 +1445,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	}
 
 	if (hasVerify && persisted) {
-		const [visibleWithToken] = stripHiddenFields([changeOut.doc as Document], collection);
+		const [visibleWithToken] = stripHiddenFields([doc], collection);
 		const token = visibleWithToken._verificationToken ?? persisted._verificationToken;
 		if (token && options.disableVerificationEmail !== true) {
 			await sendVerificationEmail({
@@ -1702,43 +1761,45 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		const invalid = await findInvalidRelations(collection, writeBody, config.db);
 		if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
-		const persistDuplicate = async (db: DatabaseAdapter) => {
-			const created = await db.create(collection.slug, {
-				id: randomUUID(),
-				...mergeLocalizedWrite(collection, rawRow, writeBody, localization, config),
-			});
-			const savedVersion = await saveVersionSnapshot({
-				db,
-				config,
-				owner: collection,
-				scope: 'collection',
-				parent: created.id as string | number,
-				snapshot: created,
-				user: options.user,
-			});
-			return created;
-		};
-		const persisted = config.db.transaction && options.disableTransaction !== true
-			? await config.db.transaction(persistDuplicate)
-			: await persistDuplicate(config.db);
-		const persistedView = resolveLocalizedDoc(collection, persisted, localization, config);
-		const changeOut = collectionHookArgs(ctx, { operation: 'duplicate', data: writeBody, doc: persistedView });
-		await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
-		await runFieldHooks('afterChange', {
-			fields: collection.fields,
-			data: changeOut.doc as Record<string, unknown>,
+		// transactions R2.2: ventana con los hooks `afterChange` dentro.
+		const windowed = await runWriteTransaction(
 			config,
-			context: ctx.context,
-			operation: 'duplicate',
-			collection,
-			previousDoc: base,
-			previousSiblingDoc: base,
-			user: options.user ?? null,
-			overrideAccess: override,
-			flexicms,
-		});
-
-		const [visible] = await finalDocs([changeOut.doc as Document], collection, options.showHiddenFields, config);
+			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+			async (tx) => {
+				const created = await tx.create(collection.slug, {
+					id: randomUUID(),
+					...mergeLocalizedWrite(collection, rawRow, writeBody, localization, config),
+				});
+				await saveVersionSnapshot({
+					db: tx,
+					config,
+					owner: collection,
+					scope: 'collection',
+					parent: created.id as string | number,
+					snapshot: created,
+					user: options.user,
+				});
+				const persistedView = resolveLocalizedDoc(collection, created, localization, config);
+				const changeOut = collectionHookArgs(ctx, { operation: 'duplicate', data: writeBody, doc: persistedView });
+				await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+				await runFieldHooks('afterChange', {
+					fields: collection.fields,
+					data: changeOut.doc as Record<string, unknown>,
+					config,
+					context: ctx.context,
+					operation: 'duplicate',
+					collection,
+					previousDoc: base,
+					previousSiblingDoc: base,
+					user: options.user ?? null,
+					overrideAccess: override,
+					flexicms,
+				});
+				return changeOut.doc as Document;
+			},
+		);
+		const doc = windowed;
+		const [visible] = await finalDocs([doc as Document], collection, options.showHiddenFields, config);
 		let responseDoc = visible;
 		if (!override) {
 			[responseDoc] = await stripFieldAccess({ owner: collection, req, docs: [visible] });
@@ -2007,66 +2068,99 @@ async function updateByIdOperation(
 	// pisar los demás locales del raw existente.
 	const persistData = mergeLocalizedWrite(collection, rawExisting, data, localization, config);
 	let result: Record<string, unknown> | null;
+	let doc: Document;
+	// localization/spec R6.4–R6.6 + versions V4.5: con drafts, `_status:
+	// 'published'` o un mapa por locale (publicar/despublicar todos los
+	// locales, `locale: 'all'`) expresan intención de status y persisten en
+	// la fila principal; el `_status: 'draft'` del guardado draft/autosave
+	// es el default del borrador y queda confinado al almacén de
+	// versiones. La comparación anterior (`data._status !== 'published'`)
+	// hacía que el mapa expandido por `applyStatusAllLocales` contara
+	// como guardado de borrador.
+	const persist = async (db: DatabaseAdapter) => {
+		const statusIntent = Object.hasOwn(data, '_status')
+			&& (typeof data._status !== 'string' || data._status === 'published');
+		const saveDraftOnly = draftMode.isDraft && !statusIntent;
+		if (orderOnlyField && !Object.hasOwn(data, orderOnlyField)) {
+			throw new APIError('La clave de orden no puede ser eliminada durante la actualización.', 400);
+		}
+		let updated: Record<string, unknown> | null;
+		if (saveDraftOnly) {
+			// El snapshot de draft se construye sobre el raw (todos los locales) y
+			// el patch ya localizado (persistData).
+			updated = { ...rawExisting, ...persistData, id, updatedAt: new Date() };
+			// Los borradores nunca publicados viven en la fila base con _status 'draft'.
+			// Persistimos ahí también para que la búsqueda (que consulta la fila base)
+			// los encuentre. Los documentos publicados editados como borrador mantienen
+			// su fila base publicada intacta (solo snapshot de versión). Con el
+			// `_status` localizado la fila base es un mapa por locale: se considera
+			// publicada según el locale activo (`statusForLocale` aplica la cadena de
+			// fallback de R3.2); la comparación de strings anterior era siempre
+			// falsa con un mapa y cada guardado draft/autosave pisaba la fila base,
+			// despublicando el locale activo.
+			if (statusForLocale(mainExisting._status, localization) !== 'published') {
+				await db.update(collection.slug, id, persistData);
+			}
+			if (orderOnlyField) {
+				const persistedRank = await db.update(collection.slug, id, { [orderOnlyField]: persistData[orderOnlyField] });
+				if (!persistedRank) throw notFoundError();
+			}
+		} else {
+			updated = await db.update(collection.slug, id, persistData);
+		}
+		if (!updated) throw notFoundError();
+		normalizeArrayFieldValues(collection.fields, updated, config);
+		const savedVersion = await saveVersionSnapshot({
+			db,
+			config,
+			owner: collection,
+			scope: 'collection',
+			parent: id,
+			snapshot: updated,
+			user: options.user,
+			autosave: saveDraftOnly && draftMode.autosave,
+			autosaveRevision: saveDraftOnly && draftMode.autosave ? options.autosaveRevision : undefined,
+		});
+		return saveDraftOnly && draftMode.autosave
+			? snapshotFromVersionRecord(savedVersion, updated)
+			: updated;
+	};
 	try {
-		const persist = async (db: DatabaseAdapter) => {
-			// localization/spec R6.4–R6.6 + versions V4.5: con drafts, `_status:
-			// 'published'` o un mapa por locale (publicar/despublicar todos los
-			// locales, `locale: 'all'`) expresan intención de status y persisten en
-			// la fila principal; el `_status: 'draft'` del guardado draft/autosave
-			// es el default del borrador y queda confinado al almacén de
-			// versiones. La comparación anterior (`data._status !== 'published'`)
-			// hacía que el mapa expandido por `applyStatusAllLocales` contara
-			// como guardado de borrador.
-			const statusIntent = Object.hasOwn(data, '_status')
-				&& (typeof data._status !== 'string' || data._status === 'published');
-			const saveDraftOnly = draftMode.isDraft && !statusIntent;
-			if (orderOnlyField && !Object.hasOwn(data, orderOnlyField)) {
-				throw new APIError('La clave de orden no puede ser eliminada durante la actualización.', 400);
-			}
-			let updated: Record<string, unknown> | null;
-			if (saveDraftOnly) {
-				// El snapshot de draft se construye sobre el raw (todos los locales) y
-				// el patch ya localizado (persistData).
-				updated = { ...rawExisting, ...persistData, id, updatedAt: new Date() };
-				// Los borradores nunca publicados viven en la fila base con _status 'draft'.
-				// Persistimos ahí también para que la búsqueda (que consulta la fila base)
-				// los encuentre. Los documentos publicados editados como borrador mantienen
-				// su fila base publicada intacta (solo snapshot de versión). Con el
-				// `_status` localizado la fila base es un mapa por locale: se considera
-				// publicada según el locale activo (`statusForLocale` aplica la cadena de
-				// fallback de R3.2); la comparación de strings anterior era siempre
-				// falsa con un mapa y cada guardado draft/autosave pisaba la fila base,
-				// despublicando el locale activo.
-				if (statusForLocale(mainExisting._status, localization) !== 'published') {
-					await db.update(collection.slug, id, persistData);
-				}
-				if (orderOnlyField) {
-					const persistedRank = await db.update(collection.slug, id, { [orderOnlyField]: persistData[orderOnlyField] });
-					if (!persistedRank) throw notFoundError();
-				}
-			} else {
-				updated = await db.update(collection.slug, id, persistData);
-			}
-			if (!updated) throw notFoundError();
-			normalizeArrayFieldValues(collection.fields, updated, config);
-			const savedVersion = await saveVersionSnapshot({
-				db,
-				config,
-				owner: collection,
-				scope: 'collection',
-				parent: id,
-				snapshot: updated,
-				user: options.user,
-				autosave: saveDraftOnly && draftMode.autosave,
-				autosaveRevision: saveDraftOnly && draftMode.autosave ? options.autosaveRevision : undefined,
-			});
-			return saveDraftOnly && draftMode.autosave
-				? snapshotFromVersionRecord(savedVersion, updated)
-				: updated;
-		};
-		result = config.db.transaction && options.disableTransaction !== true
-			? await config.db.transaction(persist)
-			: await persist(config.db);
+		// transactions R2.2: la ventana cubre el persist y los hooks
+		// `afterChange` (rollback conjunto con los writes anidados de hooks).
+		const windowed = await runWriteTransaction(
+			config,
+			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+			async (tx) => {
+				const updated = await persist(tx);
+				// El doc de `afterChange` y de la respuesta se devuelve localizado al
+				// locale activo; el raw (`result`) ya quedó preservado en el snapshot.
+				const resultView = resolveLocalizedDoc(collection, updated, localization, config);
+				const changeOut = collectionHookArgs(ctx, {
+					operation: 'update',
+					data: patchData,
+					doc: resultView,
+					previousDoc: existing,
+				});
+				await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
+				await runFieldHooks('afterChange', {
+					fields: collection.fields,
+					data: changeOut.doc as Record<string, unknown>,
+					config,
+					context: ctx.context,
+					operation: 'update',
+					collection,
+					previousDoc: existing,
+					previousSiblingDoc: existing,
+					user: options.user ?? null,
+					overrideAccess: override,
+					flexicms,
+				});
+				return { result: updated, doc: changeOut.doc as Document };
+			},
+		);
+		result = windowed.result;
+		doc = windowed.doc;
 	} catch (error) {
 		if (storedUpload) {
 			try {
@@ -2093,31 +2187,6 @@ async function updateByIdOperation(
 		}
 	}
 
-	// El doc de `afterChange` y de la respuesta se devuelve localizado al locale
-	// activo; el raw (`result`) ya quedó preservado en el snapshot de versión.
-	const resultView = resolveLocalizedDoc(collection, result, localization, config);
-	const changeOut = collectionHookArgs(ctx, {
-		operation: 'update',
-		data: patchData,
-		doc: resultView,
-		previousDoc: existing,
-	});
-	await runCollectionTransform(collection.hooks?.afterChange, changeOut, 'doc');
-	await runFieldHooks('afterChange', {
-		fields: collection.fields,
-		data: changeOut.doc as Record<string, unknown>,
-		config,
-		context: ctx.context,
-		operation: 'update',
-		collection,
-		previousDoc: existing,
-		previousSiblingDoc: existing,
-		user: options.user ?? null,
-		overrideAccess: override,
-		flexicms,
-	});
-
-	let doc = changeOut.doc as Document;
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
@@ -2400,15 +2469,16 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		}
 	};
 
-	if (config.db.transaction && options.disableTransaction !== true) {
-		await config.db.transaction(async (tx) => {
+	// transactions R2.2: ventana con `afterChange` por fila dentro (los writes
+	// anidados desde hooks comparten la transacción).
+	await runWriteTransaction(
+		config,
+		{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+		async (tx) => {
 			const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
 			await runUpdate(tx, rows);
-		});
-	} else {
-		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
-		await runUpdate(config.db, rows);
-	}
+		},
+	);
 
 	let visibleDocs = await finalDocs(docs, collection, options.showHiddenFields);
 	if (!override) {
@@ -2489,20 +2559,45 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 		collectionHookArgs(ctx, { operation: 'delete', id, args: { trash: softDelete } }),
 	);
 	if (softDelete) {
-		const updated = await config.db.update(collection.slug, id, { deletedAt: new Date().toISOString() });
-		if (!updated) throw notFoundError();
+		// transactions R2.1/R2.2: trashear es una op de cambio con ventana propia
+		// (persist + `afterDelete`), para que los writes anidados de hooks
+		// compartan la transacción.
+		const updated = await runWriteTransaction(
+			config,
+			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+			async (tx) => {
+				const trashed = await tx.update(collection.slug, id, { deletedAt: new Date().toISOString() });
+				if (!trashed) throw notFoundError();
+				await runCollectionEffect(
+					collection.hooks?.afterDelete,
+					collectionHookArgs(ctx, { operation: 'delete', id, doc: trashed, args: { trash: true } }),
+				);
+				return trashed;
+			},
+		);
 		const [visible] = await finalDocs([resolveLocalizedDoc(collection, updated, localization, config) as Document], collection, options.showHiddenFields);
 		let responseDoc = visible;
 		if (!override) {
 			const [stripped] = await stripFieldAccess({ owner: collection, req: accessReq, docs: [visible] });
 			responseDoc = stripped;
 		}
-		await runCollectionEffect(collection.hooks?.afterDelete, collectionHookArgs(ctx, { operation: 'delete', id, doc: updated, args: { trash: true } }));
 		await runCollectionEffect(collection.hooks?.afterOperation, collectionHookArgs(ctx, { operation: 'delete', args: { id, trash: true }, result: responseDoc }));
 		return responseDoc;
 	}
-	const deleted = await config.db.delete(collection.slug, id);
-	if (!deleted) throw notFoundError();
+	// Borrado definitivo: `afterDelete` dentro de la ventana (rollback conjunto).
+	const deleted = await runWriteTransaction(
+		config,
+		{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+		async (tx) => {
+			const removed = await tx.delete(collection.slug, id);
+			if (!removed) throw notFoundError();
+			await runCollectionEffect(
+				collection.hooks?.afterDelete,
+				collectionHookArgs(ctx, { operation: 'delete', id, doc: removed, args: { trash: false } }),
+			);
+			return removed;
+		},
+	);
 	if (isUploadCollection(collection) && shouldDeleteUpload(deleted)) {
 		try {
 			await removeUpload({
@@ -2515,11 +2610,6 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 			console.error('Failed to remove stored upload after document deletion.', { collection: collection.slug, id, key: deleted.storageKey, error: cleanupError });
 		}
 	}
-	await runCollectionEffect(
-		collection.hooks?.afterDelete,
-		collectionHookArgs(ctx, { operation: 'delete', id, doc: deleted, args: { trash: false } }),
-	);
-
 	const [visible] = await finalDocs([resolveLocalizedDoc(collection, deleted, localization, config) as Document], collection, options.showHiddenFields);
 	let responseDoc = visible;
 	if (!override) {
@@ -2591,15 +2681,15 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 		collectionHookArgs(ctx, { operation: 'delete', args: { where: options.where, trash: softDelete } }),
 	);
 
-	if (config.db.transaction && options.disableTransaction !== true) {
-		await config.db.transaction(async (tx) => {
+	// transactions R2.2: ventana con `afterDelete` por fila dentro.
+	await runWriteTransaction(
+		config,
+		{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+		async (tx) => {
 			const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
 			await runDelete(tx, rows);
-		});
-	} else {
-		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
-		await runDelete(config.db, rows);
-	}
+		},
+	);
 	if (!softDelete && isUploadCollection(collection)) {
 		for (const deleted of docs) {
 			if (!shouldDeleteUpload(deleted)) continue;
@@ -2905,34 +2995,39 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 			? snapshotFromVersionRecord(savedVersion, persisted)
 			: persisted;
 	};
-	const doc = config.db.transaction && options.disableTransaction !== true
-		? await config.db.transaction(persistGlobal)
-		: await persistGlobal(config.db);
-	// El doc de `afterChange` y de la respuesta se devuelve al locale activo.
-	const docView = resolveLocalizedDoc(global, doc, localization, config);
-	const changeOut = globalHookArgs(ctx, {
-		operation: 'update',
-		data,
-		doc: docView,
-		...(existing ? { previousDoc: existing } : {}),
-	});
-	await runGlobalTransform(global.hooks?.afterChange, changeOut, 'doc');
-	await runFieldHooks('afterChange', {
-		fields: global.fields,
-		data: changeOut.doc as Record<string, unknown>,
+	// transactions R2.2: la ventana cubre el persist y los hooks `afterChange`.
+	const windowed = await runWriteTransaction(
 		config,
-		context: ctx.context,
-		operation: 'update',
-		global,
-		...(existing
-			? { previousDoc: existing as Record<string, unknown>, previousSiblingDoc: existing as Record<string, unknown> }
-			: {}),
-		user: options.user ?? null,
-		overrideAccess: override,
-		flexicms,
-	});
-
-	let out = changeOut.doc as Document;
+		{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+		async (tx) => {
+			const doc = await persistGlobal(tx);
+			// El doc de `afterChange` y de la respuesta se devuelve al locale activo.
+			const docView = resolveLocalizedDoc(global, doc, localization, config);
+			const changeOut = globalHookArgs(ctx, {
+				operation: 'update',
+				data,
+				doc: docView,
+				...(existing ? { previousDoc: existing } : {}),
+			});
+			await runGlobalTransform(global.hooks?.afterChange, changeOut, 'doc');
+			await runFieldHooks('afterChange', {
+				fields: global.fields,
+				data: changeOut.doc as Record<string, unknown>,
+				config,
+				context: ctx.context,
+				operation: 'update',
+				global,
+				...(existing
+					? { previousDoc: existing as Record<string, unknown>, previousSiblingDoc: existing as Record<string, unknown> }
+					: {}),
+				user: options.user ?? null,
+				overrideAccess: override,
+				flexicms,
+			});
+			return changeOut.doc as Document;
+		},
+	);
+	let out = windowed;
 	if (options.depth !== undefined && options.depth > 0) {
 		const [populated] = await populate(global, [out], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),

@@ -1,5 +1,5 @@
 import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
-import type { FlexiCms } from '../local-api/types';
+import type { FlexiCms, OperationRequest } from '../local-api/types';
 import type {
 	BaseOperationArgs,
 	FlexiCmsRef,
@@ -177,7 +177,8 @@ export interface ValidateContext {
 	operation?: 'create' | 'update' | 'read' | 'delete';
 	path?: string;
 	id?: string | number;
-	req?: Request;
+	/** `req` de la operación (transactions R2.2): HTTP, hook o sintético. */
+	req?: OperationRequest;
 	event?: 'onChange' | 'submit';
 }
 
@@ -842,6 +843,8 @@ export interface FlexiCmsRequest extends Request {
 	file?: { name: string; size: number; mimeType: string; data: Buffer };
 	locale?: string;
 	fallbackLocale?: string;
+	/** ID de transacción activa compartida por la ventana transaccional (transactions R2.2). */
+	transactionID?: string;
 }
 
 /** Custom endpoint (R30–R33): ruta tras el mount (`routes.api` / slug), verbo y handler. */

@@ -1,4 +1,4 @@
-import type { EmailMessage, FlexiCmsConfig, HookContext, UploadFileInput } from '../flexi/types';
+import type { EmailMessage, FlexiCmsConfig, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
 import type { PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
 
@@ -12,16 +12,42 @@ export type Document = Record<string, unknown>;
  * - `showHiddenFields` (default `false`): `true` incluye los campos ocultos.
  * - `disableErrors` (default `false`): `true` convierte errores en `null`/`[]`.
  * - `disableTransaction` (default `false`): `true` no usa transacción en ops multi-doc.
- * - `req`: `Request` HTTP opcional; se propaga a validación/emails (L4).
+ * - `req`: `Request` HTTP, `req` de hook o petición sintética `{ transactionID }`
+ *   (`OperationRequest`); se propaga a validación/emails y comparte la
+ *   transacción activa en operaciones anidadas (transactions R2.2).
  */
+/**
+ * `req` de una operación de la Local API (transactions R2.2/R3.3). Puede ser el
+ * `Request` HTTP real, el `req` que reciben los hooks (`HookRequest`, con
+ * `flexicms`/`user`/`context`) o una petición **sintética** `{ transactionID }`
+ * para acceso directo fuera del ciclo HTTP. La ventana transaccional de las
+ * ops de cambio estampa `transactionID` en el `req` presente y las
+ * operaciones anidadas que lo reciben reutilizan esa transacción en lugar de
+ * abrir una nueva.
+ */
+export type OperationRequest = Request | HookRequest | { transactionID: string };
+
+/** Lee el ID compartido de un `req` de operación (transactions R2.2). */
+export function operationTransactionID(req: OperationRequest | undefined): string | undefined {
+	const id = (req as { transactionID?: unknown } | undefined)?.transactionID;
+	return typeof id === 'string' ? id : undefined;
+}
+
+/** Estampa (o limpia) el ID de transacción en un `req` de operación. */
+export function setOperationTransactionID(req: OperationRequest, id: string | undefined): void {
+	if (id === undefined) delete (req as { transactionID?: string }).transactionID;
+	else (req as { transactionID?: string }).transactionID = id;
+}
+
 export interface CommonOperationOptions {
 	overrideAccess?: boolean;
 	user?: Record<string, unknown> | null;
 	context?: HookContext;
 	showHiddenFields?: boolean;
 	disableErrors?: boolean;
+	/** `true` no usa transacción en esa operación (transactions R4.2). */
 	disableTransaction?: boolean;
-	req?: Request;
+	req?: OperationRequest;
 }
 
 /** Opciones de lectura comunes (profundidad, select, populate). */

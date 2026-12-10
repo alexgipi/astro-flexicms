@@ -35,6 +35,15 @@ export interface HookRequest {
 	context?: HookContext;
 	collection?: Collection;
 	global?: Global;
+	/**
+	 * ID de la transacción activa cuando el hook corre dentro de la ventana
+	 * transaccional de la operación padre (transactions R2.2): pasar este
+	 * `req` a operaciones anidadas (`req.flexicms.create({ req })`) comparte
+	 * la transacción. Un hook async **no awaited** no debe propagarlo: el ID
+	 * puede estar ya finalizado cuando la llamada async lo use (R2.4) y la
+	 * operación anidada fallará con error explícito.
+	 */
+	transactionID?: string;
 	/** Información de la operación actual cuando la capa de operaciones la exponga. */
 	[key: string]: unknown;
 }
