@@ -62,6 +62,7 @@
 		manualOrderActive = false,
 		trashEnabled = false,
 		trashView = false,
+		currentUserId = '',
 	}: {
 		slug: string;
 		labels?: CollectionLabels;
@@ -94,6 +95,9 @@
 		manualOrderActive?: boolean;
 		trashEnabled?: boolean;
 		trashView?: boolean;
+		/** Id del usuario con la sesión activa: si se elimina a sí mismo desde la
+		 * tabla, se cierra su sesión en lugar de refrescar el listado. */
+		currentUserId?: string;
 		i18n: AdminI18nClientConfig;
 	} = $props();
 	const translation = provideTranslation(i18n);
@@ -506,6 +510,17 @@
 		deleteModalOpen = true;
 	}
 
+	/** ¿El borrado incluye al usuario de la sesión actual? (`/admin/logout` se
+	 * encarga de limpiar cookie y sesiones del adapter y mandar a login). */
+	function deletedOwnUser(ids: readonly string[]): boolean {
+		return currentUserId !== '' && ids.includes(currentUserId);
+	}
+
+	/** Ids de los docs efectivamente borrados por un DELETE bulk (`docs`). */
+	function deletedIdsFromResponse(data: { docs?: unknown[] }): string[] {
+		return (data.docs ?? []).map((d) => String((d as { id?: unknown })?.id ?? d));
+	}
+
 	async function removeOne(id: unknown) {
 		openDeleteModal([String(id)]);
 	}
@@ -526,6 +541,10 @@
 					throw new Error(data?.errors?.[0]?.message ?? data?.error ?? `HTTP ${res.status}`);
 				}
 				selectedIds = selectedIds.filter((x) => x !== ids[0]);
+				if (deletedOwnUser(ids)) {
+					window.location.assign('/admin/logout');
+					return;
+				}
 				toast.success(t('notifications.deleted'));
 				await load();
 			} catch (e) {
@@ -546,6 +565,10 @@
 			}
 			const data = await res.json() as { docs?: unknown[]; errors?: string[] };
 			selectedIds = [];
+			if (deletedOwnUser([...ids, ...deletedIdsFromResponse(data)])) {
+				window.location.assign('/admin/logout');
+				return;
+			}
 			const deletedCount = data.docs?.length ?? ids.length;
 			if (deletedCount > 0) {
 				toast.success(t('notifications.deletedCount', { count: deletedCount }));
@@ -624,6 +647,10 @@
 			}
 			if (data.errors?.length) toast.error(data.errors.join('; '));
 			else if (deletedCount === 0) toast.info(t('notifications.trashEmpty'));
+			if (deletedOwnUser(deletedIdsFromResponse(data))) {
+				window.location.assign('/admin/logout');
+				return;
+			}
 			await load();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));

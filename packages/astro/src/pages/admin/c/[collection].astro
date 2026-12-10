@@ -219,6 +219,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             canTrash={canTrash}
             canDeletePermanently={canDeletePermanently}
             trashEnabled={Boolean(coll?.trash)}
+            currentUserId={String(user?.id ?? '')}
             i18n={adminI18nClientConfig}
             client:load
         />

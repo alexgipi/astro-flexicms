@@ -54,6 +54,20 @@ assert.ok(
 const collectionPage = readFileSync('../packages/astro/src/pages/admin/c/[collection].astro', 'utf8');
 assert.ok(collectionPage.includes('draft: versionsConfig?.drafts.enabled ?? false'), 'The SSR collection list requests draft snapshots only when Drafts are enabled');
 assert.ok(collectionPage.includes('initialLimit={initialLimit}'), 'The SSR collection list hydrates the per-page size from the URL');
+assert.ok(
+  collectionPage.includes('currentUserId={String(user?.id ?? \'\')}'),
+  'The SSR collection list passes the current session user id to CollectionView',
+);
+assert.ok(source.includes('currentUserId = \'\','), 'CollectionView accepts the current session user id');
+assert.ok(
+  source.includes('function deletedOwnUser'),
+  'CollectionView checks whether a deletion includes the current session user',
+);
+assert.equal(
+  [...source.matchAll(/window\.location\.assign\('\/admin\/logout'\)/g)].length,
+  3,
+  'Deleting your own user (single, bulk and empty-trash) redirects to /admin/logout instead of reloading the list',
+);
 const collectionHelpers = readFileSync('../packages/core/src/collections.ts', 'utf8');
 assert.ok(collectionHelpers.includes("latestVersionSnapshot(getDb(), collection, 'collection'"), 'SSR list data overlays each row with its latest version snapshot');
 });

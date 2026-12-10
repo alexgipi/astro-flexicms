@@ -2,7 +2,7 @@
 
 - **Referencia:** List View de Payload (concepto; tabla de documentos con columnas configurables y acciones por fila).
 - **Ámbito:** refactor del listado de colección (hoy `<ul><li><pre>` en `CollectionView.svelte`) a una tabla con columnas configurables (mostrar/ocultar/reordenar), título de relación via `useAsTitle`, paginación con estado en la URL, y acciones de duplicar/eliminar por fila y en lote.
-- **Última actualización:** 2026-10-27
+- **Última actualización:** 2026-12-09 (R5.4: logout al eliminar al usuario de la sesión).
 - **Dependencias:** shell del Admin (`AdminLayout`, `src/styles/admin.css`) ya implementado; la ruta `/admin/c/[collection]` donde vive la vista. La vista de edición y el formulario de create siguen en specs posteriores.
 
 ## Contexto
@@ -64,6 +64,7 @@
 - **R5.1** Individual: botón de eliminar por fila → `DELETE /api/[col]/[id]`, con confirmación.
 - **R5.2** En lote: checkbox en la cabecera para seleccionar/deseleccionar todas las filas visibles + botón "Eliminar seleccionados" (visible cuando hay selección) → `DELETE /api/[col]?where[id][in]=…`, con confirmación que muestra el número de doc seleccionados.
 - **R5.3** Tras cada eliminación se recarga la lista y se muestra el resultado o el error.
+- **R5.4** Si la eliminación (individual, en lote o al vaciar la papelera) incluye al usuario de la sesión activa, la vista redirige a `/admin/logout` (que limpia cookie y sesiones del adapter y lleva al login) en lugar de recargar la lista. La página SSR pasa el id del usuario actual (`currentUserId`) a la vista.
 
 ### R6 — Ruta de edición temporal (placeholder)
 
@@ -97,6 +98,7 @@
 - [x] R4: `POST /api/[col]/[id]/duplicate` crea copia con id nuevo; sufijos en slug/unique/useAsTitle con reintento; colisión persistente → 409.
 
 - [x] R5: eliminar individual y en lote funcionan (confirmación + recarga + estados).
+- [x] R5.4: eliminar al usuario de la sesión propia redirige a `/admin/logout` en los tres flujos (individual, lote, vaciar papelera).
 
 - [x] R6: `/admin/c/[collection]/[id].astro` placeholder operativo (sin 404).
 

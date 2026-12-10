@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-27
-- **Estado:** completado (Fases 1–9).
+- **Última actualización:** 2026-12-09
+- **Estado:** completado (Fases 1–9 + ajuste R5.4).
 
 ## Fase 1 — Config admin (R1) ✅
 
@@ -80,6 +80,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Estado `limit` + `initialLimit`, deep-link `?limit=` validado en SSR y actualización de URL al cambiar el tamaño
 - [x] Al cambiar `Per Page`, vuelve a página 1 y limpia la selección
 - [x] `pnpm typecheck`, `pnpm build` y `pnpm test:ssr` en verde; verificado el HTML SSR con `?limit=5` (2 páginas) y `?limit=100` (1 página); QA visual con Chrome headless (posiciones, panel flotante y cambio de tamaño)
+
+## Fase 10 — Ajuste R5.4: logout al eliminar tu propio usuario ✅
+
+- [x] `pages/admin/c/[collection].astro` pasa `currentUserId={String(user?.id ?? '')}` a `CollectionView.svelte`
+- [x] `CollectionView.svelte` comprueba los ids eliminados (individual, lote — ids pedidos + `docs` de la respuesta — y vaciar papelera) y redirige a `/admin/logout` si incluye al usuario de la sesión
+- [x] Cobertura en `test/astro/ssr/ssr-check-collection-view.spec.ts` (prop pasada, helper `deletedOwnUser` y 3 redirecciones a `/admin/logout`)
 
 ## Notas de verificación
 

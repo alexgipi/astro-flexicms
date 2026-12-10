@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-10-27
-- **Estado:** completado (Fases 1–9).
+- **Última actualización:** 2026-12-09
+- **Estado:** completado (Fases 1–9 + ajuste R5.4).
 
 ## Estado actual (implementado)
 
@@ -35,6 +35,7 @@ Las brechas G1–G9 están resueltas. La vista de listado, configuración de col
 - **G8**: `CollectionView.svelte` añade props `page`, `totalPages`, `totalDocs`, `hasPrevPage`, `hasNextPage` que la página Astro lee del query string y pasa al componente. La versión inicial de la barra de paginación (prev/next + números + "Mostrando X–Y de Z") fue sustituida por el rediseño de G9; se mantiene la actualización de URL con `history.replaceState`, la recarga con `?page=N&limit=M`, el clamp a la última página tras eliminar y la limpieza de selección al paginar. Decisión: query param en vez de segmento de ruta para evitar colisión con `/admin/c/[collection]/[id]`.
 - **Ajuste R2.3/R2.5**: `formatCollectionCellValue()` representa los valores ausentes como `<No {label}>`, preservando `false`/`0`. `listCollection(..., { draft: true })` aplica `latestVersionSnapshot()` antes de poblar relaciones; Astro activa esa lectura solo con Drafts, y `CollectionView.load()` manda `draft=true` en refrescos.
 - **G9**: rediseño de la paginación al estilo Payload. La navegación (iconos anterior/siguiente + números) queda a la izquierda y solo se renderiza con `totalPages > 1`; el resumen `X-Y of Z` y el selector `Per Page` quedan a la derecha, alineados a la derecha aunque no haya navegación. `limit` pasa a ser estado (`initialLimit` desde SSR) y se refleja en `?limit=`; la página Astro valida el valor contra `PER_PAGE_OPTIONS` (`5/10/25/50/100`). El selector es `PerPageSelect.svelte`, basado en `@floating-ui/dom` (`computePosition` + `autoUpdate` + `offset`/`flip`/`shift`), accesible por teclado y cierre por click externo/Escape.
+- **Ajuste R5.4**: si el borrado incluye al usuario de la sesión activa, la vista redirige a `/admin/logout` en lugar de recargar. La página SSR pasa `currentUserId={String(user?.id ?? '')}` a `CollectionView.svelte`, que comprueba los ids eliminados (individual, lote — combinando ids pedidos y `docs` de la respuesta — y vaciar papelera) con `deletedOwnUser()`. `/admin/logout` limpia la cookie y las sesiones del adapter y lleva al login, así que no hace falta lógica extra de sesión.
 
 ## Verificación
 
