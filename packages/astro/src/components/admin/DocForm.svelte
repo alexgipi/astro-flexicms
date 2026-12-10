@@ -1393,7 +1393,7 @@
                     <span class="admin-docform-create-context">{t('form.creatingNew', { label: collectionLabel })}</span>
                 {/if}
             {:else}
-                <a class="admin-docform-back" href={`/admin/c/${slug}`}>{t('form.backTo', { label: collectionLabel })}</a>
+                <!-- <a class="admin-docform-back" href={`/admin/c/${slug}`}>{t('form.backTo', { label: collectionLabel })}</a> -->
                 <div class="doc-tabs">
                     <div class="doc-tabs__tabs-container">
                         <ul class="doc-tabs__tabs">

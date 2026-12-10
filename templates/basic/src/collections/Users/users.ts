@@ -130,6 +130,10 @@ const users: Collection = {
       en: "Users",
       es: "Usuarios",
       ca: "Usuaris",
+    },
+    description: {
+      en: 'Users are the individuals who can log in to your application. They can have different roles and permissions, which determine what they can access and modify within the system.',
+      es: 'Los usuarios son las personas que pueden iniciar sesión en tu aplicación. Pueden tener diferentes roles y permisos, que determinan a qué pueden acceder y modificar dentro del sistema.',
     }
   },
   // defaultPopulate: {
