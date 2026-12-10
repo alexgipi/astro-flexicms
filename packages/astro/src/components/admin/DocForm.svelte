@@ -1375,19 +1375,64 @@
 
 <section class="admin-docform" class:embedded={embedded}>
     {#if !embedded}<Toaster position="bottom-right" richColors />{/if}
-    <div class="admin-docform-header" class:gutter--left={!embedded} class:gutter--right={!embedded}>
-        <h1 class="admin-docform-title">
-            {documentTitle}
-        </h1>
-        {#if embedded}
-            {#if mode === "edit" && initial?.id !== undefined && initial?.id !== null}
-                <span class="admin-docform-id">ID: {String(initial.id)}</span>
-            {:else if mode === "create"}
-                <span class="admin-docform-create-context">{t('form.creatingNew', { label: collectionLabel })}</span>
+
+    <div class="doc-header" class:gutter--left={!embedded} class:gutter--right={!embedded}>
+        <div class="doc-header__header">
+            <h1 class="doc-header__title render-title" data-doc-id={initial?.id} title={documentTitle}>
+                {documentTitle}
+            </h1>
+            {#if embedded}
+                {#if mode === "edit" && initial?.id !== undefined && initial?.id !== null}
+                    <span class="admin-docform-id">ID: {String(initial.id)}</span>
+                {:else if mode === "create"}
+                    <span class="admin-docform-create-context">{t('form.creatingNew', { label: collectionLabel })}</span>
+                {/if}
+            {:else}
+                <a class="admin-docform-back" href={`/admin/c/${slug}`}>{t('form.backTo', { label: collectionLabel })}</a>
+                <div class="doc-tabs">
+                    <div class="doc-tabs__tabs-container">
+                        <ul class="doc-tabs__tabs">
+                            <div type="button" aria-disabled="true" aria-label="Edit" class="btn doc-tab doc-tab--active btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--disabled btn--withoutPopup" disabled="" title="Edit">
+                                <span class="btn__content">
+                                    <span class="btn__label">
+                                        <span class="doc-tab__label">Edit</span>
+                                    </span>
+                                </span>
+                            </div>
+
+                            {#if versionsHref}
+                                <a
+                                type="button"
+                                aria-disabled="false"
+                                aria-label="Versions"
+                                class="btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup"
+                                title="Versions"
+                                href={versionsHref}
+                                target={embedded ? "_blank" : undefined}
+                                rel={embedded ? "noopener noreferrer" : undefined}
+                                >
+                                    <span class="btn__content">
+                                        <span class="btn__label">
+                                            <span class="doc-tab__label">
+                                                {t('version.versions')}&nbsp;<span class="pill-version-count">{currentVersionsCount}</span>
+                                            </span>
+                                        </span>
+                                    </span>
+                                </a>
+                            {/if}
+
+                            <a type="button" aria-disabled="false" aria-label="API" class="btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup" title="API" href="/admin/collections/products/1/api">
+                                <span class="btn__content">
+                                    <span class="btn__label">
+                                        <span class="doc-tab__label">API</span>
+                                    </span>
+                                </span>
+                            </a>
+                        </ul>
+                    </div>
+                </div>
             {/if}
-        {:else}
-            <a class="admin-docform-back" href={`/admin/c/${slug}`}>{t('form.backTo', { label: collectionLabel })}</a>
-        {/if}
+        </div>
     </div>
 
     <form
@@ -1833,13 +1878,10 @@
         flex-direction: column;
     }
 
-    .admin-docform-header {
-        display: flex;
-        align-items: center;
-        gap: var(--admin-space-3);
-        padding-bottom: var(--admin-space-4);
-        height: 60px;
-        margin-top: 8px;
+    .doc-header {
+        width: 100%;
+        margin-top: calc(var(--base) * .4);
+        padding-bottom: calc(var(--base) * 1.2);
         position: relative;
 
         &:after {
@@ -1854,11 +1896,48 @@
         }
     }
 
-    .admin-docform-title {
+    .doc-header__header {
+        align-items: center;
+        gap: calc(var(--base) / 2);
+        display: flex;
+    }
+
+    .render-title {
+        display: inline-block;
+    }
+
+    .doc-header__title {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        padding-bottom: calc(var(--base) * .4);
+        vertical-align: top;
+        flex-grow: 1;
         margin: 0;
-        font-size: 2rem;
-        line-height: 1;
-        font-weight: 500;
+        padding-bottom: 0;
+        overflow: hidden;
+    }
+
+    .doc-tabs {
+        display: flex;
+    }
+
+    .doc-tabs__tabs {
+        gap: calc(var(--base) / 2);
+        align-items: center;
+        margin: 0;
+        padding-left: 0;
+        list-style: none;
+        display: flex;
+    }
+
+    .doc-tab__label {
+        width: 100%;
+        height: 100%;
+        line-height: calc(var(--base) * 1.2);
+        align-items: center;
+        gap: 4px;
+        display: flex;
+        position: relative;
     }
 
     .admin-docform-id,
@@ -1945,7 +2024,7 @@
     }
 
     /* Embebido (FormDrawer): sin gutter, conserva el padding propio */
-    .admin-docform.embedded .admin-docform-header,
+    .admin-docform.embedded .doc-header,
     .admin-docform.embedded .admin-docform-actions,
     .admin-docform.embedded .admin-docform-main-fields,
     .admin-docform.embedded .admin-docform-sidebar {
