@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql, type SQL } from 'drizzle-orm';
-import { Pool, type PoolConfig } from 'pg';
+import { Pool, type PoolClient, type PoolConfig } from 'pg';
 import type { DatabaseAdapter, DistinctOptions, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
 import type { CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields } from '@flexicms/core/layout';
@@ -572,7 +572,8 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 	if (!/^_[A-Za-z0-9_]+$/.test(versionsSuffix)) {
 		throw new Error('postgresAdapter: versionsSuffix debe comenzar con "_" y contener solo letras, números o "_"');
 	}
-	const drizzleDb = drizzle(new Pool(options.pool));
+	const pool = new Pool(options.pool);
+	const drizzleDb = drizzle(pool);
 	const jsonbColumns = new Map<string, Set<string>>();
 	const adapter = createAdapter(drizzleDb, idType, pushEnabled, versionsSuffix, jsonbColumns);
 	// migrations R1.3: la opción viaja en el adapter para que los runners la
@@ -584,24 +585,98 @@ export function postgresAdapter(options: PostgresAdapterOptions): DatabaseAdapte
 	// crear para respetar un `id` explícito en `data`.
 	adapter.allowIDOnCreate = options.allowIDOnCreate === true;
 
-	if (!transactionsEnabled) return adapter;
+	// transactions R3: registro de transacciones activas (ID → conexión
+	// dedicada del pool). Sobre él se implementan el acceso directo
+	// (`beginTransaction`/`commitTransaction`/`rollbackTransaction` +
+	// `transactionAdapter`) y el callback `transaction(fn)`.
+	const activeTransactions = new Map<string, PoolClient>();
 
-	const transactionOptions = options.transactionOptions as
-		| { isolationLevel?: 'read uncommitted' | 'read committed' | 'repeatable read' | 'serializable' }
-		| undefined;
+	const isolationClause = (() => {
+		const isolationLevel = (options.transactionOptions as { isolationLevel?: string } | undefined)?.isolationLevel;
+		switch (isolationLevel) {
+			case undefined:
+				return null;
+			case 'read uncommitted':
+			case 'read committed':
+			case 'repeatable read':
+			case 'serializable':
+				return `SET TRANSACTION ISOLATION LEVEL ${isolationLevel.toUpperCase()}`;
+			default:
+				throw new Error(`postgresAdapter: isolationLevel desconocido: ${String(isolationLevel)}`);
+		}
+	})();
+
+	const closeTransaction = (id: string): PoolClient => {
+		const client = activeTransactions.get(id);
+		if (!client) throw new Error(`postgresAdapter: la transacción '${id}' no está activa (commit/rollback previo)`);
+		activeTransactions.delete(id);
+		return client;
+	};
+
+	adapter.beginTransaction = async () => {
+		if (!transactionsEnabled) return null;
+		const client = await pool.connect();
+		const id = crypto.randomUUID();
+		try {
+			await client.query('BEGIN');
+			if (isolationClause) await client.query(isolationClause);
+		} catch (error) {
+			client.release();
+			throw error;
+		}
+		activeTransactions.set(id, client);
+		return id;
+	};
+
+	adapter.commitTransaction = async (id: string) => {
+		const client = closeTransaction(id);
+		try {
+			await client.query('COMMIT');
+		} finally {
+			client.release();
+		}
+	};
+
+	adapter.rollbackTransaction = async (id: string) => {
+		const client = closeTransaction(id);
+		try {
+			await client.query('ROLLBACK');
+		} finally {
+			client.release();
+		}
+	};
+
+	adapter.transactionAdapter = (id: string): DatabaseAdapter => {
+		const client = activeTransactions.get(id);
+		if (!client) {
+			// La causa nominal es R2.4: un hook async sin `await` que propagó un
+			// `req.transactionID` ya finalizado; también un ID sintético
+			// incorrecto (R3.3).
+			throw new Error(
+				`postgresAdapter: la transacción '${id}' no está activa. Un hook async no awaited no debe propagar req.transactionID (specs/database/transactions R2.4).`,
+			);
+		}
+		return createAdapter(drizzle(client), idType, pushEnabled, versionsSuffix, jsonbColumns);
+	};
+
+	if (!transactionsEnabled) return adapter;
 
 	return {
 		...adapter,
 
+		// transactions F1: el callback se reimplementa sobre el mismo registro
+		// del acceso directo — una sola fuente de verdad para el handle.
 		async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
-			const isolationLevel = transactionOptions?.isolationLevel;
-			return drizzleDb.transaction(
-				async (tx) => {
-					const txAdapter = createAdapter(tx, idType, pushEnabled, versionsSuffix, jsonbColumns);
-					return fn(txAdapter);
-				},
-				isolationLevel ? { isolationLevel } : undefined,
-			);
+			const id = await adapter.beginTransaction!();
+			if (id === null) return fn(adapter);
+			try {
+				const result = await fn(adapter.transactionAdapter!(id));
+				await adapter.commitTransaction!(id);
+				return result;
+			} catch (error) {
+				await adapter.rollbackTransaction!(id).catch(() => undefined);
+				throw error;
+			}
 		},
 	};
 }
