@@ -244,6 +244,10 @@
     let draft = $state<Record<string, unknown>>(initDraft());
     let autogen = $state<Record<string, boolean>>(initAutogen());
     let fieldErrors = $state<Record<string, string>>({});
+    let changePassword = $state(mode === "create");
+    let authPassword = $state("");
+    let authConfirmPassword = $state("");
+    let unlocking = $state(false);
     let autosaveReady = $state(false);
     let autosaveStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
     let lastSavedAt = $state<string | null>(
@@ -714,8 +718,38 @@
     const fieldColumns = $derived(partitionFormFieldsByPosition(fields));
     const mainFields = $derived(fieldColumns.mainFields);
     const sidebarFields = $derived(fieldColumns.sidebarFields);
+    const authEmailField = $derived(isAuth ? fields.find((f) => f.name === "email") : undefined);
+    const authPasswordField = $derived(isAuth ? fields.find((f) => f.kind === "password") : undefined);
+    const renderedAuthEmailField = $derived(
+        authEmailField ? { ...authEmailField, label: t("auth.email") } : undefined,
+    );
+    const renderedAuthPasswordField = $derived(
+        authPasswordField
+            ? {
+                ...authPasswordField,
+                label: t("auth.newPassword"),
+                required: mode === "create" || changePassword,
+            }
+            : undefined,
+    );
+    const authConfirmPasswordField: FormFieldMeta = {
+        name: "__authConfirmPassword",
+        type: "text",
+        label: "",
+        required: true,
+        kind: "password",
+        allowedCreate: true,
+        allowedUpdate: true,
+        allowedRead: false,
+    };
+    const visibleMainFields = $derived(
+        isAuth ? mainFields.filter((f) => f.name !== "email" && f.kind !== "password") : mainFields,
+    );
+    const visibleSidebarFields = $derived(
+        isAuth ? sidebarFields.filter((f) => f.name !== "email" && f.kind !== "password") : sidebarFields,
+    );
     const hasRenderableSidebarFields = $derived(
-        sidebarFields.some(visibleInForm),
+        visibleSidebarFields.some(visibleInForm),
     );
 
     function disabledField(f: FormFieldMeta): boolean {
@@ -750,7 +784,55 @@
         return `HTTP ${status}`;
     }
 
-    function toBody(source: Record<string, unknown> = draft): Record<string, unknown> {
+    async function forceUnlock() {
+        const email = String(draft.email ?? current?.email ?? "").trim();
+        if (!email) {
+            toast.error(t("auth.enterEmail"));
+            return;
+        }
+        if (unlocking) return;
+
+        unlocking = true;
+        try {
+            const response = await fetch(`/api/${encodeURIComponent(slug)}/unlock`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email }),
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok) throw new Error(errorFrom(data, response.status));
+            toast.success(t("notifications.unlocked"));
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : String(error));
+        } finally {
+            unlocking = false;
+        }
+    }
+
+    function cancelPasswordChange() {
+        authPassword = "";
+        authConfirmPassword = "";
+        changePassword = false;
+        if (authPasswordField) delete fieldErrors[authPasswordField.name];
+        delete fieldErrors.__authConfirmPassword;
+    }
+
+    function authPasswordValidationErrors(): Record<string, string> {
+        if (!authPasswordField || (mode !== "create" && !changePassword)) return {};
+        if (authPassword === "") return { [authPasswordField.name]: t("auth.enterPassword") };
+        if (authConfirmPassword === "") {
+            return { __authConfirmPassword: t("auth.enterPassword") };
+        }
+        if (authPassword !== authConfirmPassword) {
+            return { __authConfirmPassword: t("auth.passwordMismatch") };
+        }
+        return {};
+    }
+
+    function toBody(
+        source: Record<string, unknown> = draft,
+        includeAuthPassword = false,
+    ): Record<string, unknown> {
         const body: Record<string, unknown> = {};
         for (const f of effectiveRoot) {
             if (!renderable(f)) continue;
@@ -759,9 +841,8 @@
                 body[f.autogenName] = !(autogen[f.name] ?? true);
             }
             if (f.kind === "password") {
-                const value = String(raw ?? "");
-                if (mode === "create") body[f.name] = value;
-                else if (value !== "") body[f.name] = value;
+                if (!includeAuthPassword) continue;
+                if (authPassword !== "") body[f.name] = authPassword;
                 continue;
             }
             body[f.name] = serializeDraftValue(f, raw);
@@ -777,7 +858,7 @@
     });
     const lastPersistedFingerprint = $derived(lastPersistedFingerprints[activeLocale] ?? "");
     const publishUnchanged = $derived(
-        draftsEnabled && isUnchangedPublished(effectiveStatus, toBody(), lastPersistedFingerprint),
+        draftsEnabled && authPassword === "" && isUnchangedPublished(effectiveStatus, toBody(), lastPersistedFingerprint),
     );
 
     async function save(action: "default" | "draft" | "publish" | "unpublish" | "autosave" = "default") {
@@ -787,15 +868,24 @@
         const saveLocale = activeLocale;
         if (activeSave) return;
         if (saveAction === "publish" && publishUnchanged) return;
-        const toValidate = effectiveRoot.filter(renderable);
+        const validationDraft = authPasswordField
+            ? { ...draft, [authPasswordField.name]: authPassword }
+            : draft;
+        const toValidate = effectiveRoot
+            .filter(renderable)
+            .map((field) =>
+                field.kind === "password"
+                    ? { ...field, required: mode === "create" || changePassword }
+                    : field,
+            );
         const skipClientValidation = draftsEnabled && !draftsValidate && (saveAction === "draft" || saveAction === "autosave");
         if (skipClientValidation) {
             fieldErrors = {};
         } else {
-            const nextErrors = collectErrors(toValidate, draft, {
+            const nextErrors = collectErrors(toValidate, validationDraft, {
                 mode,
                 id: initial?.id,
-                root: draft,
+                root: validationDraft,
                 event: "submit",
             });
             fieldErrors = nextErrors;
@@ -804,7 +894,18 @@
                 return;
             }
         }
-        const body = toBody();
+        const shouldValidateAuthPassword =
+            saveAction !== "autosave" && !creatingInitialDraft &&
+            authPasswordField && (mode === "create" || changePassword);
+        if (shouldValidateAuthPassword) {
+            const passwordErrors = authPasswordValidationErrors();
+            if (Object.keys(passwordErrors).length > 0) {
+                fieldErrors = { ...fieldErrors, ...passwordErrors };
+                toast.error(t('validation.correctFormErrors'));
+                return;
+            }
+        }
+        const body = toBody(draft, saveAction !== "autosave");
         const inputFingerprint = JSON.stringify(body);
         const autosaveInputFingerprint = saveAction === "autosave" ? autosaveFingerprint(body) : "";
         if (draftsEnabled) {
@@ -934,7 +1035,7 @@
                         );
                     }
                 }
-                formUnchanged = JSON.stringify(toBody()) === inputFingerprint;
+                formUnchanged = JSON.stringify(toBody(draft, saveAction !== "autosave")) === inputFingerprint;
                 current = refreshedDoc;
                 // Tras escribir un locale se recargan los mapas completos (R8.2).
                 await refreshLocalizedDoc();
@@ -971,6 +1072,13 @@
             }
             clearSelectedFiles();
             filenameEdited = false;
+            if (saveAction !== "autosave" && authPassword !== "") {
+                authPassword = "";
+                authConfirmPassword = "";
+                changePassword = mode === "create";
+                if (authPasswordField) delete fieldErrors[authPasswordField.name];
+                delete fieldErrors.__authConfirmPassword;
+            }
             if (saveAction !== "autosave") {
                 if (saveAction === "draft") toast.success(t('notifications.draftSaved'));
                 else toast.success(t('notifications.saved'));
@@ -1002,7 +1110,7 @@
      * el `_status` y la fila principal conservaba el contenido anterior.
      */
     function allLocalesBody(): Record<string, unknown> {
-        const body = toBody(draft);
+        const body = toBody(draft, true);
         if (!localeContext) return body;
         // El borrador activo manda sobre un stash previo del mismo locale.
         const localeDrafts: Record<string, Record<string, unknown>> = {
@@ -1053,6 +1161,12 @@
      */
     async function saveStatusAllLocales(publish: boolean) {
         if (activeSave || mode !== "edit" || !localizedStatus) return;
+        const passwordErrors = authPasswordValidationErrors();
+        if (Object.keys(passwordErrors).length > 0) {
+            fieldErrors = { ...fieldErrors, ...passwordErrors };
+            toast.error(t('validation.correctFormErrors'));
+            return;
+        }
         const id = String(initial?.id ?? "");
         if (!id) return;
         activeSave = true;
@@ -1078,6 +1192,7 @@
             // los locales: el contenido promocionado es el estado persistido.
             draft = initDraft(activeLocale);
             markAllLocalesSaved();
+            if (authPassword !== "") cancelPasswordChange();
             const savedAt = data.doc?.updatedAt;
             lastSavedAt = typeof savedAt === "string" ? savedAt : new Date().toISOString();
             await refreshVersionsCount();
@@ -1551,8 +1666,96 @@
                 {#if trashed}
                     <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {collectionLabel} is trashed and is read-only. Restore it to edit it again.</p></div>
                 {/if}
+
+                {#if isAuth}
+                    <div class="auth-fields collection-edit__auth">
+                        {#if authEmailField && renderedAuthEmailField && renderable(authEmailField)}
+                            <FieldRenderer
+                                field={renderedAuthEmailField}
+                                path={authEmailField.name}
+                                value={draft[authEmailField.name]}
+                                initialValue={current?.[authEmailField.name]}
+                                data={draft}
+                                sibling={draft}
+                                errors={fieldErrors}
+                                {mode}
+                                id={initial?.id}
+                                disabled={disabledField(authEmailField) || creatingInitialDraft}
+                                hideUniqueHint={true}
+                                oninput={(path, value) => {
+                                    draft[path] = value;
+                                }}
+                                {liveValidate}
+                            />
+                        {/if}
+
+                        {#if mode === "create" || changePassword}
+                            {#if renderedAuthPasswordField}
+                                <FieldRenderer
+                                    field={renderedAuthPasswordField}
+                                    path={renderedAuthPasswordField.name}
+                                    value={authPassword}
+                                    data={draft}
+                                    sibling={draft}
+                                    errors={fieldErrors}
+                                    {mode}
+                                    id={initial?.id}
+                                    disabled={activeSave || creatingInitialDraft}
+                                    passwordPlaceholder=""
+                                    oninput={(path, value) => {
+                                        authPassword = String(value ?? "");
+                                        fieldErrors[path] = "";
+                                    }}
+                                />
+                            {/if}
+                            <FieldRenderer
+                                field={{ ...authConfirmPasswordField, label: t("auth.confirmPassword") }}
+                                path={authConfirmPasswordField.name}
+                                value={authConfirmPassword}
+                                data={draft}
+                                sibling={draft}
+                                errors={fieldErrors}
+                                {mode}
+                                id={initial?.id}
+                                disabled={activeSave || creatingInitialDraft}
+                                passwordPlaceholder=""
+                                oninput={(path, value) => {
+                                    authConfirmPassword = String(value ?? "");
+                                    fieldErrors[path] = "";
+                                }}
+                            />
+                        {:else}
+                            <div class="auth-fields__actions">
+                                <button
+                                    type="button"
+                                    class="admin-docform-secondary"
+                                    disabled={activeSave}
+                                    onclick={() => (changePassword = true)}
+                                >{t("auth.changePassword")}</button>
+                                <button
+                                    type="button"
+                                    class="admin-docform-secondary"
+                                    disabled={unlocking || activeSave}
+                                    onclick={forceUnlock}
+                                >{t("auth.forceUnlock")}</button>
+                            </div>
+                        {/if}
+
+                        {#if mode === "edit" && changePassword}
+                            <div class="auth-fields__actions">
+                                <button
+                                    type="button"
+                                    class="admin-docform-secondary"
+                                    disabled={activeSave}
+                                    onclick={cancelPasswordChange}
+                                >{t("general.cancel")}</button>
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
+
                 <div class="render-fields">
-                    {#each mainFields as f, i (f.name || `main-layout-frame-${i}`)}
+                    {#each visibleMainFields as f, i (f.name || `main-layout-frame-${i}`)}
                         {@render renderField(f)}
                     {/each}
                 </div>
@@ -1562,7 +1765,7 @@
                     class="admin-docform-sidebar"
                     aria-label={t('fields.sidebarFields')}
                 >
-                    {#each sidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
+                    {#each visibleSidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
                         {@render renderField(f)}
                     {/each}
                 </aside>
@@ -1668,6 +1871,31 @@
         display: flex;
         flex: auto;
         flex-direction: column;
+    }
+
+    .auth-fields {
+        padding: calc(var(--base) * 2);
+        background: var(--theme-elevation-50);
+        gap: var(--base);
+        flex-direction: column;
+        display: flex;
+
+        :global {
+            .field-type {
+                margin-bottom: 0;
+            }
+        }
+    }
+
+    .collection-edit__auth {
+        border-radius: var(--style-radius-s);
+        margin-bottom: 32px;
+    }
+
+    .auth-fields__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--admin-space-2);
     }
 
     .admin-docform-form.creatingInitialDraft :global(.field-label .fw-hint) {

@@ -17,6 +17,36 @@ describe('@flexicms/translations', () => {
 		}
 	});
 
+	it('translates the Admin unauthorized page in every built-in language', () => {
+		for (const language of ['en', 'es', 'ca', 'fr'] as const) {
+			const t = createTranslator({
+				language,
+				fallbackLanguage: 'en',
+				translations: allTranslations,
+			});
+
+			expect(t('admin.unauthorizedPanelTitle')).not.toBe('admin.unauthorizedPanelTitle');
+			expect(t('admin.unauthorizedDescription')).not.toBe('admin.unauthorizedDescription');
+			expect(t('admin.unauthorizedLogOut')).not.toBe('admin.unauthorizedLogOut');
+			expect(t('admin.unauthorizedMetaTitle')).not.toBe('admin.unauthorizedMetaTitle');
+		}
+	});
+
+	it('translates the collection auth actions in every built-in language', () => {
+		for (const language of ['en', 'es', 'ca', 'fr'] as const) {
+			const t = createTranslator({
+				language,
+				fallbackLanguage: 'en',
+				translations: allTranslations,
+			});
+
+			expect(t('auth.changePassword')).not.toBe('auth.changePassword');
+			expect(t('auth.forceUnlock')).not.toBe('auth.forceUnlock');
+			expect(t('auth.enterEmail')).not.toBe('auth.enterEmail');
+			expect(t('notifications.unlocked')).not.toBe('notifications.unlocked');
+		}
+	});
+
 	it('resolves the active language and falls back for missing keys', () => {
 		const t = createTranslator({
 			language: 'es',

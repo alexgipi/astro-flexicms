@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-18
-- **Estado:** completado (verificado contra posts/users/media en runtime).
+- **Última actualización:** 2026-12-09
+- **Estado:** completado (formularios estándar y auth; verificado contra posts/users/media).
 
 ## Fase 1 — Meta de formulario (F2)
 
@@ -47,3 +47,11 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - Rutas: `/admin/c/posts` (botón "Crear", sin input title), `/admin/c/posts/create`, `/admin/c/posts/{id}` (form + delete + duplicate).
 - Crear un `users` desde el Admin deja el usuario pendiente de verificación (mensaje visible).
 - El error 403/400 del servidor se muestra como texto del envelope, no como página en blanco.
+
+## Fase 6 — Campos y acciones de auth (F9)
+
+- [x] Panel `auth-fields collection-edit__auth` al inicio; Email y contraseña no se duplican en los campos ordinarios.
+- [x] Create muestra Email, New Password y Confirm Password requeridos; valida coincidencia y envía solo `password`.
+- [x] Edit muestra Email, Change Password y Force Unlock; Cancel descarta los valores; el guardado normal actualiza la contraseña confirmada.
+- [x] Force Unlock envía `POST /api/{slug}/unlock` con el email del documento y muestra toast de éxito/error.
+- [x] Claves i18n completas para `en`/`es`/`ca`/`fr`; `DocForm` compila en SSR y prueba de traducciones pasa.

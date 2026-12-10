@@ -2,8 +2,8 @@
 
 - **Referencia:** Create/Edit View de Payload Admin (concepto; formularios guiados por la definición de campos de la colección, con acciones de guardar/eliminar/duplicar).
 - **Ámbito:** reemplazar el formulario de create genérico (solo `title`) de `CollectionView.svelte` por vistas de formulario guiadas por los campos de la colección: **create** (`/admin/c/{slug}/create`), **edit / delete / duplicate** (`/admin/c/{slug}/{id}`). Los endpoints ya existen en la REST API (`POST/PATCH/DELETE /api/{col}[…]`, `POST /api/{col}/{id}/duplicate`); esta spec solo los consume desde el Admin, respetando el field access (V1).
-- **Última actualización:** 2026-09-27
-- **Estado:** completado y verificado contra `posts`, `users` y `media` en runtime. Ver `plan.md` y `tasks.md`.
+- **Última actualización:** 2026-12-09
+- **Estado:** completado y verificado contra `posts`, `users` y `media`; los campos y acciones de auth están integrados en el formulario. Ver `plan.md` y `tasks.md`.
 - **Dependencias:** `src/components/admin/CollectionView.svelte` (listado; al inicio embebía el input "Nuevo título"), `src/pages/admin/c/[collection]/[id].astro` (placeholder, ya sustituido por el formulario real), field access (spec `../access-control`), envelope de errores `{ errors: [{ message }] }` (spec `../access-control` §H), `hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts`), API existente.
 
 ## Contexto (estado inicial, ya resuelto)
@@ -74,6 +74,14 @@
 - **F8.1** En colecciones `auth.verify`, el documento creation muestra aviso de verificación pendiente.
 - **F8.2** La edición de un `users` no toca `_verified`/`_verificationToken` (campos write-protected del servidor).
 
+### F9 — Campos y acciones de auth en el formulario
+
+- **F9.1** En una colección con auth, Email y los campos de contraseña se muestran al principio en el panel `.auth-fields.collection-edit__auth`, sin duplicarse entre los campos normales.
+- **F9.2** En create, el panel muestra Email, New Password y Confirm Password como requeridos; el formulario solo envía `password` y comprueba que las contraseñas coincidan.
+- **F9.3** En edit, el panel muestra Email, Change Password y Force Unlock. Change Password revela New Password y Confirm Password, y los sustituye por Cancel; Cancel descarta la contraseña pendiente. El guardado del formulario actualiza la contraseña solo cuando se proporciona y confirma.
+- **F9.4** Force Unlock envía `POST /api/{slug}/unlock` con `{ email }` y muestra un toast traducido al completarse; errores se muestran con toast.
+- **F9.5** Los nuevos textos de acciones, validación de email y resultado del desbloqueo tienen traducciones en `en`, `es`, `ca` y `fr`.
+
 ## Criterios de aceptación (Definition of Done)
 
 - [x] F1: rutas `create` y `[id]` funcionales; listado con botón "Crear" y sin el input "Nuevo título".
@@ -84,6 +92,7 @@
 - [x] F6: sin regresión en el listado existente.
 - [x] F7: estilos coherentes.
 - [x] F8: flujo `verify` comprobado end-to-end (crear user con `auth.verify` → `_verified=false` → `POST /api/{col}/verify/{token}` → login OK).
+- [x] F9: panel de auth al inicio, contraseña confirmada en create/edit, cancelación de cambio y Force Unlock mediante REST con feedback i18n.
 - [x] `pnpm typecheck` y `pnpm build` en verde; smoke tests de las acciones y del flujo verify; suite `access-control-test.ts` sin regresión.
 
 ## Fuera de alcance

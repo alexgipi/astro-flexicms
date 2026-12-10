@@ -6,12 +6,22 @@ it('DocForm: compilación SSR, upload, join y toasts', async () => {
 
 const src = readFileSync("../packages/astro/src/components/admin/DocForm.svelte", "utf8");
 const compiled = compile(src, { filename: "DocForm.svelte", generate: "server" }).js.code;
+const fieldRenderer = readFileSync("../packages/astro/src/components/admin/FieldRenderer.svelte", "utf8");
 const joinField = readFileSync("../packages/astro/src/components/admin/JoinField.svelte", "utf8");
 compile(joinField, { filename: "JoinField.svelte", generate: "server" });
 const drawer = readFileSync("../packages/astro/src/components/admin/FormDrawer.svelte", "utf8");
 compile(drawer, { filename: "FormDrawer.svelte", generate: "server" });
 if (!compiled.includes("upload.hideRemoveFile")) throw new Error("Compiled DocForm does not apply hideRemoveFile");
 if (!src.includes('class="admin-upload-card"')) throw new Error("DocForm is missing the upload file card");
+if (!src.includes('class="auth-fields collection-edit__auth"')) throw new Error("Auth fields must render in the collection auth panel");
+if (!src.includes('class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}')) throw new Error("The auth panel must share the collection form gutter");
+if (!src.includes('label: t("auth.email")') || !src.includes('label: t("auth.newPassword")')) throw new Error("Auth fields must use the localized email and new-password labels");
+if (!src.includes('hideUniqueHint={true}') || !fieldRenderer.includes('uniqueHint={field.unique === true && !hideUniqueHint}')) throw new Error("The auth email field must hide its unique hint without changing its field config");
+if ((src.match(/passwordPlaceholder=""/g) ?? []).length !== 2 || !fieldRenderer.includes('placeholder={passwordPlaceholder ??')) throw new Error("Auth password inputs must suppress their placeholders");
+if (!src.includes('fetch(`/api/${encodeURIComponent(slug)}/unlock`')) throw new Error("Force Unlock must call the collection unlock API");
+if (!src.includes('toast.success(t("notifications.unlocked"))')) throw new Error("Force Unlock must show a translated success toast");
+if (!src.includes('t("auth.changePassword")') || !src.includes('t("auth.forceUnlock")')) throw new Error("Auth edit actions must use translated labels");
+if (!src.includes('t("auth.passwordMismatch")')) throw new Error("Auth passwords must be checked for a match");
 if (!src.includes('class="admin-upload-picker"')) throw new Error("DocForm is missing the file replacement picker");
 if (!src.includes("aria-label={t('form.removeFile')}")) throw new Error("DocForm is missing the translated remove-file control");
 if (!src.includes('upload?.hideRemoveFile && hasCurrentUpload')) throw new Error("hideRemoveFile must also hide replacement for an existing file");

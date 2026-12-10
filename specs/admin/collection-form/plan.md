@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-19
-- **Estado:** implementado y verificado contra `posts`, `users` y `media` en runtime.
+- **Última actualización:** 2026-12-09
+- **Estado:** completado (formularios estándar y auth; verificado contra posts/users/media).
 
 ## Estado actual (implementado)
 
@@ -18,11 +18,12 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
   - `POST /api/{col}/verify/{token}` → marca `_verified=true`.
 - Field access listo: `resolveAccess` (colección y campo, `src/lib/access`), `filterFieldsByAccess`/`stripFieldAccess`, `buildAccessRequest`.
 - Utilidades existentes: `hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts:230/241`), `getCollection`/`getDb`, envelope `{ errors }` (`src/lib/api/errors.ts`).
+- El formulario de colección agrupa Email y contraseñas al inicio para colecciones auth; edición incluye Change Password/Cancel y Force Unlock (`POST /api/{slug}/unlock`) con toasts i18n.
 - Tipos de campo: `text | textarea | slug | image | boolean | number | datetime | relation` (`src/lib/flexi/types.ts:44-52`); `globals` ya tienen form propio (`GlobalView.svelte`).
 
 ## Estado frente al contrato
 
-Las brechas G1–G6 están resueltas. El flujo create/edit/delete/duplicate, field access, metadata SSR y verificación de auth están implementados y cubiertos por smoke tests.
+Las brechas G1–G6 y el panel de auth F9 están resueltos. Create/edit/delete/duplicate, field access, metadata SSR, confirmación de contraseña y desbloqueo desde el Admin están cubiertos por verificaciones SSR/i18n y pruebas de la API de auth.
 
 ## Implementación realizada
 
@@ -33,6 +34,7 @@ Las brechas G1–G6 están resueltas. El flujo create/edit/delete/duplicate, fie
 - **G4**: `DocForm.svelte` render por tipo de campo (patrón `GlobalView.svelte`), disabled en campos restringidos/writeProtected; submit create→POST, save→PATCH; bots Delete (confirm) y Duplicate navegan; errores con `data.errors?.[0]?.message`.
 - **G6**: `CollectionView.svelte` → eliminar input + handler, botón "Crear" →`/admin/c/{slug}/create`, prop `canCreate` (SSR) para ocultarlo si `access.create !== true`.
 - **F8**: en auth con `verify`, mensaje de éxito "pendiente de verificación"; flujo verificado de extremo a extremo en el smoke test.
+- **F9**: campos de auth arriba del formulario; create y Change Password requieren confirmación; Force Unlock llama al endpoint existente de la colección y notifica el resultado con Sonner.
 
 ## Verificación
 
