@@ -2,7 +2,7 @@
 
 - **Referencia:** autenticación del Admin Panel de Payload CMS (login, logout, forgot/reset password, verify email y protección de `/admin`).
 - **Ámbito:** UI de autenticación del Admin Panel: página de login, logout, forgot-password, reset-password y verify, menú de usuario en el header, y guarda de las rutas `/admin/*`. Incluye la opción de config `admin.user` para designar la colección de autenticación del panel.
-- **Última actualización:** 2026-11-09
+- **Última actualización:** 2026-12-09
 - **Dependencias:** `specs/authentication` (endpoints REST de auth ya implementados y verificados) y `specs/admin/dashboard` (shell del admin: `AdminLayout`, `Sidebar`, `Dashboard`).
 
 ## Contexto
@@ -25,10 +25,11 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 
 - **R2.1** En `src/middleware.ts`, cuando el pathname empieza por `/admin` y existe colección admin (`getAdminUserCollection()`), resolver el usuario con `resolveRequestUser` y rellenar `context.locals.user/strategy/sid`.
 - **R2.2** Si no hay usuario autenticado y la ruta no es pública → `302` a `/admin/login?redirect=<pathname + search>`.
-- **R2.3** Rutas públicas (no requieren sesión): `/admin/login`, `/admin/logout`, `/admin/forgot-password`, `/admin/reset/[token]`, `/admin/verify/[token]`. El resto de `/admin/*` queda protegido.
+- **R2.3** Rutas públicas (no requieren sesión): `/admin/login`, `/admin/logout`, `/admin/forgot-password`, `/admin/reset/[token]`, `/admin/verify/[token]` y `/admin/unauthorized`. El resto de `/admin/*` queda protegido.
 - **R2.4** Si ya hay sesión y se visita `/admin/login` → `302` al `redirect` local o a `/admin`.
 - **R2.5** Si no hay colección admin (ninguna colección con `auth`), la guarda no se aplica: el panel queda accesible (auth es opcional).
 - **R2.6** La rama de `/api/*` del middleware no cambia (resolución, CSRF y CORS intactos).
+- **R2.7** Si hay sesión pero `access.admin` no concede acceso, redirigir a `/admin/unauthorized`; las denegaciones de la API conservan su respuesta JSON 403.
 
 ### R3 — Página de login `/admin/login`
 
@@ -75,6 +76,12 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 - **R9.2** Las páginas de login/forgot/reset/verify usan `AuthLayout`; el resto del admin sigue usando `AdminLayout`.
 - **R9.3** Estados de carga y error visibles; estilos coherentes con las variables `--admin-*` y responsive.
 
+### R10 — Página de acceso denegado `/admin/unauthorized`
+
+- **R10.1** La ruta renderiza una página HTML con estado 403, diseño de pantalla completa y un mensaje explicando que el usuario no tiene acceso al panel.
+- **R10.2** Incluye un botón traducido que cierra la sesión mediante `/admin/logout`.
+- **R10.3** Título de página, descripción, botón y meta title están traducidos para `en`, `es`, `ca` y `fr`, y respetan el idioma Admin activo.
+
 ## Criterios de aceptación (Definition of Done)
 
 - [x] R1: `admin.user` tipado, helper y validación; fallback a la primera colección con `auth`.
@@ -86,12 +93,13 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 - [x] R7: verify muestra éxito o error (página servida; API 404 si `verify` no está habilitado).
 - [x] R8: el header muestra el usuario y el footer del sidebar permite cerrar sesión; el idioma se configura en `/admin/account` (contrato en `specs/admin/account/`).
 - [x] R9: layout de auth centrado y coherente; `pnpm astro build` y `pnpm exec tsc --noEmit` limpios.
+- [x] R10: `/admin/unauthorized` muestra el rechazo de acceso en HTML, ofrece logout y localiza todos sus textos para los cuatro idiomas integrados.
 
 ## Fuera de alcance
 
 - Access control del CRUD REST: la guarda protege la UI, no la API (brecha aparte).
 - Endurecer `/api/admin/preferences` con sesión.
-- i18n, transporte SMTP real y 2FA/TOTP.
+- i18n general del Admin, transporte SMTP real y 2FA/TOTP.
 - Login con `username` (la config `loginWithUsername` existe, pero el formulario de esta spec es email/password).
 
 ## Desviaciones del contrato

@@ -2,16 +2,16 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-11-09
-- **Estado:** completado (verificación de los 6 gaps en `tasks.md`, Fase 6).
+- **Última actualización:** 2026-12-09
+- **Estado:** completado (Fases 1–7).
 
 ## Estado actual (implementado)
 
 - Endpoints de auth completos y verificados en `src/lib/auth/operations.ts`: `login` (200 con cookie `flexicms-token`; 401 `Invalid Credentials`, 403 `Email not verified.`, 423 `Account locked…`), `logout` (200 + limpia cookie), `forgot-password` (siempre `{ message: 'Success' }`), `reset-password` (auto-loguea y setea cookie; 400 si token inválido), `verify/[token]` (200/400) y `me`.
-- `src/middleware.ts` resuelve `locals.user/strategy/sid` solo en `/api/*`; las rutas `/admin/*` no pasan por resolución ni guarda.
+- `src/middleware.ts` resuelve `locals.user/strategy/sid` en `/admin/*`; las rutas protegidas redirigen a login si falta sesión y a `/admin/unauthorized` si `access.admin` no concede acceso. La rama `/api/*` conserva resolución/CSRF/CORS.
 - Shell del admin: `AdminLayout.astro` (header con marca + usuario, sidebar, slot), `Sidebar.svelte` (logout en el footer; el selector de idioma se trasladó a `/admin/account`, ver `specs/admin/account/`), `Dashboard.svelte`, `CollectionView.svelte`, `GlobalView.svelte`; páginas `src/pages/admin/{index,c/[collection],c/[collection]/[id],g/[global]}.astro`.
-- `FlexiCmsConfig` (`src/lib/flexi/types.ts`) no tiene clave `admin`; `validateConfig` (`config-helpers.ts`) no valida usuario admin.
-- `getCollection(slug)` (`src/lib/collections.ts`) resuelve los campos de auth (email/username/password, etc.); `getDb()` devuelve el adaptador.
+- `FlexiCmsConfig` (`src/lib/flexi/types.ts`) incluye `admin.user`; `validateConfig` valida que apunte a una colección con auth.
+- `getAdminUserCollection()` resuelve la colección que protege el Admin; `getCollection(slug)` resuelve sus campos de auth y `getDb()` devuelve el adaptador.
 - Emails por defecto enlazan a `${serverURL}/admin/verify/${token}` y `${serverURL}/admin/reset/${token}` (`src/lib/auth/email.ts`).
 - Estilos: `src/styles/admin.css` define variables `--admin-*`; los componentes usan estilos scoped.
 
@@ -29,9 +29,10 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 ## Enfoque de implementación
 
 - **G1**: `src/lib/flexi/types.ts` → `FlexiCmsConfig.admin?: { user?: string }`. En `src/lib/collections.ts`, `getAdminUserCollection()`: usa `getCollection(config.admin?.user)` si está definido; si no, `config.collections.find(c => c.auth)`; devuelve `undefined` si no hay auth. En `config-helpers.ts`, dentro de `validateConfig`, validar `admin.user` (existe + `auth`).
-- **G2**: en `src/middleware.ts`, antes del retorno temprano por `/api`, añadir rama `/admin`:
-  - `PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/logout', '/admin/forgot-password']` + prefijos `/admin/reset/`, `/admin/verify/`.
+- **G2**: en `src/middleware.ts`, antes del retorno temprano por `/api`, resolver la sesión y proteger las páginas `/admin`:
+  - `PUBLIC_ADMIN_PATHS` incluye las rutas públicas de auth y `/admin/unauthorized`; prefijos públicos `/admin/reset/`, `/admin/verify/`.
   - Si `adminCol` existe y el path no es público: `resolveRequestUser(request, adminCol, flexicmsConfig, getDb())`; si `resolution.user` → asignar `locals` y `next()`; si no → `Response.redirect(new URL('/admin/login?redirect=' + encodeURIComponent(path+search), url), 302)`.
+  - Si el usuario está autenticado y `access.admin` no es `true`, redirigir a `/admin/unauthorized`.
   - Si el path es público, `next()` (y en `/admin/login` con usuario → redirect a destino seguro o `/admin`).
   - Mantener la rama `/api` intacta.
 - **G3/G5**: nuevas páginas Astro con `AuthLayout`:
@@ -42,6 +43,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - **G4/G6**: `AdminLayout.astro` pasa el estado autenticado al sidebar; `LogoutButton.svelte` enlaza con `/admin/logout`, que invoca la operación de logout y redirige a login.
 - **UI**: componentes Svelte 5 con estados `loading`/`error`/`success`; el logout del Admin se realiza en servidor mediante navegación a `/admin/logout`.
 - **AuthLayout**: `src/layouts/AuthLayout.astro` centra una tarjeta con la marca; importa `admin.css`.
+- **R10**: ruta pública `src/pages/admin/unauthorized.astro`, registrada en el injector; renderiza mensaje y logout con catálogo i18n completo para los idiomas integrados.
 
 ## Orden sugerido
 
@@ -57,6 +59,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 
 - **Open redirect** en `redirect=`: sanear en la página y en el middleware; solo rutas que empiecen por `/` y no por `//` ni `/\`.
 - **Bucles de redirección**: excluir explícitamente las rutas públicas del guard y cubrir `/admin/login` ya autenticado.
+- **Acceso denegado**: `/admin/unauthorized` debe ser pública para que el redirect de `access.admin` no vuelva a entrar en la guarda.
 - **`resolveRequestUser` con Origin**: en navegación GET no hay `Origin`, así que el CSRF de cookie no bloquea; verificar que una navegación con Origin mismo-origen tampoco se bloquee.
 - **`admin.user` inválido**: validar en `validateConfig` (que ya corre en `ensureSchema`).
 - **Regresión en `/api/*`**: la guarda es una rama nueva; no tocar la lógica existente de resolución/CSRF/CORS.

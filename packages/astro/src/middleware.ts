@@ -68,7 +68,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		// `/admin/create-first-user` es público mientras la colección de auth del
 		// Admin está vacía (first-user-setup R2.2); la propia página cierra el
 		// bootstrap cuando ya existe un usuario.
-		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout', '/admin/forgot-password', '/admin/create-first-user']);
+		const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout', '/admin/forgot-password', '/admin/create-first-user', '/admin/unauthorized']);
 		const PUBLIC_ADMIN_PREFIXES = ['/admin/reset/', '/admin/verify/'];
 		const isPublic = PUBLIC_ADMIN_PATHS.has(pathname) || PUBLIC_ADMIN_PREFIXES.some((p) => pathname.startsWith(p));
 
@@ -97,7 +97,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 		const accessReq = buildAccessRequest(adminCol, context.locals.user, config, createHookContext());
 		const adminResolution = await resolveAccess({ owner: adminCol, operation: 'admin', req: accessReq });
-		if (adminResolution !== true) return jsonError('Forbidden', 403);
+		if (adminResolution !== true) return context.redirect('/admin/unauthorized', 302);
 
 		return next();
 	}

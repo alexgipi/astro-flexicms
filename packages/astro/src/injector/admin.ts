@@ -10,6 +10,7 @@ export function injectAdminRoutes(injectRoute: InjectRoute) {
 
   r('/admin', '../pages/admin/index.astro');
   r('/admin/account', '../pages/admin/account.astro');
+  r('/admin/unauthorized', '../pages/admin/unauthorized.astro');
   r('/admin/logout', '../pages/admin/logout.ts');
   r('/admin/login', '../pages/admin/login.astro');
   r('/admin/create-first-user', '../pages/admin/create-first-user.astro');

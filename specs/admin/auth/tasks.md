@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-09
-- **Estado:** completado.
+- **Última actualización:** 2026-12-09
+- **Estado:** completado (Fases 1–7).
 
 ## Fase 0 — Docs de la spec ✅
 
@@ -71,3 +71,10 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - **`{#if}` NO funciona** en plantillas `.astro` de este proyecto: `{#if x}` (incluso con un solo identificador, en una línea, sin `{:else}`, dentro o fuera de componentes) lanza `[CompilerError] Expected \`in\` but found \`Identifier\``. Verificado con páginas de prueba aisladas.
 - Mitigación usada: **forma expresión** `{cond ? (…) : (…)}` / `{cond && (…)}`, que es la que ya usa el resto del repo (`src/pages/admin/c/[collection].astro`). Para ramas con varios hermanos, `<Fragment>` funciona sin import.
 - Considerar una spec/issue aparte para investigar (posible bug del compiler-rs o configuración de frontmatter); mientras tanto, evitar `{#if}` en `.astro` nuevo.
+
+## Fase 7 — Acceso denegado e i18n ✅
+
+- [x] `/admin/unauthorized` inyectada como ruta pública; el middleware redirige allí cuando un usuario autenticado no tiene acceso `admin`.
+- [x] Página HTML 403 con título, descripción y acción de logout hacia `/admin/logout`.
+- [x] Claves de la página traducidas en `en`, `es`, `ca` y `fr`.
+- [x] Tests SSR de ruta/guarda y catálogo de traducciones; typecheck de `@flexicms/astro` y tests de `@flexicms/translations`.
