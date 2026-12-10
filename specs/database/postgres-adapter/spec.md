@@ -2,7 +2,7 @@
 
 - **Referencia:** Payload `docs/database/postgres.mdx` (parámetros del adapter `db-postgres`)
 - **Ámbito:** Opciones del adaptador Postgres (`postgresAdapter`) frente al contrato de Payload, y sistemas derivados (push / migraciones).
-- **Última actualización:** 2026-10-14
+- **Última actualización:** 2026-12-10
 
 ## Requisitos
 
@@ -10,7 +10,7 @@
 
 - **R1** `pool` — configuración del pool (`PoolConfig`). Requerido en Payload; implementado en FlexiCMS.
 - **R2** `push` — auto-sync en dev: crear tablas + columnas + índices y dropear columnas obsoletas (`ensureSchema`). Implementado.
-- **R3** `migrationDir` — directorio de migraciones. **Parcial:** existe en `MigrationOptions` (`packages/db/src/migrate.ts`) pero no está cableado en `PostgresAdapterOptions`.
+- **R3** `migrationDir` — directorio de migraciones. Implementado: cableado en `PostgresAdapterOptions` (`packages/db/src/postgres.ts`) como atributo del contrato `DatabaseAdapter.migrationDir` (patrón R1.3 de `../migrations/`), con fallback a ubicaciones comunes (`src/migrations`, `migrations`, `dist/migrations`).
 - **R4** `idType` — `'serial' | 'uuid'` (default `uuid`). Implementado.
 - **R5** `transactionOptions` — `transaction()` en el adapter con `isolationLevel`; `false` lo deshabilita. Implementado.
 
@@ -21,12 +21,12 @@
 - **R8** `afterSchemaInit` — hooks después de inicializar el schema (columnas extra, índices compuestos). No implementado.
 - **R9** `generateSchemaOutputFile` — generación de schema a fichero. No implementado.
 - **R10** `allowIDOnCreate` — permitir especificar el ID en create. No implementado.
-- **R11** `localesSuffix` — suffixes de i18n. No implementado (sin i18n).
+- **R11** `localesSuffix` — tablas `_locales` dedicadas. **Deferida por decisión de diseño:** la localización de contenido está implementada (`configuration/localization/` F1–F2) persistiendo campos `localized` como objeto JSONB inline (`packages/db/src/postgres.ts`), compatible con el modelo documental de MongoDB y con los snapshots de versions. Solo se reconsidera con indexado por locale a escala, reporting SQL cross-locale o escritura concurrente por locale no resuelta con merge por locale (`jsonb_set`).
 - **R12** `relationshipsSuffix` — tablas dedicadas de relaciones. No implementado (campos directos: `hasMany` con arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y relación polimórfica con `JSONB`).
 - **R13** `versionsSuffix` — sufijo configurable para las tablas de versiones, requerido por `../versions/spec.md` V2.1. Implementado en `PostgresAdapterOptions` (default `_versions`) y en `getVersionsTableName`.
 - **R14** `readReplicas` — réplicas de lectura. No implementado.
 - **R15** `readReplicasAfterWriteInterval` — depende de R14. No implementado.
-- **R16** `blocksAsJSON` — blocks como JSON. No implementado (sin sistema de blocks).
+- **R16** `blocksAsJSON` — blocks como JSON. **Moot:** el sistema de blocks existe (`fields/blocks/`) y persiste por defecto como array JSONB — exactamente lo que esta opción pretende; no existe la variante relacional que la haría configurable.
 
 ### Arquitectura
 
@@ -35,9 +35,11 @@
 ## Criterios de aceptación (Definition of Done)
 
 - [x] R1, R2, R4, R5 — `pool`, `push`, `idType`, `transactionOptions` funcionando (config real en `flexicms.config.ts`).
-- [~] R3 — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations`; pendiente cablear `migrationDir` en `PostgresAdapterOptions`.
-- [ ] R6–R16 — opciones de media/alta pendientes (ver `tasks.md` por prioridad).
+- [x] R3 — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations` y `migrationDir` cableado en `PostgresAdapterOptions` (`packages/db/tests/migrations.test.ts`, migrations F1).
+- [ ] R6–R10, R12, R14–R15 — opciones de media/baja pendientes o deferidas (ver `tasks.md` por prioridad); R7/R8 (`beforeSchemaInit`/`afterSchemaInit`) y R10 (`allowIDOnCreate`) son las brechas reales de prioridad media.
+- [x] R11 — decidido: localización inline como JSONB (`configuration/localization/`); `_locales` deferida con triggers de revisión documentados.
 - [x] R13 — `versionsSuffix` configura el nombre de los stores de versiones.
+- [x] R16 — decidido: blocks ya persisten como JSONB (`fields/blocks/`); la opción es moot.
 - [x] R17 — decisión arquitectónica: interface genérica + opciones específicas en `postgresAdapter()`.
 
 ## Fuera de alcance (deferidas — no implementar)
@@ -45,7 +47,7 @@
 - R6 `schemaName` (experimental en Payload; multi-tenant niche).
 - R9 `generateSchemaOutputFile` (nice-to-have documental).
 - R14/R15 `readReplicas` / `readReplicasAfterWriteInterval` (scaling vertical primero).
-- R16 `blocksAsJSON` (no hay sistema de blocks).
+- R16 `blocksAsJSON` (moot: blocks ya persisten como JSONB por defecto, `fields/blocks/`).
 
 ## Desviaciones del contrato
 

@@ -30,7 +30,7 @@ La paridad plena con Payload pende de dos frentes: **brechas transversales sin s
 ## 4. Pendientes menores (no bloquean el orden anterior)
 
 - `permissions` en auth — shape sin fijar (`specs/local-api/plan.md` G8).
-- Postgres adapter: 6/17 opciones; `migrationDir` parcial.
+- Postgres adapter: 7/17 opciones; brechas reales: `relationshipsSuffix`, `allowIDOnCreate`, `beforeSchemaInit`/`afterSchemaInit` (`localesSuffix` deferida por diseño JSONB inline; `blocksAsJSON` moot).
 - rich-text: validación/`required`, MongoDB, `editor.features`, render fuera del Admin, integración con `blocks`.
 - Mongo live conformance en versions/orderable/geo-nested/sort.
 - HTTP E2E específico de Versions (REST).

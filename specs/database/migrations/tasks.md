@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-27
-- **Estado:** ⚠️ Fases 1–3 completadas (formato `up`/`down` + `MigrateUpArgs`, CLI `flexicms` con los 7 comandos y tracking por batch; **warning de data-loss** con diff clasificado, re-verificación al aplicar y push confirmado, ahora con detección/conversión confirmada de cambios de tipo al guardar en dev — parity `pushDevSchema` — y script `flexicms` expuesto); F4 (flujo/prod) y F5 (cierre) pendientes.
+- **Última actualización:** 2026-12-10
+- **Estado:** ✅ Fases 1–5 completadas: formato `up`/`down` + `MigrateUpArgs` (F1), CLI `flexicms` con los 7 comandos y batches (F2), warning de data-loss con re-verificación declarativa y push confirmado (F3); F4 cierra el flujo — `migrate:create` con diff config ↔ DB (snapshot de campos efectivos, DDL vía adapter en Postgres, plantilla de transformación sin introspección), transacción por migración con aviso de modo degradado (R3), warning anti-mix push/migraciones con marker en `_flexicms_meta` (R5.2), `prodMigrations` en ambos adapters ejecutando solo en producción al inicializar (R5.4) y workflows por entorno documentados (R6, `workflows.md`); F5 de verificación y cierre en verde.
 
 ## Fase 1 — Formato y tracking (R1)
 
@@ -33,14 +33,14 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 4 — Flujo push vs migraciones y prod (R3, R5)
 
-- [ ] Una transacción por migración con rollback al fallo; aviso en modo degradado (transacciones off / Mongo sin replica set).
-- [ ] `migrate:create` generando DDL (Postgres) y plantilla de transformación (Mongo).
-- [ ] Warning anti-mix push/migraciones sobre la misma DB.
-- [ ] `prodMigrations` en ambos adapters, solo producción, durante la inicialización.
-- [ ] Documentar workflow CI (`flexicms migrate && build`) y gotchas por entorno (R6).
+- [x] Una transacción por migración con rollback al fallo; aviso en modo degradado (transacciones off / Mongo sin replica set) — rollback físico verificado contra PostgreSQL live (fallo a mitad → ni tabla ni tracking persisten); aviso de R3.1 emitido por el runner antes de cada pasada (`warnRunMode`, `options.log` inyectable, enrutado al `io` del CLI): `packages/db/src/migrate.ts`, `packages/db/tests/migrations.test.ts` (degradado con/sin transacciones, revert también avisa), `test/migrations/migrate-cli.int.spec.ts` (rollback real + `transactionOptions: false`).
+- [x] `migrate:create` generando DDL (Postgres) y plantilla de transformación (Mongo) — diff config ↔ DB por perfil de capacidades: `listColumns` + `columnTypeOf` (Postgres) → snapshot completa con `createTable`/`ensureIndexes`/`ensureColumns`/`dropColumn` + declaración `destructive` rellenada desde el diff (re-verificada al aplicar, F3); sin introspección (Mongo) → solo entidades nuevas + plantilla de transformación de documentos. Campos efectivos desde la fuente única del core (`collectionSchemaFields`/`globalSchemaFields`, mismo pipeline que `ensureSchema`). `--skip-empty`/prompt en blanco operativos. Generador: `packages/cli/src/generate.ts` (tests en `packages/cli/tests/cli.test.ts`, colección nueva, destructive drops/typeChanges con warning al generar, global con doc singleton, `--skip-empty`, plantilla Mongo); live: `test/migrations/migrate-cli.int.spec.ts` (archivo generado aplica de verdad contra Postgres y `--skip-empty` tras aplicar).
+- [x] Warning anti-mix push/migraciones sobre la misma DB — marker en `_flexicms_meta` (`recordSchemaPushMarker`/`readSchemaPushMarker`/`migrationsApplied`, `packages/db/src/schema-diff.ts`): `ensureSchema` lo escribe solo en dev y solo cuando el push cambió algo estructural (creaciones, drops confirmados, conversiones, columnas nuevas con introspección real) y avisa si hay migraciones aplicadas; `runMigrations`/`revertMigrations` avisan al operar sobre una DB con push previo. Tests: `packages/db/tests/migrations.test.ts` (marker upsert, avisos), `test/core/unit/schema-push-warning.unit.spec.ts` (marker solo dev, aviso una vez, sin cambios no re-escribe, prod sin marker), live anti-mix en `test/migrations/migrate-cli.int.spec.ts`.
+- [x] `prodMigrations` en ambos adapters, solo producción, durante la inicialización — opción `prodMigrations` en `PostgresAdapterOptions`/`MongoAdapterOptions` → atributo del contrato `DatabaseAdapter.prodMigrations` (patrón R1.3); la inicialización de la Local API (`createFlexicms.ensure`) lo consulta tras `ensureSchema` con import perezoso de `@flexicms/db/migrate` (fuera del grafo SSR) y `FLEXICMS_ACCEPT_DATA_LOSS` como única aceptación no interactiva de destructivos (sin él, el arranque falla alto). Verificado live: `test/migrations/migrate-cli.int.spec.ts` (aplica al primer `find`, memoizado en la segunda operación).
+- [x] Documentar workflow CI (`flexicms migrate && build`) y gotchas por entorno (R6) — `specs/database/migrations/workflows.md` (push vs migraciones, anti-mix, transacciones/degradado, CI, `prodMigrations` + cold starts serverless, configs divergentes, gotchas del diff).
 
 ## Fase 5 — Verificación y cierre
 
-- [ ] Suites específicas en verde; `pnpm typecheck` de `@flexicms/db` y dependientes.
-- [ ] Referencias cruzadas actualizadas: `postgres-adapter` R3, `mongodb-adapter`, `configuration/localization` R5.5.
-- [ ] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.
+- [x] Suites específicas en verde; `pnpm typecheck` de `@flexicms/db` y dependientes — `pnpm test:adapter-interface` (82), `pnpm test:cli` (26), `pnpm test:migrations` (live PostgreSQL verde + Mongo condicional), `test/core/unit/schema-push-warning.unit.spec.ts` (13), typecheck de `@flexicms/db`/`@flexicms/core`/`@flexicms/cli`/`@flexicms/astro` en verde.
+- [x] Referencias cruzadas actualizadas: `postgres-adapter` R3, `mongodb-adapter`, `configuration/localization` R5.5 — la reconciliación de `postgres-adapter/plan.md` registra `prodMigrations`; `configuration/localization` R5.5 (protección de `localized` ↔ simple vía la capa de migraciones) queda ahora literalmente cierta con el diff de `migrate:create`.
+- [x] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.

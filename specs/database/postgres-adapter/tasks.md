@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-14
-- **Estado:** 6/17 opciones implementadas; `migrationDir` parcial y opciones restantes de media/baja pendientes o deferidas.
+- **Última actualización:** 2026-12-10
+- **Estado:** 7/17 opciones implementadas; pendientes: `relationshipsSuffix`, `allowIDOnCreate`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
 
 ## Fase 1 — Prioridad Alta (R1–R5)
 
@@ -12,7 +12,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `transactionOptions` — `transaction()` en el adapter con `isolationLevel`; `false` deshabilita (`postgresAdapter`)
 - [x] `push` — auto-sync en dev: `ensureSchema()` crea tablas + columnas + índices, dropea columnas obsoletas (`src/lib/collections.ts` + `listColumns`/`dropColumn`)
 - [x] Sistema de migraciones — `runMigrations()`/`listApplied()` con tracking en `_flexicms_migrations` (`packages/db/src/migrate.ts`)
-- [ ] **G1** Cablear `migrationDir: string` en `PostgresAdapterOptions` y pasarlo a `runMigrations` (hoy solo en `MigrationOptions`)
+- [x] **G1** Cablear `migrationDir: string` en `PostgresAdapterOptions` y pasarlo a `runMigrations` — `packages/db/src/postgres.ts:21,574` (atributo `DatabaseAdapter.migrationDir`, contrato R1.3 de `../migrations/`); `runMigrations` lee `adapter.migrationDir` como fallback y resuelve ubicaciones comunes (`packages/db/src/migrate.ts:250`). Tests: `packages/db/tests/migrations.test.ts` (migrations F1, ambos adapters).
 
 ### Archivos implicados
 
@@ -23,7 +23,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 2 — Prioridad Media (futuro) (R6–R13 / prioridad media)
 
-- [ ] `localesSuffix` — con la implementación de i18n
+- [ ] `localesSuffix` — **deferida por decisión de diseño**: la localización de contenido ya está implementada (`configuration/localization/` F1–F2) persistiendo campos `localized` como objeto JSONB inline (`packages/db/src/postgres.ts:33-35`), compatible con el modelo documental de MongoDB y con los snapshots de versions. Solo se reconsidera la tabla `_locales` dedicada si aparece indexado por locale a escala, reporting SQL cross-locale o escritura concurrente por locale que no se resuelva con merge por locale (`jsonb_set`).
 - [ ] `relationshipsSuffix` — tablas dedicadas de relaciones (hoy campos directos: `hasMany` como arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y polimórfica como `JSONB`)
 - [x] `versionsSuffix` — sufijo de tablas de versiones requerido por `../versions/spec.md` V2.1 (`pnpm test:versions:adapter`).
 - [ ] `allowIDOnCreate` — permitir IDs controlados por el cliente
@@ -35,7 +35,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [ ] `schemaName` — experimental en Payload; multi-tenant niche
 - [ ] `disableCreateDatabase` — conveniencia menor
 - [ ] `readReplicas` / `readReplicasAfterWriteInterval` — scaling vertical primero
-- [ ] `blocksAsJSON` — no hay sistema de blocks
+- [ ] `blocksAsJSON` — **moot**: el sistema de blocks ya existe (`fields/blocks/`) y persiste por defecto como array JSONB, que es exactamente lo que esta opción pretende; no existe la variante relacional que la haría configurable
 - [ ] `generateSchemaOutputFile` — nice-to-have documental
 
 ## Fase 4 — Arquitectura (R17)
