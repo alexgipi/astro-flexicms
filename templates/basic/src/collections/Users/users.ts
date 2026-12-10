@@ -73,6 +73,9 @@ const isAdminUser = (user: Record<string, unknown> | null | undefined): boolean 
 const users: Collection = {
   slug: "users",
   labels: { singular: "User", plural: "Users" },
+  versions: {
+    maxPerDoc: 50
+  },
   hooks: usersHooks,
   access: {
     create: () => true,
