@@ -1397,10 +1397,10 @@
                 <div class="doc-tabs">
                     <div class="doc-tabs__tabs-container">
                         <ul class="doc-tabs__tabs">
-                            <div aria-disabled="true" aria-label="Edit" class="btn doc-tab doc-tab--active btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--disabled btn--withoutPopup" title="Edit">
+                            <div aria-disabled="true" aria-label={t('version.edit')} class="btn doc-tab doc-tab--active btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--disabled btn--withoutPopup" title={t('version.edit')}>
                                 <span class="btn__content">
                                     <span class="btn__label">
-                                        <span class="doc-tab__label">Edit</span>
+                                        <span class="doc-tab__label">{t('version.edit')}</span>
                                     </span>
                                 </span>
                             </div>
@@ -1409,9 +1409,9 @@
                                 <a
                                 type="button"
                                 aria-disabled="false"
-                                aria-label="Versions"
+                                aria-label={t('version.versions')}
                                 class="btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup"
-                                title="Versions"
+                                title={t('version.versions')}
                                 href={versionsHref}
                                 target={embedded ? "_blank" : undefined}
                                 rel={embedded ? "noopener noreferrer" : undefined}
