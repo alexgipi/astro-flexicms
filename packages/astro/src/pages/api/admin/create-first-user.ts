@@ -2,6 +2,8 @@ import type { APIRoute } from 'astro';
 import flexicmsConfig from '@flexicms/config';
 import { getAdminUserCollection } from '@flexicms/core/collections';
 import { createFirstUser } from '@flexicms/core/auth/first-user';
+import { normalizeAuth } from '@flexicms/core/auth/fields';
+import { setTokenCookie } from '@flexicms/core/auth/cookies';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
@@ -37,6 +39,30 @@ export const POST: APIRoute = async (context) => {
 			req: context.request,
 			context: createHookContext(),
 		});
+
+		// Ajuste post-implementación (R3.5): sin `auth.verify`, el alta termina
+		// con sesión iniciada. Se loguea server-side con el pipeline de login
+		// (`flexicms.login`) y se fija la misma cookie que `loginOperation`,
+		// evitando un paso extra por el formulario de login. Con verificación
+		// pendiente no se inicia sesión (R3.5 original).
+		if (!verifyRequired) {
+			const auth = normalizeAuth(adminCol.auth!);
+			const result = await getFlexicms().login({
+				collection: adminCol.slug,
+				email: typeof data.email === 'string' ? data.email : undefined,
+				username: typeof data.username === 'string' ? data.username : undefined,
+				password: typeof data.password === 'string' ? data.password : '',
+				req: context.request,
+				context: createHookContext(),
+			});
+			const res = new Response(JSON.stringify({ message: 'ok', verifyRequired: false }), {
+				status: 201,
+				headers: { 'Content-Type': 'application/json' },
+			});
+			setTokenCookie(res.headers, result.token, { maxAge: auth.tokenExpiration, ...auth.cookies });
+			return res;
+		}
+
 		return new Response(JSON.stringify({ message: 'ok', verifyRequired }), {
 			status: 201,
 			headers: { 'Content-Type': 'application/json' },

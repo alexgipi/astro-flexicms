@@ -2,8 +2,8 @@
 
 - **Referencia:** `../auth/` (autenticación y guarda del Admin) y `../../authentication/` (auth de colecciones).
 - **Ámbito:** bootstrap del usuario de la colección de autenticación que protege el Admin cuando aún no contiene documentos: ruta `/admin/create-first-user`, formulario y creación segura del primer usuario.
-- **Última actualización:** 2026-12-02
-- **Estado:** implementado (fases 1–4 completadas).
+- **Última actualización:** 2026-12-09 (ajuste R3.5: sesión iniciada directamente tras el alta sin verificación).
+- **Estado:** implementado (fases 1–4 + ajuste R3.5 completadas).
 - **Depende de:** `../auth/`, `../../authentication/` y `../../local-api/`.
 
 ## Contexto
@@ -36,7 +36,7 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
   - **Email, Password y Confirm Password se incluyen siempre y son requeridos por defecto** (Confirm Password es un campo solo-form con validación de coincidencia, error `auth.passwordMismatch` existente). El resto de campos es requerido solo si declara `required: true`.
 - **R3.3** La creación se realiza en servidor mediante el pipeline de FlexiCMS para usuarios con auth. Debe ejecutar validación y hooks, derivar los campos de auth gestionados y hashear la contraseña; no se permite persistir directamente en el adapter.
 - **R3.4** Los errores de validación se muestran junto al formulario sin revelar secretos ni detalles internos de la base de datos.
-- **R3.5** Con `auth.verify` activo, el resultado informa que debe completarse la verificación y no inicia una sesión antes de verificar la cuenta. Sin verificación, al completar la creación se dirige al login normal.
+- **R3.5** Con `auth.verify` activo, el resultado informa que debe completarse la verificación y no inicia una sesión antes de verificar la cuenta. Sin verificación, al completar la creación el propio endpoint del bootstrap inicia sesión con el pipeline de login (`flexicms.login` + cookie `flexicms-token`, igual que `loginOperation`) y el cliente se dirige directamente al destino (`redirect` o `/admin`), sin pasar por `/admin/login`.
 - **R3.6** Crear el primer documento no concede permisos que la configuración de Access Control deniegue; la autorización posterior al Admin continúa pasando por `operation: 'admin'`.
 
 ### R4 — Límite de seguridad del bootstrap
@@ -59,11 +59,11 @@ La comprobación debe referirse a esa colección de autenticación, no a si la b
 
 - [x] R1: el estado vacío se consulta en la colección de auth del Admin y no se filtra información de usuarios.
 - [x] R2: `/admin/login` redirige al alta solo durante el estado vacío; `/admin/create-first-user` se cierra tras el bootstrap; con usuarios se mantiene la autenticación normal.
-- [x] R3: el formulario dinámico (aspecto forgot-password, sin logo, campos de la colección sin `join` ni internos, i18n `Welcome`/`To begin, create your first user.`) crea el usuario inicial a través del pipeline de auth y respeta verificación y Access Control.
+- [x] R3: el formulario dinámico (aspecto forgot-password, sin logo, campos de la colección sin `join` ni internos, i18n `Welcome`/`To begin, create your first user.`) crea el usuario inicial a través del pipeline de auth y respeta verificación y Access Control; sin `auth.verify`, el alta termina con sesión iniciada (cookie del endpoint) y el cliente va directo al destino.
 - [x] R4: el alta no queda abierta después del bootstrap y resiste intentos concurrentes.
 - [x] R5: pruebas de integración, typecheck y build cubren los flujos y regresiones descritos.
 
-Evidencia: `test/astro/integration/first-user.int.spec.ts` (estado inicial, creación, hooks/hash, validación, `auth.verify`, Access Control, filtrado de campos y concurrencia), `test/astro/ssr/first-user-setup.spec.ts` (rutas, form, i18n 4 idiomas y HTTP live condicional), `pnpm test:first-user`, `pnpm exec tsc --noEmit` (sin errores nuevos) y `pnpm --dir templates/basic build`.
+Evidencia: `test/astro/integration/first-user.int.spec.ts` (estado inicial, creación, hooks/hash, validación, `auth.verify`, Access Control, filtrado de campos, concurrencia y login directo sin verificación), `test/astro/ssr/first-user-setup.spec.ts` (rutas, form, i18n 4 idiomas, cookie del alta y HTTP live condicional), `pnpm test:first-user`, `pnpm exec tsc --noEmit` (sin errores nuevos) y `pnpm --dir templates/basic build`.
 
 ## Fuera de alcance
 

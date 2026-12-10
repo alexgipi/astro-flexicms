@@ -183,6 +183,21 @@ describe('first-user-setup: creación del primer usuario (R3)', () => {
 		).rejects.toMatchObject({ status: 403 });
 	});
 
+	it('sin verificación, las credenciales del alta sirven para el login directo (ajuste R3.5)', async () => {
+		const { config } = makeConfig({ adminUser: 'users' });
+		const { verifyRequired } = await createFirstUser({ config, data: validData });
+		expect(verifyRequired).toBe(false);
+
+		const flexicms = createFlexicms(config);
+		const result = await flexicms.login({
+			collection: 'users',
+			email: validData.email.toLowerCase(),
+			password: validData.password,
+		});
+		expect(typeof result.token).toBe('string');
+		expect(String(result.user.id)).toBe(String((await config.db.list('users', { limit: 1 }))[0].id));
+	});
+
 	it('crear el usuario no concede permisos que access.admin deniega (R3.6)', async () => {
 		const { config } = makeConfig({ adminUser: 'users', accessAdmin: () => false });
 		const { user } = await createFirstUser({ config, data: validData });

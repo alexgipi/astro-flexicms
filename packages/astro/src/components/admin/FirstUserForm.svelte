@@ -128,13 +128,6 @@
         return null;
     }
 
-    const loginHref = $derived.by(() => {
-        if (!redirect || !redirect.startsWith("/") || redirect.startsWith("//") || redirect === "/admin") {
-            return "/admin/login";
-        }
-        return `/admin/login?redirect=${encodeURIComponent(redirect)}`;
-    });
-
     async function onSubmit(event: SubmitEvent) {
         event.preventDefault();
         if (busy) return;
@@ -161,11 +154,13 @@
             if (res.ok) {
                 const data = (await res.json().catch(() => ({}))) as { verifyRequired?: boolean };
                 // R3.5: con `auth.verify` no se inicia sesión; se informa de la
-                // verificación pendiente. Sin verificación, se va al login normal.
+                // verificación pendiente. Sin verificación, el endpoint ya ha
+                // iniciado la sesión (cookie `flexicms-token`), así que se va
+                // directamente al destino en lugar de pasar por el login.
                 if (verifyEnabled || data.verifyRequired === true) {
                     verifyPending = true;
                 } else {
-                    window.location.assign(loginHref);
+                    window.location.assign(redirect);
                 }
                 return;
             }

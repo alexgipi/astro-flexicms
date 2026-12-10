@@ -92,6 +92,16 @@ describe('first-user-setup: formulario dinámico (R3)', () => {
 		assert.ok(endpoint.includes('createFirstUser'), 'El endpoint usa la operación de bootstrap');
 		assert.ok(endpoint.includes('handleLocalError'), 'Los errores se formatean como el REST (R3.4)');
 	});
+
+	it('sin verificación, el alta inicia sesión directamente: cookie en el endpoint y redirect al destino (ajuste R3.5)', () => {
+		const endpoint = read('pages/api/admin/create-first-user.ts');
+		assert.ok(endpoint.includes('if (!verifyRequired)'), 'El login solo ocurre sin auth.verify');
+		assert.ok(endpoint.includes('getFlexicms().login'), 'Se loguea con el pipeline de login de FlexiCMS');
+		assert.ok(endpoint.includes('setTokenCookie'), 'La respuesta fija la cookie flexicms-token');
+		const form = read('components/admin/FirstUserForm.svelte');
+		assert.ok(form.includes('window.location.assign(redirect)'), 'El form va directo al redirect, no al login');
+		assert.ok(!form.includes('loginHref'), 'Ya no existe el paso intermedio por /admin/login');
+	});
 });
 
 describe('first-user-setup: i18n (R5.6)', () => {

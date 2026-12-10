@@ -1,7 +1,7 @@
 # Plan Alta inicial del usuario Admin — FlexiCMS
 
-- **Última actualización:** 2026-12-02
-- **Estado:** implementado (fases 1–4 completadas).
+- **Última actualización:** 2026-12-09 (ajuste R3.5: login directo tras el alta sin verificación)
+- **Estado:** implementado (fases 1–4 + ajuste R3.5 completadas).
 - **Referencia:** `spec.md`.
 - **Depende de:** `../auth/`, `../../authentication/` y `../../local-api/`.
 
@@ -9,7 +9,7 @@
 
 - **R1:** `getFirstUserState()` en `packages/core/src/auth/first-user.ts` (export `@flexicms/core/auth/first-user`): resuelve la colección con `getAdminUserCollection()` y cuenta vía Local API con `overrideAccess` (default), sin depender del `read` público.
 - **R2:** `packages/astro/src/pages/admin/login.astro` redirige con 302 a `/admin/create-first-user` solo durante el estado vacío (conservando un `?redirect=` válido); la ruta nueva `packages/astro/src/pages/admin/create-first-user.astro` se cierra tras el bootstrap (redirige a `/admin` con acceso admin o a `/admin/login`) y responde 404 sin colección de auth. El middleware solo añade la ruta a `PUBLIC_ADMIN_PATHS` y las dos rutas (página y endpoint) se registran en los injectors de la integración (`src/injector/admin.ts` y `src/injector/api.ts`).
-- **R3:** form dinámico con `buildFormMeta` + `FieldRenderer` (mismos componentes del form de documento), filtrando `join` e internos, con Email/Password/Confirm requeridos por defecto (`FirstUserForm.svelte`, cabecera con `auth.createFirstUserTitle`/`auth.createFirstUserDescription` en los 4 idiomas). La creación va al endpoint acotado `packages/astro/src/pages/api/admin/create-first-user.ts`.
+- **R3:** form dinámico con `buildFormMeta` + `FieldRenderer` (mismos componentes del form de documento), filtrando `join` e internos, con Email/Password/Confirm requeridos por defecto (`FirstUserForm.svelte`, cabecera con `auth.createFirstUserTitle`/`auth.createFirstUserDescription` en los 4 idiomas). La creación va al endpoint acotado `packages/astro/src/pages/api/admin/create-first-user.ts`. **Ajuste R3.5:** sin `auth.verify`, el mismo endpoint inicia sesión tras crear (`getFlexicms().login` + `setTokenCookie`, paridad con `loginOperation`) y `FirstUserForm.svelte` redirige directo al `redirect` en lugar de pasar por `/admin/login`; con verificación no se fija cookie y se muestra el aviso de verificación pendiente.
 - **R4:** `createFirstUser()` re-verifica el vacío en servidor, serializa los intentos por slug dentro del proceso y ejecuta check + create dentro de `db.transaction` cuando el adapter la implementa (con instancia acotada al `db` de la transacción); sin transacción (Mongo), recheck inmediato documentado como limitación.
 
 ## Riesgos y decisiones (estado final)

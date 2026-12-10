@@ -1,6 +1,6 @@
 # Tasks Alta inicial del usuario Admin — FlexiCMS
 
-- **Estado:** implementado (fases 1–4 completadas).
+- **Estado:** implementado (fases 1–4 + ajuste R3.5 completadas).
 
 ## Fase 0 — Contrato y planificación ✅
 
@@ -22,7 +22,7 @@
 - [x] Claves i18n nuevas en `@flexicms/translations` (`auth.createFirstUserTitle` = `Welcome`, `auth.createFirstUserDescription` = `To begin, create your first user.`) con valores en `en`/`es`/`ca`/`fr` (+ `auth.createFirstUserFailed`).
 - [x] Form dinámico desde los campos de la colección de usuario con los mismos componentes del form de documento (`buildFormMeta` + `FieldRenderer`); excluir campos `join` e internos (`hidden`/`writeProtected`); Email/Password/Confirm Password requeridos por defecto (validación de coincidencia con `auth.passwordMismatch`); el resto requerido solo con `required: true`.
 - [x] Impedir que una visita directa al alta muestre el formulario cuando ya existe un usuario (redirect a `/admin` o `/admin/login`; 404 sin colección auth).
-- [x] Cubrir auth.verify y el flujo de login tras la creación (sin sesión antes de verificar; al login normal sin verificación).
+- [x] Cubrir auth.verify y el flujo de sesión tras la creación (sin sesión antes de verificar; sesión iniciada directamente, sin pasar por login, cuando no hay verificación — ajuste R3.5).
 
 ## Fase 3 — Creación segura del primer usuario ✅
 
@@ -38,3 +38,9 @@
 - [x] Test concurrente de bootstrap; comprobar que no se crea más de un usuario.
 - [x] Pruebas HTTP de redirects y regresión en `/api/*` (`test/astro/ssr/first-user-setup.spec.ts`, live condicional con `TEST_LIVE`).
 - [x] Ejecutar tests específicos (`pnpm test:first-user`), `pnpm exec tsc --noEmit` y `pnpm --dir templates/basic build`.
+
+## Fase 5 — Ajuste R3.5: login directo tras el alta ✅
+
+- [x] `packages/astro/src/pages/api/admin/create-first-user.ts`: sin `verifyRequired`, iniciar sesión server-side (`getFlexicms().login` con email/username + password recibidos) y fijar la cookie con `setTokenCookie` (paridad con `loginOperation`); con verificación no se fija cookie.
+- [x] `FirstUserForm.svelte`: al éxito sin verificación, `window.location.assign(redirect)` (antes pasaba por `/admin/login`); el flujo verify-pending y el 403/404 → login se conservan.
+- [x] Tests: `first-user.int.spec.ts` (las credenciales del alta sirven para `flexicms.login` sin verificación) y `first-user-setup.spec.ts` (endpoint: login condicionado a `!verifyRequired` + `setTokenCookie`; form: redirect directo y sin `loginHref`).
