@@ -15,7 +15,13 @@ import {
 } from '@flexicms/db/migrate';
 import type { DataLossControl } from '@flexicms/db/migrate';
 import { adapterCapabilities } from '@flexicms/db/capabilities';
-import { isInteractiveTTY, ttyConfirm } from '@flexicms/db/schema-diff';
+import {
+	classifySchemaChanges,
+	formatDataLossWarning,
+	isInteractiveTTY,
+	ttyConfirm,
+} from '@flexicms/db/schema-diff';
+import { computeSchemaDiff, renderMigrationFile, summarizeSchemaDiff } from './generate';
 import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
 import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 import { getFlexicms } from '@flexicms/core/local-api';
@@ -187,7 +193,13 @@ function dataLossControl(ctx: ResolvedContext, flags: MigrateCommandFlags): Data
 
 /** R2.1 `migrate` — aplica las pendientes en orden; el fallo aborta con constancia. */
 async function migrateCommand(ctx: ResolvedContext, flags: MigrateCommandFlags): Promise<number> {
-	const ran = await runMigrations({ adapter: ctx.adapter, flexicms: ctx.flexicms, dataLoss: dataLossControl(ctx, flags) });
+	const ran = await runMigrations({
+		adapter: ctx.adapter,
+		flexicms: ctx.flexicms,
+		dataLoss: dataLossControl(ctx, flags),
+		// R3.1/R5.2: avisos del runner (modo degradado, anti-mix) por el canal del CLI.
+		log: (message) => ctx.io.error(message),
+	});
 	if (ran.length === 0) {
 		ctx.io.print('No pending migrations.');
 	} else {
@@ -197,10 +209,12 @@ async function migrateCommand(ctx: ResolvedContext, flags: MigrateCommandFlags):
 }
 
 /**
- * R2.2 `migrate:create [nombre]` — escribe el archivo de migración (timestamp
- * + slug opcional, R1.4). El diff config ↔ DB que rellena `up`/`down` llega en
- * Fase 3/4; Fase 2 genera la plantilla. Directorio: explícito del adapter →
- * ubicaciones comunes → default `src/migrations` (R1.3), creada si no existe.
+ * R2.2 `migrate:create [nombre]` — diff config ↔ DB (R4.1 al generar) y
+ * archivo con la snapshot del esquema: creaciones, columnas nuevas, drops y
+ * cambios de tipo con su declaración `destructive` (re-verificada al aplicar,
+ * F3). Sin cambios: `--skip-empty` omite el archivo (CI), prompt `y/N` con
+ * TTY, o plantilla en blanco. Directorio: explícito del adapter → ubicaciones
+ * comunes → default `src/migrations` (R1.3), creada si no existe.
  */
 async function migrateCreateCommand(
 	ctx: ResolvedContext,
@@ -217,10 +231,37 @@ async function migrateCreateCommand(
 		ctx.io.error(`Ya existe la migración "${fileName}"`);
 		return 1;
 	}
-	await writeFile(filePath, MIGRATION_TEMPLATE, 'utf8');
+
+	const diff = await computeSchemaDiff(ctx.config, ctx.adapter);
+	if (diff.empty) {
+		if (flags.skipEmpty) {
+			ctx.io.print('No schema changes detected (--skip-empty): no se crea la migración.');
+			return 0;
+		}
+		if (isInteractiveTTY() && !flags.acceptWarnings) {
+			const create = await ttyConfirm('No changes detected. ¿Crear una migración en blanco? (y/N)');
+			if (!create) {
+				ctx.io.print('No migration created.');
+				return 0;
+			}
+		} else if (!isInteractiveTTY()) {
+			ctx.io.print('No schema changes detected: se crea una migración en blanco (usa --skip-empty en CI para omitirla).');
+		}
+		await writeFile(filePath, MIGRATION_TEMPLATE, 'utf8');
+		ctx.io.print(`Migration created: ${path.relative(ctx.cwd, filePath)}`);
+		return 0;
+	}
+
+	await writeFile(filePath, renderMigrationFile(diff), 'utf8');
 	ctx.io.print(`Migration created: ${path.relative(ctx.cwd, filePath)}`);
-	if (flags.skipEmpty) {
-		ctx.io.print('--skip-empty registrado: sin diff en esta fase, la plantilla se crea igual');
+	for (const line of summarizeSchemaDiff(diff)) ctx.io.print(line);
+	// R4.1 al generar: warning con conteo contra la DB real antes de que el
+	// archivo exista — el runner lo re-verifica al aplicar.
+	if (diff.destructive.length > 0) {
+		ctx.io.error(formatDataLossWarning(await classifySchemaChanges(ctx.adapter, diff.destructive)));
+		ctx.io.error(
+			'La migración declara cambios destructivos: se re-verificarán al aplicar (R4.1). Confirma el prompt en una TTY o usa --accept-data-loss.',
+		);
 	}
 	return 0;
 }
@@ -273,7 +314,12 @@ async function migrateDownCommand(ctx: ResolvedContext, flags: MigrateCommandFla
 		return 0;
 	}
 	const reverted = await revertMigrations(
-		{ adapter: ctx.adapter, flexicms: ctx.flexicms, dataLoss: dataLossControl(ctx, flags) },
+		{
+			adapter: ctx.adapter,
+			flexicms: ctx.flexicms,
+			dataLoss: dataLossControl(ctx, flags),
+			log: (message) => ctx.io.error(message),
+		},
 		names,
 	);
 	for (const name of reverted) ctx.io.print(`Reverted: ${name}`);
@@ -288,7 +334,12 @@ async function migrateResetCommand(ctx: ResolvedContext, flags: MigrateCommandFl
 		return 0;
 	}
 	const reverted = await revertMigrations(
-		{ adapter: ctx.adapter, flexicms: ctx.flexicms, dataLoss: dataLossControl(ctx, flags) },
+		{
+			adapter: ctx.adapter,
+			flexicms: ctx.flexicms,
+			dataLoss: dataLossControl(ctx, flags),
+			log: (message) => ctx.io.error(message),
+		},
 		names,
 	);
 	for (const name of reverted) ctx.io.print(`Reverted: ${name}`);
