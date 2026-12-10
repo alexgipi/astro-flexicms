@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { MongoClient } from 'mongodb';
 import { postgresAdapter } from '@flexicms/db/postgres';
 import { mongoAdapter } from '@flexicms/db/mongo';
+import { listAppliedEntries } from '@flexicms/db/migrate';
+import { ensureSchema } from '@flexicms/core/collections';
+import { createFlexicms } from '@flexicms/core/local-api/instance';
 import { runMigrateCLI } from '@flexicms/cli';
 import type { CLIIO } from '@flexicms/cli';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
@@ -185,6 +188,176 @@ describe.skipIf(!DATABASE_URL)('migrations CLI contra PostgreSQL (live)', () => 
 			await admin.query(`DROP DATABASE "${dbName}"`);
 			await admin.end();
 		}
+	}, 120000);
+});
+
+describe.skipIf(!DATABASE_URL)('migrations F4 — flujo push/migrate y prod (live PostgreSQL)', () => {
+	/**
+	 * Base de datos desechable por test (mismo aislamiento que el bloque F2):
+	 * `allowExitOnIdle` + idle corto para que el DROP final no tenga que
+	 * matar backends vivos.
+	 */
+	async function withDisposable(
+		fn: (adapter: ReturnType<typeof postgresAdapter>, migrationDir: string) => Promise<void>,
+		extra: { transactionOptions?: false; prodMigrations?: boolean } = {},
+	): Promise<void> {
+		const admin = new Pool({ connectionString: DATABASE_URL });
+		const dbName = `flexicms_f4_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+		const base = new URL(DATABASE_URL as string);
+		base.pathname = `/${dbName}`;
+		const migrationDir = await mkdtemp(path.join(tmpdir(), 'flexicms-migrate-f4-'));
+		await admin.query(`CREATE DATABASE "${dbName}"`);
+		try {
+			const adapter = postgresAdapter({
+				pool: { connectionString: base.toString(), max: 2, idleTimeoutMillis: 300, allowExitOnIdle: true },
+				...(extra.transactionOptions !== undefined ? { transactionOptions: extra.transactionOptions } : {}),
+				...(extra.prodMigrations !== undefined ? { prodMigrations: extra.prodMigrations } : {}),
+			});
+			adapter.migrationDir = migrationDir;
+			await fn(adapter, migrationDir);
+		} finally {
+			await rm(migrationDir, { recursive: true, force: true });
+			await new Promise((resolve) => setTimeout(resolve, 600));
+			await admin.query(
+				`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${dbName}' AND pid <> pg_backend_pid()`,
+			);
+			await admin.query(`DROP DATABASE "${dbName}"`);
+			await admin.end();
+		}
+	}
+
+	function labeledConfig(adapter: ReturnType<typeof postgresAdapter>, slug: string): FlexiCmsConfig {
+		return {
+			collections: [{
+				slug,
+				labels: { singular: 'Page', plural: 'Pages' },
+				fields: [{ name: 'title', type: 'text' }],
+			}],
+			globals: [],
+			db: adapter,
+		} as unknown as FlexiCmsConfig;
+	}
+
+	it('migrate:create genera la migración DDL de una colección nueva y migrate la aplica (R2.2)', async () => {
+		await withDisposable(async (adapter, migrationDir) => {
+			const config = labeledConfig(adapter, 'pages');
+
+			const created = makeIO();
+			expect(await runMigrateCLI(['migrate:create', 'init_pages'], { config, io: created.io })).toBe(0);
+			expect(created.lines.some((l) => l.includes('colección nueva: pages'))).toBe(true);
+			const files = (await readdir(migrationDir)).filter((f) => f.endsWith('.ts'));
+			expect(files).toHaveLength(1);
+			const content = await readFile(path.join(migrationDir, files[0]), 'utf8');
+			expect(content).toContain('const PAGES_FIELDS =');
+			expect(content).toContain("await db.createTable('pages', PAGES_FIELDS);");
+			expect(content).toContain("await db.ensureIndexes('pages', PAGES_FIELDS);");
+			expect(content).toContain("await db.dropTable?.('pages');");
+
+			// El archivo generado (.ts, imports solo de tipos) aplica de verdad.
+			const migrateIO = makeIO();
+			expect(await runMigrateCLI(['migrate'], { config, io: migrateIO.io })).toBe(0);
+			expect(await adapter.tableExists('pages')).toBe(true);
+			expect((await adapter.listColumns!('pages')).map((c) => c.column)).toContain('title');
+
+			// Sin cambios tras aplicar: --skip-empty no crea archivo (CI).
+			const skipIO = makeIO();
+			expect(await runMigrateCLI(['migrate:create', 'noop', '--skip-empty'], { config, io: skipIO.io })).toBe(0);
+			expect(skipIO.lines).toEqual(['No schema changes detected (--skip-empty): no se crea la migración.']);
+			expect((await readdir(migrationDir)).filter((f) => f.endsWith('.ts'))).toHaveLength(1);
+		});
+	}, 120000);
+
+	it('el fallo a mitad de una migración hace rollback total: ni tabla ni tracking (R3.1)', async () => {
+		await withDisposable(async (adapter, migrationDir) => {
+			await writeFile(
+				path.join(migrationDir, '2026_12_10_100000_rollback_probe.mjs'),
+				[
+					'export async function up({ db }) {',
+					'  await db.createTable("rollback_probe", [{ name: "note", type: "text" }]);',
+					'  throw new Error("fallo deliberado a mitad");',
+					'}',
+					'export async function down({ db }) {}',
+					'',
+				].join('\n'),
+			);
+
+			const io = makeIO();
+			expect(await runMigrateCLI(['migrate'], { config: labeledConfig(adapter, 'pages'), io: io.io })).toBe(1);
+			expect(io.errors.some((e) => e.includes('fallo deliberado'))).toBe(true);
+			// Rollback real de Postgres: la tabla no existe y nada quedó trackeado.
+			expect(await adapter.tableExists('rollback_probe')).toBe(false);
+			expect(await listAppliedEntries(adapter)).toEqual([]);
+		});
+	}, 120000);
+
+	it('adapter sin transacciones (transactionOptions: false): migrate avisa el modo degradado (R3.1)', async () => {
+		await withDisposable(async (adapter, migrationDir) => {
+			await writeFile(
+				path.join(migrationDir, '2026_12_10_100000_plain.mjs'),
+				['export async function up() {}', 'export async function down() {}', ''].join('\n'),
+			);
+
+			const io = makeIO();
+			expect(await runMigrateCLI(['migrate'], { config: labeledConfig(adapter, 'pages'), io: io.io })).toBe(0);
+			expect(io.errors.some((e) => e.includes('sin rollback automático'))).toBe(true);
+			expect(io.errors.some((e) => e.includes('spec migrations R3.1'))).toBe(true);
+		}, { transactionOptions: false });
+	}, 120000);
+
+	it('migrate sobre una DB con push previo avisa del anti-mix (R5.2)', async () => {
+		await withDisposable(async (adapter, migrationDir) => {
+			await writeFile(
+				path.join(migrationDir, '2026_12_10_100001_after_push.mjs'),
+				[
+					'export async function up({ db }) {',
+					'  await db.createTable("pushed_probe", [{ name: "note", type: "text" }]);',
+					'}',
+					'export async function down({ db }) { await db.dropTable("pushed_probe"); }',
+					'',
+				].join('\n'),
+			);
+			// El push de dev creó el esquema de la config → marker registrado.
+			await ensureSchema(labeledConfig(adapter, 'pages'));
+			expect(await adapter.tableExists('pages')).toBe(true);
+
+			const io = makeIO();
+			expect(await runMigrateCLI(['migrate'], { config: labeledConfig(adapter, 'pages'), io: io.io })).toBe(0);
+			expect(io.errors.some((e) => e.includes('sincronizado con push'))).toBe(true);
+			expect(io.errors.some((e) => e.includes('spec migrations R5.2'))).toBe(true);
+		});
+	}, 120000);
+
+	it('prodMigrations aplica las pendientes al inicializar, solo en producción (R5.4)', async () => {
+		await withDisposable(async (adapter, migrationDir) => {
+			await writeFile(
+				path.join(migrationDir, '2026_12_10_100000_prod_seed.mjs'),
+				[
+					'export async function up({ db }) {',
+					'  await db.createTable("prod_probe", [{ name: "note", type: "text" }]);',
+					'}',
+					'export async function down({ db }) { await db.dropTable("prod_probe"); }',
+					'',
+				].join('\n'),
+			);
+			const previous = process.env.NODE_ENV;
+			process.env.NODE_ENV = 'production';
+			try {
+				const flexicms = createFlexicms(labeledConfig(adapter, 'pages'));
+
+				// La primera operación completa la inicialización → migraciones.
+				await flexicms.find({ collection: 'pages' });
+				expect(await adapter.tableExists('prod_probe')).toBe(true);
+				expect((await listAppliedEntries(adapter)).map((e) => e.name))
+					.toEqual(['2026_12_10_100000_prod_seed']);
+
+				// Memoizada: la segunda operación no re-corre nada.
+				await flexicms.find({ collection: 'pages' });
+				expect((await listAppliedEntries(adapter)).map((e) => e.name))
+					.toEqual(['2026_12_10_100000_prod_seed']);
+			} finally {
+				process.env.NODE_ENV = previous;
+			}
+		}, { prodMigrations: true });
 	}, 120000);
 });
 

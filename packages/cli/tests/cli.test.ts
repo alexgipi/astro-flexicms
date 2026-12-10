@@ -221,15 +221,18 @@ describe('migrations F2 — flexicms migrate (R2.1)', () => {
 	});
 });
 
-describe('migrations F2 — flexicms migrate:create (R2.2)', () => {
-	it('crea la plantilla en src/migrations (default R1.3) con timestamp + slug', async () => {
+describe('migrations F2/F4 — flexicms migrate:create (R2.2)', () => {
+	it('sin cambios detectados y sin TTY: plantilla en blanco con aviso', async () => {
 		const { adapter } = makeAdapter();
+		// La entidad ya existe y el fake no tiene introspección: diff vacío.
+		await adapter.createTable('posts', []);
 		const { io, lines } = makeIO();
 
 		const code = await runMigrateCLI(['migrate:create', 'Add Title Field!'], { cwd: tmpRoot, config: makeConfig(adapter), io });
 
 		expect(code).toBe(0);
-		expect(lines[0]).toMatch(/^Migration created: src[\\/]migrations[\\/]\d{4}_\d{2}_\d{2}_\d{6}_add_title_field\.ts$/);
+		expect(lines[0]).toBe('No schema changes detected: se crea una migración en blanco (usa --skip-empty en CI para omitirla).');
+		expect(lines[1]).toMatch(/^Migration created: src[\\/]migrations[\\/]\d{4}_\d{2}_\d{2}_\d{6}_add_title_field\.ts$/);
 		const dir = path.join(tmpRoot, 'src', 'migrations');
 		const files = await import('node:fs/promises').then((fs) => fs.readdir(dir));
 		expect(files).toEqual([expect.stringMatching(/^\d{4}_\d{2}_\d{2}_\d{6}_add_title_field\.ts$/)]);
@@ -251,19 +254,6 @@ describe('migrations F2 — flexicms migrate:create (R2.2)', () => {
 		expect(lines[0]).toMatch(/^Migration created: migrations[\\/]\d{4}_\d{2}_\d{2}_\d{6}\.ts$/);
 	});
 
-	it('acepta --skip-empty y --force-accept-warning (efecto completo con el diff de F3/F4)', async () => {
-		const { adapter } = makeAdapter();
-		const { io, errors } = makeIO();
-
-		const code = await runMigrateCLI(
-			['migrate:create', 'x', '--skip-empty', '--force-accept-warning'],
-			{ cwd: tmpRoot, config: makeConfig(adapter), io },
-		);
-
-		expect(code).toBe(0);
-		expect(errors).toEqual([]);
-	});
-
 	it('un flag desconocido es exit 1 con error explícito', async () => {
 		const { adapter } = makeAdapter();
 		const { io, errors } = makeIO();
@@ -272,6 +262,182 @@ describe('migrations F2 — flexicms migrate:create (R2.2)', () => {
 
 		expect(code).toBe(1);
 		expect(errors[0]).toContain('Flag desconocido');
+	});
+});
+
+describe('migrations F4 — migrate:create con diff config ↔ DB (R2.2)', () => {
+	/**
+	 * Fake con introspección real (`listColumns` + `columnTypeOf`, perfil
+	 * PostgreSQL): soporta el diff DDL completo (R4.1 al generar).
+	 */
+	function makeDDLAdapter(existing: Record<string, Array<{ column: string; type: string }>> = {}): FakeAdapter {
+		const base = makeAdapter(true, true);
+		const calls = base.calls;
+		const columns = new Map(Object.entries(existing).map(([table, list]) => [table, list.map((c) => ({ ...c }))]));
+		const adapter: DatabaseAdapter = {
+			...base.adapter,
+			async listColumns(name: string) {
+				return [...(columns.get(name) ?? [])];
+			},
+			columnTypeOf(field: { type: string }) {
+				return field.type === 'text' ? 'TEXT' : 'JSONB';
+			},
+			async dropColumn(name: string, column: string) {
+				calls.push(`dropColumn:${name}:${column}`);
+				const list = columns.get(name);
+				if (list) {
+					const index = list.findIndex((c) => c.column === column);
+					if (index !== -1) list.splice(index, 1);
+				}
+			},
+		};
+		return { adapter, calls, rows: base.rows };
+	}
+
+	async function readCreatedFile(): Promise<{ name: string; content: string }> {
+		const dir = path.join(tmpRoot, 'migrations');
+		const files = await import('node:fs/promises').then((fs) => fs.readdir(dir));
+		expect(files).toHaveLength(1);
+		const content = await import('node:fs/promises').then((fs) => fs.readFile(path.join(dir, files[0]), 'utf8'));
+		return { name: files[0], content };
+	}
+
+	it('genera la snapshot para una colección nueva: createTable + índices + down con dropTable', async () => {
+		const { adapter } = makeDDLAdapter();
+		await mkdir(path.join(tmpRoot, 'migrations'), { recursive: true });
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'init'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(lines[0]).toMatch(/^Migration created: migrations[\\/]\d{4}_\d{2}_\d{2}_\d{6}_init\.ts$/);
+		expect(lines.some((l) => l.includes('colección nueva: posts'))).toBe(true);
+		const { content } = await readCreatedFile();
+		// Snapshot de campos efectivos + DDL vía adapter (fuente única de tipos).
+		expect(content).toContain('const POSTS_FIELDS =');
+		expect(content).toContain('"type": "text"');
+		expect(content).toContain("await db.createTable('posts', POSTS_FIELDS);");
+		expect(content).toContain("await db.ensureIndexes('posts', POSTS_FIELDS);");
+		expect(content).toContain("await db.dropTable?.('posts');");
+		// Sin destructivos: no hay declaración ni warning.
+		expect(content).not.toContain('export const destructive');
+		expect(lines.join('\n')).not.toContain('DATA LOSS WARNING');
+	});
+
+	it('declara destructive para drops y cambios de tipo detectados, con warning al generar (R4.1)', async () => {
+		const { adapter, rows } = makeDDLAdapter({
+			posts: [
+				{ column: 'id', type: 'TEXT' },
+				{ column: 'createdAt', type: 'TIMESTAMPTZ' },
+				{ column: 'updatedAt', type: 'TIMESTAMPTZ' },
+				{ column: 'title', type: 'JSONB' },
+				{ column: 'legacy', type: 'TEXT' },
+			],
+		});
+		await adapter.createTable('posts', []);
+		await adapter.create('posts', { legacy: 'dato' });
+		await mkdir(path.join(tmpRoot, 'migrations'), { recursive: true });
+		void rows;
+		const { io, lines, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'prune'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		const { content } = await readCreatedFile();
+		// `title` JSONB ↔ TEXT (config pide text): typeChange; `legacy` retirada: dropColumn.
+		expect(content).toContain('export const destructive');
+		expect(content).toContain('"kind": "dropColumn"');
+		expect(content).toContain('"column": "legacy"');
+		expect(content).toContain('"kind": "typeChange"');
+		expect(content).toContain('"from": "jsonb"');
+		expect(content).toContain('"to": "text"');
+		expect(content).toContain("await db.dropColumn?.('posts', 'legacy');");
+		expect(content).toContain("await db.dropColumn?.('posts', 'title');");
+		expect(content).toContain("await db.ensureColumns('posts', POSTS_FIELDS);");
+		// R4.1 al generar: warning con conteo contra la DB real.
+		expect(errors.some((e) => e.includes('DATA LOSS WARNING'))).toBe(true);
+		expect(errors.some((e) => e.includes('"legacy"'))).toBe(true);
+		expect(errors.some((e) => e.includes('1 rows with data'))).toBe(true);
+		expect(lines.some((l) => l.includes('columnas retiradas en posts: legacy'))).toBe(true);
+	});
+
+	it('un global nuevo genera createTable + doc singleton con defaults', async () => {
+		const { adapter } = makeDDLAdapter();
+		await mkdir(path.join(tmpRoot, 'migrations'), { recursive: true });
+		const config: FlexiCmsConfig = {
+			collections: [],
+			globals: [{ slug: 'site-settings', fields: [{ name: 'siteName', type: 'text' }] }],
+			db: adapter,
+		} as unknown as FlexiCmsConfig;
+		const { io } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'add_global'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		const { content } = await readCreatedFile();
+		expect(content).toContain("await db.createTable('site-settings', SITE_SETTINGS_FIELDS);");
+		expect(content).toContain("await db.create('site-settings', { id: 'site-settings'");
+		expect(content).toContain('"siteName"');
+	});
+
+	it('--skip-empty sin cambios no crea el archivo (CI)', async () => {
+		const { adapter } = makeDDLAdapter({
+			posts: [
+				{ column: 'id', type: 'TEXT' },
+				{ column: 'createdAt', type: 'TIMESTAMPTZ' },
+				{ column: 'updatedAt', type: 'TIMESTAMPTZ' },
+				{ column: 'title', type: 'TEXT' },
+			],
+		});
+		await adapter.createTable('posts', []);
+		await mkdir(path.join(tmpRoot, 'migrations'), { recursive: true });
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'noop', '--skip-empty'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(lines).toEqual(['No schema changes detected (--skip-empty): no se crea la migración.']);
+		const files = await import('node:fs/promises').then((fs) => fs.readdir(path.join(tmpRoot, 'migrations')));
+		expect(files).toEqual([]);
+	});
+
+	it('perfil sin introspección (MongoDB): diff vacío con la entidad existente y plantilla de transformación al crear', async () => {
+		// Sin `listColumns`/`columnTypeOf` (perfil Mongo) una entidad existente
+		// no genera diff: la colección nueva sí, con la plantilla de transformación.
+		const { adapter } = makeAdapter();
+		await adapter.createTable('posts', []);
+		await mkdir(path.join(tmpRoot, 'migrations'), { recursive: true });
+		const config = makeConfig(adapter);
+		(config.collections as { slug: string; fields: unknown[] }[]).push({
+			slug: 'comments',
+			fields: [{ name: 'body', type: 'text' }],
+		});
+		const { io, lines } = makeIO();
+
+		const code = await runMigrateCLI(['migrate:create', 'tpl'], { cwd: tmpRoot, config, io });
+
+		expect(code).toBe(0);
+		const { content } = await readCreatedFile();
+		expect(content).toContain("await db.createTable('comments', COMMENTS_FIELDS);");
+		expect(content).toContain('Plantilla de transformación');
+		expect(content).toContain('for (const doc of await db.list("posts"))');
+		expect(lines.some((l) => l.includes('colección nueva: comments'))).toBe(true);
+	});
+});
+
+describe('migrations F4 — avisos del runner enrutados por el CLI (R3.1, R5.2)', () => {
+	it('migrate con adapter sin transacciones imprime el aviso de modo degradado', async () => {
+		const { adapter } = makeAdapter(true, false);
+		adapter.migrationDir = path.join(tmpRoot, 'migrations');
+		await mkdir(adapter.migrationDir, { recursive: true });
+		await writeFile(path.join(adapter.migrationDir, '2026_12_10_100000_plain.mjs'), MIGRATION_FILE('plain', BASIC_UP_DOWN));
+		const { io, errors } = makeIO();
+
+		const code = await runMigrateCLI(['migrate'], { cwd: tmpRoot, config: makeConfig(adapter), io });
+
+		expect(code).toBe(0);
+		expect(errors.some((e) => e.includes('sin rollback automático'))).toBe(true);
+		expect(errors.some((e) => e.includes('spec migrations R3.1'))).toBe(true);
 	});
 });
 

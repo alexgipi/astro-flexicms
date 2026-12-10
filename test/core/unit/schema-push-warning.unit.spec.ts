@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ensureSchema } from '@flexicms/core/collections';
+import { readSchemaPushMarker } from '@flexicms/db/schema-diff';
+import { MIGRATIONS_TABLE } from '@flexicms/db/schema-diff';
 import { MemoryDatabase } from '../../__helpers/memory-db';
 import type { CollectionField, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
@@ -49,17 +51,20 @@ async function makeAdapter(legacyNote: unknown): Promise<PushDatabase> {
 
 let errorSpy: ReturnType<typeof vi.spyOn>;
 let infoSpy: ReturnType<typeof vi.spyOn>;
+let warnSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
 	delete process.env.FLEXICMS_ACCEPT_DATA_LOSS;
 	errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 	infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+	warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
 	delete process.env.FLEXICMS_ACCEPT_DATA_LOSS;
 	errorSpy.mockRestore();
 	infoSpy.mockRestore();
+	warnSpy.mockRestore();
 });
 
 describe('migrations F3 — push (ensureSchema/syncColumns) confirma antes de dropear (R4.4)', () => {
@@ -187,5 +192,58 @@ describe('migrations R4.5 — el push de esquema corre al guardar la config en d
 		expect(root.scripts.flexicms).toContain('tsx packages/cli/src/cli.ts');
 		const template = JSON.parse(readFileSync('../templates/basic/package.json', 'utf8')) as { scripts: Record<string, string> };
 		expect(template.scripts.flexicms).toContain('@flexicms/cli/src/cli.ts');
+	});
+});
+
+describe('migrations F4 — anti-mix push/migraciones (R5.2)', () => {
+	it('el push con cambios estructurales registra el marker (solo dev) y no avisa sin migraciones', async () => {
+		const db = new PushDatabase();
+
+		await ensureSchema(makeConfig(db));
+
+		expect(await readSchemaPushMarker(db)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+		expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('R5.2'))).toBe(false);
+	});
+
+	it('el push con cambios sobre una DB con migraciones aplicadas avisa una vez', async () => {
+		const db = new PushDatabase();
+		await db.createTable(MIGRATIONS_TABLE, []);
+		await db.create(MIGRATIONS_TABLE, { name: '2026_12_10_000000_seed', batch: 1 });
+
+		await ensureSchema(makeConfig(db));
+		await ensureSchema(makeConfig(db));
+
+		const messages = warnSpy.mock.calls.map((call) => String(call[0]));
+		expect(messages.filter((m) => m.includes('push y migrate no se usan de forma intercambiable'))).toHaveLength(1);
+		expect(messages.some((m) => m.includes('spec migrations R5.2'))).toBe(true);
+	});
+
+	it('sin cambios estructurales no se registra el marker (segunda pasada sobre la misma config)', async () => {
+		const db = new PushDatabase();
+		await ensureSchema(makeConfig(db));
+		const marker = await readSchemaPushMarker(db);
+		expect(marker).not.toBeNull();
+
+		// Segunda pasada: la tabla ya existe y nada cambia → el marker conserva
+		// su fecha original (la señal es "hubo push con cambios", no "hubo boot").
+		warnSpy.mockClear();
+		const before = marker as string;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		await ensureSchema(makeConfig(db));
+
+		expect(await readSchemaPushMarker(db)).toBe(before);
+	});
+
+	it('en producción no se registra el marker (el esquema se gestiona con migraciones, R5.1)', async () => {
+		const previous = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'production';
+		const db = new PushDatabase();
+		try {
+			await ensureSchema(makeConfig(db));
+		} finally {
+			process.env.NODE_ENV = previous;
+		}
+
+		expect(await readSchemaPushMarker(db)).toBeNull();
 	});
 });

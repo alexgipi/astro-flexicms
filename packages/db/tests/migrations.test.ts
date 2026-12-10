@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
 	COMMON_MIGRATION_DIRS,
+	MIGRATIONS_TABLE,
 	appliedInBatch,
 	generateMigrationName,
 	lastAppliedBatch,
@@ -15,6 +16,12 @@ import {
 	revertMigrations,
 	runMigrations,
 } from '../src/migrate';
+import {
+	META_TABLE,
+	migrationsApplied,
+	readSchemaPushMarker,
+	recordSchemaPushMarker,
+} from '../src/schema-diff';
 import type { MigrateUpArgs, Migration } from '../src/migrate';
 import { postgresAdapter } from '../src/postgres';
 import { mongoAdapter } from '../src/mongo';
@@ -660,5 +667,120 @@ describe('migrations F1 — revertMigrations (down + tracking)', () => {
 			expect.objectContaining({ note: 'from-file' }),
 			expect.objectContaining({ note: 'reverted' }),
 		]);
+	});
+});
+
+describe('migrations F4 — marker anti-mix push/migraciones (R5.2)', () => {
+	it('recordSchemaPushMarker crea la tabla de metadata y upserta la fecha', async () => {
+		const { adapter, rows } = makeAdapter(true);
+		// El fake base no implementa `update`: el upsert del marker lo necesita.
+		(adapter as DatabaseAdapter).update = async (name, id, data) => {
+			const list = rows.get(name) ?? [];
+			const index = list.findIndex((r) => String(r.id) === String(id));
+			if (index === -1) return null;
+			list[index] = { ...list[index], ...data };
+			return list[index];
+		};
+		const first = new Date('2026-12-10T10:00:00.000Z');
+
+		await recordSchemaPushMarker(adapter, first);
+		expect(await readSchemaPushMarker(adapter)).toBe(first.toISOString());
+
+		const second = new Date('2026-12-10T11:30:00.000Z');
+		await recordSchemaPushMarker(adapter, second);
+		expect(await readSchemaPushMarker(adapter)).toBe(second.toISOString());
+	});
+
+	it('readSchemaPushMarker devuelve null sin tabla de metadata ni marker', async () => {
+		const { adapter } = makeAdapter(true);
+		expect(await readSchemaPushMarker(adapter)).toBeNull();
+
+		await adapter.createTable(META_TABLE, []);
+		expect(await readSchemaPushMarker(adapter)).toBeNull();
+	});
+
+	it('migrationsApplied refleja el tracking de migraciones', async () => {
+		const { adapter } = makeAdapter(true);
+		expect(await migrationsApplied(adapter)).toBe(false);
+
+		await runMigrations({ adapter, migrations: [{ name: '2026_12_10_000000_a', up: async () => {} }] });
+		expect(await migrationsApplied(adapter)).toBe(true);
+	});
+});
+
+describe('migrations F4 — avisos del runner al iniciar (R3.1, R5.2)', () => {
+	const passing: Migration = { name: '2026_12_10_000000_pass', up: async () => {} };
+
+	it('sin transacciones (R3.1 degradado): avisa antes de aplicar, una vez por pasada', async () => {
+		const { adapter } = makeAdapter(false);
+		const warnings: string[] = [];
+
+		const ran = await runMigrations({ adapter, migrations: [passing], log: (m) => warnings.push(m) });
+
+		expect(ran).toEqual([passing.name]);
+		expect(warnings.filter((m) => m.includes('sin rollback automático'))).toHaveLength(1);
+		expect(warnings.some((m) => m.includes('spec migrations R3.1'))).toBe(true);
+	});
+
+	it('con transacciones: no hay aviso de modo degradado', async () => {
+		const { adapter } = makeAdapter(true);
+		const warnings: string[] = [];
+
+		await runMigrations({ adapter, migrations: [passing], log: (m) => warnings.push(m) });
+
+		expect(warnings.filter((m) => m.includes('sin rollback automático'))).toHaveLength(0);
+	});
+
+	it('con marker de push (R5.2): migrate avisa que no son intercambiables', async () => {
+		const { adapter } = makeAdapter(true);
+		await recordSchemaPushMarker(adapter);
+		const warnings: string[] = [];
+
+		await runMigrations({ adapter, migrations: [passing], log: (m) => warnings.push(m) });
+
+		expect(warnings.some((m) => m.includes('sincronizado con push'))).toBe(true);
+		expect(warnings.some((m) => m.includes('spec migrations R5.2'))).toBe(true);
+	});
+
+	it('sin pendientes no se emiten avisos (no hay pasada que avisar)', async () => {
+		const { adapter } = makeAdapter(false);
+		const warnings: string[] = [];
+
+		await runMigrations({ adapter, migrations: [], log: (m) => warnings.push(m) });
+
+		expect(warnings).toEqual([]);
+	});
+
+	it('revertir migraciones aplicadas también avisa del modo degradado', async () => {
+		const { adapter } = makeAdapter(false);
+		const withDown: Migration = { name: '2026_12_10_000000_down', up: async () => {}, down: async () => {} };
+		await runMigrations({ adapter, migrations: [withDown] });
+		const warnings: string[] = [];
+
+		await revertMigrations({ adapter, migrations: [withDown], log: (m) => warnings.push(m) }, [withDown.name]);
+
+		expect(warnings.some((m) => m.includes('sin rollback automático'))).toBe(true);
+	});
+});
+
+describe('migrations F4 — transacción por migración (R3.1)', () => {
+	it('el fallo dentro de la transacción aborta sin trackear la migración (rollback real: suite live)', async () => {
+		const { adapter, calls, rows } = makeAdapter(true);
+		const failing: Migration = {
+			name: '2026_12_10_000000_fail_mid',
+			up: async ({ db }) => {
+				await db.createTable('partial_table', []);
+				await db.create('partial_table', { note: 'dentro-de-la-transaccion' });
+				throw new Error('boom a mitad');
+			},
+		};
+
+		await expect(runMigrations({ adapter, migrations: [failing] })).rejects.toThrow('boom a mitad');
+		// El runner no trackea la migración fallida y el error lleva su nombre;
+		// el rollback físico (nada persistido) se verifica contra PostgreSQL
+		// live en `test/migrations/migrate-cli.int.spec.ts`.
+		expect(await listApplied(adapter)).toEqual([]);
+		expect(calls).toContain('transaction');
+		expect(rows.has('partial_table')).toBe(true);
 	});
 });
