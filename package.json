@@ -41,6 +41,7 @@
     "test:adapter-interface": "pnpm --filter @flexicms/db test",
     "test:cli": "pnpm --filter @flexicms/cli test",
     "test:migrations": "pnpm --filter flexicms-test-suite exec vitest run migrations/",
+    "test:transactions": "pnpm --filter flexicms-test-suite exec vitest run transactions/",
     "test:plugin-stripe": "pnpm --filter @flexicms/plugin-stripe test",
     "test:plugin-messages": "pnpm --filter @flexicms/plugin-messages test",
     "test:admin-field-sidebar": "pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-field-sidebar-test.spec.ts",

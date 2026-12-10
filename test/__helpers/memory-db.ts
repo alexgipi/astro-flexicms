@@ -170,15 +170,64 @@ export class MemoryDatabase implements DatabaseAdapter {
 		return [...(this.tables.get(name)?.values() ?? [])].filter((row) => matchesWhere(row, where)).length;
 	}
 
-	async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
+	private activeTransactions = new Map<string, Map<string, Map<string, Record<string, unknown>>>>();
+
+	private snapshotTables(): Map<string, Map<string, Record<string, unknown>>> {
 		const snapshot = new Map<string, Map<string, Record<string, unknown>>>();
 		for (const [name, table] of this.tables) {
 			snapshot.set(name, new Map([...table].map(([id, row]) => [id, structuredClone(row)])));
 		}
+		return snapshot;
+	}
+
+	private takeTransaction(id: string): Map<string, Map<string, Record<string, unknown>>> {
+		const snapshot = this.activeTransactions.get(id);
+		if (!snapshot) {
+			throw new Error(
+				`MemoryDatabase: la transacción '${id}' no está activa. Un hook async no awaited no debe propagar req.transactionID (specs/database/transactions R2.4).`,
+			);
+		}
+		this.activeTransactions.delete(id);
+		return snapshot;
+	}
+
+	/**
+	 * transactions R3: acceso directo por ID sobre el mismo mecanismo de
+	 * snapshot del callback — una sola fuente de verdad para el fake.
+	 */
+	async beginTransaction(): Promise<string | null> {
+		const id = randomUUID();
+		this.activeTransactions.set(id, this.snapshotTables());
+		return id;
+	}
+
+	async commitTransaction(id: string): Promise<void> {
+		this.takeTransaction(id);
+	}
+
+	async rollbackTransaction(id: string): Promise<void> {
+		this.tables = this.takeTransaction(id);
+	}
+
+	transactionAdapter(id: string): DatabaseAdapter {
+		if (!this.activeTransactions.has(id)) {
+			throw new Error(
+				`MemoryDatabase: la transacción '${id}' no está activa. Un hook async no awaited no debe propagar req.transactionID (specs/database/transactions R2.4).`,
+			);
+		}
+		// Las ops corren sobre el mismo store; el rollback restaura el snapshot.
+		return this;
+	}
+
+	async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
+		const id = await this.beginTransaction();
+		if (id === null) return fn(this);
 		try {
-			return await fn(this);
+			const result = await fn(this.transactionAdapter(id));
+			await this.commitTransaction(id);
+			return result;
 		} catch (error) {
-			this.tables = snapshot;
+			await this.rollbackTransaction(id).catch(() => undefined);
 			throw error;
 		}
 	}
