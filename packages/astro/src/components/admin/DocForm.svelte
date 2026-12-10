@@ -860,6 +860,17 @@
     const publishUnchanged = $derived(
         draftsEnabled && authPassword === "" && isUnchangedPublished(effectiveStatus, toBody(), lastPersistedFingerprint),
     );
+    /**
+     * Dirty detection para colecciones sin drafts (p.ej. `versions` sin
+     * `drafts`): el botón "Save" solo se activa cuando el body difiere de la
+     * última huella persistida. `toBody()` excluye passwords y ficheros, por
+     * lo que se comprueban aparte.
+     */
+    const formDirty = $derived(
+        autosaveFingerprint(toBody()) !== lastPersistedFingerprint ||
+        authPassword !== "" ||
+        selectedFiles.length > 0,
+    );
 
     async function save(action: "default" | "draft" | "publish" | "unpublish" | "autosave" = "default") {
         const saveAction = action === "default" && draftsEnabled ? "publish" : action;
@@ -868,6 +879,9 @@
         const saveLocale = activeLocale;
         if (activeSave) return;
         if (saveAction === "publish" && publishUnchanged) return;
+        // Sin drafts, un save sin cambios sobre un doc existente es un no-op:
+        // el botón ya está desactivado, esto cubre submits programáticos.
+        if (saveAction === "default" && !draftsEnabled && mode === "edit" && !formDirty) return;
         const validationDraft = authPasswordField
             ? { ...draft, [authPasswordField.name]: authPassword }
             : draft;
@@ -1391,10 +1405,12 @@
     >
         <div class="admin-docform-actions" class:gutter--left={!embedded} class:gutter--right={!embedded}>
             <div class="admin-docform-actions__left">
-                <div>
+                {#if draftsEnabled}
+                    <div>
                         <span class="status-label">{t('form.status')}</span>
                         <span class="status-value">{statusText}</span>
                     </div>
+                {/if}
                     {#if creatingInitialDraft}
                         <div role="status" aria-live="polite">{t('form.creatingDraft')}</div>
                     {/if}
@@ -1439,7 +1455,7 @@
                         </button>
                     {/if}
                     <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || publishUnchanged}>
-                        {t('form.publish')}
+                        {mode === "edit" ? t('form.publishChanges') : t('form.publish')}
                     </button>
                     {#if mode === "edit" && effectiveStatus === "published"}
                         <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave}>
@@ -1462,8 +1478,8 @@
                         {/if}
                     {/if}
                 {:else}
-                    <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit")}>
-                        {t('form.publishChanges')}
+                    <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit") || (mode === "edit" && !formDirty)}>
+                        {t('general.save')}
                     </button>
                 {/if}
 
