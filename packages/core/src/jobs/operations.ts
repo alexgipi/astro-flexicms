@@ -2,6 +2,7 @@ import type { Where } from '@flexicms/db';
 import type { ConcurrencyConfig, Field } from '../flexi/types';
 import type { FlexiCms } from '../local-api/types';
 import { validateFieldsData } from '../validation';
+import { evaluateJobsAccess } from './access';
 import { JOBS_TABLE } from './table';
 import type { JobDoc, JobLogEntry, QueueJobOptions } from './types';
 
@@ -28,6 +29,15 @@ type QueueTarget = {
  * (`validateFieldsData`, decision D3/D4 compartida con tasks/spec).
  */
 export async function queueJobOperation(flexicms: FlexiCms, args: QueueJobOptions): Promise<JobDoc> {
+	// jobs/spec R4: `jobs.access.queue` solo se evalúa con `overrideAccess: false`
+	// (default parity Local API); deniega antes de resolver o persistir nada.
+	await evaluateJobsAccess({
+		flexicms,
+		operation: 'queue',
+		req: args.req,
+		overrideAccess: args.overrideAccess,
+	});
+
 	const jobsConfig = flexicms.config.jobs;
 	const hasTask = typeof args.task === 'string' && args.task !== '';
 	const hasWorkflow = typeof args.workflow === 'string' && args.workflow !== '';

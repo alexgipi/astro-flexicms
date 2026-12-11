@@ -48,10 +48,9 @@ export interface JobDoc {
 }
 
 /**
- * Args de `flexicms.jobs.queue` (jobs/spec R2). `overrideAccess` se acepta
- * desde el contrato; su evaluación contra `jobs.access.queue` llega con la
- * Fase 3 de la spec (por defecto las operaciones de jobs no evalúan access,
- * parity Local API).
+ * Args de `flexicms.jobs.queue` (jobs/spec R2). Con `overrideAccess: false`
+ * se evalúa `jobs.access.queue` con el `req` de la operación (patrón
+ * `createLocalReq`, jobs/spec R4); por defecto (`true`) no se evalúa access.
  */
 export interface QueueJobOptions {
 	/** Slug del task en `jobs.tasks`; exactamente uno de `task`/`workflow`. */
@@ -70,6 +69,6 @@ export interface QueueJobOptions {
 	processingOrder?: string;
 	/** `req` de la operación (HTTP, hook o sintético). */
 	req?: OperationRequest;
-	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.queue` (F3). */
+	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.queue`. */
 	overrideAccess?: boolean;
 }

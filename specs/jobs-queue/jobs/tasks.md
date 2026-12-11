@@ -1,14 +1,14 @@
 # Tasks Jobs Queue — Jobs — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fases 3–5 pendientes.
-- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2, 10 tests en verde), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: F3–F5 en `jobs.int.spec.ts`.
+- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fase 3 completa (access control `jobs.access.queue` vía `overrideAccess: false`, tests en `jobs.int.spec.ts`); `run`/`cancel` del access se evalúan con el runner (F4/`../queues/`); Fases 4–5 pendientes.
+- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2+F3, 16 tests en verde), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: F4–F5 en `jobs.int.spec.ts`.
 
 ## Fase 1 — Colección interna
 
 - [x] `JOBS_TABLE = 'flexicms_jobs'` y `ensureJobsTable(db)` con los campos de spec R1 (`taskSlug`/`workflowSlug`, `queue`, `input` json, `waitUntil` date, `processing`, `hasError`, `error`, `completedAt`, `totalTried`, `taskStatus` json, `log` json, `concurrencyKey` condicional). Evidencia: `packages/core/src/jobs/table.ts`; test `jobs-table.unit.spec.ts` "campos de spec".
 - [x] Integrar en `ensureSchema` (`packages/core/src/collections.ts`) al estilo `ensureSessionsTable`. Evidencia: `collections.ts` (`ensureJobsTable(db, enableConcurrencyControl)` tras sessions).
 - [x] Índice compuesto `queue`+`processing`+`waitUntil` (adapter via `ensureCompoundIndexes` o equivalente) para la query del runner; índice de `concurrencyKey` solo con `enableConcurrencyControl`. Evidencia: `jobs/table.ts` (`index: enableConcurrencyControl` en `concurrencyKey`); tests de índice compuesto y de condicionalidad.
-- [x] `ensureJobsTable` idempotente y ejecutada en ambos adapters (PG `createTable`, Mongo equivalente). Evidencia: usa solo la interfaz estándar de adapter (`tableExists`/`createTable`/`ensureIndexes`/`ensureCompoundIndexes`), cubierta por `test:db-conformance`; idempotencia testeada con `MemoryDatabase`.
+- [x] `ensureJobsTable` idempotente y ejecutada en ambos adapters (PG `createTable`, Mongo equivalente). Evidencia: usa solo la interfaz estándar de adapter (`tableExists`/`createTable`/`ensureIndexes`/`ensureCompoundIndexes`), cubierta por `test:db-conformance`; idempotencia testeada con `MemoryDatabase`. Fix posterior: `ensureCompoundIndexes` de Mongo pasaba `unique: null` y el driver lo rechaza — la opción solo se envía cuando el índice la declara (`packages/db/src/mongo.ts`); suites live Mongo (`mongodb-adapter/`, `transactions/`) re-verificadas en verde.
 - [x] Test: la tabla existe tras `ensureSchema`; el REST genérico `/api/[col]` no la resuelve; no aparece en el Admin. Evidencia: `jobs-table.unit.spec.ts` (tabla creada, `getCollection` no la resuelve, no está en `config.collections`).
 
 ## Fase 2 — `flexicms.jobs.queue()`
@@ -22,10 +22,10 @@
 
 ## Fase 3 — Access control
 
-- [ ] `jobs.access.queue/run/cancel` tipadas y con default usuario autenticado.
-- [ ] Evaluación en Local API solo con `overrideAccess: false` (con `req` de `createLocalReq`).
-- [ ] Documentar (y testear) que el CRUD genérico sobre `flexicms_jobs` no corre `jobs.access.*` y está desaconsejado.
-- [ ] Tests: `overrideAccess: false` con user admin pasa; anónimo falla; `overrideAccess` default true no evalúa.
+- [x] `jobs.access.queue/run/cancel` tipadas (`JobsAccessConfig`, `packages/core/src/flexi/types.ts`) y con default usuario autenticado. Evidencia: `evaluateJobsAccess` (`packages/core/src/jobs/access.ts`) — sin access fn, `Boolean(req.user)` (parity Payload); el helper soporta `run`/`cancel` para el runner (F4/`../queues/`).
+- [x] Evaluación en Local API solo con `overrideAccess: false` (con `req` sintético patrón `createLocalReq`: `buildJobsAccessRequest` expone `user`/`flexicms`/`config`/`context` desde el `req` de la operación). Evidencia: bloque access en `queueJobOperation` (`jobs/operations.ts`); tests "overrideAccess: false con user autenticado pasa el default", "jobs.access.queue custom: evalúa req.user y req.flexicms; false deniega", "jobs.access.queue async se espera", "overrideAccess default (true) no evalúa jobs.access.queue".
+- [x] Documentar (y testear) que el CRUD genérico sobre `flexicms_jobs` no corre `jobs.access.*` y está desaconsejado. Evidencia: test "el CRUD genérico sobre flexicms_jobs no resuelve (desaconsejado, R4)" — la Local API lanza `Unknown collection` (404) porque la tabla no está en `config.collections`.
+- [x] Tests: `overrideAccess: false` con user admin pasa; anónimo falla (403 antes de crear nada); `overrideAccess` default true no evalúa. Evidencia: describe "access control (R4, jobs F3)" en `jobs.int.spec.ts` (6 tests).
 
 ## Fase 4 — Cancelación
 

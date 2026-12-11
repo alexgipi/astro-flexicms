@@ -4,7 +4,7 @@ import { defineTask } from '@flexicms/core/jobs/define';
 import { JOBS_TABLE } from '@flexicms/core/jobs/table';
 import type { JobDoc } from '@flexicms/core/jobs/types';
 import type { FlexiCms } from '@flexicms/core/local-api';
-import type { FlexiCmsConfig, JobsConfig, WorkflowConfig } from '@flexicms/core/flexi/types';
+import type { FlexiCmsRequest, FlexiCmsConfig, JobsConfig, WorkflowConfig } from '@flexicms/core/flexi/types';
 import { MemoryDatabase } from '../__helpers/memory-db';
 
 /**
@@ -12,8 +12,10 @@ import { MemoryDatabase } from '../__helpers/memory-db';
  * montado en `createFlexicms`: valida el target y su input (D3/D4), persiste
  * en `flexicms_jobs` con `processing: false`, respeta `waitUntil`/`log`/
  * `queue` default, y computa `concurrencyKey` con `supersedes` (workflows R7).
- * Access control (F3) y `deleteJobOnComplete` (runner, `../queues/`) llegan
- * con sus fases.
+ * F3 (R4): `jobs.access.queue` se evalúa solo con `overrideAccess: false`,
+ * con default usuario autenticado; el CRUD genérico sobre `flexicms_jobs`
+ * no resuelve (desaconsejado). `deleteJobOnComplete` (runner, `../queues/`)
+ * llega con su fase.
  */
 
 const sayHello = defineTask({
@@ -215,5 +217,118 @@ describe('flexicms.jobs.queue — R2 (jobs F2)', () => {
 		const jobs = await db.list(JOBS_TABLE);
 		expect(jobs).toHaveLength(1);
 		expect(jobs[0]).toMatchObject({ taskSlug: 'say-hello', input: { title: 'from-hook' }, processing: false });
+	});
+});
+
+describe('flexicms.jobs.queue — access control (R4, jobs F3)', () => {
+	const adminUser = { id: 'u1', roles: ['admin'] };
+
+	it('overrideAccess: false con user autenticado pasa el default', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const job = await flexicms.jobs.queue({
+			task: 'say-hello',
+			input: { title: 'Hola' },
+			req: { user: adminUser },
+			overrideAccess: false,
+		});
+		expect(job.taskSlug).toBe('say-hello');
+	});
+
+	it('overrideAccess: false anónimo deniega con 403 (default autenticado)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		await expect(
+			flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' }, req: { user: null }, overrideAccess: false }),
+		).rejects.toMatchObject({ status: 403 });
+		await expect(
+			flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' }, overrideAccess: false }),
+		).rejects.toMatchObject({ status: 403 });
+		// Deniega antes de crear nada.
+		expect(await db.count(JOBS_TABLE)).toBe(0);
+	});
+
+	it('jobs.access.queue custom: evalúa req.user y req.flexicms; false deniega', async () => {
+		const db = new MemoryDatabase();
+		let seenReq: FlexiCmsRequest | undefined;
+		const flexicms = instance(db, jobsConfig({
+			access: {
+				queue: ({ req }) => {
+					seenReq = req;
+					return Boolean(req.user && (req.user as { roles?: string[] }).roles?.includes('admin'));
+				},
+			},
+		}));
+		// Admin pasa.
+		const job = await flexicms.jobs.queue({
+			task: 'say-hello',
+			input: { title: 'Hola' },
+			req: { user: adminUser },
+			overrideAccess: false,
+		});
+		expect(job.taskSlug).toBe('say-hello');
+		expect(seenReq?.user).toEqual(adminUser);
+		expect(seenReq?.flexicms).toBeDefined();
+		expect(seenReq?.config).toBeDefined();
+		// No-admin deniega aunque esté autenticado.
+		await expect(
+			flexicms.jobs.queue({
+				task: 'say-hello',
+				input: { title: 'Hola' },
+				req: { user: { id: 'u2', roles: ['editor'] } },
+				overrideAccess: false,
+			}),
+		).rejects.toMatchObject({ status: 403 });
+		expect(await db.count(JOBS_TABLE)).toBe(1);
+	});
+
+	it('jobs.access.queue async se espera; req sintético expone flexicms.jobs', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig({
+			access: {
+				queue: async ({ req }) => typeof req.flexicms?.jobs?.queue === 'function',
+			},
+		}));
+		const job = await flexicms.jobs.queue({
+			task: 'say-hello',
+			input: { title: 'Hola' },
+			req: { user: adminUser },
+			overrideAccess: false,
+		});
+		expect(job.taskSlug).toBe('say-hello');
+	});
+
+	it('overrideAccess default (true) no evalúa jobs.access.queue', async () => {
+		const db = new MemoryDatabase();
+		let called = 0;
+		const flexicms = instance(db, jobsConfig({
+			access: {
+				queue: () => {
+					called += 1;
+					return false;
+				},
+			},
+		}));
+		// Sin overrideAccess y sin user: el access fn no corre y el job se crea.
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		expect(job.taskSlug).toBe('say-hello');
+		expect(called).toBe(0);
+	});
+
+	it('el CRUD genérico sobre flexicms_jobs no resuelve (desaconsejado, R4)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		// La tabla interna no está en config.collections: la Local API genérica
+		// no la resuelve (no hay acceso genérico ni jobs.access.* que correr).
+		await expect(
+			flexicms.create({ collection: JOBS_TABLE, data: {} }),
+		).rejects.toMatchObject({ status: 404 });
+		await expect(
+			flexicms.find({ collection: JOBS_TABLE }),
+		).rejects.toMatchObject({ status: 404 });
+		// El encolado sigue operando con la tabla vía flexicms.jobs.
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		expect(await db.count(JOBS_TABLE)).toBe(1);
+		void job;
 	});
 });

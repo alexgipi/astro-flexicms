@@ -591,7 +591,12 @@ function createMongoAdapter(
 				const key: Record<string, number> = {};
 				for (const f of idx.fields) key[f] = 1;
 				const indexName = `${name}_${idx.fields.join('_')}_cidx`;
-				await collection.createIndex(key, { unique: idx.unique, name: indexName });
+				// Mongo rechaza `unique: null/undefined` ("not convertible to
+				// bool"): la opción solo se pasa cuando el índice la declara.
+				await collection.createIndex(key, {
+					name: indexName,
+					...(idx.unique === undefined ? {} : { unique: idx.unique }),
+				});
 			}
 		},
 
