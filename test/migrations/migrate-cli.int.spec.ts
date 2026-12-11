@@ -368,7 +368,7 @@ describe.skipIf(!MONGO_URI)('migrations CLI contra MongoDB (condicional MONGO_UR
 		const client = new MongoClient(MONGO_URI as string);
 
 		try {
-			const adapter = mongoAdapter({ uri: MONGO_URI, dbName, migrationDir });
+			const adapter = mongoAdapter({ url: MONGO_URI, dbName, migrationDir });
 			await writeFile(
 				path.join(migrationDir, '2026_11_27_100000_live_doc.mjs'),
 				[

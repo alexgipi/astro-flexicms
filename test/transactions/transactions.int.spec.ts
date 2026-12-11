@@ -224,7 +224,7 @@ describe.skipIf(!MONGO_URI)('transactions contra MongoDB (live, condicional)', (
 		await client.connect();
 		await client.db(dbName).dropDatabase();
 		try {
-			const adapter = mongoAdapter({ uri: MONGO_URI, dbName });
+			const adapter = mongoAdapter({ url: MONGO_URI, dbName });
 			const firstID = await adapter.beginTransaction!();
 			if (firstID === null) {
 				// R1.2: sin replica set el modo degradado es explícito, no un fallo.

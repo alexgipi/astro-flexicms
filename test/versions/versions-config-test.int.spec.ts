@@ -110,7 +110,7 @@ describe('versions: campo _status inyectado', () => {
 
 describe('versions: nombres de store por adapter', () => {
 	it('resuelve los nombres de store de Mongo y el versionsSuffix de PostgreSQL', () => {
-		const mongo = mongoAdapter({ dbName: 'versions-config-test' });
+		const mongo = mongoAdapter({ url: 'mongodb://127.0.0.1:27017', dbName: 'versions-config-test' });
 		expect(mongo.getVersionsTableName?.('articles', 'collection')).toBe('_articles_versions');
 		expect(mongo.getVersionsTableName?.('settings', 'global')).toBe('_global_settings_versions');
 
