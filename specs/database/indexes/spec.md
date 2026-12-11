@@ -3,7 +3,7 @@
 - **Referencia:** `specs/README.md`; documentación de referencia `docs/database/indexes.mdx` (Payload como inspiración; **superficie de config idéntica** — `index`/`unique` por campo, defaults `id`/`createdAt`/`updatedAt` y opción de colección `indexes` — con las desviaciones de esta spec para anidados y `localized`).
 - **Ámbito:** índices de base de datos declarados desde el config de FlexiCMS: `index`/`unique` por campo, índices por defecto de los campos de sistema (`id`/`createdAt`/`updatedAt`), índices compuestos por colección (`indexes: [{ fields, unique }]`) y las desviaciones frente a Payload para campos anidados en `array`/`blocks` y campos `localized`. Ambos adapters (Postgres, MongoDB) a través del contrato `../adapter-interface/`.
 - **Última actualización:** 2026-12-11
-- **Estado:** 📐 Propuesta (sin implementar). R1/R2 (`index`/`unique` por campo) ya funcionan de facto en ambos adapters y aquí se formalizan; R3 (defaults de `createdAt`/`updatedAt`) y R4 (compuestos) son las brechas nuevas.
+- **Estado:** ✅ Implementado (F1–F4): R1/R2 formalizados, R3 defaults, R4 compuestos, R5.2 warning; conformance + docs cerrados. Verificación completa (2026-12-11): unit R4.2/R5.2 + introspección live PG (`pg_indexes`) y Mongo (`collection.indexes()`) en verde, JSDoc del contrato y cita mutua con `../adapter-interface/` consolidadas.
 - **Depende de:** contrato `DatabaseAdapter` (`../adapter-interface/` — todo miembro nuevo del contrato entra por esta spec, su regla de "sin añadidos ad-hoc silenciosos"), `validateConfig` (`packages/core/src/flexi/config-helpers.ts`), `ensureSchema` (`packages/core/src/collections.ts`), suite `@flexicms/db/conformance`.
 
 ## Requisitos
@@ -61,10 +61,10 @@
 
 ## Definition of Done
 
-- [ ] R1/R2 formalizados bajo esta spec: JSDoc del contrato actualizada con referencia explícita y las suites existentes citadas como evidencia (`packages/db/tests/*`, `test/versions/versions-adapter.int.spec.ts` para el parcial).
-- [ ] R3 defaults: `createdAt`/`updatedAt` indexados por defecto en ambos adapters con test de introspección de índices tras `createTable`/`ensureIndexes`.
-- [ ] R4 completa: tipo `CollectionIndex` + `indexes?` en Collection/Global, validación R4.2 (unit), miembro opcional `ensureCompoundIndexes` + capacidad `compoundIndexes` (adapter-contract + capabilities), materialización idempotente en Postgres y Mongo (unit + int con introspección de `pg_indexes`/`collection.indexes()`), collections y globals.
-- [ ] R5.2 warning informativo de anidados con `index`/`unique` (unit de `validateConfig`).
-- [ ] Conformance: `runDatabaseConformance` gana un check de índice compuesto (creación + introspección + unicidad de la combinación) y de defaults R3 (`@flexicms/db/conformance`).
-- [ ] Desviaciones R5/R6/R2.2 documentadas en la doc del paquete (`packages/db/README.md`).
-- [ ] Cross-refs al cierre: consolidación del nuevo miembro en `../adapter-interface/` (su F4 estableció el patrón), referencia desde `../postgres-adapter/` y `../mongodb-adapter/`, y `specs/README.md` actualizado en el mismo commit.
+- [x] R1/R2 formalizados bajo esta spec: JSDoc del contrato actualizada con referencia explícita y las suites existentes citadas como evidencia (`packages/db/tests/*`, `test/versions/versions-adapter.int.spec.ts` para el parcial).
+- [x] R3 defaults: `createdAt`/`updatedAt` indexados por defecto en ambos adapters con test de introspección de índices tras `createTable`/`ensureIndexes`. — Evidencia: `test/db-conformance/indexes-adapter.int.spec.ts` (live `pg_indexes`/`collection.indexes()`: existencia, no-unicidad, columna/key correcta, re-run idempotente) + check de conformance `defaults R3` (`@flexicms/db/conformance`, corrida live PG/Mongo vía `pnpm test:db-conformance`).
+- [x] R4 completa: tipo `CollectionIndex` + `indexes?` en Collection/Global, validación R4.2 (unit), miembro opcional `ensureCompoundIndexes` + capacidad `compoundIndexes` (adapter-contract + capabilities), materialización idempotente en Postgres y Mongo (unit + int con introspección de `pg_indexes`/`collection.indexes()`), collections y globals. — Evidencia: `test/core/unit/indexes-config.unit.spec.ts` (R4.2, 10 checks) + `test/db-conformance/indexes-adapter.int.spec.ts` (nombre determinista `_cidx`, truncado+hash PG >63 chars, unique plano, unicidad de la combinación con SQLSTATE `23505`/`E11000`, idempotencia re-run).
+- [x] R5.2 warning informativo de anidados con `index`/`unique` (unit de `validateConfig`). — Evidencia: `test/core/unit/indexes-config.unit.spec.ts` (warning de `array` y `blocks` con spy de `console.warn`, sin errores; sin warning para top-level).
+- [x] Conformance: `runDatabaseConformance` gana un check de índice compuesto (creación + introspección + unicidad de la combinación) y de defaults R3 (`@flexicms/db/conformance`).
+- [x] Desviaciones R5/R6/R2.2 documentadas en la doc del paquete (`packages/db/README.md`).
+- [x] Cross-refs al cierre: consolidación del nuevo miembro en `../adapter-interface/` (su F4 estableció el patrón), referencia desde `../postgres-adapter/` y `../mongodb-adapter/`, y `specs/README.md` actualizado en el mismo commit.

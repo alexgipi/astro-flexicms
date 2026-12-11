@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** 📐 Propuesta — R1/R2 ya implementados de facto en ambos adapters (se formalizan); brechas reales: R3 defaults (`createdAt`/`updatedAt` sin indexar), R4 compuestos (opción `indexes` + miembro del contrato) y R5.2 (warning de anidados).
+- **Estado:** ✅ F1–F4 completadas; verificación: typecheck db/core, tests adapter-contract/capabilities, db-conformance (memory + live PG/Mongo), unit R4.2/R5.2 y live introspection de defaults/compuestos (`pnpm test:indexes`).
 
 ## Estado actual (brechas)
 
