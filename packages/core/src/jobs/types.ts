@@ -151,3 +151,40 @@ export interface JobRunResult {
 export interface RunJobsResult {
 	results: JobRunResult[];
 }
+
+/**
+ * Args de `flexicms.jobs.handleSchedules` (schedules/spec R4): evalúa los
+ * schedules vencidos y encola sus jobs. Con `overrideAccess: false` se
+ * evalúa `jobs.access.run` (el scheduler comparte access con el runner,
+ * decisión D6).
+ */
+export interface HandleSchedulesOptions {
+	/** Solo evalúa los schedules de esta cola; default `'default'`. Ignorado con `allQueues`. */
+	queue?: string;
+	/** Evalúa los schedules de todas las colas (ignora `queue`). */
+	allQueues?: boolean;
+	/** `req` de la operación (HTTP, hook o sintético). */
+	req?: OperationRequest;
+	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.run`. */
+	overrideAccess?: boolean;
+}
+
+/** Estado por schedule evaluado en una invocación de `handleSchedules`. */
+export type ScheduleRunStatus = 'scheduled' | 'skipped';
+
+export interface ScheduleRunResult {
+	/** Clave estable del queueable: `${'task'|'workflow'}:${slug}:${index}`. */
+	key: string;
+	/** Cola del schedule. */
+	queue: string;
+	status: ScheduleRunStatus;
+	/** ID del job encolado cuando `status: 'scheduled'`. */
+	jobId?: string | number;
+	/** Motivo del salto cuando `status: 'skipped'`. */
+	reason?: 'not-due' | 'duplicate' | 'hook';
+}
+
+/** Resultado de `flexicms.jobs.handleSchedules`. */
+export interface HandleSchedulesResult {
+	results: ScheduleRunResult[];
+}

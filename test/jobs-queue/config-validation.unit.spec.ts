@@ -102,6 +102,31 @@ describe('validateConfig — jobs (tasks F1 / workflows F1)', () => {
 		expect(errors).toContain("jobs.tasks 'say-hello'.schedule: queue requerido");
 	});
 
+	// ————— schedules F1 (schedules/spec R1/R2): parser cron compartido —————
+
+	it('rechaza cron no parseable en schedule de task y workflow (5/6 campos)', () => {
+		const errors = validateConfig(config({
+			tasks: [{ ...validTask, schedule: [{ cron: 'not-a-cron', queue: 'default' }] }],
+			workflows: [{ ...validWorkflow, schedule: [{ cron: '61 25 * * *', queue: 'default' }] }],
+		}));
+		expect(errors.some((e) => e.includes("jobs.tasks 'say-hello'.schedule: cron invalido: 'not-a-cron'"))).toBe(true);
+		expect(errors.some((e) => e.includes("jobs.workflows 'publish-flow'.schedule: cron invalido"))).toBe(true);
+	});
+
+	it('acepta cron de 5 y de 6 campos (segundos) en schedule', () => {
+		const errors = validateConfig(config({
+			tasks: [
+				{ ...validTask, schedule: [{ cron: '*/5 * * * *', queue: 'default' }] },
+				{
+					...validTask,
+					slug: 'six-fields',
+					schedule: [{ cron: '*/30 * * * * *', queue: 'default' }],
+				},
+			],
+		}));
+		expect(errors).toEqual([]);
+	});
+
 	it('rechaza queue de workflow vacío', () => {
 		const errors = validateConfig(config({
 			workflows: [{ ...validWorkflow, queue: '' }],

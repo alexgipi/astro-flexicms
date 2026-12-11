@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/schedules.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** encolado periódico por cron (`schedule` en tasks/workflows), el lifecycle de scheduling (`beforeSchedule`/`afterSchedule`), el global de stats y `handleSchedules`.
-- **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar.
+- **Última actualización:** 2026-12-11 (implementación F1–F4, ver `tasks.md`)
+- **Estado:** implementado (DoD 1–4 y 6–8; DoD 5 `autoRun` queda a cargo de `../queues/` F4, donde vive su contract).
 - **Depende de:** `../jobs/spec.md` (encolado y access)
 
 ## Contexto
@@ -74,13 +74,14 @@ La evaluación de schedules se ejecuta por cualquiera de estas vías (elige UNA 
 
 ## Definition of Done
 
-1. `ScheduleConfig` aceptada en tasks y workflows, validada en `defineConfig`; cron de 5 y 6 campos soportado por un parser único compartido con `autoRun`.
-2. Global interno `flexicms_jobs_stats` persistido (patrón globals interno) con `lastScheduled` por queueable.
-3. Lifecycle R3 completo: evaluación por stats, `beforeSchedule` default anti-duplicado con `countRunnableOrActiveJobsForQueue` exportada, encolado con `waitUntil` de la próxima ocurrencia, `afterSchedule` actualizando stats; hooks custom con `{ shouldSchedule, input }`.
-4. `handleSchedules` accesible por Local API, endpoint `/api/flexicms-jobs/handle-schedules` (con `jobs.access.run`) y CLI `flexicms jobs:handle-schedules` (flags `--cron`, `--queue`, `--all-queues`).
-5. `autoRun` dispara schedules de su cola por defecto; `disableScheduling: true` los desactiva (contract completo del runner en `../queues/spec.md`).
-6. Tests: `test/jobs-queue/schedules.spec.ts` — vencimiento por cron, anti-duplicado, input dinámico de hook, `allQueues`, idempotencia por ventana.
-7. Fases de `tasks.md` marcadas; `- **Estado:**` de `plan.md` y `tasks.md` coincidente.
+1. ✅ `ScheduleConfig` aceptada en tasks y workflows, validada en `defineConfig`; cron de 5 y 6 campos soportado por un parser único compartido (`croner`, decisión D4) con `autoRun` — evidencia: `packages/core/src/jobs/cron.ts`, `config-validation.unit.spec.ts`.
+2. ✅ Global interno `flexicms_jobs_stats` persistido (patrón globals interno, D5) con `lastScheduled` por queueable-key — evidencia: `packages/core/src/jobs/table.ts`, `ensureSchema`.
+3. ✅ Lifecycle R3 completo: evaluación por stats, `beforeSchedule` default anti-duplicado con `countRunnableOrActiveJobsForQueue` exportada, encolado con `waitUntil` de la próxima ocurrencia, `afterSchedule` actualizando stats; hooks custom con `{ shouldSchedule, input }` — evidencia: `packages/core/src/jobs/scheduler.ts`, `schedules.int.spec.ts`.
+4. ✅ `handleSchedules` accesible por Local API, endpoint `/api/flexicms-jobs/handle-schedules` (con `jobs.access.run`, D6) y CLI `flexicms jobs:handle-schedules` (flags `--cron`, `--queue`, `--all-queues`) — evidencia: `instance.ts`, `packages/astro/src/pages/api/flexicms-jobs/handle-schedules.ts`, `packages/cli/src/index.ts`.
+5. 🚧 `autoRun` dispara schedules de su cola por defecto; `disableScheduling: true` los desactiva — contract en `../queues/spec.md` R2/R3; su implementación es queues F4 (el runtime de `handleSchedules` ya está disponible). Parcial: el endpoint `/api/flexicms-jobs/run` ya cumple el doble propósito (sin `disableScheduling` dispara `handleSchedules` antes de ejecutar, test en `rest.int.spec.ts`).
+6. ✅ Tests: `test/jobs-queue/schedules.int.spec.ts` — vencimiento por cron, anti-duplicado, input dinámico de hook, `allQueues`, idempotencia por ventana (13 tests; suite `pnpm test:jobs` en 94).
+7. ✅ Fases de `tasks.md` marcadas; `- **Estado:**` de `plan.md` y `tasks.md` coincidente (pendiente solo `autoRun`, remitido a queues F4).
+8. ✅ (añadido) El endpoint `/api/flexicms-jobs/run` de `../queues/` F3 completa su doble propósito pendiente: `disableScheduling=false` (default) también maneja schedules.
 
 ## Fuera de alcance
 

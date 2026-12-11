@@ -431,6 +431,16 @@
       "import": "./src/jobs/types.ts",
       "default": "./src/jobs/types.ts"
     },
+    "./jobs/scheduler": {
+      "types": "./src/jobs/scheduler.ts",
+      "import": "./src/jobs/scheduler.ts",
+      "default": "./src/jobs/scheduler.ts"
+    },
+    "./jobs/cron": {
+      "types": "./src/jobs/cron.ts",
+      "import": "./src/jobs/cron.ts",
+      "default": "./src/jobs/cron.ts"
+    },
     "./import-map/generate": {
       "types": "./src/import-map/generate.ts",
       "import": "./src/import-map/generate.ts",
@@ -582,6 +592,7 @@
     "generate-import-map": "tsx scripts/generate-import-map.ts"
   },
   "dependencies": {
-    "@flexicms/db": "workspace:*"
+    "@flexicms/db": "workspace:*",
+    "croner": "^11.1.0"
   }
 }

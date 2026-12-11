@@ -12,7 +12,8 @@ export const prerender = false;
  * desde fuera del proceso (cron externo, Vercel Cron, uptime pings). Query
  * params parity con Payload: `limit` (default 10), `queue` (default
  * `'default'`), `allQueues` (ignora `queue`) y `disableScheduling` (default
- * `false`; el manejo de schedules llega con `../schedules/`).
+ * `false`: el endpoint también dispara `handleSchedules` de la cola, doble
+ * propósito parity Payload; schedules/spec R4 vía 3).
  *
  * `jobs.access.run` se evalúa **siempre** (a diferencia de la Local API, que
  * solo lo hace con `overrideAccess: false`): patrón serverless `CRON_SECRET`
@@ -27,8 +28,9 @@ export const GET: APIRoute = async (context) => {
 		queue: params.get('queue') ?? 'default',
 		limit: Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : 10,
 		allQueues: params.get('allQueues') === 'true',
-		// Aceptado por contrato (R2 vía 3); el comportamiento de schedules vive
-		// en `../schedules/` y aún no está implementado.
+		// Aceptado por contrato (R2 vía 3); el manejo de schedules llega con
+		// `../schedules/` y ya está cableado: `false` (default) también dispara
+		// `handleSchedules` de la cola antes de ejecutar.
 		disableScheduling: params.get('disableScheduling') === 'true',
 	};
 
@@ -44,6 +46,19 @@ export const GET: APIRoute = async (context) => {
 		// usuario autenticado) — nunca `overrideAccess: true`.
 		await evaluateJobsAccess({ flexicms, operation: 'run', req, overrideAccess: false });
 
+		// queues/spec R2/R5 (doble propósito, parity Payload): por defecto el
+		// endpoint también dispara el scheduler de la cola; `disableScheduling`
+		// lo limita a ejecutar (schedules/spec R4 vía 3, D6: mismo access).
+		let scheduled = 0;
+		if (args.disableScheduling !== true) {
+			const schedulesResult = await flexicms.jobs.handleSchedules({
+				queue: args.queue,
+				allQueues: args.allQueues,
+				req,
+			});
+			scheduled = schedulesResult.results.filter((r) => r.status === 'scheduled').length;
+		}
+
 		const result = await flexicms.jobs.run({
 			queue: args.queue,
 			limit: args.limit,
@@ -52,7 +67,7 @@ export const GET: APIRoute = async (context) => {
 		});
 		const executed = result.results.filter((job) => job.status !== 'skipped').length;
 		const failed = result.results.filter((job) => job.status === 'failed').length;
-		return new Response(JSON.stringify({ executed, failed, results: result.results }), {
+		return new Response(JSON.stringify({ executed, failed, scheduled, results: result.results }), {
 			status: 200,
 			headers: { 'Content-Type': 'application/json' },
 		});

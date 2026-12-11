@@ -128,4 +128,40 @@ describe('GET /api/flexicms-jobs/run — queues F3 (R5 access siempre)', () => {
 		// recoge lo pendiente de todas las colas.
 		expect(allBody.results).toHaveLength(1);
 	});
+
+	it('doble propósito (schedules R4 vía 3): por defecto también dispara handleSchedules; disableScheduling lo evita', async () => {
+		const scheduled = (): JobsConfig['tasks'] => [
+			{
+				slug: 'greet',
+				inputSchema: [{ name: 'name', type: 'text' }],
+				handler: () => ({ output: {} }),
+				schedule: [{ cron: '0 3 1 1 *', queue: 'default' }],
+			},
+		];
+
+		// Sin disableScheduling: encola el schedule vencido y reporta `scheduled`.
+		const db = new MemoryDatabase();
+		const flexicms = getFlexicms({ config: makeConfig(db, { tasks: scheduled() }) });
+		const response = await GET(makeContext({ user: { id: 'u1' } }));
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { executed: number; scheduled: number };
+		expect(body.scheduled).toBe(1);
+		// El job encolado tiene `waitUntil` futuro (próxima ocurrencia): el
+		// runner de esta misma pasada no lo recoge.
+		expect(body.executed).toBe(0);
+		const rows = await db.list(JOBS_TABLE);
+		expect(rows).toHaveLength(1);
+
+		// disableScheduling: solo ejecuta, no toca schedules.
+		const db2 = new MemoryDatabase();
+		const flexicms2 = getFlexicms({ config: makeConfig(db2, { tasks: scheduled() }) });
+		const plain = await GET(makeContext({
+			user: { id: 'u1' },
+			url: 'http://localhost/api/flexicms-jobs/run?disableScheduling=true',
+		}));
+		const plainBody = (await plain.json()) as { scheduled: number };
+		expect(plainBody.scheduled).toBe(0);
+		expect(await db2.list(JOBS_TABLE)).toHaveLength(0);
+		expect(flexicms2).toBeDefined();
+	});
 });

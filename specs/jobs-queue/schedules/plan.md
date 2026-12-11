@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Schedules — FlexiCMS
 
-- **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar. Fases 1–4 de `tasks.md` sin empezar.
+- **Última actualización:** 2026-12-11 (implementación F1–F4)
+- **Estado:** implementado en esencia: F1–F3 completas (parser `croner`, stats `flexicms_jobs_stats`, lifecycle R3, disparadores Local API + endpoint + CLI) y F4 de verificación cerrada para memory; queda el disparador `autoRun` (pertenece a `../queues/` F4 por contrato) y los casos live PG/Mongo si se consideran oportunos (patrón de otras suites).
 - **Referencia:** `../../../docs/jobs-queue/schedules.mdx`
 - **Depende de:** `../jobs/spec.md`
 

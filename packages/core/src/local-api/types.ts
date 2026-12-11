@@ -2,6 +2,8 @@ import type { EmailMessage, FlexiCmsConfig, HookContext, HookRequest, UploadFile
 import type {
 	CancelByIDJobOptions,
 	CancelJobOptions,
+	HandleSchedulesOptions,
+	HandleSchedulesResult,
 	JobDoc,
 	JobRunResult,
 	QueueJobOptions,
@@ -453,6 +455,8 @@ export interface FlexiCmsJobs {
 	run(args: RunJobsOptions): Promise<RunJobsResult>;
 	/** Runner: ejecuta un job concreto independiente de su cola (queues/spec R6). */
 	runByID(args: RunByIDJobOptions): Promise<JobRunResult>;
+	/** Scheduler: evalúa los schedules vencidos y encola sus jobs (schedules/spec R4). */
+	handleSchedules(args: HandleSchedulesOptions): Promise<HandleSchedulesResult>;
 }
 
 /**

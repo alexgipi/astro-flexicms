@@ -25,6 +25,7 @@ import { computeSchemaDiff, renderMigrationFile, summarizeSchemaDiff } from './g
 import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
 import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 import { getFlexicms } from '@flexicms/core/local-api';
+import { isCronParseable, nextCronOccurrence } from '@flexicms/core/jobs/cron';
 import type { FlexiCms } from '@flexicms/core/local-api';
 import type { AppliedMigration } from '@flexicms/db/migrate';
 import type { DatabaseAdapter } from '@flexicms/db';
@@ -95,6 +96,31 @@ export const MIGRATE_COMMANDS: readonly MigrateCommand[] = [
 	'migrate:fresh',
 ];
 
+/** Comando del scheduler de jobs (schedules/spec R4 vía 2). */
+export type JobsCommand = 'jobs:handle-schedules';
+
+export const JOBS_COMMANDS: readonly JobsCommand[] = ['jobs:handle-schedules'];
+
+/** Flags del comando `jobs:handle-schedules`. */
+export interface JobsCommandFlags {
+	/** `--cron "* * * * *"` — loop persistente con el parser compartido (D4). */
+	cron?: string;
+	/** `--queue <q>` — solo la cola dada; default `'default'`. */
+	queue?: string;
+	/** `--all-queues` — schedules de todas las colas (ignora `--queue`). */
+	allQueues: boolean;
+}
+
+export const JOBS_USAGE = [
+	'  jobs:handle-schedules        Evalúa los schedules vencidos y encola sus jobs (una vez)',
+	'                                 o en loop con --cron (worker dedicado, recomendado)',
+	'',
+	'Flags de jobs:',
+	'  --cron "<expr>"            Loop con el parser cron compartido (5/6 campos)',
+	'  --queue <q>                Solo los schedules de la cola <q> (default "default")',
+	'  --all-queues               Schedules de todas las colas (ignora --queue)',
+].join('\n');
+
 export const USAGE = [
 	'Uso: flexicms <comando> [nombre] [flags]',
 	'',
@@ -107,7 +133,9 @@ export const USAGE = [
 	'  migrate:reset              Revierte todas las migraciones aplicadas',
 	'  migrate:fresh              Elimina las entidades de la config y re-ejecuta desde cero',
 	'',
-	'Flags:',
+	...JOBS_USAGE.split('\n'),
+	'',
+	'Flags de migración:',
 	'  --skip-empty               (CI) No crear migración en blanco si el diff no detecta cambios',
 	'  --force-accept-warning     Acepta prompts/warnings sin interacción',
 	'  --accept-data-loss         Aplica cambios destructivos declarados sin confirmación (R4.3)',
@@ -400,26 +428,107 @@ async function migrateFreshCommand(ctx: ResolvedContext, flags: MigrateCommandFl
 
 /** ————— Despacho ————— */
 
+/** Opciones del comando `jobs:handle-schedules` (además de las comunes). */
+export interface JobsCommandOptions extends MigrateCommandOptions {
+	/**
+	 * Sleep inyectable del loop `--cron` (tests): recibe los ms hasta la
+	 * próxima ocurrencia y devuelve `false` para parar el loop limpio.
+	 * Default: espera real con `setTimeout`.
+	 */
+	sleep?: (ms: number) => Promise<boolean> | boolean;
+	/** Reloj inyectable (tests). */
+	now?: () => Date;
+}
+
+const defaultCronSleep = (ms: number): Promise<boolean> =>
+	new Promise((resolve) => setTimeout(() => resolve(true), ms));
+
+/**
+ * schedules/spec R4 (vía 2, bin script recomendado) — `flexicms jobs:handle-schedules`:
+ * evalúa los schedules vencidos y encola sus jobs vía la Local API **sin
+ * evaluar `jobs.access`** (decisión D3 de `../queues/`: el proceso ya es de
+ * confianza, igual que `migrate`). Sin `--cron` corre una vez; con `--cron`
+ * entra en loop esperando cada próxima ocurrencia con el parser compartido.
+ */
+async function jobsHandleSchedulesCommand(
+	ctx: ResolvedContext,
+	flags: JobsCommandFlags,
+	options: JobsCommandOptions = {},
+): Promise<number> {
+	if (flags.cron !== undefined && !isCronParseable(flags.cron)) {
+		ctx.io.error(`Cron inválido: "${flags.cron}" (5 campos, o 6 con segundos)`);
+		return 1;
+	}
+
+	const runOnce = async (): Promise<number> => {
+		const result = await ctx.flexicms.jobs.handleSchedules({
+			...(flags.allQueues ? { allQueues: true } : { queue: flags.queue ?? 'default' }),
+			// El CLI no evalúa `jobs.access` (decisión D3, paridad `migrate`).
+			overrideAccess: true,
+		});
+		if (result.results.length === 0) {
+			ctx.io.print('No schedules due.');
+			return 0;
+		}
+		for (const r of result.results) {
+			if (r.status === 'scheduled') ctx.io.print(`Scheduled: ${r.key} → job ${String(r.jobId)}`);
+			else ctx.io.print(`Skipped: ${r.key} (${r.reason})`);
+		}
+		return 0;
+	};
+
+	if (flags.cron === undefined) return runOnce();
+
+	const sleep = options.sleep ?? defaultCronSleep;
+	const now = options.now ?? (() => new Date());
+	for (;;) {
+		const code = await runOnce();
+		if (code !== 0) return code;
+		const next = nextCronOccurrence(flags.cron, now());
+		if (next === null) {
+			ctx.io.print('La expresión cron no vuelve a ocurrir; se sale del loop.');
+			return 0;
+		}
+		const ms = Math.max(0, next.getTime() - now().getTime());
+		const keepGoing = await sleep(ms);
+		if (keepGoing === false) return 0;
+	}
+}
+
 export interface ParsedCLIArgs {
 	command: string | undefined;
 	/** Posicional (nombre de `migrate:create`). */
 	name?: string;
 	flags: MigrateCommandFlags;
+	/** Flags de `jobs:handle-schedules` (schedules/spec R4). */
+	jobsFlags: JobsCommandFlags;
 }
 
 export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
 	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false, acceptDataLoss: false };
+	const jobsFlags: JobsCommandFlags = { allQueues: false };
 	const [command, ...rest] = argv;
 	let name: string | undefined;
-	for (const arg of rest) {
+	for (let i = 0; i < rest.length; i++) {
+		const arg = rest[i];
 		if (arg === '--skip-empty') flags.skipEmpty = true;
 		else if (arg === '--force-accept-warning') flags.acceptWarnings = true;
 		else if (arg === '--accept-data-loss') flags.acceptDataLoss = true;
+		else if (arg === '--all-queues') jobsFlags.allQueues = true;
+		else if (arg === '--cron' || arg === '--queue') {
+			const value = rest[i + 1];
+			if (value === undefined || value.startsWith('--')) {
+				throw new Error(`El flag "${arg}" requiere un valor`);
+			}
+			if (arg === '--cron') jobsFlags.cron = value;
+			else jobsFlags.queue = value;
+			i++;
+		}
 		else if (arg.startsWith('--')) throw new Error(`Flag desconocido: "${arg}"`);
 		else if (name === undefined) name = arg;
 		else throw new Error(`Argumento inesperado: "${arg}"`);
 	}
-	return { command, name, flags };
+	return { command, name, flags, jobsFlags };
 }
 
 /** Ejecuta un comando concreto (sin parsear argv ni capturar errores). */
@@ -455,7 +564,7 @@ export async function runMigrateCommand(
  */
 export async function runMigrateCLI(
 	argv: readonly string[],
-	options: MigrateCommandOptions = {},
+	options: MigrateCommandOptions & JobsCommandOptions = {},
 ): Promise<number> {
 	const io = options.io ?? defaultIO;
 	try {
@@ -463,6 +572,10 @@ export async function runMigrateCLI(
 		if (parsed.command === undefined || parsed.command === '--help' || parsed.command === 'help') {
 			io.print(USAGE);
 			return parsed.command === undefined ? 1 : 0;
+		}
+		if (JOBS_COMMANDS.includes(parsed.command as JobsCommand)) {
+			const jobsCtx = await resolveContext(options, io);
+			return jobsHandleSchedulesCommand(jobsCtx, parsed.jobsFlags, options);
 		}
 		if (!MIGRATE_COMMANDS.includes(parsed.command as MigrateCommand)) {
 			io.error(`Comando desconocido: "${parsed.command}"`);

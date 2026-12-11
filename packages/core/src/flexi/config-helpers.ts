@@ -5,6 +5,7 @@ import { flattenContainerFields } from '../layout';
 import { isSafeFieldPath, isSafeLinkPrefix } from '../admin/ui-link';
 import { getJoinOrderFieldName } from '../orderable';
 import { getDefaultCollectionLabels } from './labels';
+import { isCronParseable } from '../jobs/cron';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	const collection = config.collections.find((c) => c.slug === slug);
@@ -1473,6 +1474,9 @@ function validateJobsConfig(config: FlexiCmsConfig, errors: string[]): void {
 					const sc = s as Record<string, unknown>;
 					if (typeof sc.cron !== 'string' || sc.cron.trim() === '') {
 						errors.push("jobs.tasks '" + tc.slug + "'.schedule: cron requerido");
+					} else if (!isCronParseable(sc.cron)) {
+						// schedules/spec R1: cron debe ser parseable (5/6 campos).
+						errors.push("jobs.tasks '" + tc.slug + "'.schedule: cron invalido: '" + sc.cron + "'");
 					}
 					if (typeof sc.queue !== 'string' || sc.queue.trim() === '') {
 						errors.push("jobs.tasks '" + tc.slug + "'.schedule: queue requerido");
@@ -1524,6 +1528,8 @@ function validateJobsConfig(config: FlexiCmsConfig, errors: string[]): void {
 					const sc = s as Record<string, unknown>;
 					if (typeof sc.cron !== 'string' || sc.cron.trim() === '') {
 						errors.push("jobs.workflows '" + wc.slug + "'.schedule: cron requerido");
+					} else if (!isCronParseable(sc.cron)) {
+						errors.push("jobs.workflows '" + wc.slug + "'.schedule: cron invalido: '" + sc.cron + "'");
 					}
 					if (typeof sc.queue !== 'string' || sc.queue.trim() === '') {
 						errors.push("jobs.workflows '" + wc.slug + "'.schedule: queue requerido");

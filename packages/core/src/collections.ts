@@ -43,7 +43,7 @@ import { hasAuth, normalizeAuth } from './auth/fields';
 import { injectGlobalSlugFields, injectSlugFields, withEffectiveUnique } from './slug';
 import { flattenContainerFields, flattenFieldPaths, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
-import { ensureJobsTable, JOBS_TABLE } from './jobs/table';
+import { ensureJobsTable, JOBS_TABLE, ensureJobsStatsTable } from './jobs/table';
 import { backfillUsernames } from './auth/usernames';
 import { injectUploadFields } from './uploads/runtime';
 import { draftsEnabled, injectDraftStatusField } from './versions/status';
@@ -355,6 +355,9 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	// que exista config.jobs (o por defecto, para soportar encolado program�tico).
 	const enableConcurrencyControl = Boolean(config.jobs?.enableConcurrencyControl);
 	await ensureJobsTable(db, enableConcurrencyControl);
+	// schedules/spec R2 (D5): global interno de stats del scheduler (fila
+	// única, invisible a REST/Admin) — `lastScheduled` por queueable-key.
+	await ensureJobsStatsTable(db);
 
 	for (const global of config.globals ?? []) {
 		const fields = globalSchemaFields(global, config);

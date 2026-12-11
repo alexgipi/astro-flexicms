@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Queues — FlexiCMS
 
 - **Última actualización:** 2026-12-11 (F1 + F3)
-- **Estado:** en curso. Fase 1 completa (runner core `flexicms.jobs.run`/`runByID`, `packages/core/src/jobs/runner.ts`, tests en `test/jobs-queue/runner.int.spec.ts`); Fase 3 completa (endpoint `/api/flexicms-jobs/run` con `jobs.access.run` siempre evaluado y `CRON_SECRET` testeable, `test/jobs-queue/rest.int.spec.ts`); Fases 2 (CLI) y 4 (`autoRun`) pendientes; el comportamiento de schedules de `--handle-schedules`/`disableScheduling` llega con `../schedules/`.
+- **Estado:** en curso. Fase 1 completa (runner core `flexicms.jobs.run`/`runByID`, `packages/core/src/jobs/runner.ts`, tests en `test/jobs-queue/runner.int.spec.ts`); Fase 3 completa (endpoint `/api/flexicms-jobs/run` con `jobs.access.run` siempre evaluado y `CRON_SECRET` testeable, `test/jobs-queue/rest.int.spec.ts` — y, desde `../schedules/` F3, doble propósito completo con `disableScheduling`); Fases 2 (CLI `jobs:run`) y 4 (`autoRun`) pendientes; el runtime de schedules ya existe (`flexicms jobs:handle-schedules`, parser cron `croner`).
 - **Referencia:** `../../../docs/jobs-queue/queues.mdx`
 - **Depende de:** `../jobs/spec.md` (colección/access), `../schedules/spec.md` (cron/handleSchedules)
 
