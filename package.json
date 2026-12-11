@@ -40,6 +40,7 @@
     "test:plugins": "pnpm --filter flexicms-test-suite exec vitest run core/unit/plugins.unit.spec.ts",
     "test:adapter-interface": "pnpm --filter @flexicms/db test",
     "test:db-conformance": "pnpm --filter flexicms-test-suite exec vitest run db-conformance/",
+    "test:indexes": "pnpm --filter flexicms-test-suite exec vitest run core/unit/indexes-config.unit.spec.ts db-conformance/indexes-adapter.int.spec.ts",
     "test:cli": "pnpm --filter @flexicms/cli test",
     "test:migrations": "pnpm --filter flexicms-test-suite exec vitest run migrations/",
     "test:transactions": "pnpm --filter flexicms-test-suite exec vitest run transactions/",
