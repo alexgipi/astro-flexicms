@@ -1,6 +1,6 @@
 # Tasks Jobs Queue — Workflows — FlexiCMS
 
-- **Estado:** pendiente. Ninguna fase iniciada.
+- **Estado:** en curso. Fase 1 parcial (contrato y validación de slugs ya implementados y testeados en `test/jobs-queue/config-validation.unit.spec.ts`; falta tipado de handlers/invokers desde `inputSchema` y default de `queue` en runtime); Fases 2–5 pendientes.
 - **Evidencias previstas:** `test/jobs-queue/workflows.spec.ts`, `test/jobs-queue/concurrency.spec.ts`, `pnpm --filter @flexicms/core typecheck`.
 
 ## Fase 1 — Contrato y validación

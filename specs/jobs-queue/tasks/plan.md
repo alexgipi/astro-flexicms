@@ -1,16 +1,16 @@
 # Plan Jobs Queue — Tasks — FlexiCMS
 
 - **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar. Fases 1–6 de `tasks.md` sin empezar.
+- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fases 2–6 pendientes.
 - **Referencia:** `../../../docs/jobs-queue/tasks.mdx`
 - **Depende de:** `../jobs/spec.md` (persistencia de `taskStatus`), `../../fields/common/spec.md` (campos)
 
 ## Estado actual
 
-- No existe ninguna clave `jobs` en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`, `FlexiCmsConfig` línea ~1106). `defineConfig` (`packages/core/src/flexi/index.ts`) valida adapter y aplica plugins; `validateConfig` (`packages/core/src/flexi/config-helpers.ts`) valida slugs/campos de colecciones y globals — punto de anclaje para validar `jobs.tasks`.
-- La Local API (`packages/core/src/local-api/{types,operations,instance}.ts`) monta operaciones como funciones `(flexicms, args)` en `createFlexicms`; un runtime de tasks se montaría igual.
+- `JobsConfig` existe en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`: `TaskConfig`, `TaskHandler`, `TaskConcurrencyConfig`, `WorkflowConfig`, `ScheduleConfig`, `JobsAccessConfig`, `JobCancelledError`), aceptado por `defineConfig` y validado por `validateJobsConfig` (`packages/core/src/flexi/config-helpers.ts`) — F1 cerrada con `test/jobs-queue/config-validation.unit.spec.ts`.
+- La Local API (`packages/core/src/local-api/{types,operations,instance}.ts`) monta operaciones como funciones `(flexicms, args)` en `createFlexicms`; un runtime de tasks se montaría igual. Aún no existe ejecutor de tasks.
 - `req.flexicms` ya se inyecta en hooks/access (`packages/core/src/flexi/context.ts`, `buildHookRequest`).
-- No hay nada implementado de jobs/queues/cron. `specs/versions/spec.md` V4.11 exige un worker durable para `schedulePublish`.
+- `specs/versions/spec.md` V4.11 exige un worker durable para `schedulePublish` — sigue pendiente (F3+ y `../queues/`).
 
 ## Enfoque
 

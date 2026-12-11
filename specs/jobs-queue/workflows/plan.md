@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Workflows — FlexiCMS
 
 - **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar. Fases 1–5 de `tasks.md` sin empezar.
+- **Estado:** en curso. Fase 1 parcial (contrato y validación de slugs ya implementados y testeados en `test/jobs-queue/config-validation.unit.spec.ts`; falta tipado de handlers/invokers desde `inputSchema` y default de `queue` en runtime); Fases 2–5 pendientes.
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx`
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc/taskStatus)
 

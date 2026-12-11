@@ -3,7 +3,7 @@
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** `WorkflowConfig`, ordenación de tasks con reanudación desde el punto de fallo, `inlineTask` y concurrency controls.
 - **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar.
+- **Estado:** en curso. F1 parcial (contrato y validación de slugs implementados; tipado de handlers/invokers y runtime pendientes).
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc y `taskStatus`)
 
 ## Contexto

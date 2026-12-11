@@ -396,6 +396,11 @@
       "import": "./src/import-map/discover.ts",
       "default": "./src/import-map/discover.ts"
     },
+    "./jobs/table": {
+      "types": "./src/jobs/table.ts",
+      "import": "./src/jobs/table.ts",
+      "default": "./src/jobs/table.ts"
+    },
     "./import-map/generate": {
       "types": "./src/import-map/generate.ts",
       "import": "./src/import-map/generate.ts",

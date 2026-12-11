@@ -1,15 +1,15 @@
 # Tasks Jobs Queue — Tasks — FlexiCMS
 
-- **Estado:** pendiente. Ninguna fase iniciada.
-- **Evidencias previstas:** `test/jobs-queue/tasks.spec.ts`, `test/jobs-queue/config-validation.spec.ts`, `pnpm --filter @flexicms/core typecheck`.
+- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fases 2–6 pendientes.
+- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1, en verde). Previstas: `test/jobs-queue/tasks.int.spec.ts` (F3–F5), `pnpm --filter @flexicms/core typecheck`.
 
 ## Fase 1 — Contrato y validación de config
 
-- [ ] Introducir `JobsConfig` con `tasks: TaskConfig[]` en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`) y aceptarlo en `defineConfig`.
-- [ ] Tipar `TaskConfig`, `TaskHandler`, `TaskConcurrencyConfig` y `ScheduleConfig` (hueco tipado; `../schedules/` define el comportamiento).
-- [ ] Validar en `validateConfig`: `slug` requerido y único entre `jobs.tasks` y `jobs.workflows`; `inputSchema`/`outputSchema` con tipos de campo soportados; `retries` bien formado (número ≥ 0 o `{ shouldRestore }`).
-- [ ] Exportar `JobCancelledError` desde `@flexicms/core`.
-- [ ] Test: config con slugs duplicados task/task y task/workflow rechazada; config válida aceptada.
+- [x] Introducir `JobsConfig` con `tasks: TaskConfig[]` en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`) y aceptarlo en `defineConfig`. Evidencia: `jobs?: JobsConfig` en `FlexiCmsConfig` (types.ts).
+- [x] Tipar `TaskConfig`, `TaskHandler`, `TaskConcurrencyConfig` (alias del `ConcurrencyConfig` compartido) y `ScheduleConfig` (hueco tipado; `../schedules/` define el comportamiento). Evidencia: `flexi/types.ts` + exports en `flexi/index.ts`.
+- [x] Validar en `validateConfig`: `slug` requerido y único entre `jobs.tasks` y `jobs.workflows`; `inputSchema`/`outputSchema` con tipos de campo soportados; `retries` bien formado (número ≥ 0 o `{ shouldRestore }`). Evidencia: `validateJobsConfig` (`flexi/config-helpers.ts`).
+- [x] Exportar `JobCancelledError` desde `@flexicms/core`. Evidencia: `flexi/index.ts`.
+- [x] Test: config con slugs duplicados task/task y task/workflow rechazada; config válida aceptada. Evidencia: `config-validation.unit.spec.ts` (12 tests en verde, cubre también workflows F1-slugs).
 
 ## Fase 2 — Tipado input/output
 
@@ -42,7 +42,7 @@
 
 ## Fase 6 — Verificación
 
-- [ ] Suite `test/jobs-queue/tasks.spec.ts` en verde (unit + integración con adapter memory).
+- [ ] Suite `test/jobs-queue/tasks.int.spec.ts` en verde (integración con adapter memory); `test/jobs-queue/config-validation.unit.spec.ts` ya en verde (F1).
 - [ ] `pnpm --filter @flexicms/core typecheck` y `pnpm typecheck` en verde.
 - [ ] Scripts `pnpm test:jobs*` registrados en `package.json` raíz (ver F6 de `../jobs/tasks.md` para el conjunto completo).
 - [ ] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases.

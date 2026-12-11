@@ -67,6 +67,7 @@ export type {
 	WorkflowHandler,
 	ScheduleConfig,
 	ConcurrencyConfig,
+	TaskConcurrencyConfig,
 	JobCancelledError,
 	FlexiCmsPlugin,
 	FlexiCmsPluginConfig,

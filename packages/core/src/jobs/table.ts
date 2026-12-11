@@ -18,13 +18,11 @@ export function jobTableFields(enableConcurrencyControl: boolean = false): Colle
 		{ name: 'totalTried', type: 'number' },
 		{ name: 'taskStatus', type: 'json' },
 		{ name: 'log', type: 'json' },
-		{ name: 'concurrencyKey', type: 'text', index: true },
+		// R1: el campo existe siempre; su índice solo se crea con
+		// `enableConcurrencyControl` (workflows/spec R7).
+		{ name: 'concurrencyKey', type: 'text', index: enableConcurrencyControl },
 		{ name: 'deletedAt', type: 'date', index: true },
 	];
-	if (!enableConcurrencyControl) {
-		// El campo se mantiene en el schema siempre (R1); el �ndice condicional
-		// se aplica v�a ensureIndexes del adapter cuando el flag est� activo.
-	}
 	return fields;
 }
 

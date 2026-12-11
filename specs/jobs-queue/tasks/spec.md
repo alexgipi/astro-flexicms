@@ -3,7 +3,7 @@
 - **Referencia:** `../../../docs/jobs-queue/tasks.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** contrato de `TaskConfig`, el handler, reintentos, restauración y sub-tasks dentro del sistema de jobs de FlexiCMS.
 - **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar.
+- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fases 2–6 pendientes. DoD de R1 parcialmente cubierto (config validada); runtime pendiente.
 - **Depende de:** `../../local-api/spec.md` (contexto `req.flexicms`), `../../fields/common/spec.md` (infraestructura de campos para `inputSchema`/`outputSchema`)
 
 ## Contexto

@@ -1129,6 +1129,13 @@ export type ScheduleConfig = {
 	};
 };
 
+/**
+ * Concurrency config de un task (tasks/tasks.md F1). Alias del contrato
+ * compartido `ConcurrencyConfig` (workflows/spec R7): abreviada (función que
+ * devuelve la key) o completa (`{ key, exclusive?, supersedes? }`).
+ */
+export type TaskConcurrencyConfig = ConcurrencyConfig;
+
 export type Queueable = {
 	taskConfig?: TaskConfig;
 	workflowConfig?: WorkflowConfig;
@@ -1153,7 +1160,7 @@ export type TaskConfig = {
 	onFail?: (args: { input: unknown; job: unknown; req: FlexiCmsRequest; error: unknown }) => Promise<void> | void;
 	onSuccess?: (args: { input: unknown; job: unknown; req: FlexiCmsRequest; output: unknown }) => Promise<void> | void;
 	retries?: number | { shouldRestore?: boolean | ((args: { input: unknown }) => boolean) };
-	concurrency?: ConcurrencyConfig;
+	concurrency?: TaskConcurrencyConfig;
 	schedule?: ScheduleConfig[];
 };
 
