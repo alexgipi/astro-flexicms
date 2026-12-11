@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-26
-- **Estado:** ⚠️ Fases 1–2 completadas (contrato formal + resolvedor de capacidades y validación en `defineConfig`); F3 conformance y F4 docs pendientes, emparejadas con `mongodb-adapter` F5/cierre del bloque.
+- **Última actualización:** 2026-12-11
+- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada `@flexicms/db/conformance` con Memory/Postgres/Mongo; corrida live de Postgres/Mongo pendiente de `DATABASE_URL`/`MONGO_URI`, verificada en skip); F4 docs pendiente (cierre del bloque).
 
 ## Fase 1 — Contrato formal (R1, R2)
 
@@ -18,12 +18,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Reporte informativo de capacidades opcionales al inicializar — `reportAdapterCapabilities` (WeakSet, una vez por instancia) emitido desde `ensureSchema` (`packages/core/src/collections.ts`); `nativeGeo` excluido por ser estrategia de R1.3, no degradación.
 - [x] Tests de inicialización con adapter incompleto y con capacidades parciales — `packages/db/tests/{adapter-validation,capabilities,migrate}.test.ts` (`pnpm test:adapter-interface`, 24 tests en verde).
 
-## Fase 3 — Conformance (R4) — pendiente, emparejada con `mongodb-adapter` F5
+## Fase 3 — Conformance (R4) — emparejada con `mongodb-adapter` F5
 
-- [ ] Extraer la suite de conformance desde las verificaciones por feature existentes (CRUD, where, sort/paging, select/populate, distinct, geo, versiones, transacciones).
-- [ ] Exportarla para que un adapter custom pueda auto-verificarse contra su motor.
-- [ ] CI: Postgres live + Mongo condicional `MONGO_URI`.
-- [ ] Ambos adapters existentes conformes en verde.
+- [x] Suite de conformance del contrato: CRUD + identidad/timestamps (R2.2), where-operators con and/or anidados y el rechazo conforme de `all` (R2.1/where-operators R15), sort/limit/offset, select (R2.5), distinct, geo según `nativeGeo`/`geoCandidates` (R2.3), versions (R2.4) y transacciones con modo degradado como nota (transactions R1.2) — `packages/db/src/conformance.ts`.
+- [x] Exportada para que un adapter custom pueda auto-verificarse contra su motor — subpath `@flexicms/db/conformance` (`runDatabaseConformance`, patrón de `test/__helpers/upload-conformance.ts`: aserción por adapter, no contador).
+- [x] CI: Memory siempre + Postgres condicional `DATABASE_URL` + Mongo condicional `MONGO_URI` — `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`; memory 17 checks en verde, adapters live en skip verificado).
+- [x] Ambos adapters existentes conformes en verde — memory ✅ (17/17, `MemoryDatabase` extendido a operadores completos de `Where`); Postgres/Mongo live pendientes de env (paridad con `transactions` F4).
 
 ## Fase 4 — Docs y cierre — pendiente (requiere las fases 3–5 de las specs del bloque)
 

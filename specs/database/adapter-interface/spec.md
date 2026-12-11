@@ -2,8 +2,8 @@
 
 - **Referencia:** `specs/README.md`; **spec nativa de FlexiCMS** (sin doc de Payload equivalente; `docs/database/overview.mdx` es contexto conceptual: "bring your own database" vía Database Adapter). Fuente del contrato: `packages/db/src/types.ts`.
 - **Ámbito:** `DatabaseAdapter` como contrato público y estable para adapters de FlexiCMS: métodos obligatorios/opcionales y sus garantías, registro en `defineConfig().db`, flags de capacidad y suite de conformance para adapters custom (MySQL, SQLite, u otros).
-- **Última actualización:** 2026-11-26
-- **Estado:** ⚠️ Fases 1–2 implementadas: contrato `DatabaseAdapter` documentado (R1/R2), resolvedor único de capacidades, validación en `defineConfig()` y reporte informativo al inicializar. F3 conformance y F4 docs pendientes, emparejadas con `mongodb-adapter` F5/cierre del bloque.
+- **Última actualización:** 2026-12-11
+- **Estado:** ⚠️ Fases 1–3 implementadas (contrato `DatabaseAdapter` documentado R1/R2, resolvedor único de capacidades + validación en `defineConfig`, y suite de conformance exportada `@flexicms/db/conformance` ejecutada contra Memory/Postgres/Mongo — live de Postgres/Mongo pendiente de env); F4 docs pendiente (cierre del bloque).
 - **Depende de:** `@flexicms/db` (`src/types.ts`, `src/postgres.ts`, `src/mongo.ts`), `defineConfig()` de `@flexicms/core`.
 
 ## Requisitos
@@ -39,7 +39,7 @@ Un adapter conforme garantiza:
 ## Definition of Done
 
 - [x] `DatabaseAdapter` documentado como contrato público: obligatorios/opcionales/flags (R1) con JSDoc en `packages/db/src/types.ts` alineada con esta spec. — Fase 1: JSDoc por método con referencias R1.1/R1.2/R1.3 + garantías R2; firmas verificadas por `packages/db/tests/adapter-contract.test.ts` (`pnpm --filter @flexicms/db typecheck` en verde).
-- [ ] Guarantees R2 verificadas por la suite de conformance para Postgres y MongoDB. — Fase 3 (emparejada con `mongodb-adapter` F5).
+- [ ] Guarantees R2 verificadas por la suite de conformance para Postgres y MongoDB. — Fase 3 (2026-12-11): suite `runDatabaseConformance` (`@flexicms/db/conformance`) ejecutada en `test/db-conformance/database-conformance.int.spec.ts` — Memory 17/17 en verde; Postgres/Mongo saltan sin `DATABASE_URL`/`MONGO_URI` (paridad con `transactions` F4 — corrida live pendiente de env).
 - [x] Validación de adapter en `defineConfig()` con reporte de capacidades (R3.3). — Fase 2: `packages/core/src/flexi/index.ts` (error explícito con la lista de obligatorios ausentes) + `reportAdapterCapabilities` desde `ensureSchema`; tests `packages/db/tests/{adapter-validation,capabilities}.test.ts` (`pnpm test:adapter-interface`).
-- [ ] Suite de conformance exportada/reutilizable (R4.1/R4.2) y docs con ejemplo mínimo de adapter custom (R4.3). — Fases 3–4.
+- [ ] Suite de conformance exportada/reutilizable (R4.1/R4.2) y docs con ejemplo mínimo de adapter custom (R4.3). — R4.1/R4.2 cerrados en Fase 3 (2026-12-11): `@flexicms/db/conformance` + int spec `pnpm test:db-conformance`; R4.3 pendiente de F4 (docs).
 - [ ] Referencias cruzadas desde `migrations/`, `transactions/`, `postgres-adapter/` y `mongodb-adapter/` hacia este contrato. — Fase 4, al cerrar el bloque (requiere fases implementadas de esas specs).
