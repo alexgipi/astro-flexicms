@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-10
-- **Estado:** 8/17 opciones implementadas; pendientes: `relationshipsSuffix`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
+- **Estado:** 8/17 opciones implementadas; R7/R8 (`beforeSchemaInit`/`afterSchemaInit`) **decididos: diferidos con desviación arquitectónica** (2026-12-11 — hooks de la capa de schemas Drizzle que FlexiCMS no tiene; equivalente idiomático para DDL extra: migraciones, e índices compuestos declarativos vía `../indexes/`); pendiente real de prioridad media: `relationshipsSuffix`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
 
 ## Fase 1 — Prioridad Alta (R1–R5)
 
@@ -27,8 +27,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [ ] `relationshipsSuffix` — tablas dedicadas de relaciones (hoy campos directos: `hasMany` como arrays nativos `TEXT[]`/`DOUBLE PRECISION[]`; `json` y polimórfica como `JSONB`)
 - [x] `versionsSuffix` — sufijo de tablas de versiones requerido por `../versions/spec.md` V2.1 (`pnpm test:versions:adapter`).
 - [x] `allowIDOnCreate` — permitir IDs controlados por el cliente: opción en `PostgresAdapterOptions`/`MongoAdapterOptions` propagada como atributo del contrato `DatabaseAdapter.allowIDOnCreate` (patrón R1.3); la Local API la consulta en create y respeta el `id` de `data` (string no vacío o número finito; sin la opción se ignora y se genera). Tests: `packages/db/tests/allow-id-on-create.test.ts` (cableado en ambos adapters) + `test/local-api/allow-id-on-create.int.spec.ts` (comportamiento: id respetado/ignorado/inválido).
-- [ ] `beforeSchemaInit` — hooks antes de inicializar el schema
-- [ ] `afterSchemaInit` — hooks después de inicializar el schema (columnas extra, índices compuestos)
+- [ ] `beforeSchemaInit` — **decidido: diferido con desviación arquitectónica** (2026-12-11): hook de la capa de schemas Drizzle de Payload (`schema.tables`/`rawTables`), que FlexiCMS no tiene (drizzle-orm solo como constructor SQL, esquema con DDL crudo idempotente). Equivalente idiomático para tablas/columnas no gestionadas: una **migración** (`../migrations/`). Diseño candidato si se reabre: `../schema-hooks/`.
+- [ ] `afterSchemaInit` — **decidido: diferido** (2026-12-11) por la misma razón; su caso de uso estrella (índice compuesto) queda cubierto declarativamente por `../indexes/` R4 (opción de colección `indexes`, ambos adapters). Diseño candidato si se reabre: `../schema-hooks/`.
 
 ## Fase 3 — Prioridad Baja / Deferida (no implementar) (R6, R9, R14–R16)
 

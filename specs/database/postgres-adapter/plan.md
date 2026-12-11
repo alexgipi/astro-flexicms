@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-12-10
-- **Estado:** 8/17 opciones implementadas; pendientes: `relationshipsSuffix`, `beforeSchemaInit`/`afterSchemaInit`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
+- **Última actualización:** 2026-12-11
+- **Estado:** 8/17 opciones implementadas; R7/R8 (`beforeSchemaInit`/`afterSchemaInit`) decididos diferidos con desviación arquitectónica (2026-12-11 — hooks de la capa de schemas Drizzle que FlexiCMS no tiene; equivalente idiomático: `../migrations/` y `../indexes/` R4; diseño candidato en `../schema-hooks/`); pendiente real de prioridad media: `relationshipsSuffix`; `localesSuffix` deferida por decisión de diseño (JSONB inline); `blocksAsJSON` moot (blocks ya persisten como JSONB).
 
 > **Reconciliación (2026-12-10):** G1 (`migrationDir`) cableado y testeado (migrations F1) y G5 (`allowIDOnCreate`) implementado con tests en ambos adapters, con lo que las opciones implementadas suben a 8 (pool, push, idType, transactionOptions, migraciones + `migrationDir`, versionsSuffix, allowIDOnCreate). Reconciliación previa: antes de Versions había 5 capacidades (pool, push, idType, transactionOptions y sistema de migraciones); R13 (`versionsSuffix`) añadió la sexta. Mismo día, migrations F4 añade `prodMigrations` (spec `../migrations/` R5.4, ejecutada por la inicialización solo en producción) — opción de flujo, no una de las 17 de la doc de Payload.
 
@@ -34,7 +34,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 | G3 | `relationshipsSuffix` | R12 | Media |
 | G4 | `versionsSuffix` (versioning) | R13, `../versions/spec.md` V2.1 | ✅ Implementado y probado por `test/versions/versions-adapter.int.spec.ts` |
 | G5 | `allowIDOnCreate` | R10 | ✅ Cerrado: atributo del contrato `DatabaseAdapter.allowIDOnCreate` (patrón R1.3) fijado por ambas factorías; la Local API lo consulta en create (`packages/core/src/local-api/operations.ts`). Tests: `packages/db/tests/allow-id-on-create.test.ts` + `test/local-api/allow-id-on-create.int.spec.ts` |
-| G6 | `beforeSchemaInit` / `afterSchemaInit` | R7/R8 | Media |
+| G6 | `beforeSchemaInit` / `afterSchemaInit` | R7/R8 | Media — diferidos con desviación (diseño candidato en `../schema-hooks/`) |
 | G7 | `schemaName`, `disableCreateDatabase`, `readReplicas`, `generateSchemaOutputFile` | R6, R9, R14–R15 | Baja/Deferida |
 | G8 | `blocksAsJSON` | R16 | **Moot**: el sistema de blocks existe (`fields/blocks/`) y ya persiste como JSONB por defecto; no hay variante relacional que configurar |
 
