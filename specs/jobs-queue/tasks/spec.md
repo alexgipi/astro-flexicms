@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/tasks.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** contrato de `TaskConfig`, el handler, reintentos, restauración y sub-tasks dentro del sistema de jobs de FlexiCMS.
-- **Última actualización:** 2026-12-11 (F3+F4 vía runner)
-- **Estado:** en curso. Fase 1 completa (contrato y validación); Fase 2 completa (tipado compile-time vía `defineTask`); Fases 3–4 completadas por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): ejecución con `req.flexicms`, revalidación de input, reintentos con `totalTried`/`hasError`, `shouldRestore` (booleano y función), `onFail`/`onSuccess` y `JobCancelledError` — tests en `test/jobs-queue/runner.int.spec.ts` y `workflows.int.spec.ts`. Fase 5 (sub-tasks `tasks`/`inlineTask` en handlers de task) pendiente. DoD cubierto: 1, 2, 3, 4, 5, 8 y 9; 6 (sub-tasks) pendiente; 7 (onFail/onSuccess) cubierto salvo cancelación→onFail (no corre, testeado).
+- **Última actualización:** 2026-12-11 (F5 sub-tasks)
+- **Estado:** ✅ Fases 1–5 completas. Fase 1 (contrato y validación); Fase 2 (tipado compile-time vía `defineTask`); Fases 3–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): ejecución con `req.flexicms`, revalidación de input, reintentos con `totalTried`/`hasError`, `shouldRestore` (booleano y función), `onFail`/`onSuccess` y `JobCancelledError`. Fase 5 (sub-tasks `tasks`/`inlineTask` en handlers de task) cerrada con la fábrica de invokers compartida y `jobs.addParentToTaskLog` (`JobLogEntry.parentTaskSlug`) — tests en `test/jobs-queue/subtasks.int.spec.ts` y `tasks.typing.unit.spec.ts`. DoD cubierto: 1–9 (6 cerrado; 7 salvo cancelación→onFail, testeado que no corre).
 - **Depende de:** `../../local-api/spec.md` (contexto `req.flexicms`), `../../fields/common/spec.md` (infraestructura de campos para `inputSchema`/`outputSchema`)
 
 ## Contexto

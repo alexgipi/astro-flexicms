@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Workflows — FlexiCMS
 
-- **Última actualización:** 2026-12-11
-- **Estado:** en curso. Fase 1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow` implementados y testeados; default de `queue` en runtime aplicado por `flexicms.jobs.queue`; falta tipado de invokers, que llega con el runtime de la Fase 2); Fases 2–5 pendientes.
+- **Última actualización:** 2026-12-11 (F1 invokers tipados)
+- **Estado:** ✅ Fases 1–5 completas. Fase 1 cerrada (contrato, validación, tipado del handler vía `defineWorkflow` e invokers tipados en compile-time con el registro explícito — decisión D6). Fases 2–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1); F5 (concurrency) operativa con exclusión en el runner. Abiertos: `.d.ts` (diferido) y best-practices docs (F6).
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx`
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc/taskStatus)
 
@@ -30,6 +30,7 @@
 - **D3 — Concurrency repartida entre specs:** cálculo de key + `supersedes` al encolar (`../jobs/`), exclusión al ejecutar (`../queues/`), contrato y flag aquí. Evita duplicar lógica en tres sitios.
 - **D4 — `supersedes` borra solo pending:** un job `processing: true` nunca se elimina al encolar otro (evita dejar la key "liberada" con el job aún corriendo).
 - **D5 — Workflows sin `outputSchema`:** parity con Payload; el resultado del workflow son los outputs de sus tasks, visibles vía `job.taskStatus`.
+- **D6 — Invokers tipados por registro explícito, no por codegen:** Payload tipa `tasks.<slug>` con los tipos generados de la config; sin generación de tipos (diferida, `../../local-api/spec.md` L36), el registry llega como **segundo argumento** de `defineWorkflow`/`defineTask` (`packages/core/src/jobs/define.ts`) — se pasa el mismo array (o selección) registrado en `jobs.tasks` y `TaskInvokers` (`flexi/types.ts`) deriva input/output por slug. Sin registro: firma permissiva (cualquier slug, `any`), igual que la degradación de R9. La generación `.d.ts` no cambia este contrato, solo lo automatiza.
 
 ## Riesgos
 

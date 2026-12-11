@@ -4,11 +4,15 @@ import type { Where } from '@flexicms/db';
 /**
  * Entry de log de un job (jobs/spec R1): `{ message, createdAt, state? }`.
  * `createdAt` en ISO 8601; `flexicms.jobs.queue` la rellena si viene sin ella.
+ * `parentTaskSlug` (tasks/spec R7): solo con `jobs.addParentToTaskLog: true`
+ * — identifica el task/workflow padre de un sub-task para observabilidad.
  */
 export interface JobLogEntry {
 	message: string;
 	createdAt?: string;
 	state?: string;
+	/** Task/workflow padre de la invocación (con `addParentToTaskLog: true`). */
+	parentTaskSlug?: string;
 }
 
 /**

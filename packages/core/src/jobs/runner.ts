@@ -140,43 +140,46 @@ interface RunContext {
 	req: Record<string, unknown>;
 }
 
-/** Ejecuta el handler de un task standalone y devuelve su `output`. */
-async function executeTaskHandler(
-	ctx: RunContext,
-	taskConfig: TaskConfig,
-	job: AnyJobRow,
-): Promise<Record<string, unknown>> {
-	const input = (job.input ?? {}) as Record<string, unknown>;
-	const result = await taskConfig.handler({
-		input,
-		job: job as unknown as JobDoc,
-		req: ctx.req as never,
-	});
-	return result.output as Record<string, unknown>;
-}
-
 /**
- * Ejecuta un job de workflow con el invoker runtime de `../workflows/`
- * (spec R2–R5): `tasks.<slug>(taskId, { input })` cachea por `(slug, taskId)`
- * en `job.taskStatus`, `inlineTask(taskId, { task })` bajo `inline`, y entre
- * tasks se comprueba la cancelación externa del job (jobs/spec R6).
+ * Fábrica de invokers compartida por workflows (workflows/spec R2–R5) y
+ * handlers de task standalone (tasks/spec R7, F5): `tasks.<slug>(taskId,
+ * { input })` cachea por `(slug, taskId)` en `job.taskStatus` e `inlineTask(
+ * taskId, { task })` bajo `inline`; entre sub-tasks se comprueba la
+ * cancelación externa del job (jobs/spec R6). Con
+ * `jobs.addParentToTaskLog: true` cada resultado de sub-task añade una entry
+ * de log con `parentTaskSlug` para observabilidad.
  */
-async function executeWorkflowHandler(
+async function createTaskInvokers(
 	ctx: RunContext,
-	workflowConfig: WorkflowConfig,
 	job: AnyJobRow,
-): Promise<void> {
+	parentSlug: string,
+): Promise<{
+	tasks: Record<string, (taskId: string, args: { input: Record<string, unknown> }) => Promise<{ output: unknown }>>;
+	inlineTask: (taskId: string, args: { task: (args: { req: unknown }) => Promise<{ output: unknown }> | { output: unknown } }) => Promise<{ output: unknown }>;
+}> {
 	const getFresh = async (): Promise<AnyJobRow> => {
 		const current = (await ctx.flexicms.db.get(JOBS_TABLE, job.id as string | number)) ?? job;
 		if (current.cancelledAt != null) throw new JobCancelledSignal();
 		return current;
 	};
 
-	const persistTaskStatus = async (status: Record<string, Record<string, TaskStatusNode>>): Promise<void> => {
-		await ctx.flexicms.db.update(JOBS_TABLE, job.id as string | number, { taskStatus: status });
+	const persistTaskStatus = async (
+		status: Record<string, Record<string, TaskStatusNode>>,
+		current: AnyJobRow,
+		logEntry?: JobLogEntry,
+	): Promise<void> => {
+		const patch: Record<string, unknown> = { taskStatus: status };
+		if (logEntry) patch.log = [...(Array.isArray(current.log) ? (current.log as JobLogEntry[]) : []), logEntry];
+		await ctx.flexicms.db.update(JOBS_TABLE, job.id as string | number, patch);
 		// workflows/spec R5: `job.taskStatus` accesible dentro del handler — se
 		// mantiene viva sobre el mismo objeto que recibió el handler.
 		(job as { taskStatus?: unknown }).taskStatus = status;
+	};
+
+	// tasks/spec R7: entry de log del sub-task solo con `addParentToTaskLog`.
+	const subTaskLog = (message: string, state?: string): JobLogEntry | undefined => {
+		if (ctx.jobsConfig?.addParentToTaskLog !== true) return undefined;
+		return { message, createdAt: new Date().toISOString(), ...(state === undefined ? {} : { state }), parentTaskSlug: parentSlug };
 	};
 
 	const runTaskFn = async (
@@ -207,7 +210,18 @@ async function executeWorkflowHandler(
 				input: taskInput,
 				job: current as unknown as JobDoc,
 				req: ctx.req as never,
-			});
+				// Sub-tasks anidados: el sub-task recibe los mismos invokers
+				// del job (tasks/spec R7 permite anidación arbitraria).
+				tasks: invokers.tasks,
+				inlineTask: invokers.inlineTask,
+			} as never);
+			// Re-lectura tras el handler: una invocación anidada puede haber
+			// persistido más claves de `taskStatus` (sub-tasks de sub-tasks).
+			// Sin check de cancelación aquí — el resultado se persiste aunque
+			// el job se haya cancelado mientras corría el sub-task (la marca
+			// de cancelación gana en el flujo exterior, jobs/spec R6).
+			const after = (await ctx.flexicms.db.get(JOBS_TABLE, job.id as string | number)) ?? current;
+			const status = taskStatusOf(after);
 			status[slug] = status[slug] ?? {};
 			status[slug][taskId] = {
 				input: taskInput,
@@ -215,12 +229,14 @@ async function executeWorkflowHandler(
 				complete: true,
 				totalTried: (cached?.totalTried ?? 0) + 1,
 			};
-			await persistTaskStatus(status);
+			await persistTaskStatus(status, after, subTaskLog(`task '${slug}' (${taskId}) completado`, 'succeeded'));
 			return { output: result.output };
 		} catch (error) {
 			if (error instanceof JobCancelledSignal) throw error;
 			// El intento fallido también cuenta en `totalTried` (workflows R5) y se
 			// persiste `complete: false` — la reanudación lo re-ejecutará.
+			const after = (await ctx.flexicms.db.get(JOBS_TABLE, job.id as string | number)) ?? current;
+			const status = taskStatusOf(after);
 			status[slug] = status[slug] ?? {};
 			status[slug][taskId] = {
 				input: taskInput,
@@ -228,19 +244,46 @@ async function executeWorkflowHandler(
 				complete: false,
 				totalTried: (cached?.totalTried ?? 0) + 1,
 			};
-			await persistTaskStatus(status);
+			await persistTaskStatus(status, after, subTaskLog(`task '${slug}' (${taskId}) falló`, 'error'));
 			throw error;
 		}
 	};
 
-	// Invokers tipados por slug: un slug no registrado falla el intento con un
-	// error descriptivo en vez de un TypeError opaco.
-	const registeredTasks: Record<string, (taskId: string, args: { input: Record<string, unknown> }) => Promise<{ output: unknown }>> = {};
+	const invokers = {
+		// Invokers tipados por slug: un slug no registrado falla el intento con un
+		// error descriptivo en vez de un TypeError opaco.
+		tasks: {} as Record<string, (taskId: string, args: { input: Record<string, unknown> }) => Promise<{ output: unknown }>>,
+		inlineTask: async (
+			taskId: string,
+			args: { task: (args: { req: unknown }) => Promise<{ output: unknown }> | { output: unknown } },
+		): Promise<{ output: unknown }> => {
+			const current = await getFresh();
+			const status = taskStatusOf(current);
+			const cached = status.inline?.[taskId];
+			if (cached?.complete === true) {
+				// Parity con Payload: los datos inline no se tipan; la restauración
+				// por defecto aplica igual que en los tasks registrados.
+				return { output: cached.output };
+			}
+			const result = await args.task({ req: ctx.req });
+			status.inline = status.inline ?? {};
+			status.inline[taskId] = {
+				input: null,
+				output: result.output,
+				complete: true,
+				totalTried: (cached?.totalTried ?? 0) + 1,
+			};
+			await persistTaskStatus(status, current, subTaskLog(`inline task (${taskId}) completado`, 'succeeded'));
+			return { output: result.output };
+		},
+	};
 	for (const taskConfig of allTaskConfigs(ctx.flexicms.config)) {
-		registeredTasks[taskConfig.slug] = (taskId, args) =>
+		invokers.tasks[taskConfig.slug] = (taskId, args) =>
 			runTaskFn(taskConfig.slug, taskConfig, taskId, (args?.input ?? {}) as Record<string, unknown>);
 	}
-	const tasks = new Proxy(registeredTasks, {
+	// Proxy con error descriptivo: un slug no registrado falla el intento con
+	// un mensaje claro en vez de un TypeError opaco.
+	const tasks = new Proxy(invokers.tasks, {
 		get(target, slug: string) {
 			if (!(slug in target)) {
 				throw new Error(`jobs.run: el workflow invoca el task '${slug}' que no existe en jobs.tasks`);
@@ -248,36 +291,50 @@ async function executeWorkflowHandler(
 			return target[slug];
 		},
 	});
+	return { tasks, inlineTask: invokers.inlineTask };
+}
 
-	const inlineTask = async (
-		taskId: string,
-		args: { task: (args: { req: unknown }) => Promise<{ output: unknown }> | { output: unknown } },
-	): Promise<{ output: unknown }> => {
-		const current = await getFresh();
-		const status = taskStatusOf(current);
-		const cached = status.inline?.[taskId];
-		if (cached?.complete === true) {
-			// Parity con Payload: los datos inline no se tipan; la restauración
-			// por defecto aplica igual que en los tasks registrados.
-			return { output: cached.output };
-		}
-		const result = await args.task({ req: ctx.req });
-		status.inline = status.inline ?? {};
-		status.inline[taskId] = {
-			input: null,
-			output: result.output,
-			complete: true,
-			totalTried: (cached?.totalTried ?? 0) + 1,
-		};
-		await persistTaskStatus(status);
-		return { output: result.output };
-	};
+/** Ejecuta el handler de un task standalone y devuelve su `output`. */
+async function executeTaskHandler(
+	ctx: RunContext,
+	taskConfig: TaskConfig,
+	job: AnyJobRow,
+): Promise<Record<string, unknown>> {
+	const input = (job.input ?? {}) as Record<string, unknown>;
+	// tasks/spec R7 (F5): el handler de un task puede ejecutar sub-tasks con
+	// los mismos invokers que un workflow — mismo motor, misma reanudación.
+	const invokers = await createTaskInvokers(ctx, job, taskConfig.slug);
+	const result = await taskConfig.handler({
+		input,
+		job: job as unknown as JobDoc,
+		req: ctx.req as never,
+		tasks: invokers.tasks,
+		inlineTask: invokers.inlineTask,
+	} as never);
+	return result.output as Record<string, unknown>;
+}
+
+/**
+ * Ejecuta un job de workflow con el invoker runtime de `../workflows/`
+ * (spec R2–R5): `tasks.<slug>(taskId, { input })` cachea por `(slug, taskId)`
+ * en `job.taskStatus`, `inlineTask(taskId, { task })` bajo `inline`, y entre
+ * tasks se comprueba la cancelación externa del job (jobs/spec R6).
+ */
+async function executeWorkflowHandler(
+	ctx: RunContext,
+	workflowConfig: WorkflowConfig,
+	job: AnyJobRow,
+): Promise<void> {
+	const invokers = await createTaskInvokers(ctx, job, workflowConfig.slug);
+	// jobs/spec R6: cancelación externa antes del primer task.
+	const current = await ctx.flexicms.db.get(JOBS_TABLE, job.id as string | number);
+	if ((current ?? job).cancelledAt != null) throw new JobCancelledSignal();
 
 	await workflowConfig.handler({
 		input: (job.input ?? {}) as Record<string, unknown>,
 		job: job as unknown as JobDoc,
-		tasks,
-		inlineTask,
+		tasks: invokers.tasks,
+		inlineTask: invokers.inlineTask,
 		req: ctx.req as never,
 	} as Parameters<WorkflowConfig['handler']>[0]);
 }

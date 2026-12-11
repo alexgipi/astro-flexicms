@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Tasks — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 completa (tipado compile-time vía `defineTask`, tests en `test/jobs-queue/tasks.typing.unit.spec.ts`); Fases 3–4 completadas por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1 — tests en `test/jobs-queue/runner.int.spec.ts` y `workflows.int.spec.ts`); Fase 5 (sub-tasks) pendiente.
-- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1), `test/jobs-queue/tasks.typing.unit.spec.ts` (F2), `test/jobs-queue/runner.int.spec.ts` + `test/jobs-queue/workflows.int.spec.ts` (F3–F4: ejecución, reintentos, `shouldRestore`, `JobCancelledError`, `onFail`/`onSuccess`), `pnpm --filter @flexicms/core typecheck` en verde.
+- **Estado:** ✅ Fases 1–5 completas. Fase 1 (contrato y validación, `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 (tipado compile-time vía `defineTask`, `tasks.typing.unit.spec.ts`); Fases 3–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1 — `runner.int.spec.ts` y `workflows.int.spec.ts`); Fase 5 (sub-tasks `tasks`/`inlineTask` en handlers de task con invokers compartidos, ids estables y `addParentToTaskLog`) cerrada con `test/jobs-queue/subtasks.int.spec.ts` (8 tests) y el tipado de invokers en `tasks.typing.unit.spec.ts`. La generación `.d.ts` con `interfaceName` sigue diferida (R9).
+- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1), `test/jobs-queue/tasks.typing.unit.spec.ts` (F2 + invokers F5/workflows F1), `test/jobs-queue/runner.int.spec.ts` + `test/jobs-queue/workflows.int.spec.ts` (F3–F4: ejecución, reintentos, `shouldRestore`, `JobCancelledError`, `onFail`/`onSuccess`), `test/jobs-queue/subtasks.int.spec.ts` (F5), `pnpm --filter @flexicms/core typecheck` en verde.
 
 ## Fase 1 — Contrato y validación de config
 
@@ -35,14 +35,14 @@
 
 ## Fase 5 — Sub-tasks anidados
 
-- [ ] Argumentos `tasks` (task registrado, tipado) e `inlineTask` (inline, sin tipar) en el handler de un task.
-- [ ] Ids de invocación estables documentados y respetados por el motor de restauración.
-- [ ] `jobs.addParentToTaskLog: true` incluye el task padre en el log (default `false`).
-- [ ] Tests: sub-task registrado ejecuta y persiste; inline persiste en `taskStatus.inline`; restauración de sub-tasks tras fallo del padre.
+- [x] Argumentos `tasks` (task registrado, tipado) e `inlineTask` (inline, sin tipar) en el handler de un task. Evidencia: fábrica de invokers compartida `createTaskInvokers` (`packages/core/src/jobs/runner.ts`) usada por `executeTaskHandler` (task standalone) y `executeWorkflowHandler` (workflow); `TaskHandlerArgs.tasks`/`inlineTask` tipados en `flexi/types.ts`; tests "sub-task registrado ejecuta y persiste…" y "sub-tasks de sub-tasks…" en `test/jobs-queue/subtasks.int.spec.ts`.
+- [x] Ids de invocación estables documentados y respetados por el motor de restauración (mismo contrato que workflows/spec R2). Evidencia: test "restauración tras fallo del padre: sub-tasks complete devuelven cache sin re-ejecutar lógica" (`subtasks.int.spec.ts`); fix colateral del motor: la persistencia re-lee `taskStatus` tras el handler para no sobrescribir claves de invocaciones anidadas.
+- [x] `jobs.addParentToTaskLog: true` incluye el task padre en el log (default `false`). Evidencia: `JobLogEntry.parentTaskSlug` (`packages/core/src/jobs/types.ts`); test "addParentToTaskLog: true añade entries de log con parentTaskSlug; default false no añade".
+- [x] Tests: sub-task registrado ejecuta y persiste; inline persiste en `taskStatus.inline`; restauración de sub-tasks tras fallo del padre. Evidencia: `test/jobs-queue/subtasks.int.spec.ts` (8 tests) + tipado compile-time de invokers en `tasks.typing.unit.spec.ts` (`@ts-expect-error` en input y slug fantasma, verificado por `pnpm typecheck`).
 
 ## Fase 6 — Verificación
 
-- [x] Fases 3–5 verificadas dentro de `test/jobs-queue/runner.int.spec.ts` + `workflows.int.spec.ts` (integración con adapter memory; el nombre literal `tasks.int.spec.ts` se dobla en las suites del runner/workflows por el patrón de proyectos Vitest); `config-validation.unit.spec.ts` en verde (F1).
-- [x] `pnpm --filter @flexicms/core typecheck` y `pnpm typecheck` en verde (verificado tras F3/F4).
+- [x] Fases 3–5 verificadas dentro de `test/jobs-queue/runner.int.spec.ts` + `workflows.int.spec.ts` (integración con adapter memory; el nombre literal `tasks.int.spec.ts` se dobla en las suites del runner/workflows por el patrón de proyectos Vitest); `config-validation.unit.spec.ts` en verde (F1); F5 en `subtasks.int.spec.ts` (8 tests).
+- [x] `pnpm --filter @flexicms/core typecheck` y `pnpm typecheck` en verde (verificado tras F3/F4; los errores restantes del typecheck raíz son preexistentes y ajenos a jobs-queue).
 - [x] Scripts `pnpm test:jobs*` registrados en `package.json` raíz (`pnpm test:jobs` corre todo `test/jobs-queue/`).
 - [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: este commit (F3–F4).

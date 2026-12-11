@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** `WorkflowConfig`, ordenación de tasks con reanudación desde el punto de fallo, `inlineTask` y concurrency controls.
-- **Última actualización:** 2026-12-11 (F2–F4 vía runner)
-- **Estado:** en curso. F1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow`; falta el tipado compile-time de invokers). Fases 2–4 completadas por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): invokers `tasks.<slug>(taskId, { input })` e `inlineTask` con cacheo por `(slug, taskId)` en `job.taskStatus` (job vivo dentro del handler), reanudación desde el punto de fallo con output cacheado, `retries` de workflow (herencia, `0` anulando tasks) y `shouldRestore` (booleano y función). Fase 5 (concurrency) ya operativa desde F1/F2 de jobs + exclusión en el runner; el test dedicado de exclusión vive en `runner.int.spec.ts`. Tests en `test/jobs-queue/workflows.int.spec.ts`. Pendiente: tipado de invokers (F1) y `.d.ts` (diferido).
+- **Última actualización:** 2026-12-11 (F1 invokers tipados)
+- **Estado:** ✅ Fases 1–5 completas. F1 cerrada: contrato, validación, tipado del handler vía `defineWorkflow` y **tipado compile-time de invokers** — el registro de tasks se pasa como segundo argumento del helper y `tasks.<slug>` deriva `input`/`output` del `inputSchema`/`outputSchema` de cada task (`TaskInvokers`, `flexi/types.ts`); sin registro degrada a firma permissiva. Fases 2–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): invokers runtime, reanudación desde punto de fallo, `retries` de workflow; Fase 5 (concurrency) operativa con exclusión en el runner. Tests en `test/jobs-queue/workflows.int.spec.ts`, tipado en `tasks.typing.unit.spec.ts`. Solo `.d.ts` (diferido con `../../local-api/spec.md` L36) y las best-practices docs (F6) quedan abiertos.
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc y `taskStatus`)
 
 ## Contexto

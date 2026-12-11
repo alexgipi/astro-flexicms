@@ -1144,33 +1144,91 @@ export type Queueable = {
 };
 
 /**
+ * Invoker de un task registrado (workflows/spec R2 y tasks/spec R7):
+ * `tasks.<slug>(taskId, { input })`. El `taskId` es el id de invocación
+ * asignado por el autor — estable entre re-ejecuciones, es la clave de
+ * cacheo en `job.taskStatus`. El `input`/`output` se tipan desde el
+ * `inputSchema`/`outputSchema` del task invocado cuando su registro se pasa
+ * al helper (`defineTask`/`defineWorkflow`, segundo argumento).
+ */
+export type TaskInvoker<TInput = Record<string, unknown>, TOutput = unknown> = (
+	taskId: string,
+	args: { input: TInput },
+) => Promise<{ output: TOutput }>;
+
+/**
+ * Invokers `tasks.<slug>` derivados del registro de tasks (workflows/spec F1):
+ * las claves son los slugs y cada invoker tipa `input`/`output` desde la
+ * especialización de `TaskConfig` que devuelve `defineTask`. Sin registro
+ * (default) degrada a firma permissiva (cualquier slug, `any`), igual que el
+ * resto del tipado sin schemas.
+ */
+export type TaskInvokers<Tasks extends readonly TaskConfig<any, any, any>[]> = {
+	[T in Tasks[number] as T['slug']]: T extends TaskConfig<infer TInput, any, any>
+		? T extends TaskConfig<any, infer TOutput, any>
+			? TaskInvoker<TInput, TOutput>
+			: never
+		: never;
+};
+
+/**
+ * Invoker `inlineTask(taskId, { task })` (workflows/spec R4, tasks/spec R7):
+ * lógica inline sin registro previo; su output se persiste **sin tipar** en
+ * `job.taskStatus.inline[taskId]` (paridad con Payload).
+ */
+export type InlineTaskInvoker = (
+	taskId: string,
+	args: {
+		task: (args: { req: FlexiCmsRequest }) => Promise<{ output: unknown }> | { output: unknown };
+	},
+) => Promise<{ output: unknown }>;
+
+/**
+ * Registro de tasks para el tipado de invokers: la forma que aceptan
+ * `defineTask`/`defineWorkflow` como segundo argumento.
+ */
+export type TaskInvokerRegistry = readonly TaskConfig<any, any, any>[];
+
+/**
  * Args del handler de un task (tasks/spec R2). `input` se tipa desde
  * `inputSchema` vía `defineTask` (R9, F2); `job` es el documento de
  * `flexicms_jobs` (ver `../jobs/types.ts` `JobDoc`); `req` lleva `req.flexicms`
- * (patrón `buildHookRequest`). `tasks`/`inlineTask` (sub-tasks, R7) se tipan
- * en la Fase 5.
+ * (patrón `buildHookRequest`). `tasks`/`inlineTask` (sub-tasks, R7, F5):
+ * invokers por slug + inline, tipados cuando el registro se pasa al helper.
  */
-export interface TaskHandlerArgs<TInput = Record<string, unknown>> {
+export interface TaskHandlerArgs<
+	TInput = Record<string, unknown>,
+	TOtherTasks extends TaskInvokerRegistry = TaskInvokerRegistry,
+> {
 	input: TInput;
 	job: unknown;
 	req: FlexiCmsRequest;
-	tasks?: unknown;
-	inlineTask?: unknown;
+	/** Sub-tasks registrados por slug (tasks/spec R7). */
+	tasks: TaskInvokers<TOtherTasks>;
+	/** Sub-task inline sin registro (tasks/spec R7). */
+	inlineTask: InlineTaskInvoker;
 }
 
-export type TaskHandler<TInput = Record<string, unknown>, TOutput = unknown> = (
-	args: TaskHandlerArgs<TInput>,
-) => Promise<{ output: TOutput }> | { output: TOutput };
+export type TaskHandler<
+	TInput = Record<string, unknown>,
+	TOutput = unknown,
+	TOtherTasks extends TaskInvokerRegistry = TaskInvokerRegistry,
+> = (args: TaskHandlerArgs<TInput, TOtherTasks>) => Promise<{ output: TOutput }> | { output: TOutput };
 
 /**
- * Config de un task (tasks/spec R1). Los parámetros tipan `input`/`output` del
- * handler desde los schemas cuando se define con `defineTask` (R9); el slot de
- * `JobsConfig.tasks` usa `TaskConfig<any, any>` para aceptar cualquier
- * especialización sin romper la varianza del handler.
+ * Config de un task (tasks/spec R1). Los parámetros tipan `input`/`output` y
+ * los invokers de sub-tasks del handler desde los schemas y el registro
+ * cuando se define con `defineTask` (R9/F5); el slot de `JobsConfig.tasks`
+ * usa `TaskConfig<any, any>` para aceptar cualquier especialización sin
+ * romper la varianza del handler.
  */
-export type TaskConfig<TInput = Record<string, unknown>, TOutput = unknown> = {
+export type TaskConfig<
+	TInput = Record<string, unknown>,
+	TOutput = unknown,
+	TOtherTasks extends TaskInvokerRegistry = TaskInvokerRegistry,
+> = {
 	slug: string;
-	handler: TaskHandler<TInput, TOutput>;
+	handler: TaskHandler<TInput, TOutput, TOtherTasks>;
 	inputSchema?: Field[];
 	outputSchema?: Field[];
 	label?: string;
@@ -1185,24 +1243,32 @@ export type TaskConfig<TInput = Record<string, unknown>, TOutput = unknown> = {
 /**
  * Args del handler de un workflow (workflows/spec). `input` se tipa desde
  * `inputSchema` vía `defineWorkflow` (paridad con `defineTask`); los invokers
- * `tasks.<slug>`/`inlineTask` se tipan con el runtime de la Fase 2.
+ * `tasks.<slug>` se tipan desde el registro de tasks cuando se pasa como
+ * segundo argumento del helper (F1); `inlineTask` es sin tipar por diseño.
  */
-export interface WorkflowHandlerArgs<TInput = Record<string, unknown>> {
+export interface WorkflowHandlerArgs<
+	TInput = Record<string, unknown>,
+	TTasks extends TaskInvokerRegistry = TaskInvokerRegistry,
+> {
 	input: TInput;
 	job: unknown;
-	tasks: unknown;
-	inlineTask: unknown;
+	tasks: TaskInvokers<TTasks>;
+	inlineTask: InlineTaskInvoker;
 	req: FlexiCmsRequest;
 }
 
-export type WorkflowHandler<TInput = Record<string, unknown>> = (
-	args: WorkflowHandlerArgs<TInput>,
-) => Promise<void> | void;
+export type WorkflowHandler<
+	TInput = Record<string, unknown>,
+	TTasks extends TaskInvokerRegistry = TaskInvokerRegistry,
+> = (args: WorkflowHandlerArgs<TInput, TTasks>) => Promise<void> | void;
 
 /** Config de un workflow (workflows/spec R1). `queue` es el default de sus jobs. */
-export type WorkflowConfig<TInput = Record<string, unknown>> = {
+export type WorkflowConfig<
+	TInput = Record<string, unknown>,
+	TTasks extends TaskInvokerRegistry = TaskInvokerRegistry,
+> = {
 	slug: string;
-	handler: WorkflowHandler<TInput>;
+	handler: WorkflowHandler<TInput, TTasks>;
 	inputSchema?: Field[];
 	interfaceName?: string;
 	label?: string;

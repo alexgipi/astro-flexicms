@@ -1,4 +1,4 @@
-import type { Field, TaskConfig, WorkflowConfig } from '../flexi/types';
+import type { Field, TaskConfig, TaskInvokerRegistry, WorkflowConfig } from '../flexi/types';
 import type { TaskInputFrom, TaskOutputFrom } from './schema-types';
 
 /**
@@ -26,31 +26,68 @@ import type { TaskInputFrom, TaskOutputFrom } from './schema-types';
  * queda diferida junto con la generación de tipos global
  * (`specs/local-api/spec.md` L36); `interfaceName`/`label` se preservan en la
  * config para ese futuro generador.
+ *
+ * Segundo argumento opcional (tasks/spec R7, F5): el registro de tasks para
+ * tipar los invokers `tasks.<slug>` de sub-tasks del handler. Pasa el mismo
+ * array (o una selección) que registras en `jobs.tasks`:
+ *
+ * ```ts
+ * const subStep = defineTask({ slug: 'subStep', inputSchema: [...], handler: ... })
+ * const parent = defineTask({
+ *   slug: 'parent',
+ *   handler: async ({ tasks }) => {
+ *     await tasks.subStep('s1', { input: { message: 'hello' } }) // tipado
+ *   },
+ * }, [subStep])
+ * ```
  */
 export function defineTask<
 	const InSchema extends readonly Field[] | undefined = undefined,
 	const OutSchema extends readonly Field[] | undefined = undefined,
+	const Tasks extends TaskInvokerRegistry = TaskInvokerRegistry,
 >(
-	task: Omit<TaskConfig<TaskInputFrom<InSchema>, TaskOutputFrom<OutSchema>>, 'inputSchema' | 'outputSchema'> & {
+	task: Omit<
+		TaskConfig<TaskInputFrom<InSchema>, TaskOutputFrom<OutSchema>, Tasks>,
+		'inputSchema' | 'outputSchema'
+	> & {
 		inputSchema?: InSchema;
 		outputSchema?: OutSchema;
 	},
-): TaskConfig {
-	return task as TaskConfig;
+	/** Registro de tasks que tipa los invokers `tasks.<slug>` del handler. */
+	tasks?: Tasks,
+): TaskConfig<TaskInputFrom<InSchema>, TaskOutputFrom<OutSchema>> {
+	return task as unknown as TaskConfig<TaskInputFrom<InSchema>, TaskOutputFrom<OutSchema>>;
 }
 
 /**
- * Define un workflow con el `input` del handler tipado en compile-time desde
- * su `inputSchema` (workflows/spec F1, paridad con `defineTask`). Los invokers
- * `tasks.<slug>`/`inlineTask` se tipan con el runtime de workflows (Fase 2).
- * El resultado entra directamente en `jobs.workflows` de la config.
+ * Define un workflow con el `input` del handler y los invokers
+ * `tasks.<slug>` tipados en compile-time (workflows/spec F1). El registro de
+ * tasks se pasa como segundo argumento — mismo array (o selección) que el
+ * `jobs.tasks` de la config — y cada invoker deriva su `input` del
+ * `inputSchema` del task invocado; `inlineTask` es sin tipar por diseño
+ * (workflows/spec R4). El resultado entra directamente en `jobs.workflows`.
+ *
+ * ```ts
+ * const step = defineTask({ slug: 'step', inputSchema: [...], handler: ... })
+ * const flow = defineWorkflow({
+ *   slug: 'pipeline',
+ *   handler: async ({ tasks }) => {
+ *     await tasks.step('p1', { input: { seed: 's1' } }) // tipado desde step.inputSchema
+ *   },
+ * }, [step])
+ * ```
+ *
+ * Sin registro, `tasks` degrada a firma permissiva (cualquier slug, `any`).
  */
 export function defineWorkflow<
 	const InSchema extends readonly Field[] | undefined = undefined,
+	const Tasks extends TaskInvokerRegistry = TaskInvokerRegistry,
 >(
-	workflow: Omit<WorkflowConfig<TaskInputFrom<InSchema>>, 'inputSchema'> & {
+	workflow: Omit<WorkflowConfig<TaskInputFrom<InSchema>, Tasks>, 'inputSchema'> & {
 		inputSchema?: InSchema;
 	},
-): WorkflowConfig {
-	return workflow as WorkflowConfig;
+	/** Registro de tasks que tipa los invokers `tasks.<slug>` del handler. */
+	tasks?: Tasks,
+): WorkflowConfig<TaskInputFrom<InSchema>> {
+	return workflow as unknown as WorkflowConfig<TaskInputFrom<InSchema>>;
 }
