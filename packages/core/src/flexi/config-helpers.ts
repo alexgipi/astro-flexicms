@@ -180,6 +180,8 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 
 	validateGlobalBlocks(config, errors);
 
+	validateJobsConfig(config, errors);
+
 	return errors;
 }
 
@@ -1395,4 +1397,159 @@ function validateIndexes(owner: string, entity: unknown, errors: string[]): void
 			errors.push(owner + '.indexes[' + i + '].unique debe ser boolean');
 		}
 	});
+}
+function isRetriesWellFormed(value: unknown): boolean {
+	if (value === undefined) return true;
+	if (typeof value === 'number') return Number.isInteger(value) && value >= 0;
+	if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+		const r = value as Record<string, unknown>;
+		if (r.shouldRestore !== undefined) {
+			if (typeof r.shouldRestore === 'boolean') return true;
+			if (typeof r.shouldRestore === 'function') return true;
+			return false;
+		}
+		return Object.keys(r).length === 0;
+	}
+	return false;
+}
+
+function validateJobsConfig(config: FlexiCmsConfig, errors: string[]): void {
+	const jobs = config.jobs as unknown;
+	if (jobs === undefined) return;
+	if (typeof jobs !== 'object' || jobs === null || Array.isArray(jobs)) {
+		errors.push('jobs debe ser un objeto de configuracion');
+		return;
+	}
+	const j = jobs as Record<string, unknown>;
+	const collections = new Set(config.collections.map((c) => c.slug));
+
+	const tasks = Array.isArray(j.tasks) ? (j.tasks as unknown[]) : [];
+	const workflows = Array.isArray(j.workflows) ? (j.workflows as unknown[]) : [];
+
+	const seen = new Set<string>();
+	for (const t of tasks) {
+		if (typeof t !== 'object' || t === null || Array.isArray(t)) {
+			errors.push('jobs.tasks: cada task debe ser un objeto');
+			continue;
+		}
+		const tc = t as Record<string, unknown>;
+		if (typeof tc.slug !== 'string' || tc.slug.trim() === '') {
+			errors.push('jobs.tasks: slug requerido');
+			continue;
+		}
+		if (seen.has(tc.slug)) {
+			errors.push("slug de task/workflow duplicado: '" + tc.slug + "'");
+		}
+		seen.add(tc.slug);
+		if (typeof tc.handler !== 'function') {
+			errors.push("jobs.tasks '" + tc.slug + "': handler requerido");
+		}
+		if (!isRetriesWellFormed(tc.retries)) {
+			errors.push("jobs.tasks '" + tc.slug + "'.retries debe ser un entero >= 0 o { shouldRestore }");
+		}
+		if (tc.inputSchema !== undefined) {
+			if (!Array.isArray(tc.inputSchema)) {
+				errors.push("jobs.tasks '" + tc.slug + "'.inputSchema debe ser un array de campos");
+			} else {
+				validateFields("jobs.tasks '" + tc.slug + "'.inputSchema", tc.inputSchema as never, collections, errors);
+			}
+		}
+		if (tc.outputSchema !== undefined) {
+			if (!Array.isArray(tc.outputSchema)) {
+				errors.push("jobs.tasks '" + tc.slug + "'.outputSchema debe ser un array de campos");
+			} else {
+				validateFields("jobs.tasks '" + tc.slug + "'.outputSchema", tc.outputSchema as never, collections, errors);
+			}
+		}
+		if (tc.schedule !== undefined) {
+			if (!Array.isArray(tc.schedule)) {
+				errors.push("jobs.tasks '" + tc.slug + "'.schedule debe ser un array");
+			} else {
+				for (const s of tc.schedule) {
+					if (typeof s !== 'object' || s === null || Array.isArray(s)) {
+						errors.push("jobs.tasks '" + tc.slug + "'.schedule: entrada invalida");
+						continue;
+					}
+					const sc = s as Record<string, unknown>;
+					if (typeof sc.cron !== 'string' || sc.cron.trim() === '') {
+						errors.push("jobs.tasks '" + tc.slug + "'.schedule: cron requerido");
+					}
+					if (typeof sc.queue !== 'string' || sc.queue.trim() === '') {
+						errors.push("jobs.tasks '" + tc.slug + "'.schedule: queue requerido");
+					}
+				}
+			}
+		}
+	}
+
+	for (const w of workflows) {
+		if (typeof w !== 'object' || w === null || Array.isArray(w)) {
+			errors.push('jobs.workflows: cada workflow debe ser un objeto');
+			continue;
+		}
+		const wc = w as Record<string, unknown>;
+		if (typeof wc.slug !== 'string' || wc.slug.trim() === '') {
+			errors.push('jobs.workflows: slug requerido');
+			continue;
+		}
+		if (seen.has(wc.slug)) {
+			errors.push("slug de task/workflow duplicado: '" + wc.slug + "'");
+		}
+		seen.add(wc.slug);
+		if (typeof wc.handler !== 'function') {
+			errors.push("jobs.workflows '" + wc.slug + "': handler requerido");
+		}
+		if (!isRetriesWellFormed(wc.retries)) {
+			errors.push("jobs.workflows '" + wc.slug + "'.retries debe ser un entero >= 0 o { shouldRestore }");
+		}
+		if (wc.inputSchema !== undefined) {
+			if (!Array.isArray(wc.inputSchema)) {
+				errors.push("jobs.workflows '" + wc.slug + "'.inputSchema debe ser un array de campos");
+			} else {
+				validateFields("jobs.workflows '" + wc.slug + "'.inputSchema", wc.inputSchema as never, collections, errors);
+			}
+		}
+		if (wc.queue !== undefined && (typeof wc.queue !== 'string' || wc.queue.trim() === '')) {
+			errors.push("jobs.workflows '" + wc.slug + "'.queue debe ser un string no vacio");
+		}
+		if (wc.schedule !== undefined) {
+			if (!Array.isArray(wc.schedule)) {
+				errors.push("jobs.workflows '" + wc.slug + "'.schedule debe ser un array");
+			} else {
+				for (const s of wc.schedule) {
+					if (typeof s !== 'object' || s === null || Array.isArray(s)) {
+						errors.push("jobs.workflows '" + wc.slug + "'.schedule: entrada invalida");
+						continue;
+					}
+					const sc = s as Record<string, unknown>;
+					if (typeof sc.cron !== 'string' || sc.cron.trim() === '') {
+						errors.push("jobs.workflows '" + wc.slug + "'.schedule: cron requerido");
+					}
+					if (typeof sc.queue !== 'string' || sc.queue.trim() === '') {
+						errors.push("jobs.workflows '" + wc.slug + "'.schedule: queue requerido");
+					}
+				}
+			}
+		}
+	}
+
+	if (j.access !== undefined) {
+		if (typeof j.access !== 'object' || j.access === null || Array.isArray(j.access)) {
+			errors.push('jobs.access debe ser un objeto');
+		} else {
+			const a = j.access as Record<string, unknown>;
+			for (const op of ['queue', 'run', 'cancel']) {
+				if (a[op] !== undefined && typeof a[op] !== 'function') {
+					errors.push('jobs.access.' + op + ' debe ser una funcion');
+				}
+			}
+		}
+	}
+
+	if (j.processingOrder !== undefined) {
+		const po = j.processingOrder;
+		if (typeof po !== 'string' && typeof po !== 'function' && !(typeof po === 'object' && po !== null && !Array.isArray(po))) {
+			errors.push('jobs.processingOrder debe ser string, funcion o { default, queues }');
+		}
+	}
 }

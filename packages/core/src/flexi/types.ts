@@ -1103,6 +1103,105 @@ export interface LocalizationConfig {
 	) => Promise<LocaleConfig[]> | LocaleConfig[];
 }
 
+/**
+ * Concurrency control config (workflows/spec R7). Compartido por tasks y workflows.
+ * Abreviado: funci��n que devuelve la key. Completo: `{ key, exclusive?, supersedes? }`.
+ */
+export type ConcurrencyConfig = ((args: { input: unknown }) => string) | {
+	key: (args: { input: unknown; queue?: string }) => string;
+	exclusive?: boolean;
+	supersedes?: boolean;
+};
+
+/**
+ * Configuraci��n de un schedule peri��dico (schedules/spec R1). El parser cron
+ * y el lifecycle viven en specs/jobs-queue/schedules; aqu�� solo el contrato.
+ */
+export type ScheduleConfig = {
+	cron: string;
+	queue: string;
+	hooks?: {
+		beforeSchedule?: (args: { queueable: Queueable; req: FlexiCmsRequest }) => Promise<{
+			shouldSchedule: boolean;
+			input?: Record<string, unknown>;
+		}>;
+		afterSchedule?: (args: { queueable: Queueable; req: FlexiCmsRequest }) => Promise<void>;
+	};
+};
+
+export type Queueable = {
+	taskConfig?: TaskConfig;
+	workflowConfig?: WorkflowConfig;
+	scheduleConfig: ScheduleConfig;
+};
+
+export type TaskHandler = (args: {
+	input: Record<string, unknown>;
+	job: unknown;
+	req: FlexiCmsRequest;
+	tasks?: unknown;
+	inlineTask?: unknown;
+}) => Promise<{ output: unknown }> | { output: unknown };
+
+export type TaskConfig = {
+	slug: string;
+	handler: TaskHandler;
+	inputSchema?: Field[];
+	outputSchema?: Field[];
+	label?: string;
+	interfaceName?: string;
+	onFail?: (args: { input: unknown; job: unknown; req: FlexiCmsRequest; error: unknown }) => Promise<void> | void;
+	onSuccess?: (args: { input: unknown; job: unknown; req: FlexiCmsRequest; output: unknown }) => Promise<void> | void;
+	retries?: number | { shouldRestore?: boolean | ((args: { input: unknown }) => boolean) };
+	concurrency?: ConcurrencyConfig;
+	schedule?: ScheduleConfig[];
+};
+
+export type WorkflowHandler = (args: {
+	job: unknown;
+	tasks: unknown;
+	inlineTask: unknown;
+	req: FlexiCmsRequest;
+}) => Promise<void> | void;
+
+export type WorkflowConfig = {
+	slug: string;
+	handler: WorkflowHandler;
+	inputSchema?: Field[];
+	interfaceName?: string;
+	label?: string;
+	queue?: string;
+	retries?: number | { shouldRestore?: boolean | ((args: { input: unknown }) => boolean) };
+	concurrency?: ConcurrencyConfig;
+	schedule?: ScheduleConfig[];
+};
+
+export type JobsAccessConfig = {
+	queue?: (args: { req: FlexiCmsRequest }) => boolean | Promise<boolean>;
+	run?: (args: { req: FlexiCmsRequest }) => boolean | Promise<boolean>;
+	cancel?: (args: { req: FlexiCmsRequest }) => boolean | Promise<boolean>;
+};
+
+export type JobsConfig = {
+	tasks?: TaskConfig[];
+	workflows?: WorkflowConfig[];
+	access?: JobsAccessConfig;
+	jobsCollectionOverrides?: (args: { defaultJobsCollection: unknown }) => unknown;
+	deleteJobOnComplete?: boolean | ((args: { job: unknown }) => boolean);
+	enableConcurrencyControl?: boolean;
+	addParentToTaskLog?: boolean;
+	processingOrder?: string | { default?: string; queues?: Record<string, string> } | ((args: { queue: string }) => string);
+	autoRun?: unknown[] | ((flexicms: unknown) => unknown[] | Promise<unknown[]>);
+	shouldAutoRun?: (flexicms: unknown) => boolean | Promise<boolean>;
+};
+
+export class JobCancelledError extends Error {
+	constructor(message?: string) {
+		super(message);
+		this.name = 'JobCancelledError';
+	}
+}
+
 export interface FlexiCmsConfig {
 	name: string;
 	admin?: AdminConfig;
@@ -1113,6 +1212,8 @@ export interface FlexiCmsConfig {
 	blocks?: BlockConfig[];
 	/** Localización de contenido (localization/spec R1.2). Omitida: comportamiento no localizado actual (R1.3). */
 	localization?: LocalizationConfig;
+	/** Configuraci��n del sistema de jobs (tasks, workflows, schedules, queues). */
+	jobs?: JobsConfig;
 	defaultDepth?: number;
 	upload?: UploadGlobalLimits;
 	secret?: string;

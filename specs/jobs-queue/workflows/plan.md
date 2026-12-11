@@ -1,0 +1,44 @@
+# Plan Jobs Queue — Workflows — FlexiCMS
+
+- **Última actualización:** 2026-12-11
+- **Estado:** propuesta, sin implementar. Fases 1–5 de `tasks.md` sin empezar.
+- **Referencia:** `../../../docs/jobs-queue/workflows.mdx`
+- **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc/taskStatus)
+
+## Estado actual
+
+- No existe `jobs.workflows` ni motor alguno de workflows. La clave `jobs` no existe en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`).
+- El motor de reintentos que exige la reanudación (R3) se define en `../tasks/plan.md` F4 (D5: el motor es del job); esta spec lo consume para secuencias de varios tasks.
+- `taskStatus` se persistirá en la colección interna de jobs (`../jobs/plan.md`); esta spec define su contrato de uso.
+
+## Enfoque
+
+1. Tipar `WorkflowConfig` y validar en `validateConfig` (reutiliza F1 de `../tasks/`).
+2. Runtime de workflow: el handler recibe `tasks`/`inlineTask` como invokers que:
+   - buscan el task por slug en la config;
+   - comprueban `job.taskStatus[slug][taskId].complete` → devuelven el output cacheado sin ejecutar;
+   - si no está completo → validan input, ejecutan el handler, persisten `input`/`output`/`complete`/`totalTried`.
+3. El fallo de un task propaga el error al workflow: el job vuelve a cola si quedan reintentos (del task o heredados del workflow).
+4. Concurrency: `concurrencyKey` calculada al encolar (en `../jobs/`) y respetada al ejecutar (en `../queues/`); esta spec define el contrato y la flag `enableConcurrencyControl`.
+
+## Decisiones
+
+- **D1 — La reanudación es cacheo por `(slug, taskId)`:** sin snapshots del handler. Es el diseño de Payload y evita análisis de flujo: re-ejecutar el handler idempotente y saltar los tasks completados.
+- **D2 — `taskId` es responsabilidad del autor:** el contrato exige estabilidad (R2) y se documenta con el ejemplo de Payload (ids descriptivos); no se genera automáticamente.
+- **D3 — Concurrency repartida entre specs:** cálculo de key + `supersedes` al encolar (`../jobs/`), exclusión al ejecutar (`../queues/`), contrato y flag aquí. Evita duplicar lógica en tres sitios.
+- **D4 — `supersedes` borra solo pending:** un job `processing: true` nunca se elimina al encolar otro (evita dejar la key "liberada" con el job aún corriendo).
+- **D5 — Workflows sin `outputSchema`:** parity con Payload; el resultado del workflow son los outputs de sus tasks, visibles vía `job.taskStatus`.
+
+## Riesgos
+
+- Handlers de workflow no idempotentes (lógica alrededor de las llamadas a tasks) se re-ejecutan en cada reintento: el cacheo solo cubre los tasks. Documentar como en Payload ("la función entera re-corre, los completados devuelven cache").
+- Efectos secundarios no awaited dentro del handler del workflow pueden ordenarse de forma no determinista — documentar que todo `tasks.<slug>` es `await` obligatorio.
+- `enableConcurrencyControl` añade una columna indexada a la colección interna: coordinar con `ensureSchema` y el diff de migraciones (`packages/core/src/collections.ts`), que hoy no contempla colecciones internas.
+- La exclusión por key en el runner (R7) puede morir de hambre si un job largo bloquea la key: aceptado por diseño (Payload igual); `supersedes` es la válvula de escape documentada.
+
+## Orden sugerido
+
+1. `../tasks/` F1–F4 (contrato + motor de reintentos) ✔ necesario
+2. `../jobs/` F1 (JobDoc/taskStatus persistidos)
+3. Esta spec completa
+4. Concurrency runner-side en `../queues/` (consume R7)

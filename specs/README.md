@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-80 specs en 20 áreas:
+85 specs en 21 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -34,6 +34,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [ecommerce](ecommerce/) | 1 | ✅ Modelo Payload, selector Admin y título dinámico implementados |
 | [fields](fields/) | 25 (24 tipos + `common`) | ⚠️ 23/23 tipos implementados; `richText` sin validación, Mongo ni `blocks` |
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
+| [jobs-queue](jobs-queue/) | 5 | 📐 Propuestas (tasks, workflows, jobs, schedules, queues) — contratos Payload-style con nomenclatura FlexiCMS (`flexicms.jobs.*`, colección interna `flexicms_jobs`); desbloquea `schedulePublish` de versions |
 | [i18n](i18n/) | 1 | ⚠️ Fases 1–4 completadas, incluidos labels localizados de colecciones/campos; verificación final e interacción/QA visual (F5) pendientes |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave; pendientes i18n/locks/permissions/tipos |
 | [orderable](orderable/) | 1 | ⚠️ Runtime/API/Admin implementados; faltan HTTP E2E, conformance live PostgreSQL/MongoDB y QA visual/teclado |
@@ -167,6 +168,18 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- | --- |
 | [i18n](i18n/) | ⚠️ Fases 1–4 completas; labels de Collection/Field por idioma con fallback; F5 parcial: catálogo Admin `en`/`es`/`ca`/`fr`, contexto por isla, selector y preferencia anónima; SSR/typecheck/build verificados | Falta interacción browser y QA visual; no cubre locale de contenido/API | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-i18n-ssr.spec.ts`, `pnpm test:ssr`, `pnpm --filter @flexicms/translations test`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
 
+### jobs-queue
+
+Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatura canónica FlexiCMS: `flexicms.jobs.*`, `req.flexicms`, colección interna `flexicms_jobs` al estilo `flexicms_sessions`, CLI `flexicms jobs:run`, endpoints `/api/flexicms-jobs/*`). Handler file paths diferidos (sin Next.js bundling); `autoRun` arranca desde la integración de Astro solo en servidor persistente.
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [jobs-queue/tasks](jobs-queue/tasks/) | 📐 Propuesta: `TaskConfig` (`slug`/`handler`/`inputSchema`/`outputSchema`/`retries`/`shouldRestore`/`onFail`/`onSuccess`), `JobCancelledError`, sub-tasks `tasks`/`inlineTask`, tipado desde schemas | Todo el runtime; handlers inline only en V1 (D2) | `test/jobs-queue/tasks.spec.ts`, `test/jobs-queue/config-validation.spec.ts` (pendientes) |
+| [jobs-queue/workflows](jobs-queue/workflows/) | 📐 Propuesta: `WorkflowConfig`, reanudación desde punto de fallo (cacheo por `(slug, taskId)`), `inlineTask` sin tipar, `retries` de workflow (herencia/`0`), concurrency controls (`enableConcurrencyControl`, `exclusive`, `supersedes`) | Todo el runtime; depende de tasks/jobs | `test/jobs-queue/workflows.spec.ts`, `test/jobs-queue/concurrency.spec.ts` (pendientes) |
+| [jobs-queue/jobs](jobs-queue/jobs/) | 📐 Propuesta: colección interna `flexicms_jobs` (tabla interna estilo sessions, invisible a REST/Admin), `flexicms.jobs.queue/cancel/cancelByID`, `waitUntil`/`queue`/`log`/`deleteJobOnComplete`, `jobs.access.{queue,run,cancel}` y `jobsCollectionOverrides` | Todo el runtime; `concurrencyKey`/supersedes compartidos con workflows | `test/jobs-queue/jobs.spec.ts` (pendiente) |
+| [jobs-queue/schedules](jobs-queue/schedules/) | 📐 Propuesta: `ScheduleConfig` (cron 5/6 campos, parser único compartido), lifecycle `beforeSchedule`/`afterSchedule` con `flexicms_jobs_stats`, `countRunnableOrActiveJobsForQueue`, `handleSchedules` (Local API + endpoint + CLI) | Todo el runtime; parser cron por decidir (D4); coordinación multi-servidor por patrón de config | `test/jobs-queue/schedules.spec.ts` (pendiente) |
+| [jobs-queue/queues](jobs-queue/queues/) | 📐 Propuesta: runner (`run`/`runByID`, FIFO/`processingOrder`), CLI `flexicms jobs:run` (`--cron`/`--queue`/`--limit`/`--all-queues`/`--handle-schedules`), `autoRun`+`shouldAutoRun` desde la integración de Astro, endpoint `/api/flexicms-jobs/run` con `jobs.access.run` | Multi-runner con claiming atómico diferido a adapter-interface (D2, single-runner por cola en V1); desbloquea `schedulePublish` de `versions/` | `test/jobs-queue/{queues,runner,rest}.spec.ts` (pendientes) |
+
 ### orderable
 
 | Spec | Estado | Pendiente clave | Verificación |
@@ -227,7 +240,7 @@ Estas features bloquean requisitos ya marcados como pendientes en varias specs. 
 
 - **Localización de contenido y APIs** — tiene spec propia desde 2026-11-25: `configuration/localization/` desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos y la localización automática del `_status` (versions; sustituye su opción `localizeStatus`). `localesSuffix` y `addLocalesToRequestFromData` no están cubiertos por esa spec. La spec `i18n/` sigue cubriendo solo la traducción de la interfaz Admin.
 - **Trash** — `deletedAt` (`fields/default-fields`); sin spec/runtime propio todavía.
-- **Jobs queue/worker** — dependencia pendiente para ejecutar `schedulePublish` en `versions/`.
+- **Jobs queue/worker** — tiene specs desde 2026-12-11: `jobs-queue/` (tasks, workflows, jobs, schedules, queues) desbloquea `schedulePublish` (`versions/` V4.11). La doc de referencia vive en `docs/jobs-queue/` (inspiración Payload con nomenclatura canónica FlexiCMS). Pendiente de implementación completa.
 - **Document locks** — `overrideLock` (Local API L13).
 - **GraphQL** — citado como fuera de scope en todas las specs.
 - **Generación de tipos TypeScript** — Local API L36, `typescriptSchema` (common R9).

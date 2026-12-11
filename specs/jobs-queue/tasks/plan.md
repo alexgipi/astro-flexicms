@@ -1,0 +1,44 @@
+# Plan Jobs Queue — Tasks — FlexiCMS
+
+- **Última actualización:** 2026-12-11
+- **Estado:** propuesta, sin implementar. Fases 1–6 de `tasks.md` sin empezar.
+- **Referencia:** `../../../docs/jobs-queue/tasks.mdx`
+- **Depende de:** `../jobs/spec.md` (persistencia de `taskStatus`), `../../fields/common/spec.md` (campos)
+
+## Estado actual
+
+- No existe ninguna clave `jobs` en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`, `FlexiCmsConfig` línea ~1106). `defineConfig` (`packages/core/src/flexi/index.ts`) valida adapter y aplica plugins; `validateConfig` (`packages/core/src/flexi/config-helpers.ts`) valida slugs/campos de colecciones y globals — punto de anclaje para validar `jobs.tasks`.
+- La Local API (`packages/core/src/local-api/{types,operations,instance}.ts`) monta operaciones como funciones `(flexicms, args)` en `createFlexicms`; un runtime de tasks se montaría igual.
+- `req.flexicms` ya se inyecta en hooks/access (`packages/core/src/flexi/context.ts`, `buildHookRequest`).
+- No hay nada implementado de jobs/queues/cron. `specs/versions/spec.md` V4.11 exige un worker durable para `schedulePublish`.
+
+## Enfoque
+
+1. Introducir `JobsConfig` en `FlexiCmsConfig` con `tasks: TaskConfig[]` (y el hueco tipado para `workflows`, que rellena `../workflows/`).
+2. Validar tasks en `validateConfig`: slug único (tasks ∪ workflows), schemas de campos válidos, `retries` bien formado.
+3. Ejecutor de tasks: resolver handler, validar input contra `inputSchema` con la infra de campos existente, ejecutar, persistir output en `job.taskStatus`.
+4. Motor de reintentos y restauración compartido (lo consume `../workflows/`): contador `totalTried`, `shouldRestore`, cache de outputs previos.
+5. Sub-tasks `tasks`/`inlineTask` reutilizando el mismo motor con ids de invocación estables.
+6. Suite de tests Payload-style en `test/jobs-queue/` + scripts `pnpm test:jobs`.
+
+## Decisiones
+
+- **D1 — Nomenclatura Payload:** opciones y conceptos con parity (`slug`, `handler`, `inputSchema`, `outputSchema`, `retries`, `shouldRestore`, `onFail`, `onSuccess`); instancia/contexto siempre `flexicms` (`req.flexicms`), nunca `payload`.
+- **D2 — Handlers inline only:** V1 sin handler file paths; la motivación de Payload es evitar bundling de Next.js, que no aplica (ver spec.md R8). Diferido explícito.
+- **D3 — `outputSchema` tipa, no valida:** en runtime solo se valida el input. Parity con Payload (que solo tipa el output) y evita acoplarse a la generación de tipos pendiente (`../../local-api/spec.md` L36).
+- **D4 — Input validado al encolar y al ejecutar:** al encolar da feedback inmediato al caller; al ejecutar protege contra jobs encolados antes de un cambio de schema.
+- **D5 — El motor de reintentos es del job, no del task:** un task aislado (sin workflow) se ejecuta desde un job cuyo flujo es "un solo task"; así `../workflows/` reutiliza el mismo mecanismo de restauración desde punto de fallo.
+
+## Riesgos
+
+- El tipado genérico de input/output desde `Field[]` puede ser complejo; si arrastra, se acepta `any` tipado en V1 con un TODO referenciando la generación de tipos (especificado en R9).
+- Validar input con la infra de campos asume que los validadores existen fuera del ciclo de colecciones; verificar antes de asumir (`packages/core/src/flexi/` validación de `required`/tipos).
+- `onFail`/`onSuccess` no deben enmascarar el error original del intento (se ejecutan después de persistir el estado de fallo, y sus propios errores se loguean sin abortar el job).
+- El contract de `job` (JobDoc) se define en `../jobs/spec.md`; esta spec lo consume — coordinar el orden (tasks F1 no bloquea, pero F3 de ejecución sí).
+
+## Orden sugerido
+
+1. `../jobs/spec.md` (contrato de la colección y JobDoc) — en paralelo posible, pero F3 de esta spec necesita JobDoc
+2. F1–F2 de esta spec (config + validación)
+3. `../workflows/spec.md` (comparte motor de reintentos)
+4. `../jobs/` → `../schedules/` → `../queues/`
