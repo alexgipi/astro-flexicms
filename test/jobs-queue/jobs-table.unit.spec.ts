@@ -32,7 +32,7 @@ describe('flexicms_jobs — R1 colección interna (jobs F1)', () => {
 		for (const expected of [
 			'taskSlug', 'workflowSlug', 'queue', 'input', 'waitUntil', 'processing',
 			'hasError', 'error', 'completedAt', 'totalTried', 'taskStatus', 'log',
-			'concurrencyKey', 'deletedAt',
+			'concurrencyKey', 'deletedAt', 'cancelledAt',
 		]) {
 			expect(names).toContain(expected);
 		}

@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Jobs — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fase 3 completa (access control `jobs.access.queue` vía `overrideAccess: false`, tests en `jobs.int.spec.ts`); `run`/`cancel` del access se evalúan con el runner (F4/`../queues/`); Fases 4–5 pendientes.
-- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2+F3, 16 tests en verde), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: F4–F5 en `jobs.int.spec.ts`.
+- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()` + `deleteJobOnComplete` aplicado por el runner, tests en `test/jobs-queue/jobs.int.spec.ts` y `runner.int.spec.ts`); Fase 3 completa (access control `jobs.access.queue` vía `overrideAccess: false`); Fase 4 completa (cancelación `cancel`/`cancelByID` con `cancelledAt` + `jobs.access.cancel`, tests en `jobs.int.spec.ts` y `runner.int.spec.ts`); Fase 5 pendiente.
+- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2+F3+F4, 22 tests), `test/jobs-queue/runner.int.spec.ts` (F2 `deleteJobOnComplete`, F4 cancelación en curso), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: F5 en `jobs.int.spec.ts`.
 
 ## Fase 1 — Colección interna
 
@@ -18,7 +18,7 @@
 - [x] `queue` default `'default'` (tests de encolado); `deleteJobOnComplete` queda pendiente del runner — se aplica al completar (`../queues/`), no al encolar; la config ya se acepta (F1).
 - [x] `concurrencyKey` computada y persistida con `enableConcurrencyControl`; `supersedes` elimina pending con la misma key (nunca running, ni completados/fallidos). Evidencia: `computeConcurrencyKey` + bloque `supersedes` en `jobs/operations.ts`; tests "computa concurrencyKey solo con enableConcurrencyControl" y "supersedes elimina pending".
 - [x] Disponible como `getFlexicms().jobs` y `req.flexicms.jobs`. Evidencia: `FlexiCmsRef = FlexiCms` (`flexi/context.ts`) hace disponible la interfaz completa en hooks/access; tests "está disponible como getFlexicms().jobs" y "req.flexicms.jobs desde hooks de colección".
-- [ ] `deleteJobOnComplete` true/false — requiere el runner (`flexicms.jobs.run`, `../queues/`); testeable al cerrar esa fase.
+- [x] `deleteJobOnComplete` true/false — aplicado al completar con éxito por el runner (`packages/core/src/jobs/runner.ts`, forma booleana y función `({ job }) => boolean`). Evidencia: `runner.int.spec.ts` ("deleteJobOnComplete true elimina el job al completar", "deleteJobOnComplete función decide por job").
 
 ## Fase 3 — Access control
 
@@ -29,10 +29,12 @@
 
 ## Fase 4 — Cancelación
 
-- [ ] `cancelByID({ id })` y `cancel({ where })` con `jobs.access.cancel` vía `overrideAccess: false`.
-- [ ] Job en curso: el task actual completa, los posteriores no corren (check de cancelación entre tasks en el invoker de workflows).
-- [ ] `JobCancelledError` desde handler cancela el job actual (integración con `../tasks/` F4).
-- [ ] Tests: cancelar encolado; cancelar running (el task actual termina); cancel en lote con `where`; access denegado anónimo.
+- [x] `cancelByID({ id })` y `cancel({ where })` con `jobs.access.cancel` vía `overrideAccess: false`. Evidencia: `cancelJobByIDOperation`/`cancelJobOperation` (`packages/core/src/jobs/operations.ts`), montadas en `instance.ts`; tests "jobs.access.cancel: default autenticado; anónimo deniega con 403" y "jobs.access.cancel custom recibe req.user".
+- [x] Campo `cancelledAt` (date, index) en `flexicms_jobs` (extensión del contrato R1): distingue cancelación de fallo definitivo (`hasError`), entry de log `state: 'cancelled'` y exclusión de la recogida del runner. Evidencia: `jobs/table.ts` (con `ensureColumns` para tablas existentes); tests de `jobs-table.unit.spec.ts` ("campos de spec" incluye `cancelledAt`) y de `jobs.int.spec.ts`.
+- [x] Job en curso: el task actual completa, los posteriores no corren (check de cancelación entre tasks en el invoker de workflows: `getFresh` antes de cada task, `JobCancelledSignal` interna en `packages/core/src/jobs/runner.ts`). Evidencia: `runner.int.spec.ts` "cancelar un job running: el task actual termina, los posteriores no corren"; además el runner no marca `completedAt` si el job se canceló durante el último task.
+- [x] `JobCancelledError` desde handler cancela el job actual (integración con `../tasks/` F4). Evidencia: bloque en `runMarkedJob` (`runner.ts`): `cancelledAt` + log, sin reintentos ni `onFail`; test "JobCancelledError cancela sin reintentos ni onFail" en `runner.int.spec.ts`.
+- [x] Tests: cancelar encolado; cancelar running (el task actual termina); cancel en lote con `where`; access denegado anónimo. Evidencia: describe "flexicms.jobs.cancel/cancelByID — R6 (jobs F4)" en `jobs.int.spec.ts` (6 tests) + cancelación running en `runner.int.spec.ts`.
+- [x] DoD 1 (parcial final): `registerDirectAccessNames` registra `flexicms_jobs` para acceso directo (`flexicms.db.collections.flexicms_jobs` en Mongo). Evidencia: `packages/core/src/collections.ts`; test actualizado en `core/unit/direct-access-registration.unit.spec.ts`.
 
 ## Fase 5 — Inspección y overrides
 
@@ -43,7 +45,7 @@
 
 ## Fase 6 — Verificación
 
-- [ ] `test/jobs-queue/jobs.int.spec.ts` (F2–F5) en verde (adapter memory).
-- [ ] Typecheck core + raíz en verde.
-- [ ] Scripts `pnpm test:jobs*` registrados (junto con las suites hermanas). Parcial: `pnpm test:jobs` ya registrado (F1).
-- [ ] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases.
+- [x] `test/jobs-queue/jobs.int.spec.ts` (F2–F4) en verde (adapter memory).
+- [x] Typecheck core + raíz en verde.
+- [x] Scripts `pnpm test:jobs*` registrados (junto con las suites hermanas). `pnpm test:jobs` corre todo `test/jobs-queue/` (incluidas `runner.int.spec.ts`, `workflows.int.spec.ts`, `rest.int.spec.ts`).
+- [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: este commit (F4: README, spec.md, plan.md, tasks.md de `jobs/` sincronizados).

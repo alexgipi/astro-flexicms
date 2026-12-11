@@ -30,7 +30,7 @@ export function forbiddenError(message = ERROR_MESSAGES.forbidden): APIError {
 }
 
 /** Error 404 con el mensaje canónico de REST (`ERROR_MESSAGES.notFound`). */
-export function notFoundError(message = ERROR_MESSAGES.notFound): APIError {
+export function notFoundError(message: string = ERROR_MESSAGES.notFound): APIError {
 	return new APIError(message, 404);
 }
 

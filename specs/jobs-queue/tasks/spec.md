@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/tasks.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** contrato de `TaskConfig`, el handler, reintentos, restauración y sub-tasks dentro del sistema de jobs de FlexiCMS.
-- **Última actualización:** 2026-12-11
-- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 completa (tipado compile-time vía `defineTask`, tests en `test/jobs-queue/tasks.typing.unit.spec.ts`); Fases 3–6 pendientes. DoD cubierto: 1, 2 y 9 (parcial); runtime (3–8) pendiente.
+- **Última actualización:** 2026-12-11 (F3+F4 vía runner)
+- **Estado:** en curso. Fase 1 completa (contrato y validación); Fase 2 completa (tipado compile-time vía `defineTask`); Fases 3–4 completadas por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): ejecución con `req.flexicms`, revalidación de input, reintentos con `totalTried`/`hasError`, `shouldRestore` (booleano y función), `onFail`/`onSuccess` y `JobCancelledError` — tests en `test/jobs-queue/runner.int.spec.ts` y `workflows.int.spec.ts`. Fase 5 (sub-tasks `tasks`/`inlineTask` en handlers de task) pendiente. DoD cubierto: 1, 2, 3, 4, 5, 8 y 9; 6 (sub-tasks) pendiente; 7 (onFail/onSuccess) cubierto salvo cancelación→onFail (no corre, testeado).
 - **Depende de:** `../../local-api/spec.md` (contexto `req.flexicms`), `../../fields/common/spec.md` (infraestructura de campos para `inputSchema`/`outputSchema`)
 
 ## Contexto

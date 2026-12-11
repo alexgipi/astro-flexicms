@@ -1,10 +1,17 @@
 import type { Where } from '@flexicms/db';
 import type { ConcurrencyConfig, Field } from '../flexi/types';
 import type { FlexiCms } from '../local-api/types';
+import { notFoundError } from '../local-api/errors';
 import { validateFieldsData } from '../validation';
 import { evaluateJobsAccess } from './access';
 import { JOBS_TABLE } from './table';
-import type { JobDoc, JobLogEntry, QueueJobOptions } from './types';
+import type {
+	CancelByIDJobOptions,
+	CancelJobOptions,
+	JobDoc,
+	JobLogEntry,
+	QueueJobOptions,
+} from './types';
 
 /** Calcula la concurrency key de un target con `concurrency` declarado (workflows/spec R7). */
 function computeConcurrencyKey(
@@ -116,6 +123,80 @@ export async function queueJobOperation(flexicms: FlexiCms, args: QueueJobOption
 		log,
 		concurrencyKey,
 		deletedAt: null,
+		cancelledAt: null,
 	});
 	return doc as unknown as JobDoc;
+}
+
+/** Un job es cancelable mientras no esté completado, fallido ni cancelado (jobs/spec R6). */
+function isCancelable(job: Record<string, unknown> | null): boolean {
+	if (!job) return false;
+	return job.completedAt == null && job.hasError !== true && job.cancelledAt == null;
+}
+
+/** Marca un job como cancelado: `cancelledAt` + entry de log (jobs/spec R6, F4). */
+async function markCancelled(
+	flexicms: FlexiCms,
+	job: Record<string, unknown>,
+	message = 'Job cancelled',
+): Promise<JobDoc> {
+	const log = Array.isArray(job.log) ? [...(job.log as JobLogEntry[])] : [];
+	log.push({ message, createdAt: new Date().toISOString(), state: 'cancelled' });
+	const updated = await flexicms.db.update(JOBS_TABLE, job.id as string | number, {
+		cancelledAt: new Date(),
+		// Un job running cancelado deja de estar en curso: el runner aborta
+		// entre tasks; el task actual ya habrá terminado de ejecutar.
+		processing: false,
+		log,
+	});
+	return (updated ?? job) as unknown as JobDoc;
+}
+
+/**
+ * `flexicms.jobs.cancelByID` (jobs/spec R6, F4): cancela un job encolado o en
+ * curso. Un job finalizado (completado/fallido/cancelado) no se puede cancelar
+ * — se lanza 404 de negocio para distinguirlo de un ID inexistente.
+ */
+export async function cancelJobByIDOperation(
+	flexicms: FlexiCms,
+	args: CancelByIDJobOptions,
+): Promise<JobDoc> {
+	await evaluateJobsAccess({
+		flexicms,
+		operation: 'cancel',
+		req: args.req,
+		overrideAccess: args.overrideAccess,
+	});
+
+	const job = await flexicms.db.get(JOBS_TABLE, args.id);
+	if (!job) throw notFoundError();
+	if (!isCancelable(job)) {
+		throw notFoundError(`jobs.cancelByID: el job '${String(args.id)}' ya está finalizado y no se puede cancelar`);
+	}
+	return markCancelled(flexicms, job);
+}
+
+/**
+ * `flexicms.jobs.cancel` (jobs/spec R6, F4): cancelación en lote con una
+ * query `Where` (misma sintaxis que `flexicms.find`). Solo cancela los jobs
+ * aún elegibles; los finalizados que casen la query se ignoran.
+ */
+export async function cancelJobOperation(
+	flexicms: FlexiCms,
+	args: CancelJobOptions,
+): Promise<JobDoc[]> {
+	await evaluateJobsAccess({
+		flexicms,
+		operation: 'cancel',
+		req: args.req,
+		overrideAccess: args.overrideAccess,
+	});
+
+	const candidates = await flexicms.db.list(JOBS_TABLE, { where: args.where });
+	const cancelled: JobDoc[] = [];
+	for (const job of candidates) {
+		if (!isCancelable(job)) continue;
+		cancelled.push(await markCancelled(flexicms, job));
+	}
+	return cancelled;
 }

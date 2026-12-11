@@ -23,18 +23,26 @@ export function buildJobsAccessRequest(
 		user?: unknown;
 		context?: HookContext;
 		transactionID?: unknown;
+		/**
+		 * Headers de la petición HTTP cuando el `req` viene de un endpoint REST
+		 * (queues/spec R5): `jobs.access.run` custom los inspecciona para el
+		 * patrón serverless `CRON_SECRET` (`Authorization: Bearer <secret>`).
+		 */
+		headers?: unknown;
 	};
 	const user = source.user && typeof source.user === 'object'
 		? (source.user as Record<string, unknown>)
 		: null;
 	// El `req` sintético no es una Request HTTP real; el contrato de access
-	// solo consume user/flexicms/config/context (parity `createLocalReq`).
+	// solo consume user/flexicms/config/context (parity `createLocalReq`), con
+	// `headers` opcional cuando el caller es un endpoint.
 	return {
 		user,
 		flexicms,
 		config,
 		...(source.context === undefined ? {} : { context: source.context }),
 		...(typeof source.transactionID === 'string' ? { transactionID: source.transactionID } : {}),
+		...(source.headers === undefined ? {} : { headers: source.headers }),
 	} as unknown as FlexiCmsRequest;
 }
 

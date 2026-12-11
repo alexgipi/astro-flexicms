@@ -401,6 +401,16 @@
       "import": "./src/jobs/table.ts",
       "default": "./src/jobs/table.ts"
     },
+    "./jobs/access": {
+      "types": "./src/jobs/access.ts",
+      "import": "./src/jobs/access.ts",
+      "default": "./src/jobs/access.ts"
+    },
+    "./jobs/runner": {
+      "types": "./src/jobs/runner.ts",
+      "import": "./src/jobs/runner.ts",
+      "default": "./src/jobs/runner.ts"
+    },
     "./jobs/define": {
       "types": "./src/jobs/define.ts",
       "import": "./src/jobs/define.ts",

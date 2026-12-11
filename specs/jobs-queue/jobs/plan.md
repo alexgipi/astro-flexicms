@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Jobs — FlexiCMS
 
-- **Última actualización:** 2026-12-11
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fase 3 completa (access control: `evaluateJobsAccess`/`buildJobsAccessRequest` en `packages/core/src/jobs/access.ts`, tests en `jobs.int.spec.ts`); Fases 4–5 pendientes.
+- **Última actualización:** 2026-12-11 (F4)
+- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()` y `deleteJobOnComplete` aplicado por el runner, `test/jobs-queue/runner.int.spec.ts`); Fase 3 completa (access control en `packages/core/src/jobs/access.ts`); Fase 4 completa (cancelación `cancel`/`cancelByID` con `cancelledAt`, `jobs.access.cancel`, integración de `JobCancelledError` y `registerDirectAccessNames` de la tabla); Fase 5 pendiente.
 - **Referencia:** `../../../docs/jobs-queue/jobs.mdx`, `../../../docs/jobs-queue/overview.mdx` § Inspecting Jobs
 - **Depende de:** `../tasks/spec.md`, `../workflows/spec.md`
 
@@ -14,6 +14,7 @@
 - F2 cerrada: `flexicms.jobs.queue()` montado en `createFlexicms` (`instance.ts`, `jobs: { queue: run(queueJobOperation) }`) con la interfaz `FlexiCmsJobs` en `local-api/types.ts` (`queue` por ahora; `run`/`cancel`/`handleSchedules` llegan con sus fases). Valida el target y su input reutilizando `validateFieldsData` (D3/D4), persiste el JobDoc y computa `concurrencyKey` con `supersedes` (workflows R7). Contratos `JobDoc`/`JobLogEntry`/`QueueJobOptions` en `packages/core/src/jobs/types.ts`. Evidencia: `test/jobs-queue/jobs.int.spec.ts` (10 tests).
 - F3 cerrada: `evaluateJobsAccess` (`packages/core/src/jobs/access.ts`) evalúa `jobs.access.<op>` solo con `overrideAccess: false`, con default usuario autenticado (parity Payload) y `req` sintético patrón `createLocalReq` (`buildJobsAccessRequest`: `user`/`flexicms`/`config`/`context`). `queueJobOperation` la invoca antes de resolver/persistir; el helper queda listo para `run` (runner, `../queues/`) y `cancel` (F4). El CRUD genérico sobre `flexicms_jobs` no resuelve (`Unknown collection`, 404) — desaconsejado y testeado. Evidencia: `jobs.int.spec.ts`, describe "access control" (6 tests).
 - Fix colateral verificado por la suite live Mongo: `ensureCompoundIndexes` de Mongo pasaba `unique: null` al driver (`flexicms_jobs` es el primer consumidor sin `unique`); la opción solo se envía cuando el índice la declara (`packages/db/src/mongo.ts`).
+- F4 cerrada: `cancelJobByIDOperation`/`cancelJobOperation` (`packages/core/src/jobs/operations.ts`) marcan `cancelledAt` + log `state: 'cancelled'` con `jobs.access.cancel` vía `evaluateJobsAccess`; el campo `cancelledAt` (date, index) se añadió a la tabla con `ensureColumns` para instalaciones existentes. El runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1) comprueba la cancelación entre tasks del invoker de workflows y no marca `completedAt` si el job se canceló durante el último task; `JobCancelledError` cancela sin reintentos ni `onFail`. `registerDirectAccessNames` registra `flexicms_jobs` (DoD 1). Evidencia: `jobs.int.spec.ts` (describe R6, 6 tests) + `runner.int.spec.ts`.
 - El diff de migraciones del CLI usa `collectionSchemaFields`/`globalSchemaFields` (`packages/core/src/collections.ts`): decidir cómo entra `flexicms_jobs` en ese diff (ver Riesgos).
 
 ## Enfoque

@@ -55,11 +55,13 @@ function makeConfig(db: MemoryDatabase): FlexiCmsConfig {
 }
 
 describe('mongodb-adapter R2.2 — registro de nombres en ensureSchema', () => {
-	it('registra collections/globals por slug y versions con el nombre completo del store', async () => {
+	it('registra collections/globals por slug, la tabla interna flexicms_jobs y versions con el nombre completo del store', async () => {
 		const db = new RegisteringDatabase();
 		await ensureSchema(makeConfig(db));
 		expect(db.registered.length).toBe(1);
-		expect(db.registered[0]?.collections).toEqual(['posts', 'pages']);
+		// jobs/spec R1 (DoD 1): la tabla interna de jobs también se registra
+		// (`flexicms.db.collections.flexicms_jobs` en Mongo).
+		expect(db.registered[0]?.collections).toEqual(['posts', 'pages', 'flexicms_jobs']);
 		expect(db.registered[0]?.globals).toEqual(['site_settings']);
 		expect(db.registered[0]?.versions).toEqual([
 			{ slug: 'posts', name: '_posts_versions' },

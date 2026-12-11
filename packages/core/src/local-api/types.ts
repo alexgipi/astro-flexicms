@@ -1,5 +1,14 @@
 import type { EmailMessage, FlexiCmsConfig, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
-import type { JobDoc, QueueJobOptions } from '../jobs/types';
+import type {
+	CancelByIDJobOptions,
+	CancelJobOptions,
+	JobDoc,
+	JobRunResult,
+	QueueJobOptions,
+	RunByIDJobOptions,
+	RunJobsOptions,
+	RunJobsResult,
+} from '../jobs/types';
 import type { DatabaseAdapter, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
 
@@ -428,13 +437,22 @@ export type OperationArgs = {
 };
 
 /**
- * Operaciones del sistema de jobs (spec `specs/jobs-queue/jobs/` R2/R8). F2
- * monta `queue`; `run`/`runByID`/`cancel`/`cancelByID`/`handleSchedules`
- * llegan con sus fases (`../queues/`, `../schedules/`).
+ * Operaciones del sistema de jobs (spec `specs/jobs-queue/jobs/` R2/R6/R8 +
+ * `../queues/` R4/R6). F2 monta `queue`; F4 añade `cancel`/`cancelByID`;
+ * el runner (`run`/`runByID`) llega con `../queues/` F1 y `handleSchedules`
+ * con `../schedules/`.
  */
 export interface FlexiCmsJobs {
 	/** Encola un task/workflow validando su input; devuelve el JobDoc persistido. */
 	queue(args: QueueJobOptions): Promise<JobDoc>;
+	/** Cancela un job encolado o en curso por ID (jobs/spec R6). */
+	cancelByID(args: CancelByIDJobOptions): Promise<JobDoc>;
+	/** Cancela en lote los jobs elegibles que casan la query (jobs/spec R6). */
+	cancel(args: CancelJobOptions): Promise<JobDoc[]>;
+	/** Runner: ejecuta un lote de jobs de una cola (queues/spec R4). */
+	run(args: RunJobsOptions): Promise<RunJobsResult>;
+	/** Runner: ejecuta un job concreto independiente de su cola (queues/spec R6). */
+	runByID(args: RunByIDJobOptions): Promise<JobRunResult>;
 }
 
 /**

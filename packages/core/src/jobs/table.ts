@@ -22,6 +22,9 @@ export function jobTableFields(enableConcurrencyControl: boolean = false): Colle
 		// `enableConcurrencyControl` (workflows/spec R7).
 		{ name: 'concurrencyKey', type: 'text', index: enableConcurrencyControl },
 		{ name: 'deletedAt', type: 'date', index: true },
+		// R6 (F4): marca de cancelación — distingue un job cancelado de un
+		// fallo definitivo (`hasError`) y excluye el job de la recogida.
+		{ name: 'cancelledAt', type: 'date', index: true },
 	];
 	return fields;
 }
@@ -30,6 +33,10 @@ export async function ensureJobsTable(db: DatabaseAdapter, enableConcurrencyCont
 	const fields = jobTableFields(enableConcurrencyControl);
 	if (!(await db.tableExists(JOBS_TABLE))) {
 		await db.createTable(JOBS_TABLE, fields);
+	} else {
+		// `cancelledAt` se añadió en F4: las tablas existentes se sincronizan
+		// con `ensureColumns` (idempotente), igual que el push de colecciones.
+		await db.ensureColumns(JOBS_TABLE, fields);
 	}
 	await db.ensureIndexes(JOBS_TABLE, fields);
 	// �ndice compuesto para la query de recogida del runner (queue+processing+waitUntil).

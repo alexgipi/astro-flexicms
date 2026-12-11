@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/jobs.mdx` y `overview.mdx` § Inspecting Jobs (inspiración Payload, no implementación literal)
 - **Ámbito:** la colección interna de jobs, la API `flexicms.jobs.*` (queue/run/cancel/handleSchedules), access control de las operaciones de jobs y la inspección de jobs.
-- **Última actualización:** 2026-12-11
-- **Estado:** en curso. F1 completa (tabla interna `flexicms_jobs` con tests); F2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); F3 completa (access control: `jobs.access.queue` evaluado solo con `overrideAccess: false` con default autenticado y `req` sintético patrón `createLocalReq`, `packages/core/src/jobs/access.ts`; CRUD genérico sobre `flexicms_jobs` documentado como desaconsejado — no resuelve). DoD cubierto: 1, 2 (parcial: `deleteJobOnComplete` requiere runner), 4 (parcial: `queue` evaluado; `run` llega con `../queues/`, `cancel` con F4), 6; cancelación y `jobsCollectionOverrides` (3, 5) pendientes.
+- **Última actualización:** 2026-12-11 (F4)
+- **Estado:** en curso. F1 completa (tabla interna `flexicms_jobs` con tests); F2 completa (`flexicms.jobs.queue()` + `deleteJobOnComplete` aplicado por el runner); F3 completa (access control `jobs.access.queue`); F4 completa (cancelación `cancel`/`cancelByID` con campo `cancelledAt`, `jobs.access.cancel` e integración de `JobCancelledError`; `registerDirectAccessNames` registra la tabla). DoD cubierto: 1, 2, 3, 4, 6, 7 y 8; falta 5 (`jobsCollectionOverrides`).
 - **Depende de:** `../tasks/spec.md`, `../workflows/spec.md`
 
 ## Contexto
@@ -34,6 +34,7 @@ Creada en `ensureSchema` (junto a sessions/globals/version-stores), con campos:
 | `log` | json (array) | Entries `{ message, createdAt, state? }` |
 | `concurrencyKey` | text (index) | Solo con `enableConcurrencyControl` (ver `../workflows/spec.md` R7) |
 | `deletedAt` | date | Si `deleteJobOnComplete` lo usa o trash del proyecto |
+| `cancelledAt` | date (index) | **Añadido en F4 (R6):** marca de cancelación — la ponen `cancel`/`cancelByID` y `JobCancelledError`; distingue la cancelación de un fallo definitivo (`hasError`) y excluye el job de la recogida del runner |
 
 - **No aparece en `config.collections`** ni en el Admin; el REST genérico (`/api/[col]`) no la resuelve (solo resuelve slugs de config, como ya pasa con sessions).
 - El CRUD directo sobre ella vía Local API está **desaconsejado y sin acceso genérico** (R4): las operaciones de jobs se hacen con `flexicms.jobs.*`.
@@ -108,12 +109,12 @@ jobs: {
 
 ### R6 — Cancelación
 
-- `flexicms.jobs.cancelByID({ id })` cancela un job encolado o en curso.
-- `flexicms.jobs.cancel({ where })` cancela en lote con una query `Where` (misma sintaxis que `flexicms.find`).
-- Job en curso: el task actual termina de ejecutar; **ningún task posterior corre** (el job comprueba su cancelación entre tasks).
-- Job encolado: no se ejecuta.
-- Desde dentro de un handler: `throw new JobCancelledError('...')` (`../tasks/spec.md` R6).
-- Cancelación respetta `jobs.access.cancel` con `overrideAccess: false`.
+- `flexicms.jobs.cancelByID({ id })` cancela un job encolado o en curso. Un job finalizado (completado/fallido/cancelado) no se puede cancelar; la cancelación persiste `cancelledAt` + entry de log `state: 'cancelled'`.
+- `flexicms.jobs.cancel({ where })` cancela en lote con una query `Where` (misma sintaxis que `flexicms.find`); los finalizados que casan la query se ignoran.
+- Job en curso: el task actual termina de ejecutar; **ningún task posterior corre** (el invoker de workflows comprueba la cancelación entre tasks, `packages/core/src/jobs/runner.ts`).
+- Job encolado: no se ejecuta (la query de recogida del runner excluye `cancelledAt`).
+- Desde dentro de un handler: `throw new JobCancelledError('...')` (`../tasks/spec.md` R6) — cancela sin reintentos ni `onFail`.
+- Cancelación respeta `jobs.access.cancel` con `overrideAccess: false` (default autenticado).
 
 ### R7 — Estado del job e inspección
 
@@ -133,13 +134,13 @@ const job = await flexicms.findByID({ collection: 'flexicms_jobs', id, overrideA
 
 ## Definition of Done
 
-1. `flexicms_jobs` creada por `ensureSchema` con los campos de R1 e índices de recogida; no aparece en `config.collections`, Admin ni REST genérico; la versión Mongo registra nombre directo si aplica (`registerDirectAccessNames`).
-2. `flexicms.jobs.queue()` encola tasks y workflows con validación de schema al encolar, `waitUntil`, `queue`, `log`, `concurrencyKey` (con `supersedes`) y `deleteJobOnComplete`.
-3. `flexicms.jobs.cancel/cancelByID` cancelan encolados y en curso (sin tasks posteriores), con `jobs.access.cancel` vía `overrideAccess: false`.
-4. `jobs.access.queue/run/cancel` con defaults autenticados y evaluación solo con `overrideAccess: false` en Local API. **Parcial:** `queue` implementado y testeado (`packages/core/src/jobs/access.ts`, `jobs.int.spec.ts`); `run` se evalúa en el runner (`../queues/`) y `cancel` en F4, ambos vía el mismo helper `evaluateJobsAccess`.
-5. `jobsCollectionOverrides` permite exposición read-only en el Admin manteniendo CRUD genérico denegado.
+1. `flexicms_jobs` creada por `ensureSchema` con los campos de R1 (incl. `cancelledAt`, F4) e índices de recogida; no aparece en `config.collections`, Admin ni REST genérico; la versión Mongo registra nombre directo (`registerDirectAccessNames`, testeado en `test/core/unit/direct-access-registration.unit.spec.ts`).
+2. `flexicms.jobs.queue()` encola tasks y workflows con validación de schema al encolar, `waitUntil`, `queue`, `log`, `concurrencyKey` (con `supersedes`) y `deleteJobOnComplete` (aplicado al completar por el runner, `packages/core/src/jobs/runner.ts`).
+3. `flexicms.jobs.cancel/cancelByID` cancelan encolados y en curso (sin tasks posteriores), con `jobs.access.cancel` vía `overrideAccess: false`. Implementado y testeado (`jobs.int.spec.ts` describe R6, `runner.int.spec.ts` cancelación entre tasks).
+4. `jobs.access.queue/run/cancel` con defaults autenticados y evaluación solo con `overrideAccess: false` en Local API; el endpoint `/api/flexicms-jobs/run` evalúa `run` siempre (`../queues/` F3).
+5. `jobsCollectionOverrides` permite exposición read-only en el Admin manteniendo CRUD genérico denegado. Pendiente (F5).
 6. `flexicms.jobs` accesible desde `getFlexicms()` y `req.flexicms.jobs`.
-7. Tests: `test/jobs-queue/jobs.spec.ts` (encolado, validación, access, cancelación, deleteJobOnComplete, overrides) en verde.
+7. Tests: `test/jobs-queue/jobs.int.spec.ts` + `jobs-table.unit.spec.ts` + `runner.int.spec.ts` (encolado, validación, access, cancelación, deleteJobOnComplete) en verde.
 8. Fases de `tasks.md` marcadas; `- **Estado:**` de `plan.md` y `tasks.md` coincidente.
 
 ## Fuera de alcance

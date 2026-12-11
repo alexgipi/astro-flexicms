@@ -14,8 +14,9 @@ import { MemoryDatabase } from '../__helpers/memory-db';
  * `queue` default, y computa `concurrencyKey` con `supersedes` (workflows R7).
  * F3 (R4): `jobs.access.queue` se evalúa solo con `overrideAccess: false`,
  * con default usuario autenticado; el CRUD genérico sobre `flexicms_jobs`
- * no resuelve (desaconsejado). `deleteJobOnComplete` (runner, `../queues/`)
- * llega con su fase.
+ * no resuelve (desaconsejado). F4 (R6): `cancel`/`cancelByID` marcan el job
+ * con `cancelledAt` + log (encolado no se ejecuta; en curso aborta entre
+ * tasks en el runner) con `jobs.access.cancel` vía `overrideAccess: false`.
  */
 
 const sayHello = defineTask({
@@ -330,5 +331,122 @@ describe('flexicms.jobs.queue — access control (R4, jobs F3)', () => {
 		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
 		expect(await db.count(JOBS_TABLE)).toBe(1);
 		void job;
+	});
+});
+
+describe('flexicms.jobs.cancel/cancelByID — R6 (jobs F4)', () => {
+	const adminUser = { id: 'u1', roles: ['admin'] };
+
+	it('cancelByID marca un job encolado: cancelledAt + log, processing false', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		const cancelled = await flexicms.jobs.cancelByID({ id: job.id });
+		expect(cancelled.cancelledAt).toBeDefined();
+		expect(cancelled.processing).toBe(false);
+		expect(cancelled.completedAt).toBeNull();
+		expect(cancelled.hasError).toBe(false);
+		expect(cancelled.log.at(-1)).toMatchObject({ state: 'cancelled' });
+		const stored = await db.get(JOBS_TABLE, job.id);
+		expect(stored).toMatchObject({ cancelledAt: expect.anything(), processing: false });
+	});
+
+	it('cancel en lote con where cancela solo los elegibles', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const queuedA = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'A' } });
+		const queuedB = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'B' } });
+		const completed = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'C' } });
+		await db.update(JOBS_TABLE, completed.id, { completedAt: new Date() });
+
+		const cancelled = await flexicms.jobs.cancel({ where: { queue: { equals: 'default' } } });
+		expect(cancelled).toHaveLength(2);
+		expect(cancelled.map((job) => job.id).sort()).toEqual([queuedA.id, queuedB.id].sort());
+		expect((await db.get(JOBS_TABLE, completed.id) as Record<string, unknown>).cancelledAt).toBeNull();
+	});
+
+	it('un job finalizado (completado/fallido/cancelado) no se puede cancelar', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const completed = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'X' } });
+		await db.update(JOBS_TABLE, completed.id, { completedAt: new Date() });
+		await expect(flexicms.jobs.cancelByID({ id: completed.id })).rejects.toMatchObject({ status: 404 });
+
+		const failed = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Y' } });
+		await db.update(JOBS_TABLE, failed.id, { hasError: true, error: 'boom' });
+		await expect(flexicms.jobs.cancelByID({ id: failed.id })).rejects.toMatchObject({ status: 404 });
+
+		const cancelledOnce = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Z' } });
+		await flexicms.jobs.cancelByID({ id: cancelledOnce.id });
+		await expect(flexicms.jobs.cancelByID({ id: cancelledOnce.id })).rejects.toMatchObject({ status: 404 });
+
+		await expect(flexicms.jobs.cancelByID({ id: 'no-existe' })).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('jobs.access.cancel: default autenticado; anónimo deniega con 403', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		// Default autenticado (R4): anónimo deniega.
+		await expect(
+			flexicms.jobs.cancelByID({ id: job.id, req: { user: null }, overrideAccess: false }),
+		).rejects.toMatchObject({ status: 403 });
+		await expect(
+			flexicms.jobs.cancel({ where: {}, overrideAccess: false }),
+		).rejects.toMatchObject({ status: 403 });
+		// Autenticado pasa y cancela.
+		const ok = await flexicms.jobs.cancelByID({
+			id: job.id,
+			req: { user: adminUser },
+			overrideAccess: false,
+		});
+		expect(ok.cancelledAt).toBeDefined();
+	});
+
+	it('jobs.access.cancel custom recibe req.user; false deniega antes de tocar el job', async () => {
+		const db = new MemoryDatabase();
+		let seenUser: unknown;
+		const flexicms = instance(db, jobsConfig({
+			access: {
+				cancel: ({ req }) => {
+					seenUser = req.user;
+					return Boolean((req.user as { roles?: string[] } | null)?.roles?.includes('admin'));
+				},
+			},
+		}));
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		await expect(
+			flexicms.jobs.cancelByID({
+				id: job.id,
+				req: { user: { id: 'u2', roles: ['editor'] } },
+				overrideAccess: false,
+			}),
+		).rejects.toMatchObject({ status: 403 });
+		expect(seenUser).toEqual({ id: 'u2', roles: ['editor'] });
+		// El job sigue intacto.
+		expect((await db.get(JOBS_TABLE, job.id) as Record<string, unknown>).cancelledAt).toBeNull();
+		const cancelled = await flexicms.jobs.cancelByID({
+			id: job.id,
+			req: { user: adminUser },
+			overrideAccess: false,
+		});
+		expect(cancelled.cancelledAt).toBeDefined();
+	});
+
+	it('overrideAccess default (true) no evalúa jobs.access.cancel', async () => {
+		const db = new MemoryDatabase();
+		let called = 0;
+		const flexicms = instance(db, jobsConfig({
+			access: {
+				cancel: () => {
+					called += 1;
+					return false;
+				},
+			},
+		}));
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		const cancelled = await flexicms.jobs.cancelByID({ id: job.id });
+		expect(cancelled.cancelledAt).toBeDefined();
+		expect(called).toBe(0);
 	});
 });

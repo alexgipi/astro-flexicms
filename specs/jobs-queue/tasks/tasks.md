@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Tasks — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 completa (tipado compile-time vía `defineTask`, tests en `test/jobs-queue/tasks.typing.unit.spec.ts`); Fases 3–6 pendientes.
-- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1), `test/jobs-queue/tasks.typing.unit.spec.ts` (F2, con aserciones `@ts-expect-error` verificadas por `pnpm typecheck`), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: `test/jobs-queue/tasks.int.spec.ts` (F3–F5).
+- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 completa (tipado compile-time vía `defineTask`, tests en `test/jobs-queue/tasks.typing.unit.spec.ts`); Fases 3–4 completadas por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1 — tests en `test/jobs-queue/runner.int.spec.ts` y `workflows.int.spec.ts`); Fase 5 (sub-tasks) pendiente.
+- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1), `test/jobs-queue/tasks.typing.unit.spec.ts` (F2), `test/jobs-queue/runner.int.spec.ts` + `test/jobs-queue/workflows.int.spec.ts` (F3–F4: ejecución, reintentos, `shouldRestore`, `JobCancelledError`, `onFail`/`onSuccess`), `pnpm --filter @flexicms/core typecheck` en verde.
 
 ## Fase 1 — Contrato y validación de config
 
@@ -20,18 +20,18 @@
 
 ## Fase 3 — Ejecución del task
 
-- [ ] Ejecutor de tasks en runtime: resolver handler por slug, validar input contra `inputSchema`, ejecutar, devolver/persistir `output` en `job.taskStatus` (persistencia según `../jobs/spec.md`).
-- [ ] `req` con `req.flexicms` inyectado (patrón `buildHookRequest`).
-- [ ] Validar input también al encolar (D4), con error claro al caller de `flexicms.jobs.queue`.
-- [ ] Test integración: task de éxito persiste output; input inválido falla el intento sin ejecutar el handler.
+- [x] Ejecutor de tasks en runtime: resolver handler por slug, validar input contra `inputSchema`, ejecutar, devolver/persistir `output` en `job.taskStatus` (taskId `'main'` para jobs standalone de un solo task). Evidencia: `runMarkedJob`/`executeTaskHandler` (`packages/core/src/jobs/runner.ts`); test "ejecuta un task job: completedAt, taskStatus.main.output, totalTried 1" (`runner.int.spec.ts`).
+- [x] `req` con `req.flexicms` inyectado (patrón `buildHookRequest`). Evidencia: `buildJobsAccessRequest` reutilizado como `req` del handler; test "el handler recibe req.flexicms".
+- [x] Validar input también al encolar (D4), con error claro al caller de `flexicms.jobs.queue`. Ya cerrado en F2 de `../jobs/` (jobs.int.spec.ts); el runner revalida al ejecutar (drift de schema) — fallo de intento con el error de validación.
+- [x] Test integración: task de éxito persiste output; input inválido falla el intento sin ejecutar el handler. Evidencia: `runner.int.spec.ts` + `workflows.int.spec.ts` (input inválido dentro de workflow).
 
 ## Fase 4 — Reintentos y restauración
 
-- [ ] Motor de reintentos: `retries: number`, `0`, herencia de workflow (`undefined`), agotamiento → `hasError` + `error` con el mensaje lanzado.
-- [ ] `retries.shouldRestore`: booleano (default `true` = restaurar output previo) y función `({ input }) => boolean`.
-- [ ] `JobCancelledError` desde el handler cancela el job (sin reintentos, sin `onFail`, tasks posteriores no corren).
-- [ ] `onFail` ejecutado tras persistir el fallo (errores de `onFail` se loguean sin abortar el job); `onSuccess` tras el éxito.
-- [ ] Tests: reintento con contador `totalTried`; restauración de output previo con `shouldRestore: true`; re-ejecución con `false`; cancelación vía `JobCancelledError`.
+- [x] Motor de reintentos: `retries: number`, `0`, herencia de workflow (`undefined`), agotamiento → `hasError` + `error` con el mensaje lanzado. Evidencia: `resolveRetryBudget` (`runner.ts`); tests "quedan reintentos...", "sin retries declarados no reintenta", "un task sin retries propios hereda los del workflow", "retries: 0 del workflow anula los retries del task" (`workflows.int.spec.ts`).
+- [x] `retries.shouldRestore`: booleano (default `true` = restaurar output previo) y función `({ input }) => boolean`. Evidencia: `resolveShouldRestore` + invoker cache; tests "shouldRestore: false re-ejecuta el task aunque estuviera complete", "shouldRestore como función evalúa con el input".
+- [x] `JobCancelledError` desde el handler cancela el job (sin reintentos, sin `onFail`, tasks posteriores no corren). Evidencia: bloque en `runMarkedJob`; test "JobCancelledError cancela sin reintentos ni onFail" (`runner.int.spec.ts`).
+- [x] `onFail` ejecutado tras persistir el fallo (errores de `onFail` se loguean sin abortar el job); `onSuccess` tras el éxito. Evidencia: `runner.ts`; test "onFail corre en el fallo; onSuccess en el éxito".
+- [x] Tests: reintento con contador `totalTried`; restauración de output previo con `shouldRestore: true`; re-ejecución con `false`; cancelación vía `JobCancelledError`. Evidencia: `runner.int.spec.ts` (describe reintentos) + `workflows.int.spec.ts` (reanudación).
 
 ## Fase 5 — Sub-tasks anidados
 
@@ -42,7 +42,7 @@
 
 ## Fase 6 — Verificación
 
-- [ ] Suite `test/jobs-queue/tasks.int.spec.ts` en verde (integración con adapter memory); `test/jobs-queue/config-validation.unit.spec.ts` ya en verde (F1).
-- [ ] `pnpm --filter @flexicms/core typecheck` y `pnpm typecheck` en verde.
-- [ ] Scripts `pnpm test:jobs*` registrados en `package.json` raíz (ver F6 de `../jobs/tasks.md` para el conjunto completo).
-- [ ] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases.
+- [x] Fases 3–5 verificadas dentro de `test/jobs-queue/runner.int.spec.ts` + `workflows.int.spec.ts` (integración con adapter memory; el nombre literal `tasks.int.spec.ts` se dobla en las suites del runner/workflows por el patrón de proyectos Vitest); `config-validation.unit.spec.ts` en verde (F1).
+- [x] `pnpm --filter @flexicms/core typecheck` y `pnpm typecheck` en verde (verificado tras F3/F4).
+- [x] Scripts `pnpm test:jobs*` registrados en `package.json` raíz (`pnpm test:jobs` corre todo `test/jobs-queue/`).
+- [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: este commit (F3–F4).

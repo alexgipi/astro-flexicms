@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** `WorkflowConfig`, ordenación de tasks con reanudación desde el punto de fallo, `inlineTask` y concurrency controls.
-- **Última actualización:** 2026-12-11
-- **Estado:** en curso. F1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow` con tests; default de `queue` en runtime aplicado por `flexicms.jobs.queue`; falta tipado de invokers, que llega con el runtime de F2); Fases 2–5 pendientes.
+- **Última actualización:** 2026-12-11 (F2–F4 vía runner)
+- **Estado:** en curso. F1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow`; falta el tipado compile-time de invokers). Fases 2–4 completadas por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): invokers `tasks.<slug>(taskId, { input })` e `inlineTask` con cacheo por `(slug, taskId)` en `job.taskStatus` (job vivo dentro del handler), reanudación desde el punto de fallo con output cacheado, `retries` de workflow (herencia, `0` anulando tasks) y `shouldRestore` (booleano y función). Fase 5 (concurrency) ya operativa desde F1/F2 de jobs + exclusión en el runner; el test dedicado de exclusión vive en `runner.int.spec.ts`. Tests en `test/jobs-queue/workflows.int.spec.ts`. Pendiente: tipado de invokers (F1) y `.d.ts` (diferido).
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc y `taskStatus`)
 
 ## Contexto

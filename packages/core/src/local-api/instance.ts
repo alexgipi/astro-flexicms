@@ -34,7 +34,12 @@ import {
 	localAuth,
 } from './auth';
 import type { FlexiCms } from './types';
-import { queueJobOperation } from '../jobs/operations';
+import {
+	cancelJobByIDOperation,
+	cancelJobOperation,
+	queueJobOperation,
+} from '../jobs/operations';
+import { runJobsByIDOperation, runJobsOperation } from '../jobs/runner';
 
 /**
  * Crea una instancia de la Local API (AGENTS.md: el nombre canónico es
@@ -177,6 +182,11 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 		// `run` garantiza `ensureSchema` (la tabla interna se crea perezosamente).
 		jobs: {
 			queue: run(queueJobOperation),
+			cancelByID: run(cancelJobByIDOperation),
+			cancel: run(cancelJobOperation),
+			// spec jobs-queue/queues R4/R6: runner montado con el mismo patrón.
+			run: run(runJobsOperation),
+			runByID: run(runJobsByIDOperation),
 		},
 	};
 

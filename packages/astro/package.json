@@ -26,6 +26,16 @@
       "types": "./src/client.ts",
       "import": "./src/client.ts",
       "default": "./src/client.ts"
+    },
+    "./pages/api/flexicms-jobs/run": {
+      "types": "./src/pages/api/flexicms-jobs/run.ts",
+      "import": "./src/pages/api/flexicms-jobs/run.ts",
+      "default": "./src/pages/api/flexicms-jobs/run.ts"
+    },
+    "./pages/*": {
+      "types": "./src/pages/*",
+      "import": "./src/pages/*",
+      "default": "./src/pages/*"
     }
   },
   "scripts": {

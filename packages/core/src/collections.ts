@@ -396,7 +396,12 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	// sin acceso directo lo ignoran. Versions registra el nombre completo del
 	// store porque el sufijo difiere por scope (`getVersionsTableName`).
 	db.registerDirectAccessNames?.({
-		collections: config.collections.map((collection) => collection.slug),
+		collections: [
+			...config.collections.map((collection) => collection.slug),
+			// jobs/spec R1 (DoD 1): la tabla interna también se registra para el
+			// acceso directo (`flexicms.db.collections.flexicms_jobs` en Mongo).
+			JOBS_TABLE,
+		],
 		globals: (config.globals ?? []).map((global) => global.slug),
 		versions: [
 			...config.collections

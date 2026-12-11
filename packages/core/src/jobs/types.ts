@@ -1,4 +1,5 @@
 import type { OperationRequest } from '../local-api/types';
+import type { Where } from '@flexicms/db';
 
 /**
  * Entry de log de un job (jobs/spec R1): `{ message, createdAt, state? }`.
@@ -45,6 +46,12 @@ export interface JobDoc {
 	concurrencyKey?: string | null;
 	/** Si `deleteJobOnComplete` o el trash del proyecto lo usan. */
 	deletedAt?: string | Date | null;
+	/**
+	 * Marca de cancelación (jobs/spec R6, F4): la ponen `flexicms.jobs.cancel`/
+	 * `cancelByID` y `JobCancelledError`. Distingue la cancelación de un fallo
+	 * definitivo (`hasError`) y excluye el job de la recogida del runner.
+	 */
+	cancelledAt?: string | Date | null;
 }
 
 /**
@@ -71,4 +78,76 @@ export interface QueueJobOptions {
 	req?: OperationRequest;
 	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.queue`. */
 	overrideAccess?: boolean;
+}
+
+/**
+ * Args de `flexicms.jobs.cancelByID` (jobs/spec R6, F4): cancela un job
+ * encolado o en curso por ID. Con `overrideAccess: false` se evalúa
+ * `jobs.access.cancel`.
+ */
+export interface CancelByIDJobOptions {
+	/** ID del job a cancelar. */
+	id: string | number;
+	/** `req` de la operación (HTTP, hook o sintético). */
+	req?: OperationRequest;
+	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.cancel`. */
+	overrideAccess?: boolean;
+}
+
+/**
+ * Args de `flexicms.jobs.cancel` (jobs/spec R6, F4): cancelación en lote con
+ * una query `Where` (misma sintaxis que `flexicms.find`). Solo cancela los
+ * jobs aún elegibles (encolados o en curso); los finalizados se ignoran.
+ */
+export interface CancelJobOptions {
+	/** Query `Where` sobre `flexicms_jobs` (misma sintaxis que `flexicms.find`). */
+	where: Where;
+	/** `req` de la operación (HTTP, hook o sintético). */
+	req?: OperationRequest;
+	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.cancel`. */
+	overrideAccess?: boolean;
+}
+
+/**
+ * Args de `flexicms.jobs.run` (queues/spec R4): ejecuta un lote de jobs de
+ * una cola (o de todas con `allQueues`) con la query de recogida del runner.
+ */
+export interface RunJobsOptions {
+	/** Nombre de cola; default `'default'`. Ignorado con `allQueues`. */
+	queue?: string;
+	/** Jobs por lote; default 10. */
+	limit?: number;
+	/** Ejecuta jobs de todas las colas (ignora `queue`). */
+	allQueues?: boolean;
+	/** Filtro `Where` adicional sobre la recogida (misma sintaxis que `find`). */
+	where?: Where;
+	/** `req` de la operación (HTTP, hook o sintético). */
+	req?: OperationRequest;
+	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.run`. */
+	overrideAccess?: boolean;
+}
+
+/** Args de `flexicms.jobs.runByID` (queues/spec R6): ejecuta un job concreto. */
+export interface RunByIDJobOptions {
+	/** ID del job a ejecutar, independiente de su cola. */
+	id: string | number;
+	/** `req` de la operación (HTTP, hook o sintético). */
+	req?: OperationRequest;
+	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.run`. */
+	overrideAccess?: boolean;
+}
+
+/** Resultado por job de una corrida del runner (queues/spec R4). */
+export type JobRunStatus = 'succeeded' | 'failed' | 'cancelled' | 'skipped';
+
+export interface JobRunResult {
+	id: string | number;
+	status: JobRunStatus;
+	/** Mensaje del error cuando `status: 'failed'`. */
+	error?: string;
+}
+
+/** Resultado de `flexicms.jobs.run`/`runByID`. */
+export interface RunJobsResult {
+	results: JobRunResult[];
 }

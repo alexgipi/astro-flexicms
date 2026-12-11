@@ -1,13 +1,15 @@
 # Plan Jobs Queue — Queues — FlexiCMS
 
-- **Última actualización:** 2026-12-11
-- **Estado:** propuesta, sin implementar. Fases 1–5 de `tasks.md` sin empezar.
+- **Última actualización:** 2026-12-11 (F1 + F3)
+- **Estado:** en curso. Fase 1 completa (runner core `flexicms.jobs.run`/`runByID`, `packages/core/src/jobs/runner.ts`, tests en `test/jobs-queue/runner.int.spec.ts`); Fase 3 completa (endpoint `/api/flexicms-jobs/run` con `jobs.access.run` siempre evaluado y `CRON_SECRET` testeable, `test/jobs-queue/rest.int.spec.ts`); Fases 2 (CLI) y 4 (`autoRun`) pendientes; el comportamiento de schedules de `--handle-schedules`/`disableScheduling` llega con `../schedules/`.
 - **Referencia:** `../../../docs/jobs-queue/queues.mdx`
 - **Depende de:** `../jobs/spec.md` (colección/access), `../schedules/spec.md` (cron/handleSchedules)
 
 ## Estado actual
 
-- No hay runner de jobs ni `autoRun`. La integración de Astro (`packages/astro/src/index.ts`) ya arranca middleware y monta rutas (`packages/astro/src/injector/api.ts`) — punto de arranque de `autoRun`.
+- F1 cerrada: `runJobsOperation`/`runJobsByIDOperation` (`packages/core/src/jobs/runner.ts`) montadas como `flexicms.jobs.run`/`runByID` (`instance.ts`): recogida con `processing: false` + `hasError`/`completedAt`/`cancelledAt` excluidos + `waitUntil` nulo o pasado (`or`), FIFO default con `resolveProcessingOrder` (string / `{ default, queues }` / función), `limit` default 10, `where` del caller fusionado con `and`, `allQueues` sin filtro de cola. Ejecución: marca `processing: true` → handler (task directo o invoker runtime de workflows) → éxito (`completedAt`, `taskStatus`, `onSuccess`, `deleteJobOnComplete`) / fallo (`onFail`, reintento con `totalTried` o `hasError` agotados) / cancelación (`JobCancelledError` → `cancelledAt`; señal interna entre tasks). Exclusión por `concurrencyKey` (keys en curso + primero-gana en lote). Evidencia: `test/jobs-queue/runner.int.spec.ts` (23 tests) + `workflows.int.spec.ts` (invokers/reanudación).
+- F3 cerrada: endpoint `GET /api/flexicms-jobs/run` (`packages/astro/src/pages/api/flexicms-jobs/run.ts`, registrado en `injector/api.ts`): `limit`/`queue`/`allQueues`/`disableScheduling` y `jobs.access.run` **siempre** evaluado; `buildJobsAccessRequest` propaga `headers` para el patrón `CRON_SECRET` (`Authorization: Bearer <secret>`). Export `./pages/*` añadido a `@flexicms/astro` para consumo de tests. Evidencia: `test/jobs-queue/rest.int.spec.ts` (4 tests, handler invocado con `APIContext` sintético como `test/astro/integration/auth-hooks.int.spec.ts`).
+- No hay CLI de jobs ni `autoRun`. La integración de Astro (`packages/astro/src/index.ts`) ya arranca middleware y monta rutas (`packages/astro/src/injector/api.ts`) — punto de arranque de `autoRun` (F4).
 - CLI con dispatcher literal y IO inyectable (`packages/cli/src/index.ts`, patrón `MIGRATE_COMMANDS`/`CLIIO`): molde directo para `jobs:run`/`jobs:handle-schedules`.
 - `specs/versions/spec.md` V4.11 exige un worker **durable independiente del ciclo HTTP** para `schedulePublish`: el CLI + `autoRun` en proceso persistente lo satisfacen; un timer ligado a un request NO.
 - La suite de conformance de adapters (`@flexicms/db/conformance`) es el lugar natural si algún día se exige claiming atómico (R6).
