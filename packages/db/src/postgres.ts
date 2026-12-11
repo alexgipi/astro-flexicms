@@ -380,6 +380,24 @@ function createAdapter(
 					}
 				}
 			}
+			// R3: defaults del doc (id es PRIMARY KEY; createdAt/updatedAt indexados).
+		await db.execute(sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(name + '_createdAt_idx')} ON ${sql.identifier(name)} (${sql.identifier('createdAt')})`);
+		await db.execute(sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(name + '_updatedAt_idx')} ON ${sql.identifier(name)} (${sql.identifier('updatedAt')})`);
+		},
+		async ensureCompoundIndexes(name, indexes) {
+			for (const idx of indexes ?? []) {
+				const fields = idx.fields;
+				const baseName = `${name}_${fields.join('_')}_cidx`;
+				const indexName = baseName.length > 63
+					? `${name.slice(0, 8)}_${createHash('sha256').update(`${name}\0${fields.join('\0')}`).digest('hex').slice(0, 32)}_cidx`
+					: baseName;
+				const columns = sql.join(fields.map((f) => sql.identifier(f)), sql`, `);
+				if (idx.unique) {
+					await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${columns})`);
+				} else {
+					await db.execute(sql`CREATE INDEX IF NOT EXISTS ${sql.identifier(indexName)} ON ${sql.identifier(name)} (${columns})`);
+				}
+			}
 		},
 
 		async list(name, options: ListOptions = {}) {

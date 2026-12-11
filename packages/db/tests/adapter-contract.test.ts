@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CollectionField } from '@flexicms/core/flexi/types';
+import type { CollectionField, CollectionIndex } from '@flexicms/core/flexi/types';
 import { REQUIRED_ADAPTER_METHODS } from '../src/capabilities';
 import type {
 	DatabaseAdapter,
@@ -71,6 +71,8 @@ const _registerDirectAccessNames: Equal<
 > = true;
 // mongodb-adapter R3.8: dropDatabase (sujeto de tests).
 const _dropDatabase: Equal<NonNullable<DatabaseAdapter['dropDatabase']>, () => Promise<void>> = true;
+// indexes R4: índices compuestos por colección/global.
+const _ensureCompoundIndexes: Equal<NonNullable<DatabaseAdapter['ensureCompoundIndexes']>, (name: string, indexes: CollectionIndex[]) => Promise<void>> = true;
 
 // ————— R1.3: flags/atributos de capacidad declarados —————
 

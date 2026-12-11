@@ -51,6 +51,8 @@ export interface AdapterCapabilities {
 	geoCandidates: boolean;
 	/** `dropDatabase` (mongodb-adapter R3.8): sujeto de tests; no se reporta como degradación. */
 	dropDatabase: boolean;
+	/** ensureCompoundIndexes (indexes R4): indices compuestos por coleccion/global. */
+	compoundIndexes: boolean;
 }
 
 const isMethod = (adapter: object, key: string): boolean =>
@@ -84,6 +86,7 @@ export function resolveAdapterCapabilities(adapter: DatabaseAdapter): AdapterCap
 		nativeGeo: adapter.nativeGeo === true,
 		geoCandidates: isMethod(adapter, 'geoCandidates'),
 		dropDatabase: isMethod(adapter, 'dropDatabase'),
+		compoundIndexes: isMethod(adapter, 'ensureCompoundIndexes'),
 	};
 }
 

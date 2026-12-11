@@ -81,6 +81,8 @@ function makeFullAdapter(): DatabaseAdapter {
 		},
 		// mongodb-adapter R3.8: dropDatabase (sujeto de tests).
 		async dropDatabase() {},
+		// indexes R4: índices compuestos.
+		async ensureCompoundIndexes() {},
 	};
 }
 
@@ -134,6 +136,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			nativeGeo: false,
 			geoCandidates: false,
 			dropDatabase: false,
+			compoundIndexes: false,
 		});
 	});
 
@@ -151,6 +154,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			nativeGeo: true,
 			geoCandidates: true,
 			dropDatabase: true,
+			compoundIndexes: true,
 		});
 	});
 

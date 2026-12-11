@@ -128,7 +128,12 @@ export class MemoryDatabase implements DatabaseAdapter {
 	async ensureColumns(_name: string, _fields: CollectionField[]): Promise<void> {}
 
 	async ensureIndexes(_name: string, _fields: CollectionField[]): Promise<void> {}
+	compoundIndexes = new Map<string, { fields: string[]; unique?: boolean }[]>();
 
+	async ensureCompoundIndexes(name: string, indexes: { fields: string[]; unique?: boolean }[]): Promise<void> {
+		const existing = this.compoundIndexes.get(name) ?? [];
+		this.compoundIndexes.set(name, [...existing, ...(indexes ?? [])]);
+	}
 	/** Versions: la tabla de snapshots se crea al vuelo (no-op si ya existe). */
 	async ensureVersionStore(name: string): Promise<void> {
 		if (!this.tables.has(name)) this.tables.set(name, new Map());
@@ -290,6 +295,14 @@ export class MemoryDatabase implements DatabaseAdapter {
 		if (!table) throw new Error(`missing table: ${name}`);
 		const now = new Date();
 		const row: Record<string, unknown> = { ...data, id: data.id ?? randomUUID(), createdAt: now, updatedAt: now };
+		for (const idx of (this.compoundIndexes.get(name) ?? [])) {
+			if (!idx.unique) continue;
+			for (const existing of table.values()) {
+				if (idx.fields.every((f) => existing[f] === row[f])) {
+					throw new Error(`duplicate key value violates unique constraint (compound: ${idx.fields.join(',')})`);
+				}
+			}
+		}
 		table.set(String(row.id), row);
 		return { ...row };
 	}
@@ -303,6 +316,15 @@ export class MemoryDatabase implements DatabaseAdapter {
 		const current = table?.get(String(id));
 		if (!table || !current) return null;
 		const row = { ...current, ...data, updatedAt: new Date() };
+		for (const idx of (this.compoundIndexes.get(name) ?? [])) {
+			if (!idx.unique) continue;
+			for (const [existingId, existing] of table) {
+				if (existingId === String(id)) continue;
+				if (idx.fields.every((f) => existing[f] === row[f])) {
+					throw new Error(`duplicate key value violates unique constraint (compound: ${idx.fields.join(',')})`);
+				}
+			}
+		}
 		table.set(String(id), row);
 		return { ...row };
 	}

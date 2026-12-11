@@ -580,6 +580,19 @@ function createMongoAdapter(
 					await collection.createIndex({ [path]: '2dsphere' });
 				}
 			}
+			// R3: defaults del doc — createdAt/updatedAt indexados por defecto.
+		await collection.createIndex({ createdAt: 1 }, { name: `${name}_createdAt_idx` });
+		await collection.createIndex({ updatedAt: 1 }, { name: `${name}_updatedAt_idx` });
+		},
+
+		async ensureCompoundIndexes(name, indexes) {
+			const collection = database.collection(name);
+			for (const idx of indexes ?? []) {
+				const key: Record<string, number> = {};
+				for (const f of idx.fields) key[f] = 1;
+				const indexName = `${name}_${idx.fields.join('_')}_cidx`;
+				await collection.createIndex(key, { unique: idx.unique, name: indexName });
+			}
 		},
 
 		async listColumns() {
