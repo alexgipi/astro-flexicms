@@ -24,6 +24,35 @@ export function getGlobal(config: FlexiCmsConfig, slug: string): Global | undefi
 	return config.globals?.find((g) => g.slug === slug);
 }
 
+/**
+ * Valida una entrada de `jobs.autoRun`. Compartida por `validateConfig` (forma
+ * array, estática) y `resolveAutoRunEntries` (forma función, resuelta en caliente)
+ * para que ambas aplicuen exactamente las mismas reglas (queues F5).
+ */
+export function validateAutoRunEntry(entry: unknown, label: string): string[] {
+	const errors: string[] = [];
+	if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+		errors.push(`${label} debe ser un objeto`);
+		return errors;
+	}
+	const a = entry as Record<string, unknown>;
+	if (typeof a.cron !== 'string' || a.cron.trim() === '') {
+		errors.push(`${label}.cron requerido`);
+	} else if (!isCronParseable(a.cron)) {
+		errors.push(`${label}.cron invalido: '${a.cron}'`);
+	}
+	if (a.queue !== undefined && (typeof a.queue !== 'string' || a.queue.trim() === '')) {
+		errors.push(`${label}.queue debe ser un string no vacio`);
+	}
+	if (a.limit !== undefined && (!Number.isInteger(a.limit) || (a.limit as number) <= 0)) {
+		errors.push(`${label}.limit debe ser un entero >= 1`);
+	}
+	if (a.disableScheduling !== undefined && typeof a.disableScheduling !== 'boolean') {
+		errors.push(`${label}.disableScheduling debe ser boolean`);
+	}
+	return errors;
+}
+
 export function validateConfig(config: FlexiCmsConfig): string[] {
 	const errors: string[] = [];
 	const collections = new Set(config.collections.map((c) => c.slug));
@@ -1565,26 +1594,7 @@ function validateJobsConfig(config: FlexiCmsConfig, errors: string[]): void {
 			errors.push('jobs.autoRun debe ser un array o una funcion (flexicms) => array');
 		} else {
 			j.autoRun.forEach((entry, index) => {
-				const label = "jobs.autoRun[" + index + "]";
-				if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-					errors.push(label + ' debe ser un objeto');
-					return;
-				}
-				const a = entry as Record<string, unknown>;
-				if (typeof a.cron !== 'string' || a.cron.trim() === '') {
-					errors.push(label + '.cron requerido');
-				} else if (!isCronParseable(a.cron)) {
-					errors.push(label + ".cron invalido: '" + a.cron + "'");
-				}
-				if (a.queue !== undefined && (typeof a.queue !== 'string' || a.queue.trim() === '')) {
-					errors.push(label + '.queue debe ser un string no vacio');
-				}
-				if (a.limit !== undefined && (!Number.isInteger(a.limit) || (a.limit as number) <= 0)) {
-					errors.push(label + '.limit debe ser un entero >= 1');
-				}
-				if (a.disableScheduling !== undefined && typeof a.disableScheduling !== 'boolean') {
-					errors.push(label + '.disableScheduling debe ser boolean');
-				}
+				errors.push(...validateAutoRunEntry(entry, `jobs.autoRun[${index}]`));
 			});
 		}
 	}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
+import { resolveAutoRunEntries } from '@flexicms/core/jobs/auto-run';
 import type { FlexiCmsConfig, JobsConfig, TaskConfig, WorkflowConfig } from '@flexicms/core/flexi/types';
+import type { FlexiCms } from '@flexicms/core/local-api/types';
 
 /**
  * spec `specs/jobs-queue/tasks/` F1 — validación de `jobs` en `validateConfig`
@@ -172,5 +174,18 @@ describe('validateConfig — jobs (tasks F1 / workflows F1)', () => {
 		expect(errors).toContain('jobs.autoRun[1].limit debe ser un entero >= 1');
 		expect(errors).toContain('jobs.autoRun[2].disableScheduling debe ser boolean');
 		expect(errors).toContain('jobs.shouldAutoRun debe ser una funcion');
+	});
+
+	// ————— queues F5: revalidación de entradas dinámicas de autoRun —————
+
+	it('revalida queue y limit de las entradas devueltas por la forma función de autoRun', async () => {
+		const dynamic = (jobs: JobsConfig) => ({ config: config(jobs) }) as FlexiCms;
+		await expect(resolveAutoRunEntries(dynamic({ autoRun: () => [{ cron: '* * * * *', queue: '   ' }] })))
+			.rejects.toThrow('.queue debe ser un string no vacio');
+		await expect(resolveAutoRunEntries(dynamic({ autoRun: () => [{ cron: '* * * * *', limit: 0 }] })))
+			.rejects.toThrow('.limit debe ser un entero >= 1');
+		expect(await resolveAutoRunEntries(dynamic({
+			autoRun: () => [{ cron: '* * * * *', queue: 'nightly', limit: 3 }],
+		}))).toEqual([{ cron: '* * * * *', queue: 'nightly', limit: 3 }]);
 	});
 });

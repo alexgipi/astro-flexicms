@@ -470,8 +470,14 @@ async function runJobsCLIWithCron(
 	const sleep = options.sleep ?? defaultCronSleep;
 	const now = options.now ?? (() => new Date());
 	for (;;) {
-		const code = await runOnce();
-		if (code !== 0) return code;
+		try {
+			const code = await runOnce();
+			if (code !== 0) return code;
+		} catch (error) {
+			// Worker persistente: un fallo transitorio del tick (p. ej. DB caída
+			// momentáneamente) se reporta y el loop sigue con la próxima ocurrencia.
+			ctx.io.error(`Error en el tick de jobs: ${error instanceof Error ? error.message : String(error)}`);
+		}
 		const next = nextCronOccurrence(cron, now());
 		if (next === null) {
 			ctx.io.print('La expresión cron no vuelve a ocurrir; se sale del loop.');

@@ -363,6 +363,34 @@ describe('runMigrateCLI jobs:run (queues F2, R2 vía 1)', () => {
 		expect(calls).toBe(0); // sin jobs encolados, el loop corre pero no ejecuta nada
 	});
 
+	it('--cron sobrevive a un error transitorio del tick y continúa con el siguiente', async () => {
+		const fake = makeAdapter();
+		let failFirst = true;
+		const config = makeConfig(fake.adapter, {
+			processingOrder: () => {
+				if (failFirst) {
+					failFirst = false;
+					throw new Error('DB caída momentánea');
+				}
+				return 'createdAt';
+			},
+		});
+		const errors: string[] = [];
+		const sleeps: number[] = [];
+		const code = await runMigrateCLI(['jobs:run', '--cron', '* * * * *'], {
+			config,
+			io: { print: () => {}, error: (m) => errors.push(m) },
+			sleep: (ms) => {
+				sleeps.push(ms);
+				return sleeps.length < 2;
+			},
+		});
+		expect(code).toBe(0);
+		expect(sleeps).toHaveLength(2); // hubo un segundo tick tras el fallo
+		expect(errors).toHaveLength(1);
+		expect(errors[0]).toContain('DB caída momentánea');
+	});
+
 	it('cron inválido: error y código 1 sin ejecutar jobs', async () => {
 		const fake = makeAdapter();
 		let calls = 0;

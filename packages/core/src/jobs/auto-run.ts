@@ -1,4 +1,4 @@
-import { isCronParseable } from './cron';
+import { validateAutoRunEntry } from '../flexi/config-helpers';
 import type { AutoRunConfig } from './types';
 import type { FlexiCms } from '../local-api/types';
 
@@ -30,11 +30,10 @@ export async function resolveAutoRunEntries(flexicms: FlexiCms): Promise<AutoRun
 	if (!Array.isArray(entries)) {
 		throw new Error('jobs.autoRun: la funcion debe devolver un array de configuraciones');
 	}
-	for (const entry of entries) {
-		if (entry === null || typeof entry !== 'object' || typeof entry.cron !== 'string' || !isCronParseable(entry.cron)) {
-			throw new Error(`jobs.autoRun: cron invalido '${String(entry?.cron)}' (5 campos, o 6 con segundos)`);
-		}
-	}
+	entries.forEach((entry, index) => {
+		const errors = validateAutoRunEntry(entry, `jobs.autoRun[${index}]`);
+		if (errors.length > 0) throw new Error(errors.join('; '));
+	});
 	return entries;
 }
 

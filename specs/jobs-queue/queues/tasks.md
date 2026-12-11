@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Queues — FlexiCMS
 
-- **Estado:** Fases 1–4 completas (runner core, CLI `jobs:run`, endpoint REST con doble propósito y `autoRun`/`shouldAutoRun`); Fase 5 pendiente solo para verificación live y user docs. Cuatro disparadores del sistema de jobs cerrados (CLI, `autoRun`, endpoint, Local API).
-- **Evidencias:** `test/jobs-queue/runner.int.spec.ts` (F1, 23 tests), `workflows.int.spec.ts` (8), `rest.int.spec.ts` (F3, 4), `auto-run.int.spec.ts` (F4, 8), `packages/cli/tests/jobs-cli.test.ts` (F2 + schedules F3, 40); `pnpm test:jobs` 104/104, CLI 40/40, typecheck core/astro/cli y build del template en verde. El sufijo `*.int.spec.ts` responde al patrón de los proyectos Vitest de la suite (`test/vitest.config.ts`), no al nombre literal `queues.spec.ts` del DoD original.
+- **Estado:** Fases 1–4 completas (runner core, CLI `jobs:run`, endpoint REST con doble propósito y `autoRun`/`shouldAutoRun`); Fase 5 con sus dos ítems de endurecimiento cerrados (loop `--cron` tolerante a errores transitorios y revalidación de `queue`/`limit` en la forma función de `autoRun`), pendiente aún de verificación live, troubleshooting/user docs y del cableado de `schedulePublish` en `versions/`. Cuatro disparadores del sistema de jobs cerrados (CLI, `autoRun`, endpoint, Local API).
+- **Evidencias:** `test/jobs-queue/runner.int.spec.ts` (F1, 23 tests), `workflows.int.spec.ts` (8), `rest.int.spec.ts` (F3, 4), `auto-run.int.spec.ts` (F4, 8), `config-validation.unit.spec.ts` (F5 revalidación), `packages/cli/tests/jobs-cli.test.ts` (F2 + schedules F3 + F5 loop, 41); `pnpm test:jobs` 105/105, CLI 41/41, typecheck core/astro/cli y build del template en verde. El sufijo `*.int.spec.ts` responde al patrón de los proyectos Vitest de la suite (`test/vitest.config.ts`), no al nombre literal `queues.spec.ts` del DoD original.
 
 ## Fase 1 — Runner core
 
@@ -37,7 +37,9 @@
 
 ## Fase 5 — Verificación y cierre
 
-- [ ] Suites `test/jobs-queue/{runner,rest,auto-run}.int.spec.ts` + `packages/cli/tests/jobs-cli.test.ts` en verde (hecho: `pnpm test:jobs` 104/104, CLI 40/40); casos live PG/Mongo siguiendo el patrón de otras suites si aplica.
+- [ ] Suites `test/jobs-queue/{runner,rest,auto-run}.int.spec.ts`, `config-validation.unit.spec.ts` + `packages/cli/tests/jobs-cli.test.ts` en verde (hecho: `pnpm test:jobs` 105/105, CLI 41/41); casos live PG/Mongo siguiendo el patrón de otras suites si aplica.
+- [x] Endurecer el loop `--cron` del CLI: un error transitorio del tick (p. ej. DB caída momentáneamente) se reporta por `io.error` y el worker continúa con el siguiente tick en lugar de salir con código 1. Evidencia: try/catch en `runJobsCLIWithCron` (`packages/cli/src/index.ts`) + test "--cron sobrevive a un error transitorio del tick y continúa con el siguiente" en `packages/cli/tests/jobs-cli.test.ts` (cli 41/41).
+- [x] Revalidar `queue` y `limit` en las entradas devueltas por la forma función de `jobs.autoRun`: validador compartido `validateAutoRunEntry` en `packages/core/src/flexi/config-helpers.ts`, usado tanto por `validateConfig` (array) como por `resolveAutoRunEntries` (`packages/core/src/jobs/auto-run.ts`). Evidencia: test "revalida queue y limit de las entradas devueltas por la forma función de autoRun" en `test/jobs-queue/config-validation.unit.spec.ts` (`pnpm test:jobs` 105/105).
 - [x] Typecheck core/astro/cli y build del template en verde. Evidencia: `pnpm --filter @flexicms/{core,astro,cli} typecheck`, `pnpm --dir templates/basic typecheck`, `pnpm --dir templates/basic build`.
 - [ ] Documentar troubleshooting canónico (mismatch de cola, `waitUntil` futuro, serverless sin `autoRun`, worker crasheado con `processing: true`, single-runner por cola). Parcial: R6 del spec lo recoge; la doc de usuario de FlexiCMS no existe todavía.
 - [ ] Desbloquear `schedulePublish` en `specs/versions/` (V4.11) — los disparadores ya están disponibles (`handleSchedules` + parser cron + `autoRun` + CLI `jobs:run`); falta el cableado desde versions (job `waitUntil`).
