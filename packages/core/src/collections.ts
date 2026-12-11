@@ -318,6 +318,10 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	// marker (solo dev) y se avisa si la DB también usa migraciones.
 	let structuralChanges = false;
 	for (const collection of config.collections) {
+		// jobs/spec R5 (F5): con `jobsCollectionOverrides` la colección interna
+		// está registrada para inspección, pero su tabla la sigue creando/
+		// sincronizando `ensureJobsTable` — se salta la creación genérica.
+		if (collection.slug === JOBS_TABLE) continue;
 		const fields = collectionSchemaFields(collection, config);
 		if (!(await db.tableExists(collection.slug))) {
 			await db.createTable(collection.slug, fields);
@@ -400,10 +404,9 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	// store porque el sufijo difiere por scope (`getVersionsTableName`).
 	db.registerDirectAccessNames?.({
 		collections: [
-			...config.collections.map((collection) => collection.slug),
-			// jobs/spec R1 (DoD 1): la tabla interna también se registra para el
-			// acceso directo (`flexicms.db.collections.flexicms_jobs` en Mongo).
-			JOBS_TABLE,
+			// F5: con override, `flexicms_jobs` ya está en `config.collections`;
+			// se deduplica para no registrar el nombre dos veces.
+			...new Set([...config.collections.map((collection) => collection.slug), JOBS_TABLE]),
 		],
 		globals: (config.globals ?? []).map((global) => global.slug),
 		versions: [

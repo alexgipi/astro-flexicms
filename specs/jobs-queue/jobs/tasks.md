@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Jobs — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()` + `deleteJobOnComplete` aplicado por el runner, tests en `test/jobs-queue/jobs.int.spec.ts` y `runner.int.spec.ts`); Fase 3 completa (access control `jobs.access.queue` vía `overrideAccess: false`); Fase 4 completa (cancelación `cancel`/`cancelByID` con `cancelledAt` + `jobs.access.cancel`, tests en `jobs.int.spec.ts` y `runner.int.spec.ts`); Fase 5 pendiente.
-- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2+F3+F4, 22 tests), `test/jobs-queue/runner.int.spec.ts` (F2 `deleteJobOnComplete`, F4 cancelación en curso), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: F5 en `jobs.int.spec.ts`.
+- **Estado:** ✅ Fases 1–5 completas. Fase 1 (tabla interna `flexicms_jobs`, `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 (`flexicms.jobs.queue()` + `deleteJobOnComplete` aplicado por el runner, `test/jobs-queue/jobs.int.spec.ts` y `runner.int.spec.ts`); Fase 3 (access control `jobs.access.queue` vía `overrideAccess: false`); Fase 4 (cancelación `cancel`/`cancelByID` con `cancelledAt` + `jobs.access.cancel`); Fase 5 (`jobsCollectionOverrides` con exposición read-only en el Admin/REST y CRUD genérico denegado por defecto — describe R5 en `jobs.int.spec.ts`).
+- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2+F3+F4+F5, 29 tests), `test/jobs-queue/runner.int.spec.ts` (F2 `deleteJobOnComplete`, F4 cancelación en curso), `pnpm --filter @flexicms/core typecheck` en verde.
 
 ## Fase 1 — Colección interna
 
@@ -38,10 +38,10 @@
 
 ## Fase 5 — Inspección y overrides
 
-- [ ] `jobsCollectionOverrides: ({ defaultJobsCollection }) => CollectionConfig` aplicado al shape interno antes de registrar.
-- [ ] Con override `hidden: false` + `read` custom, la colección es visible read-only en el Admin; CRUD genérico sigue denegado por defecto.
-- [ ] Inspección Local API documentada: `flexicms.findByID({ collection: 'flexicms_jobs', id, overrideAccess: true })`.
-- [ ] Test: override expone lectura a admin; create/update/delete genéricos denegados.
+- [x] `jobsCollectionOverrides: ({ defaultJobsCollection }) => CollectionConfig` aplicado al shape interno antes de registrar. Evidencia: `applyJobsCollectionOverrides` (`packages/core/src/jobs/collection.ts`) invocada al inicio de `createFlexicms` (antes del fingerprint, para que `ensureSchema` la vea); shape default en `buildDefaultJobsCollection` (mismos campos que `jobTableFields`, `read` autenticado, create/update/delete `() => false`, `admin.hidden: true`) y tipo `DefaultJobsCollection` (`flexi/types.ts`).
+- [x] Con override `hidden: false` + `read` custom, la colección es visible read-only en el Admin; CRUD genérico sigue denegado por defecto. Evidencia: tests "override registra flexicms_jobs: find con read admin pasa; anónimo 403" y "create/update/delete genéricos siguen denegados por defecto (read-only)" (`jobs.int.spec.ts`, describe R5) — el Admin la lista desde `config.collections` con `admin.hidden: false`.
+- [x] Inspección Local API documentada: `flexicms.findByID({ collection: 'flexicms_jobs', id, overrideAccess: true })` (spec R7; con override, `find`/`findByID` también resuelven con el access declarado).
+- [x] Test: override expone lectura a admin; create/update/delete genéricos denegados. Evidencia: describe "jobsCollectionOverrides — R5 (jobs F5)" en `jobs.int.spec.ts` (6 tests: sin override no registra, shape del default, read custom + anónimo 403, CRUD denegado con job intacto, slug conservado, tabla sigue creada por `ensureJobsTable` — skip genérico idempotente en `ensureSchema`).
 
 ## Fase 6 — Verificación
 

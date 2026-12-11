@@ -1284,11 +1284,28 @@ export type JobsAccessConfig = {
 	cancel?: (args: { req: FlexiCmsRequest }) => boolean | Promise<boolean>;
 };
 
+/**
+ * Shape interno de la colección de jobs que recibe `jobsCollectionOverrides`
+ * (jobs/spec R5, F5): la tabla sigue siendo interna (la crea/sincroniza
+ * `ensureJobsTable`); el override decide si se registra para inspección
+ * read-only en el Admin/REST con access custom. Defaults: `read` autenticado,
+ * create/update/delete denegados.
+ */
+export interface DefaultJobsCollection {
+	/** Siempre `'flexicms_jobs'`; el override debe conservarlo. */
+	slug: 'flexicms_jobs';
+	labels: CollectionLabels;
+	fields: CollectionField[];
+	access: Required<Pick<CollectionAccess, 'read' | 'create' | 'update' | 'delete'>>;
+	admin: { hidden: true };
+}
+
 export type JobsConfig = {
 	tasks?: TaskConfig<any, any>[];
 	workflows?: WorkflowConfig<any>[];
 	access?: JobsAccessConfig;
-	jobsCollectionOverrides?: (args: { defaultJobsCollection: unknown }) => unknown;
+	/** Exposición read-only de `flexicms_jobs` en el Admin (jobs/spec R5). */
+	jobsCollectionOverrides?: (args: { defaultJobsCollection: DefaultJobsCollection }) => Collection;
 	deleteJobOnComplete?: boolean | ((args: { job: unknown }) => boolean);
 	enableConcurrencyControl?: boolean;
 	addParentToTaskLog?: boolean;

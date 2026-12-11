@@ -71,6 +71,7 @@ export type {
 	TaskInvokers,
 	InlineTaskInvoker,
 	TaskInvokerRegistry,
+	DefaultJobsCollection,
 	ScheduleConfig,
 	ConcurrencyConfig,
 	TaskConcurrencyConfig,

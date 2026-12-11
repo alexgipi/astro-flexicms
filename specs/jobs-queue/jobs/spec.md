@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/jobs.mdx` y `overview.mdx` § Inspecting Jobs (inspiración Payload, no implementación literal)
 - **Ámbito:** la colección interna de jobs, la API `flexicms.jobs.*` (queue/run/cancel/handleSchedules), access control de las operaciones de jobs y la inspección de jobs.
-- **Última actualización:** 2026-12-11 (F4)
-- **Estado:** en curso. F1 completa (tabla interna `flexicms_jobs` con tests); F2 completa (`flexicms.jobs.queue()` + `deleteJobOnComplete` aplicado por el runner); F3 completa (access control `jobs.access.queue`); F4 completa (cancelación `cancel`/`cancelByID` con campo `cancelledAt`, `jobs.access.cancel` e integración de `JobCancelledError`; `registerDirectAccessNames` registra la tabla). DoD cubierto: 1, 2, 3, 4, 6, 7 y 8; falta 5 (`jobsCollectionOverrides`).
+- **Última actualización:** 2026-12-11 (F5)
+- **Estado:** ✅ Fases 1–5 completas. F1 (tabla interna `flexicms_jobs` con tests); F2 (`flexicms.jobs.queue()` + `deleteJobOnComplete` aplicado por el runner); F3 (access control); F4 (cancelación `cancel`/`cancelByID` con campo `cancelledAt`, `jobs.access.cancel` e integración de `JobCancelledError`; `registerDirectAccessNames` registra la tabla); F5 (`jobsCollectionOverrides` con `applyJobsCollectionOverrides` al crear la instancia, shape default `DefaultJobsCollection` — read autenticado/escrituras denegadas/hidden — y `ensureSchema` saltando la creación genérica del slug interno). DoD 1–8 cubierto.
 - **Depende de:** `../tasks/spec.md`, `../workflows/spec.md`
 
 ## Contexto
@@ -106,6 +106,7 @@ jobs: {
 
 - Con el override, la colección se registra con ese shape para inspección read-only; create/update/delete genéricos siguen denegados por defecto.
 - `defaultJobsCollection` expone el shape interno (fields/access/admin) para extenderlo.
+- **Implementación (F5):** `applyJobsCollectionOverrides` (`packages/core/src/jobs/collection.ts`) corre al crear la instancia (`createFlexicms`); el slug `'flexicms_jobs'` es obligatorio en el resultado; `ensureSchema` salta la creación genérica de la tabla (la sigue creando/sincronizando `ensureJobsTable`) y `registerDirectAccessNames` deduplica el nombre. Caveat: con override, el diff de migraciones del CLI ve la colección, pero como sus campos provienen del mismo `jobTableFields` no hay drift — la tabla interna se sincroniza por push, no por migraciones (D1).
 
 ### R6 — Cancelación
 
@@ -138,7 +139,7 @@ const job = await flexicms.findByID({ collection: 'flexicms_jobs', id, overrideA
 2. `flexicms.jobs.queue()` encola tasks y workflows con validación de schema al encolar, `waitUntil`, `queue`, `log`, `concurrencyKey` (con `supersedes`) y `deleteJobOnComplete` (aplicado al completar por el runner, `packages/core/src/jobs/runner.ts`).
 3. `flexicms.jobs.cancel/cancelByID` cancelan encolados y en curso (sin tasks posteriores), con `jobs.access.cancel` vía `overrideAccess: false`. Implementado y testeado (`jobs.int.spec.ts` describe R6, `runner.int.spec.ts` cancelación entre tasks).
 4. `jobs.access.queue/run/cancel` con defaults autenticados y evaluación solo con `overrideAccess: false` en Local API; el endpoint `/api/flexicms-jobs/run` evalúa `run` siempre (`../queues/` F3).
-5. `jobsCollectionOverrides` permite exposición read-only en el Admin manteniendo CRUD genérico denegado. Pendiente (F5).
+5. `jobsCollectionOverrides` permite exposición read-only en el Admin manteniendo CRUD genérico denegado. Cerrado (F5): `applyJobsCollectionOverrides` (`packages/core/src/jobs/collection.ts`) + describe R5 en `test/jobs-queue/jobs.int.spec.ts` (6 tests).
 6. `flexicms.jobs` accesible desde `getFlexicms()` y `req.flexicms.jobs`.
 7. Tests: `test/jobs-queue/jobs.int.spec.ts` + `jobs-table.unit.spec.ts` + `runner.int.spec.ts` (encolado, validación, access, cancelación, deleteJobOnComplete) en verde.
 8. Fases de `tasks.md` marcadas; `- **Estado:**` de `plan.md` y `tasks.md` coincidente.

@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Jobs — FlexiCMS
 
-- **Última actualización:** 2026-12-11 (F4)
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()` y `deleteJobOnComplete` aplicado por el runner, `test/jobs-queue/runner.int.spec.ts`); Fase 3 completa (access control en `packages/core/src/jobs/access.ts`); Fase 4 completa (cancelación `cancel`/`cancelByID` con `cancelledAt`, `jobs.access.cancel`, integración de `JobCancelledError` y `registerDirectAccessNames` de la tabla); Fase 5 pendiente.
+- **Última actualización:** 2026-12-11 (F5)
+- **Estado:** ✅ Fases 1–5 completas. Fase 1 (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 (`flexicms.jobs.queue()` y `deleteJobOnComplete` aplicado por el runner, `test/jobs-queue/runner.int.spec.ts`); Fase 3 (access control en `packages/core/src/jobs/access.ts`); Fase 4 (cancelación `cancel`/`cancelByID` con `cancelledAt`, `jobs.access.cancel`, integración de `JobCancelledError` y `registerDirectAccessNames` de la tabla); Fase 5 (`jobsCollectionOverrides`: registro read-only con `applyJobsCollectionOverrides` en `createFlexicms`, shape `DefaultJobsCollection`, skip genérico de `ensureSchema` para el slug interno y CRUD genérico denegado por defecto).
 - **Referencia:** `../../../docs/jobs-queue/jobs.mdx`, `../../../docs/jobs-queue/overview.mdx` § Inspecting Jobs
 - **Depende de:** `../tasks/spec.md`, `../workflows/spec.md`
 
@@ -16,6 +16,7 @@
 - Fix colateral verificado por la suite live Mongo: `ensureCompoundIndexes` de Mongo pasaba `unique: null` al driver (`flexicms_jobs` es el primer consumidor sin `unique`); la opción solo se envía cuando el índice la declara (`packages/db/src/mongo.ts`).
 - F4 cerrada: `cancelJobByIDOperation`/`cancelJobOperation` (`packages/core/src/jobs/operations.ts`) marcan `cancelledAt` + log `state: 'cancelled'` con `jobs.access.cancel` vía `evaluateJobsAccess`; el campo `cancelledAt` (date, index) se añadió a la tabla con `ensureColumns` para instalaciones existentes. El runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1) comprueba la cancelación entre tasks del invoker de workflows y no marca `completedAt` si el job se canceló durante el último task; `JobCancelledError` cancela sin reintentos ni `onFail`. `registerDirectAccessNames` registra `flexicms_jobs` (DoD 1). Evidencia: `jobs.int.spec.ts` (describe R6, 6 tests) + `runner.int.spec.ts`.
 - El diff de migraciones del CLI usa `collectionSchemaFields`/`globalSchemaFields` (`packages/core/src/collections.ts`): decidir cómo entra `flexicms_jobs` en ese diff (ver Riesgos).
+- F5 cerrada: `applyJobsCollectionOverrides` (`packages/core/src/jobs/collection.ts`) registra la colección devuelta por el override en `config.collections` (idempotente, slug `'flexicms_jobs'` obligatorio) al crear la instancia; `ensureSchema` salta la creación genérica de tabla para ese slug (`ensureJobsTable` sigue siendo la dueña) y `registerDirectAccessNames` deduplica. Defaults del shape (`buildDefaultJobsCollection`): `read` autenticado, create/update/delete `() => false`, `admin.hidden: true` — el override decide exponer. Evidencia: describe R5 en `test/jobs-queue/jobs.int.spec.ts` (6 tests).
 
 ## Enfoque
 
@@ -23,7 +24,7 @@
 2. Colección interna: `JOBS_TABLE = 'flexicms_jobs'` con `ensureJobsTable(db)` llamada desde `ensureSchema`, al estilo sessions. Campos según spec R1. Índice compuesto para la query del runner (`queue` + `processing` + `waitUntil`).
 3. `flexicms.jobs` montado en `createFlexicms`: `queue`, `run`, `runByID`, `cancel`, `cancelByID`, `handleSchedules` (comportamiento en specs hermanas).
 4. Access: tres funciones `queue/run/cancel` con default autenticado; evaluadas solo con `overrideAccess: false` (Local API) o siempre en los endpoints REST (decisión de `../queues/`).
-5. `jobsCollectionOverrides` como transformación del shape interno de la colección antes de registrarla (solo lectura Admin).
+5. `jobsCollectionOverrides` como transformación del shape interno de la colección antes de registrarla (solo lectura Admin). ✔ Cerrado (F5).
 
 ## Decisiones
 

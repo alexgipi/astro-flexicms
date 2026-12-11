@@ -450,3 +450,139 @@ describe('flexicms.jobs.cancel/cancelByID — R6 (jobs F4)', () => {
 		expect(called).toBe(0);
 	});
 });
+
+describe('jobsCollectionOverrides — R5 (jobs F5)', () => {
+	const adminUser = { id: 'u1', roles: ['admin'] };
+
+	it('sin override la colección no se registra (tabla interna invisible, D1)', () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		expect(flexicms.config.collections.some((collection) => collection.slug === JOBS_TABLE)).toBe(false);
+	});
+
+	it('defaultJobsCollection expone slug/labels/fields/access/admin del shape interno', () => {
+		const db = new MemoryDatabase();
+		let seen: unknown;
+		instance(db, jobsConfig({
+			jobsCollectionOverrides: ({ defaultJobsCollection }) => {
+				seen = defaultJobsCollection;
+				return { ...defaultJobsCollection, admin: { hidden: false } };
+			},
+		}));
+		const shape = seen as {
+			slug: string;
+			labels: { singular?: string };
+			fields: Array<{ name: string }>;
+			access: Record<string, unknown>;
+			admin: { hidden: boolean };
+		};
+		expect(shape.slug).toBe(JOBS_TABLE);
+		expect(shape.labels.singular).toBe('Job');
+		expect(shape.fields.map((field) => field.name)).toEqual(expect.arrayContaining([
+			'taskSlug', 'workflowSlug', 'queue', 'input', 'waitUntil', 'processing', 'hasError',
+			'completedAt', 'totalTried', 'taskStatus', 'log', 'cancelledAt',
+		]));
+		expect(Object.keys(shape.access)).toEqual(expect.arrayContaining(['read', 'create', 'update', 'delete']));
+		expect(shape.admin.hidden).toBe(true);
+	});
+
+	it('override registra flexicms_jobs: find con read admin pasa; anónimo 403', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig({
+			jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
+				...defaultJobsCollection,
+				access: {
+					...defaultJobsCollection.access,
+					read: ({ req }) => Boolean((req.user as { roles?: string[] } | null)?.roles?.includes('admin')),
+				},
+				admin: { hidden: false },
+			}),
+		}));
+		expect(flexicms.config.collections.some((collection) => collection.slug === JOBS_TABLE)).toBe(true);
+
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		const visible = await flexicms.find({
+			collection: JOBS_TABLE,
+			user: adminUser,
+			overrideAccess: false,
+		});
+		expect(visible.docs).toHaveLength(1);
+		expect(visible.docs[0]).toMatchObject({ id: job.id, taskSlug: 'say-hello' });
+
+		await expect(
+			flexicms.find({ collection: JOBS_TABLE, user: null, overrideAccess: false }),
+		).rejects.toMatchObject({ status: 403 });
+	});
+
+	it('create/update/delete genéricos siguen denegados por defecto (read-only)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig({
+			jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
+				...defaultJobsCollection,
+				admin: { hidden: false },
+			}),
+		}));
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		// Default del shape interno: read autenticado — un usuario sin roles lee.
+		const anyUser = await flexicms.find({
+			collection: JOBS_TABLE,
+			user: { id: 'u9' },
+			overrideAccess: false,
+		});
+		expect(anyUser.docs).toHaveLength(1);
+		await expect(
+			flexicms.create({
+				collection: JOBS_TABLE,
+				data: { taskSlug: 'say-hello', queue: 'default' },
+				user: adminUser,
+				overrideAccess: false,
+			}),
+		).rejects.toMatchObject({ status: 403 });
+		await expect(
+			flexicms.update({
+				collection: JOBS_TABLE,
+				id: job.id,
+				data: { queue: 'hack' },
+				user: adminUser,
+				overrideAccess: false,
+			}),
+		).rejects.toMatchObject({ status: 403 });
+		await expect(
+			flexicms.delete({
+				collection: JOBS_TABLE,
+				id: job.id,
+				user: adminUser,
+				overrideAccess: false,
+			}),
+		).rejects.toMatchObject({ status: 403 });
+		// Nada cambió: sigue elegible con su cola original.
+		expect((await db.get(JOBS_TABLE, job.id) as Record<string, unknown>).queue).toBe('default');
+	});
+
+	it('el override debe conservar el slug flexicms_jobs', () => {
+		const db = new MemoryDatabase();
+		expect(() =>
+			instance(db, jobsConfig({
+				jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
+					...defaultJobsCollection,
+					slug: 'other-jobs',
+				}) as never,
+			})),
+		).toThrow(/debe conservar el slug 'flexicms_jobs'/);
+	});
+
+	it('con override la tabla la sigue creando ensureJobsTable (skip genérico idempotente)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig({
+			jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
+				...defaultJobsCollection,
+				admin: { hidden: false },
+			}),
+		}));
+		await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		const { results } = await flexicms.jobs.run({});
+		expect(results[0].status).toBe('succeeded');
+		// La corrida del runner demuestra tabla + índices intactos tras el
+		// registro (ensureSchema no intentó crearla dos veces).
+	});
+});

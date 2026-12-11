@@ -451,6 +451,11 @@
       "import": "./src/jobs/registry.ts",
       "default": "./src/jobs/registry.ts"
     },
+    "./jobs/collection": {
+      "types": "./src/jobs/collection.ts",
+      "import": "./src/jobs/collection.ts",
+      "default": "./src/jobs/collection.ts"
+    },
     "./import-map/generate": {
       "types": "./src/import-map/generate.ts",
       "import": "./src/import-map/generate.ts",

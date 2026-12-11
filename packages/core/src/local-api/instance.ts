@@ -41,6 +41,7 @@ import {
 } from '../jobs/operations';
 import { runJobsByIDOperation, runJobsOperation } from '../jobs/runner';
 import { handleSchedulesOperation } from '../jobs/scheduler';
+import { applyJobsCollectionOverrides } from '../jobs/collection';
 import { schedulePublishOperation } from '../versions/scheduled-publish';
 
 /**
@@ -64,6 +65,10 @@ function configFingerprint(config: FlexiCmsConfig): string {
 }
 
 export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms {
+	// jobs/spec R5 (F5): el override opcional registra `flexicms_jobs` como
+	// colección de inspección read-only antes de cualquier cálculo (fingerprint
+	// incluido, para que `ensureSchema` la vea).
+	applyJobsCollectionOverrides(config);
 	let schemaReady = eager;
 	let schemaFingerprint = eager ? configFingerprint(config) : '';
 	const isProd = process.env.NODE_ENV === 'production';
