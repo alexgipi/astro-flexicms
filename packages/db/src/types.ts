@@ -1,5 +1,5 @@
 import type { GeoPoint, GeoJsonPoint, GeoJsonLineString, GeoJsonPolygon, GeoJsonGeometry, GeoCenter, GeoBounds } from '@flexicms/core/geo';
-import type { CollectionField } from '@flexicms/core/flexi/types';
+import type { CollectionField, CollectionIndex } from '@flexicms/core/flexi/types';
 
 export type IDType = 'serial' | 'uuid';
 
@@ -157,7 +157,8 @@ export type OptionalAdapterMethod =
 	| 'getVersionsTableName'
 	| 'registerDirectAccessNames'
 	| 'geoCandidates'
-	| 'dropDatabase';
+	| 'dropDatabase'
+	| 'ensureCompoundIndexes';
 
 /** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
 export type OptionalAdapterMember =
@@ -405,4 +406,15 @@ export interface DatabaseAdapter {
 	 * error explícito si alguien la invoca.
 	 */
 	dropDatabase?(): Promise<void>;
+	/**
+	 * **Opcional (R1.2, spec `specs/database/indexes/` R4.3).** Materializa los
+	 * índices compuestos declarados en `indexes` de una colección/global
+	 * (`CollectionIndex`), de forma idempotente y con nombre determinista
+	 * (PG `${table}_${fields.join('_')}_cidx` con truncado+hash si excede 63
+	 * chars; Mongo `createIndex` con `name`). `unique: true` compuesto es un
+	 * índice único plano sobre la combinación completa (indexes R4.5). Sin él,
+	 * `ensureSchema` emite un warning informativo y omite los índices
+	 * declarados — nunca falla en silencio.
+	 */
+	ensureCompoundIndexes?(name: string, indexes: CollectionIndex[]): Promise<void>;
 }

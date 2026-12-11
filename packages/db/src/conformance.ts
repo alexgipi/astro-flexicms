@@ -301,6 +301,37 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 			result.notes.push('versions: no implementado (R1.2 — sin ensureVersionStore/getVersionsTableName)');
 		}
 
+		// ————— R3: defaults createdAt/updatedAt (idempotencia) —————
+		await check('defaults R3: ensureIndexes idempotente sobre createdAt/updatedAt', async () => {
+			const table = await fresh('defaults');
+			await adapter.ensureIndexes(table, CONFORMANCE_FIELDS);
+			// Segunda pasada: los defaults de createdAt/updatedAt son idempotentes.
+			await adapter.ensureIndexes(table, CONFORMANCE_FIELDS);
+			assert.equal(await adapter.tableExists(table), true);
+		});
+
+		// ————— R4: índices compuestos (opcional, R1.2) —————
+		if (typeof adapter.ensureCompoundIndexes === 'function') {
+			await check('compound indexes: creación + unicidad de la combinación', async () => {
+				const table = await fresh('compound');
+				await adapter.ensureCompoundIndexes!(table, [{ fields: ['title', 'views'], unique: true }]);
+				const id1 = newId();
+				const id2 = newId();
+				await adapter.create(table, { id: id1, title: 'Compound', views: 7 });
+				let threw = false;
+				try {
+					await adapter.create(table, { id: id2, title: 'Compound', views: 7 });
+				} catch {
+					threw = true;
+				}
+				assert.ok(threw, 'la combinación duplicada debe rechazarse');
+				// combinación distinta sí se permite
+				await adapter.create(table, { id: id2, title: 'Compound', views: 8 });
+			});
+		} else {
+			result.notes.push('compound indexes: no implementado (R1.2 — sin ensureCompoundIndexes)');
+		}
+
 		// ————— transacciones (opcional, R1.2) —————
 		if (typeof adapter.transaction === 'function') {
 			let degraded = false;

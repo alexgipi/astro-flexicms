@@ -17,7 +17,7 @@ Adapters de base de datos de FlexiCMS (Postgres + MongoDB) y el contrato públic
 Todo adapter se registra vía `db` en `defineConfig()`. La factoría recibe sus opciones específicas y devuelve `DatabaseAdapter`; las opciones específicas **no** forman parte del contrato.
 
 - **Obligatorios (R1.1):** `tableExists`, `createTable`, `ensureColumns`, `ensureIndexes`, `list`, `get`, `count`, `create`, `update`, `delete`. Sin ellos, `defineConfig()` falla con error explícito.
-- **Opcionales con degradación explícita (R1.2):** `dropTable`, `listColumns`, `columnTypeOf`, `dropColumn`, `migrateTimestamps`, `distinct`, `transaction`/`beginTransaction`/`commitTransaction`/`rollbackTransaction`/`transactionAdapter`, `ensureVersionStore`/`getVersionsTableName`, `registerDirectAccessNames`, `geoCandidates`, `dropDatabase`. La operación que los requiere falla con error explícito o degrada de forma documentada — nunca en silencio.
+- **Opcionales con degradación explícita (R1.2):** `dropTable`, `listColumns`, `columnTypeOf`, `dropColumn`, `migrateTimestamps`, `distinct`, `transaction`/`beginTransaction`/`commitTransaction`/`rollbackTransaction`/`transactionAdapter`, `ensureVersionStore`/`getVersionsTableName`, `registerDirectAccessNames`, `geoCandidates`, `dropDatabase`, `ensureCompoundIndexes`. La operación que los requiere falla con error explícito o degrada de forma documentada — nunca en silencio.
 - **Capacidades declaradas, no inferidas (R1.3):** flags/atributos como `nativeGeo`, `migrationDir`, `prodMigrations`, `allowIDOnCreate`, `bulkOperationsSingleTransaction`, `collections`/`globals`/`versions`. El core consulta el resolvedor de capacidades, nunca `typeof` dispersos.
 
 Garantías semánticas (R2) de un adapter conforme:
@@ -172,3 +172,13 @@ if (result.failed > 0) {
 ```
 
 La suite cubre CRUD con identidad/timestamps, where-operators con `and`/`or` anidados (el rechazo explícito de `all` fuera de Mongo es conforme), sort/limit/offset, `select`, `distinct`, geo según `nativeGeo`/`geoCandidates`, versions y transacciones — con las capacidades ausentes reportadas como **notas**, no fallos. Postgres y MongoDB la corren en CI (`pnpm test:db-conformance`).
+
+## Indexes (spec `specs/database/indexes/`)
+
+- `index`/`unique` por campo se materializan como índice single-field (Postgres `CREATE [UNIQUE] INDEX IF NOT EXISTS ${table}_${field}_idx`; Mongo `createIndex`). Los campos `orderableRank` usan índice dedicado con collation `simple`; los `point` indexan geo por defecto (`2dsphere`).
+- Defaults del doc: `id`, `createdAt` y `updatedAt` quedan indexados por defecto en ambos adapters (`createdAt`/`updatedAt` se crean en `ensureIndexes`).
+- Índices compuestos por colección/global: opción `indexes: [{ fields, unique? }]` (R4), materializados vía el miembro opcional `ensureCompoundIndexes` del contrato. Adapter sin el miembro → warning informativo, sin fallo.
+- `unique` string single-field es **parcial** (Postgres `WHERE col <> ''`; Mongo `partialFilterExpression` no-vacío) para que un draft incompleto no reserve `''`. `unique` compuesto es plano (la combinación completa es la clave; `''`/`null` en un componente cuentan).
+- Desviaciones frente a Payload:
+  - **Anidados (`array`/`blocks`)**: persisten como columna JSONB única (Postgres) / array embebido (Mongo); no hay índice sobre path dotted. `validateConfig` advierte (no falla) si un campo anidado declara `index`/`unique`. La recomendación oficial es `validate` custom en el contenedor para unicidad intra-documento.
+  - **`localized`**: persiste como objeto por locale; `index`/`unique` actúan sobre la columna/campo completo, no por locale. Un índice manual por path de locale se crea vía migración.
