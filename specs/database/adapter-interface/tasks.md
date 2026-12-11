@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada `@flexicms/db/conformance` con Memory/Postgres/Mongo — **corrida live en verde 2026-12-11**: memory 17/17, Postgres 18/18, Mongo 18/18; ids portables por run + hook `newId`, fixes documentados en `../mongodb-adapter/` F6); F4 docs pendiente (cierre del bloque).
+- **Estado:** ✅ F1–F4 completadas: contrato formal + resolvedor/validación + suite de conformance exportada `@flexicms/db/conformance` (Memory/Postgres/Mongo — **live en verde 2026-12-11**: memory 17/17, Postgres 18/18, Mongo 18/18; ids portables + hook `newId`, fixes en `../mongodb-adapter/` F6) y F4 docs cerrada (ejemplo mínimo de adapter custom en `packages/db/README.md`, R4.3 + referencias cruzadas desde las cuatro specs del bloque + consolidación de miembros fuera de fase). Bloque cerrado.
 
 ## Fase 1 — Contrato formal (R1, R2)
 
@@ -25,8 +25,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] CI: Memory siempre + Postgres condicional `DATABASE_URL` + Mongo condicional `MONGO_URI` — `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`; memory 17 checks en verde, adapters live en skip verificado).
 - [x] Ambos adapters existentes conformes en verde — memory ✅ (17/17, `MemoryDatabase` extendido a operadores completos de `Where`); **live 2026-12-11: Postgres 18/18 + Mongo 18/18** (`DATABASE_URL`/`MONGO_URI` rs0; ids portables + hook `newId`, fixes del adapter en `../mongodb-adapter/` F6).
 
-## Fase 4 — Docs y cierre — pendiente (requiere las fases 3–5 de las specs del bloque)
+## Fase 4 — Docs y cierre — completada (2026-12-11)
 
-- [ ] Ejemplo mínimo de adapter custom en la documentación del paquete.
-- [ ] Referencias cruzadas desde `migrations/`, `transactions/`, `postgres-adapter/` y `mongodb-adapter/` (las fases de esas specs deben existir para referenciarlas).
-- [ ] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.
+- [x] Ejemplo mínimo de adapter custom en la documentación del paquete — `packages/db/README.md` (nueva): contrato R1/R2 resumido, factoría custom con los 10 obligatorios + registro en `defineConfig()` y auto-verificación con `runDatabaseConformance` (`@flexicms/db/conformance`).
+- [x] Referencias cruzadas desde `migrations/`, `transactions/`, `postgres-adapter/` y `mongodb-adapter/` — las cuatro referencian `../adapter-interface/` en su línea "Depende de" (las tres primeras desde sus fases; `postgres-adapter/` con la decisión R17 en su cierre); miembros fuera de fase consolidados en `packages/db/src/types.ts` (unions + JSDoc) y verificados por `packages/db/tests/adapter-contract.test.ts`.
+- [x] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.

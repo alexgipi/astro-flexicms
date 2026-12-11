@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada con corrida Memory en verde y **Postgres/Mongo live en verde 2026-12-11** — memory 17/17, postgres 18/18, mongodb 18/18; ids portables por run + hook `newId`, fixes en `../mongodb-adapter/` F6); F4 docs pendiente (cierre del bloque).
+- **Estado:** ✅ F1–F4 completadas: contrato formal (F1), resolvedor/validación en `defineConfig` (F2), suite de conformance exportada con corrida Memory + **Postgres/Mongo live en verde 2026-12-11** (memory 17/17, postgres 18/18, mongodb 18/18; ids portables + hook `newId`, fixes en `../mongodb-adapter/` F6) y F4 docs (ejemplo mínimo de adapter custom en `packages/db/README.md` + referencias cruzadas desde las cuatro specs del bloque). Bloque cerrado.
 
 ## Estado actual (brechas)
 
@@ -45,9 +45,11 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - **Consumidor:** `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`) — memory siempre; Postgres con `DATABASE_URL`; Mongo con `MONGO_URI` (base desechable + `dropDatabase` al cerrar). **Corrida live 2026-12-11: memory 17/17, Postgres 18/18, Mongo 18/18.** La pasada live enderezó la suite (ids UUID por run — los hardcodeados no pasan columnas `uuid` de Postgres; hook `newId` en el fixture; geo `intersects` con Polygon que contiene los puntos) y expuso los fixes del adapter Mongo documentados en `../mongodb-adapter/` F6.
 - **Referencia cruzada:** `../mongodb-adapter/` F5 cierra su conformance con esta misma suite (su DoD apunta aquí).
 
-## Fase 4 — Docs, pendiente (cierre del bloque)
+## Fase 4 — Docs (2026-12-11) — completada (cierre del bloque)
 
-Ejemplo mínimo de adapter custom (R4.3), referencias cruzadas desde las specs del bloque y consolidación de los miembros añadidos fuera de fase (migrations F4, transactions F1, mongodb-adapter F2–F4 — anotados arriba en "Estado actual").
+- **R4.3 — Doc del paquete:** `packages/db/README.md` (nueva, estilo de los READMEs del repo): tabla de exports/subpaths, resumen del contrato R1 (obligatorios/opcionales/capacidades) + garantías R2, **ejemplo mínimo de adapter custom** (factoría `myAdapter` con los 10 obligatorios sobre almacenamiento en memoria, matcher `Where` ilustrativo con nota R2.1, timestamps/identidad R2.2, registro en `defineConfig()` y opcionales comentados con su degradación) y auto-verificación con `runDatabaseConformance` (fixture con `label`/`adapter`/`uniqueName`/`newId`). El ejemplo es doc, no código compilado — la barra de conformidad real la marca la suite.
+- **Referencias cruzadas:** las cuatro specs del bloque referencian este contrato en su línea "Depende de" — `../migrations/`, `../transactions/` y `../mongodb-adapter/` ya lo hacían desde sus fases; `../postgres-adapter/` lo añadía en su cierre con la decisión R17 (opciones específicas fuera de la interface).
+- **Consolidación de miembros fuera de fase:** los añadidos anotados en "Estado actual" (migrations F4 `prodMigrations`; transactions F1 `beginTransaction`/`commitTransaction`/`rollbackTransaction`/`transactionAdapter` + capacidad `transactionIDs`; mongodb-adapter F2 `registerDirectAccessNames` + handles `collections`/`globals`/`versions`, F3 `dropDatabase` + `bulkOperationsSingleTransaction`, F4 `ListOptions.locale`) ya viven en el contrato (`packages/db/src/types.ts`, unions `OptionalAdapterMethod`/`OptionalAdapterMember` con JSDoc que cita la spec de origen) y están verificados por las aserciones `Equal` de `packages/db/tests/adapter-contract.test.ts`. Nada quedó sin consolidar.
 
 ## Decisiones y riesgos
 

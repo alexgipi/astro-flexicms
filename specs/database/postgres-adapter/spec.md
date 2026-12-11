@@ -2,6 +2,7 @@
 
 - **Referencia:** Payload `docs/database/postgres.mdx` (parámetros del adapter `db-postgres`)
 - **Ámbito:** Opciones del adaptador Postgres (`postgresAdapter`) frente al contrato de Payload, y sistemas derivados (push / migraciones).
+- **Depende de:** interface `DatabaseAdapter` — el contrato público de adapters vive en `../adapter-interface/` (obligatorios/opcionales/capacidades + suite de conformance); `postgresAdapter` es una implementación conforme y sus opciones específicas NO forman parte de la interface (decisión R17 de esta spec).
 - **Última actualización:** 2026-12-10
 
 ## Requisitos
