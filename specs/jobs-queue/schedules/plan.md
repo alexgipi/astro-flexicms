@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Schedules — FlexiCMS
 
-- **Última actualización:** 2026-12-11 (implementación F1–F4 + cierre del disparador `autoRun` vía `../queues/` F4 + user docs)
-- **Estado:** implementado: F1–F4 completas (parser `croner`, stats `flexicms_jobs_stats`, lifecycle R3, disparadores Local API + endpoint + CLI) y el disparador `autoRun` cerrado por `../queues/` F4 (`runAutoRunTick` en `@flexicms/core/jobs/auto-run` + timers en `@flexicms/astro/jobs/auto-run`; `disableScheduling` salta `handleSchedules`). User docs publicadas en `docs-flexicms/jobs-queue/schedules.md`, incluida la distinción `schedule` (recurrente) vs `waitUntil` (único). Quedan solo los casos live PG/Mongo si se consideran oportunos (patrón de otras suites).
+- **Última actualización:** 2026-12-11 (implementación F1–F4 + cierre del disparador `autoRun` vía `../queues/` F4 + user docs + verificación live)
+- **Estado:** implementado: F1–F4 completas (parser `croner`, stats `flexicms_jobs_stats`, lifecycle R3, disparadores Local API + endpoint + CLI) y el disparador `autoRun` cerrado por `../queues/` F4 (`runAutoRunTick` en `@flexicms/core/jobs/auto-run` + timers en `@flexicms/astro/jobs/auto-run`; `disableScheduling` salta `handleSchedules`). User docs publicadas en `docs-flexicms/jobs-queue/schedules.md`, incluida la distinción `schedule` (recurrente) vs `waitUntil` (único). **Casos live PG/Mongo en verde 2026-12-11** (`live-adapters.int.spec.ts` de `../queues/`: `handleSchedules` encola el vencido y la segunda pasada salta por idempotencia de ventana/anti-duplicado sobre ambos motores).
 - **Referencia:** `../../../docs/jobs-queue/schedules.mdx`
 - **Depende de:** `../jobs/spec.md`
 

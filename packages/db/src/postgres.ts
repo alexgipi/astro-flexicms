@@ -118,9 +118,14 @@ function buildOperator(columnName: string, op: string, operand: unknown): SQL {
 	const param = sql.param(toParam(operand));
 	switch (op) {
 		case 'equals':
-			return sql`${column} = ${param}`;
+			// `equals: null`/`not_equals: null` son semántica de comparación con
+			// NULL (`x = NULL` nunca casa en SQL) — el runner la usa para el
+			// pickup de `flexicms_jobs` (`waitUntil`/`completedAt`/`cancelledAt`).
+			if (operand === null || operand === undefined) return sql`${column} IS NULL`;
+			return sql`${column} = ${sql.param(toParam(operand))}`;
 		case 'not_equals':
-			return sql`${column} <> ${param}`;
+			if (operand === null || operand === undefined) return sql`${column} IS NOT NULL`;
+			return sql`${column} <> ${sql.param(toParam(operand))}`;
 		case 'greater_than':
 			return sql`${column} > ${param}`;
 		case 'greater_than_equal':

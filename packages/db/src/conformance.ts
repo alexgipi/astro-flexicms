@@ -167,6 +167,13 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 			assert.equal(await one({ note: { exists: true } }), 2);
 			assert.equal(await one({ note: { exists: false } }), 3);
 		});
+		await check('equals/not_equals null (IS NULL/IS NOT NULL; null o ausente casan)', async () => {
+			// Parity entre motores: `x = NULL` nunca casa en SQL, así que el
+			// operador se traduce a IS NULL/IS NOT NULL (bugfix 2026-12-11,
+			// detectado por el pickup del runner de jobs contra PostgreSQL).
+			assert.equal(await one({ note: { equals: null } }), 3);
+			assert.equal(await one({ note: { not_equals: null } }), 2);
+		});
 		await check('like (multi-palabra, insensible) y contains (subcadena)', async () => {
 			assert.equal(await one({ title: { like: 'cake lemon' } }), 1);
 			assert.equal(await one({ title: { contains: 'cake' } }), 2);

@@ -58,8 +58,17 @@ export function matchesWhere(row: Record<string, unknown>, where?: Where): boole
 				greater_than?: unknown; greater_than_equal?: unknown; less_than?: unknown; less_than_equal?: unknown;
 				like?: string; contains?: string; all?: unknown[];
 			};
-			if (filter.equals !== undefined && value !== filter.equals) return false;
-			if (filter.not_equals !== undefined && value === filter.not_equals) return false;
+			// `equals: null`/`not_equals: null` casan con null **o ausente**
+			// (paridad SQL `IS NULL` / Mongo `{ field: null }` — bugfix
+			// 2026-12-11 cubierto por la suite de conformance).
+			if (filter.equals !== undefined) {
+				const matches = filter.equals === null ? value == null : value === filter.equals;
+				if (!matches) return false;
+			}
+			if (filter.not_equals !== undefined) {
+				const excluded = filter.not_equals === null ? value == null : value === filter.not_equals;
+				if (excluded) return false;
+			}
 			if (filter.in !== undefined && !filter.in.includes(value)) return false;
 			if (filter.not_in !== undefined && filter.not_in.includes(value)) return false;
 			// Comparadores numéricos/fecha (adapter-interface R2.1 — el fake era
