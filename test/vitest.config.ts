@@ -4,7 +4,7 @@ import path from 'node:path';
 export default defineConfig({
 	resolve: {
 		alias: {
-			'@flexicms/config': path.resolve(__dirname, '__helpers__/flexicms-config.ts'),
+			'@flexicms/config': path.resolve(import.meta.dirname, '__helpers__/flexicms-config.ts'),
 		},
 	},
 	test: {
