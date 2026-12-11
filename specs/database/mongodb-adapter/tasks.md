@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** ⚠️ F1–F5 completadas (conexión; acceso directo; opciones de documento; collation/compatibilidad; conformance con la suite común `@flexicms/db/conformance` + decisiones R3.10–R3.14 explícitas). Live pendiente de env: corrida de la suite de conformance y de las specs int contra `DATABASE_URL`/`MONGO_URI` (skip verificado; paridad `transactions` F4).
+- **Estado:** ✅ F1–F6 completadas (conexión; acceso directo; opciones de documento; collation/compatibilidad; conformance con decisiones R3.10–R3.14; corrida live en verde 2026-12-11 con fixes de validators/identidad — ver Fase 6).
 
 ## Fase 1 — Conexión (R1)
 
@@ -36,3 +36,12 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Suite de conformance común con Postgres: where-operators, geo, `distinct`, versiones — `runDatabaseConformance` (`@flexicms/db/conformance`, spec `../adapter-interface/` R4/F3): `packages/db/src/conformance.ts` + consumidor `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`) — memory 17/17 en verde; Postgres/Mongo saltan sin `DATABASE_URL`/`MONGO_URI` (corrida live pendiente de env, paridad `transactions` F4).
 - [x] Decisión explícita de R3.10–R3.14: R3.10/R3.11 diferidas en F4 (justificación en `plan.md`); R3.12/R3.13 diferidas hasta que los joins `$lookup` lleguen al adapter (el core resuelve joins con queries múltiples — equivalente de facto a `useJoinAggregations: false`); R3.14 **n/a** — FlexiCMS no hint-ea `id` en counts, no existe la optimización a deshabilitar.
 - [x] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.
+
+## Fase 6 — Corrida live y fixes (2026-12-11)
+
+- [x] Live de la conformance: memory 17/17 + Postgres 18/18 + Mongo 18/18 (`pnpm test:db-conformance`, `DATABASE_URL` + `MONGO_URI` replica set rs0); `pnpm test:mongodb-adapter` 7/7, `pnpm test:transactions` 5/5, `pnpm test:migrations` 7/7.
+- [x] Validators BSON numéricos (`number` simple/hasMany + coordenadas GeoJSON aceptan int32/long/decimal) y limpieza de `undefined` en `create`/`update` (el driver lo serializa como BSON null) — `packages/db/src/mongo.ts`.
+- [x] `id` generada en `create` sin id (parity Postgres R2.2; consumida por migraciones/acceso directo) y validator `id` feature-aware con `useBigIntForNumberIDs` (R3.9) — `packages/db/src/mongo.ts`.
+- [x] Proxy de acceso directo tolerante a `toJSON` (`packages/db/src/mongo.ts`) y fingerprint de instancia sin serializar el adapter (`packages/core/src/local-api/instance.ts`) — `createFlexicms` rompía al stringify la config.
+- [x] Carga del `.env` del workspace en el setup de vitest (`process.loadEnvFile`, `test/vitest.setup.ts`) — las suites condicionales corren live sin exportar env a mano; sin `.env` siguen en skip (paridad CI).
+- [x] Regresión: `pnpm --filter @flexicms/db test` 136/136, typecheck db/core en verde, unit del test-suite 152/152.

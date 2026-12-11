@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** ⚠️ F1–F5 completadas (F1 conexión; F2 acceso directo; F3 opciones de documento; F4 collation con threading del locale + `compatibilityOptions`, con decisión R3.10/R3.11; F5 conformance con la suite común `@flexicms/db/conformance` + decisiones R3.12–R3.14). Única brecha: corrida live de la conformance y de las specs int contra `DATABASE_URL`/`MONGO_URI` (skip verificado). Excepciones ya cubiertas fuera de las fases: `migrationDir`, `allowIDOnCreate`, `transactionOptions`.
+- **Estado:** ✅ F1–F6 completadas (F1 conexión; F2 acceso directo; F3 opciones de documento; F4 collation con threading del locale + `compatibilityOptions`, con decisión R3.10/R3.11; F5 conformance con la suite común + decisiones R3.12–R3.14; F6 corrida live en verde con fixes de validadores/identidad). Excepciones ya cubiertas fuera de las fases: `migrationDir`, `allowIDOnCreate`, `transactionOptions`.
 
 ## Estado actual (brechas)
 
@@ -63,6 +63,19 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - **Cierre:** con esto las 17 opciones de R3 están resueltas (14 implementadas/diferidas con justificación + 3 cerradas aquí); el DoD queda con una única brecha ambiental (corrida live).
 
 5. **Conformance y cierre:** suite de conformance común con Postgres (patrón de `uploads:conformance`); `MONGO_URI` condicional; ~~decidir explícitamente R3.10–R3.14~~ — R3.10/R3.11 decididas en Fase 4 (diferidas, justificación arriba); R3.12–R3.14 se cierran aquí cuando existan los sujetos (joins `$lookup`, hints de paginación).
+
+## Fase 6 (2026-12-11) — corrida live y fixes
+
+Primera corrida live de la conformance y las specs int (`DATABASE_URL` Postgres flexicms + `MONGO_URI` replica set rs0; el setup de vitest carga ahora el `.env` del workspace vía `process.loadEnvFile`). Resultado: **memory 17/17, Postgres 18/18, Mongo 18/18** (`pnpm test:db-conformance`), `test:mongodb-adapter` 7/7, `test:transactions` 5/5, `test:migrations` 7/7. La corrida expuso dos bugs de producto latentes, dos bugs de la propia suite y dos fugas de serialización — todos corregidos aquí:
+
+- **Validators BSON numéricos** (`packages/db/src/mongo.ts`): `number` (simple y hasMany) y las coordenadas GeoJSON del point validator exigen `bsonType: 'double'`, pero el driver Node serializa enteros como **int32** → todo insert de número entero fallaba la validación (bug de producto: cualquier `views: 10`). Fix: `['double', 'int', 'long', 'decimal']` (`NUMERIC_BSON_TYPES`) — sin coerción en create/update; cubre int32/int64/decimal de escrituras directas. Los puntos con coordenadas enteras (p. ej. `[0, 0]`) tenían el mismo bug latente.
+- **`undefined` serializa como BSON null:** `mapAtPath` asigna los paths de point aunque la key no exista en `data`, y el loop de limpieza de `create`/`update` solo borraba `null` — el driver serializa `undefined` como BSON null y el validator (`bsonType: 'object'`) lo rechazaba. Fix: el loop también borra `undefined` (semántica JS: undefined = ausente).
+- **`id` generada cuando falta (R2.2, parity `postgresAdapter`):** `create` sin `id` no generaba ninguna pero el validator la exige `required` — la Local API siempre pasa la suya (`operations.ts` genera UUID), pero las migraciones (`MigrateUpArgs.db`) y el acceso directo consumen `adapter.create` sin id → `Document failed validation` (visible en `test/migrations` live). Fix: `randomUUID()` cuando falta, igual que Postgres con `idType: 'uuid'`.
+- **Validator `id` feature-aware (R3.9):** con `useBigIntForNumberIDs` los ids numéricos se persisten como `Long` → el validator `bsonType: 'string'` los rechazaba. Fix: `['string', 'int', 'long', 'double']` solo con la opción activa.
+- **Proxy de acceso directo vs `toJSON`:** `configFingerprint` (`packages/core/src/local-api/instance.ts`) serializaba la config completa — incluido el adapter — y el proxy respondía a `toJSON` con el error de slug no registrado, rompiendo `createFlexicms` entera. Doble fix: el fingerprint excluye `db` (los handles del adapter no son serializables ni afectan la forma del esquema) y el proxy tolera `toJSON` además de `then`/symbols.
+- **Suite de conformance (dueña: `adapter-interface` F3):** ids portables (UUIDs generados por run en lugar de `'conf-1'`/`'seed-a'` hardcodeados — inválidos para columnas `uuid` de Postgres) con hook opcional `newId` en el fixture para futuros adapters serial/numéricos; el check de geo `intersects` usa un Polygon que contiene los puntos (la LineString original pasaba a ~4 km de ellos — nunca detectado porque Memory no corre geo).
+
+**Tests de regresión:** `pnpm --filter @flexicms/db test` 136/136, `pnpm --filter @flexicms/core typecheck` y `--filter @flexicms/db typecheck` en verde, unit del test-suite 152/152.
 
 ## Decisiones y riesgos
 

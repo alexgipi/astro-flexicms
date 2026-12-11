@@ -44,8 +44,14 @@ import type { FlexiCms } from './types';
  * adapter acotado a transacción) no disparan `prodMigrations`.
  */
 function configFingerprint(config: FlexiCmsConfig): string {
+	// El adapter (`db`) no entra al fingerprint: sus handles (proxies de
+	// acceso directo, pools, clientes de driver) no son serializables y no
+	// afectan la forma del esquema — `ensureSchema` consume el adapter por
+	// referencia. Serializarlo rompería (p. ej. el proxy Mongo responde a
+	// `toJSON` con error de slug no registrado) y costaría O(handles).
+	const { db: _db, ...serializable } = config;
 	return createHash('sha256')
-		.update(JSON.stringify(config, (_k, v) => (typeof v === 'function' ? '[fn]' : v)))
+		.update(JSON.stringify(serializable, (_k, v) => (typeof v === 'function' ? '[fn]' : v)))
 		.digest('hex');
 }
 

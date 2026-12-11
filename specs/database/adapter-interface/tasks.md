@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada `@flexicms/db/conformance` con Memory/Postgres/Mongo; corrida live de Postgres/Mongo pendiente de `DATABASE_URL`/`MONGO_URI`, verificada en skip); F4 docs pendiente (cierre del bloque).
+- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada `@flexicms/db/conformance` con Memory/Postgres/Mongo — **corrida live en verde 2026-12-11**: memory 17/17, Postgres 18/18, Mongo 18/18; ids portables por run + hook `newId`, fixes documentados en `../mongodb-adapter/` F6); F4 docs pendiente (cierre del bloque).
 
 ## Fase 1 — Contrato formal (R1, R2)
 
@@ -23,7 +23,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Suite de conformance del contrato: CRUD + identidad/timestamps (R2.2), where-operators con and/or anidados y el rechazo conforme de `all` (R2.1/where-operators R15), sort/limit/offset, select (R2.5), distinct, geo según `nativeGeo`/`geoCandidates` (R2.3), versions (R2.4) y transacciones con modo degradado como nota (transactions R1.2) — `packages/db/src/conformance.ts`.
 - [x] Exportada para que un adapter custom pueda auto-verificarse contra su motor — subpath `@flexicms/db/conformance` (`runDatabaseConformance`, patrón de `test/__helpers/upload-conformance.ts`: aserción por adapter, no contador).
 - [x] CI: Memory siempre + Postgres condicional `DATABASE_URL` + Mongo condicional `MONGO_URI` — `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`; memory 17 checks en verde, adapters live en skip verificado).
-- [x] Ambos adapters existentes conformes en verde — memory ✅ (17/17, `MemoryDatabase` extendido a operadores completos de `Where`); Postgres/Mongo live pendientes de env (paridad con `transactions` F4).
+- [x] Ambos adapters existentes conformes en verde — memory ✅ (17/17, `MemoryDatabase` extendido a operadores completos de `Where`); **live 2026-12-11: Postgres 18/18 + Mongo 18/18** (`DATABASE_URL`/`MONGO_URI` rs0; ids portables + hook `newId`, fixes del adapter en `../mongodb-adapter/` F6).
 
 ## Fase 4 — Docs y cierre — pendiente (requiere las fases 3–5 de las specs del bloque)
 

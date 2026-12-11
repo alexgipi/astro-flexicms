@@ -5,7 +5,14 @@ import type { FieldType, CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '@flexicms/core/layout';
 import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '@flexicms/core/geo';
 
-const fieldBsonType = (type: FieldType): string => {
+/**
+ * Tipos BSON numéricos aceptados en los validators para campos `number` y
+ * coordenadas GeoJSON: el driver Node serializa los enteros JS como `int32`
+ * (no `double`), y escrituras directas pueden traer `long`/`decimal`.
+ */
+const NUMERIC_BSON_TYPES = ['double', 'int', 'long', 'decimal'] as const;
+
+const fieldBsonType = (type: FieldType): string | readonly string[] => {
 	switch (type) {
 		case 'text':
 		case 'textarea':
@@ -19,7 +26,7 @@ const fieldBsonType = (type: FieldType): string => {
 		case 'checkbox':
 			return 'bool';
 		case 'number':
-			return 'double';
+			return NUMERIC_BSON_TYPES;
 		case 'date':
 			return 'date';
 		case 'relationship':
@@ -36,7 +43,7 @@ export function pointValidatorSpec(): Record<string, unknown> {
 		required: ['type', 'coordinates'],
 		properties: {
 			type: { bsonType: 'string' },
-			coordinates: { bsonType: 'array', minItems: 2, maxItems: 2, items: { bsonType: 'double' } },
+			coordinates: { bsonType: 'array', minItems: 2, maxItems: 2, items: { bsonType: NUMERIC_BSON_TYPES } },
 		},
 	};
 }
@@ -431,7 +438,10 @@ function createMongoAdapter(
 		async createTable(name, fields) {
 			const required = ['id'];
 			const properties: Record<string, unknown> = {
-				id: { bsonType: 'string' },
+				// R3.9 (`useBigIntForNumberIDs`): los ids numéricos se persisten
+				// como `Long` — con la opción el validator acepta ambos; sin ella
+				// el id del adapter es string (UUID).
+				id: { bsonType: features.useBigIntForNumberIDs ? ['string', 'int', 'long', 'double'] : 'string' },
 				createdAt: { bsonType: 'date' },
 				updatedAt: { bsonType: 'date' },
 			};
@@ -459,7 +469,7 @@ function createMongoAdapter(
 									: multiString
 										? { bsonType: 'array', items: { bsonType: 'string' } }
 										: multiNumber
-											? { bsonType: 'array', items: { bsonType: 'double' } }
+											? { bsonType: 'array', items: { bsonType: NUMERIC_BSON_TYPES } }
 											: { bsonType: fieldBsonType(field.type) };
 			}
 			await database.createCollection(name, {
@@ -664,9 +674,17 @@ function createMongoAdapter(
 				createdAt: now,
 				updatedAt: now,
 			};
-			if (doc.id !== undefined) doc.id = storedID(doc.id);
+			// R2.2 (parity postgresAdapter): id pública generada cuando el
+			// caller no la trae. La Local API siempre pasa la suya, pero las
+			// migraciones (`MigrateUpArgs.db`) y el acceso directo consumen
+			// `create` sin id — y el validator la exige como required.
+			if (doc.id === undefined) doc.id = randomUUID();
+			doc.id = storedID(doc.id);
+			// `null` y `undefined` no viajan: el driver serializa `undefined`
+			// como BSON null y los validators ($jsonSchema) lo rechazarían
+			// (p. ej. un point ausente inyectado por storedPoints).
 			for (const key of Object.keys(doc)) {
-				if (doc[key] === null) delete doc[key];
+				if (doc[key] === null || doc[key] === undefined) delete doc[key];
 			}
 			const result = await database.collection(name).insertOne(doc, { session: session() });
 			return readDoc(name, { _id: result.insertedId, ...doc }) as Record<string, unknown>;
@@ -674,8 +692,9 @@ function createMongoAdapter(
 
 		async update(name, id, data) {
 			const updateData: Record<string, unknown> = { ...storedPoints(name, data), updatedAt: new Date() };
+			// Ídem create: `undefined` serializa como BSON null (validators).
 			for (const key of Object.keys(updateData)) {
-				if (updateData[key] === null) delete updateData[key];
+				if (updateData[key] === null || updateData[key] === undefined) delete updateData[key];
 			}
 			const doc = await database.collection(name).findOneAndUpdate(
 				{ id },
@@ -887,8 +906,9 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): MongoAdapter {
 	const directProxy = (registry: Map<string, string>, kind: 'collections' | 'globals' | 'versions') =>
 		new Proxy({} as Record<string, Collection<Document>>, {
 			get(_target, slug) {
-				// `then` (await accidental del registry) y symbols no son slugs.
-				if (typeof slug !== 'string' || slug === 'then') return undefined;
+				// `then` (await accidental del registry), `toJSON`
+				// (JSON.stringify sobre la config/adapter) y symbols no son slugs.
+				if (typeof slug !== 'string' || slug === 'then' || slug === 'toJSON') return undefined;
 				const name = registry.get(slug);
 				if (name === undefined) {
 					throw new Error(

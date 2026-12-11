@@ -41,6 +41,12 @@ export interface DatabaseConformanceFixture {
 	 * como nombre de colección Mongo.
 	 */
 	uniqueName?: (base: string) => string;
+	/**
+	 * Genera ids de documentos para el run. Default: `randomUUID()` — válido
+	 * para adapters con ids `uuid`/string (Postgres default, Mongo, Memory);
+	 * un adapter serial/numérico inyecta su propio generador.
+	 */
+	newId?: () => string;
 }
 
 const CONFORMANCE_FIELDS: CollectionField[] = [
@@ -54,11 +60,11 @@ const CONFORMANCE_FIELDS: CollectionField[] = [
 
 /** Semillas del bloque where-operators (títulos/tags elegidos para like/contains). */
 const SEED = [
-	{ id: 'seed-a', title: 'Alpha', views: 10, active: true, tags: ['red'] },
-	{ id: 'seed-b', title: 'Lemon Cake', views: 20, active: false, tags: ['red', 'blue'], note: 'keep' },
-	{ id: 'seed-c', title: 'Cheesecake', views: 30, active: true, tags: ['blue'] },
-	{ id: 'seed-d', title: 'Plain', views: 40, active: false, note: 'keep' },
-	{ id: 'seed-e', title: 'River', views: 50, active: true, tags: [] },
+	{ title: 'Alpha', views: 10, active: true, tags: ['red'] },
+	{ title: 'Lemon Cake', views: 20, active: false, tags: ['red', 'blue'], note: 'keep' },
+	{ title: 'Cheesecake', views: 30, active: true, tags: ['blue'] },
+	{ title: 'Plain', views: 40, active: false, note: 'keep' },
+	{ title: 'River', views: 50, active: true, tags: [] },
 ];
 
 const NYC: [number, number] = [-73.9857, 40.7484];
@@ -68,6 +74,7 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 	const { adapter, label } = fixture;
 	const run = randomUUID().replaceAll('-', '').slice(0, 8);
 	const uniqueName = fixture.uniqueName ?? ((base: string) => `conf_${run}_${base}`);
+	const newId = fixture.newId ?? randomUUID;
 	const result: DatabaseConformanceResult = { label, passed: 0, failed: 0, failures: [], notes: [] };
 	const tables: string[] = [];
 
@@ -97,6 +104,10 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 	try {
 		// ————— R1.1/R1.2: ciclo de esquema —————
 		let docs = '';
+		// Ids del run: UUIDs válidos para adapters con idType 'uuid' (Postgres
+		// default) y strings aceptables para text/memory — nunca hardcodear.
+		const docId = newId();
+		const seedIds = SEED.map(() => newId());
 		await check('createTable/ensureColumns/ensureIndexes crean la tabla de forma idempotente', async () => {
 			docs = await fresh('docs');
 			assert.equal(await adapter.tableExists(docs), true);
@@ -107,17 +118,17 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 
 		// ————— R2.2: CRUD + identidad + timestamps —————
 		await check('create/get devuelven el doc con id pública y timestamps del adapter', async () => {
-			const created = await adapter.create(docs, { id: 'conf-1', title: 'One', views: 1 });
-			assert.equal(created.id, 'conf-1');
+			const created = await adapter.create(docs, { id: docId, title: 'One', views: 1 });
+			assert.equal(created.id, docId, 'create debe respetar el id proporcionado');
 			assert.ok(created.createdAt, 'create debe estampar createdAt');
 			assert.ok(created.updatedAt, 'create debe estampar updatedAt');
-			const got = await adapter.get(docs, 'conf-1');
-			assert.equal(got?.id, 'conf-1');
+			const got = await adapter.get(docs, docId);
+			assert.equal(got?.id, docId);
 			assert.equal(got?.title, 'One');
 		});
 		await check('update devuelve el doc actualizado; delete el eliminado y get → null', async () => {
-			const before = await adapter.get(docs, 'conf-1');
-			const updated = await adapter.update(docs, 'conf-1', { title: 'One edited' });
+			const before = await adapter.get(docs, docId);
+			const updated = await adapter.update(docs, docId, { title: 'One edited' });
 			assert.equal(updated?.title, 'One edited');
 			assert.ok(updated?.updatedAt, 'update debe estampar updatedAt');
 			if (before?.createdAt !== undefined && updated?.createdAt !== undefined) {
@@ -128,14 +139,14 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 				);
 			}
 			assert.equal(await adapter.count(docs, { title: { equals: 'One edited' } }), 1);
-			const deleted = await adapter.delete(docs, 'conf-1');
-			assert.equal(deleted?.id, 'conf-1');
-			assert.equal(await adapter.get(docs, 'conf-1'), null);
+			const deleted = await adapter.delete(docs, docId);
+			assert.equal(deleted?.id, docId);
+			assert.equal(await adapter.get(docs, docId), null);
 		});
 
 		// ————— R2.1: where-operators —————
 		await check('semilla de where-operators persiste', async () => {
-			for (const seed of SEED) await adapter.create(docs, { ...seed });
+			for (const [i, seed] of SEED.entries()) await adapter.create(docs, { ...seed, id: seedIds[i] });
 			assert.equal(await adapter.count(docs, {}), 5);
 		});
 		const one = (where: Record<string, unknown>): Promise<number> =>
@@ -216,7 +227,10 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 		// ————— R2.3: geo según nativeGeo/geoCandidates —————
 		if (adapter.nativeGeo === true) {
 			await check('geo nativo: near/within/intersects sobre storage GeoJSON', async () => {
-				for (const [id, point] of [['nyc-1', NYC], ['nyc-2', [NYC[0] - 0.01, NYC[1] + 0.01]], ['mad-1', MADRID]] as const) {
+				const nycA = newId();
+				const nycB = newId();
+				const mad = newId();
+				for (const [id, point] of [[nycA, NYC], [nycB, [NYC[0] - 0.01, NYC[1] + 0.01]], [mad, MADRID]] as const) {
 					await adapter.create(docs, { id, title: id, location: [...point] });
 				}
 				const near = await adapter.list(docs, {
@@ -238,9 +252,13 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 				const intersects = await adapter.list(docs, {
 					where: {
 						location: {
+							// Polygon (no LineString): una línea por los puntos
+							// exigiría coincidencia exacta de flotantes en el
+							// predicado; el Polygon que los contiene ejercita
+							// $geoIntersects de forma robusta.
 							intersects: {
-								type: 'LineString',
-								coordinates: [[-74.05, 40.5], [-73.9, 41.0]],
+								type: 'Polygon',
+								coordinates: [[[-74.2, 40.6], [-73.7, 40.6], [-73.7, 40.9], [-74.2, 40.9], [-74.2, 40.6]]],
 							},
 						},
 					},
@@ -249,14 +267,17 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 			});
 		} else if (typeof adapter.geoCandidates === 'function') {
 			await check('geoCandidates: prefilter bbox para la reescritura del core', async () => {
-				for (const [id, point] of [['nyc-1', NYC], ['nyc-2', [NYC[0] - 0.01, NYC[1] + 0.01]], ['mad-1', MADRID]] as const) {
+				const nycA = newId();
+				const nycB = newId();
+				const mad = newId();
+				for (const [id, point] of [[nycA, NYC], [nycB, [NYC[0] - 0.01, NYC[1] + 0.01]], [mad, MADRID]] as const) {
 					await adapter.create(docs, { id, title: id, location: [...point] });
 				}
 				const candidates = await adapter.geoCandidates!.call(adapter, docs, 'location', {
 					minLng: -74.2, maxLng: -73.7, minLat: 40.6, maxLat: 40.9,
 				});
 				assert.equal(candidates.length, 2, 'solo los puntos de NYC son candidatos del bbox');
-				assert.ok(candidates.every((c) => c.id !== 'mad-1'));
+				assert.ok(candidates.every((c) => c.id !== mad));
 			});
 		} else {
 			result.notes.push('geo: ni nativeGeo ni geoCandidates (R2.3 no aplica a este adapter)');
@@ -272,9 +293,9 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 				await adapter.ensureVersionStore!(store);
 				assert.equal(await adapter.tableExists(store), true, 'ensureVersionStore es idempotente');
 				const snapshot = await adapter.create(store, {
-					id: 'ver-1', parent: 'seed-a', version: { title: 'Alpha', views: 10 }, autosave: false,
+					id: newId(), parent: seedIds[0], version: { title: 'Alpha', views: 10 }, autosave: false,
 				});
-				assert.equal(snapshot.parent, 'seed-a');
+				assert.equal(snapshot.parent, seedIds[0]);
 			});
 		} else {
 			result.notes.push('versions: no implementado (R1.2 — sin ensureVersionStore/getVersionsTableName)');
@@ -295,27 +316,30 @@ export async function runDatabaseConformance(fixture: DatabaseConformanceFixture
 			if (!degraded) {
 				await check('transaction: commit persiste (all-or-nothing)', async () => {
 					const table = await fresh('tx_ok');
-					await adapter.transaction!(async (tx) => tx.create(table, { id: 'tx-1', title: 'committed' }));
-					const persisted = await adapter.get(table, 'tx-1');
+					const txId = newId();
+					await adapter.transaction!(async (tx) => tx.create(table, { id: txId, title: 'committed' }));
+					const persisted = await adapter.get(table, txId);
 					assert.equal(persisted?.title, 'committed');
 				});
 				await check('transaction: rollback descarta el write completo', async () => {
 					const table = await fresh('tx_rollback');
+					const txId = newId();
 					await assert.rejects(adapter.transaction!(async (tx) => {
-						await tx.create(table, { id: 'tx-2', title: 'rolled back' });
+						await tx.create(table, { id: txId, title: 'rolled back' });
 						throw new Error('forzado');
 					}), /forzado/);
-					assert.equal(await adapter.get(table, 'tx-2'), null, 'el rollback debe descartar el create');
+					assert.equal(await adapter.get(table, txId), null, 'el rollback debe descartar el create');
 				});
 				if (typeof adapter.transactionAdapter === 'function') {
 					await check('transactionIDs: ventana por ID (transactionAdapter)', async () => {
 						const table = await fresh('tx_ids');
+						const txId = newId();
 						const id = await adapter.beginTransaction!();
 						assert.ok(typeof id === 'string');
 						const scoped = adapter.transactionAdapter!(id as string);
-						await scoped.create(table, { id: 'tx-3', title: 'by id' });
+						await scoped.create(table, { id: txId, title: 'by id' });
 						await adapter.commitTransaction!(id as string);
-						assert.equal((await adapter.get(table, 'tx-3'))?.title, 'by id');
+						assert.equal((await adapter.get(table, txId))?.title, 'by id');
 					});
 				}
 			}

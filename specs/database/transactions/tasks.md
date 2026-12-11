@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-10
-- **Estado:** ⚠️ F1–F3 completadas (contrato ID sobre registro en ambos adapters, `req.transactionID` compartido con rollback conjunto y caveat de hooks async, Mongo replica set con degradación advertida); F4 parcial — suite de integración escrita y en verde unit, **corrida live pendiente de `DATABASE_URL`/`MONGO_URI`**.
+- **Última actualización:** 2026-12-11
+- **Estado:** ✅ F1–F4 completadas (contrato ID sobre registro en ambos adapters, `req.transactionID` compartido con rollback conjunto y caveat de hooks async, Mongo replica set con degradación advertida) y F4 cerrada: **corrida live en verde 2026-12-11** (`pnpm test:transactions` 5/5 — PostgreSQL + Mongo rs0).
 
 ## Fase 1 — Contrato ID sobre callback (R3)
 
@@ -29,6 +29,6 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 4 — Verificación y cierre
 
 - [x] Suite de integración: Order + stock con rollback conjunto, anidadas vía hooks, acceso directo con ID sintético en script standalone — `test/transactions/transactions.int.spec.ts` (`pnpm test:transactions`): rollback físico, persistencia conjunta, ID sintético commit/rollback/ID-finalizado, degradado; bases desechables (patrón `test/migrations/`).
-- [ ] Verificar Postgres live (default) y Mongo condicional — **pendiente de `DATABASE_URL`/`MONGO_URI`**: las suites se saltan sin env (verificado en skip); unit + typecheck en verde.
+- [x] Verificar Postgres live (default) y Mongo condicional — **corrida 2026-12-11 en verde (5/5)**: PostgreSQL 4/4 (`DATABASE_URL`) + Mongo rs0 (`MONGO_URI`, rollback conjunto del write anidado + ID sintético con commit). Sin env las suites se saltan (skip verificado); el setup de vitest carga el `.env` del workspace. Fixes de la pasada: assert del degradado sobre base compartida, instancia sin hooks para el commit R3.3 de Mongo, y los fixes Mongo de `../mongodb-adapter/` F6 (proxy `toJSON`/fingerprint, validadores, `id` generada).
 - [x] Referencias cruzadas: `migrations/` R3 usa la nueva base (callback reimplementado sobre el registro, sin cambio de firma); `adapter-interface/` documenta los métodos nuevos (JSDoc R3 + aserciones de contrato).
-- [ ] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit — DoD marcado salvo la corrida live; este mismo commit deja specs al día.
+- [x] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit — DoD completo con la corrida live (2026-12-11).

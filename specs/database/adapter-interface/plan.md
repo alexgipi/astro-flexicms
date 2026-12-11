@@ -3,7 +3,7 @@
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
 - **Última actualización:** 2026-12-11
-- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada con corrida Memory en verde y Postgres/Mongo en skip condicional); F4 docs pendiente (cierre del bloque).
+- **Estado:** ⚠️ Fases 1–3 completadas (contrato formal + resolvedor/validación + suite de conformance exportada con corrida Memory en verde y **Postgres/Mongo live en verde 2026-12-11** — memory 17/17, postgres 18/18, mongodb 18/18; ids portables por run + hook `newId`, fixes en `../mongodb-adapter/` F6); F4 docs pendiente (cierre del bloque).
 
 ## Estado actual (brechas)
 
@@ -42,7 +42,7 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - **`all` conforme por rechazo:** el check acepta el resultado correcto **o** el error explícito del adapter (where-operators R15: solo Mongo) — el rechazo documentado es conformidad, no fallo.
 - **Export:** subpath `@flexicms/db/conformance` — un adapter custom (MySQL, SQLite…) puede auto-verificarse contra su motor sin depender de vitest (usa `node:assert`, devuelve el resultado estructurado).
 - **`MemoryDatabase` conforme:** el fake era laxo (ignoraba `greater_than`/`less_than`/`like`/`contains`/`all`); ahora filtra como un adapter R2.1 — la corrida memory es la evidencia siempre-verde sin entorno (17 checks), y la regresión completa (unit 152 + int 204 + db 136) confirma que ningún spec dependía del comportamiento laxo.
-- **Consumidor:** `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`) — memory siempre; Postgres con `DATABASE_URL`; Mongo con `MONGO_URI` (base desechable + `dropDatabase` al cerrar). Corrida live de los adapters pendiente de env, paridad con `transactions` F4.
+- **Consumidor:** `test/db-conformance/database-conformance.int.spec.ts` (`pnpm test:db-conformance`) — memory siempre; Postgres con `DATABASE_URL`; Mongo con `MONGO_URI` (base desechable + `dropDatabase` al cerrar). **Corrida live 2026-12-11: memory 17/17, Postgres 18/18, Mongo 18/18.** La pasada live enderezó la suite (ids UUID por run — los hardcodeados no pasan columnas `uuid` de Postgres; hook `newId` en el fixture; geo `intersects` con Polygon que contiene los puntos) y expuso los fixes del adapter Mongo documentados en `../mongodb-adapter/` F6.
 - **Referencia cruzada:** `../mongodb-adapter/` F5 cierra su conformance con esta misma suite (su DoD apunta aquí).
 
 ## Fase 4 — Docs, pendiente (cierre del bloque)

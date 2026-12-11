@@ -209,7 +209,8 @@ describe.skipIf(!DATABASE_URL)('transactions contra PostgreSQL (live)', () => {
 			expect(await disabled.beginTransaction!()).toBeNull();
 			const disabledFlexicms = createFlexicms(makeConfig(disabled));
 			await disabledFlexicms.create({ collection: 'orders', data: { title: 'degradado', amount: 7 } });
-			expect(await disabled.count('orders')).toBe(1);
+			// Mismo DB que el adapter anterior: 'no-tx' + 'degradado' = 2.
+			expect(await disabled.count('orders')).toBe(2);
 		} finally {
 			await admin.query(`DROP DATABASE "${dbName}"`);
 			await admin.end();
@@ -252,9 +253,12 @@ describe.skipIf(!MONGO_URI)('transactions contra MongoDB (live, condicional)', (
 			expect(await adapter.count('orders')).toBe(0);
 			expect(await adapter.count('items')).toBe(0);
 
-			// R3.3 con Mongo: ID sintético + commit.
+			// R3.3 con Mongo: ID sintético + commit. Instancia sin hooks — el
+			// `afterChange` que lanza 'mongo boom' aplica solo al bloque de
+			// rollback anterior y correría también sobre este create.
 			const txID = await adapter.beginTransaction!();
-			const created = await flexicms.create({
+			const plainFlexicms = createFlexicms(makeConfig(adapter));
+			const created = await plainFlexicms.create({
 				collection: 'orders',
 				data: { title: 'mongo-commit' },
 				req: { transactionID: txID! },
