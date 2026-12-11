@@ -53,11 +53,53 @@ export function matchesWhere(row: Record<string, unknown>, where?: Where): boole
 		}
 		const value = row[key];
 		if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
-			const filter = expected as { equals?: unknown; exists?: boolean; not_equals?: unknown; in?: unknown[]; not_in?: unknown[] };
+			const filter = expected as {
+				equals?: unknown; exists?: boolean; in?: unknown[]; not_equals?: unknown; not_in?: unknown[];
+				greater_than?: unknown; greater_than_equal?: unknown; less_than?: unknown; less_than_equal?: unknown;
+				like?: string; contains?: string; all?: unknown[];
+			};
 			if (filter.equals !== undefined && value !== filter.equals) return false;
 			if (filter.not_equals !== undefined && value === filter.not_equals) return false;
 			if (filter.in !== undefined && !filter.in.includes(value)) return false;
 			if (filter.not_in !== undefined && filter.not_in.includes(value)) return false;
+			// Comparadores numéricos/fecha (adapter-interface R2.1 — el fake era
+			// laxo y los ignoraba; ahora filtra como un adapter conforme para la
+			// suite de conformance).
+			const comparable = (a: unknown, b: unknown): number | null => {
+				if (typeof a === 'number' && typeof b === 'number') return a - b;
+				if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+				return null;
+			};
+			if (filter.greater_than !== undefined) {
+				const c = comparable(value, filter.greater_than);
+				if (c === null || !(c > 0)) return false;
+			}
+			if (filter.greater_than_equal !== undefined) {
+				const c = comparable(value, filter.greater_than_equal);
+				if (c === null || !(c >= 0)) return false;
+			}
+			if (filter.less_than !== undefined) {
+				const c = comparable(value, filter.less_than);
+				if (c === null || !(c < 0)) return false;
+			}
+			if (filter.less_than_equal !== undefined) {
+				const c = comparable(value, filter.less_than_equal);
+				if (c === null || !(c <= 0)) return false;
+			}
+			// `like`: multi-palabra AND, insensible (parity con los adapters).
+			if (filter.like !== undefined) {
+				const words = String(filter.like).trim().split(/\s+/).filter(Boolean);
+				const text = String(value ?? '').toLowerCase();
+				if (!words.every((word) => text.includes(word.toLowerCase()))) return false;
+			}
+			// `contains`: subcadena insensible.
+			if (filter.contains !== undefined) {
+				if (!String(value ?? '').toLowerCase().includes(String(filter.contains).toLowerCase())) return false;
+			}
+			// `all`: el valor (array) contiene todos los pedidos.
+			if (filter.all !== undefined) {
+				if (!Array.isArray(value) || !filter.all.every((item) => value.includes(item))) return false;
+			}
 			if (filter.exists !== undefined) {
 				// Mismo criterio que Postgres: `exists` es `IS NULL`/`IS NOT NULL`, así
 				// que `null` (p. ej. `deletedAt` tras un restore) cuenta como ausente.
@@ -110,6 +152,13 @@ export class MemoryDatabase implements DatabaseAdapter {
 	 * del contrato para que los tests de Local API puedan habilitarlo.
 	 */
 	allowIDOnCreate?: boolean;
+
+	/**
+	 * mongodb-adapter R3.2 (`bulkOperationsSingleTransaction`): igual que
+	 * `allowIDOnCreate`, el fake expone el atributo del contrato para los
+	 * tests de los bulk de la Local API.
+	 */
+	bulkOperationsSingleTransaction?: boolean;
 
 	async listColumns(name: string): Promise<ExistingColumn[]> {
 		const declared = this.declaredColumnTypes.get(name);

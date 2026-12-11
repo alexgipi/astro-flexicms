@@ -768,6 +768,10 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		offset,
 		where: resolved,
 		...(select ? { select } : {}),
+		// mongodb-adapter R3.4: el locale activo viaja al adapter para la
+		// collation (comparación de strings por idioma en sorts). Solo con
+		// `localization` en la config; sin ella no hay locale que threadear.
+		...(localization ? { locale: localization.activeLocale } : {}),
 	};
 
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
@@ -2471,14 +2475,36 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 
 	// transactions R2.2: ventana con `afterChange` por fila dentro (los writes
 	// anidados desde hooks comparten la transacción).
-	await runWriteTransaction(
-		config,
-		{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
-		async (tx) => {
-			const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
-			await runUpdate(tx, rows);
-		},
-	);
+	// mongodb-adapter R3.2 (`bulkOperationsSingleTransaction`): con la opción
+	// activa cada documento corre en su **propia** ventana (transacciones
+	// separadas) — DocumentDB/Cosmos con límites de tamaño; sin all-or-nothing
+	// del bulk, y una fila fallida no deshace las demás (los `errors` por fila
+	// ya lo aislaban: el persist fallido no escribe nada que deshacer).
+	if (config.db.bulkOperationsSingleTransaction === true) {
+		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
+		for (const row of rows) {
+			// Ventanas secuenciales: el ID de la ventana anterior permanece en
+			// los `req` (R2.4) y no puede reutilizarse — se limpia antes de
+			// cada fila para que cada una abra la suya.
+			for (const req of [options.req, ctx.req]) {
+				if (req !== undefined) setOperationTransactionID(req, undefined);
+			}
+			await runWriteTransaction(
+				config,
+				{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+				(tx) => runUpdate(tx, [row]),
+			);
+		}
+	} else {
+		await runWriteTransaction(
+			config,
+			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+			async (tx) => {
+				const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
+				await runUpdate(tx, rows);
+			},
+		);
+	}
 
 	let visibleDocs = await finalDocs(docs, collection, options.showHiddenFields);
 	if (!override) {
@@ -2682,14 +2708,30 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 	);
 
 	// transactions R2.2: ventana con `afterDelete` por fila dentro.
-	await runWriteTransaction(
-		config,
-		{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
-		async (tx) => {
-			const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
-			await runDelete(tx, rows);
-		},
-	);
+	// mongodb-adapter R3.2 (`bulkOperationsSingleTransaction`): igual que el
+	// bulk update, la opción procesa cada documento en su propia ventana.
+	if (config.db.bulkOperationsSingleTransaction === true) {
+		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
+		for (const row of rows) {
+			for (const req of [options.req, ctx.req]) {
+				if (req !== undefined) setOperationTransactionID(req, undefined);
+			}
+			await runWriteTransaction(
+				config,
+				{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+				(tx) => runDelete(tx, [row]),
+			);
+		}
+	} else {
+		await runWriteTransaction(
+			config,
+			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
+			async (tx) => {
+				const rows = await tx.list(collection.slug, { where: geoResolvedWhere.where });
+				await runDelete(tx, rows);
+			},
+		);
+	}
 	if (!softDelete && isUploadCollection(collection)) {
 		for (const deleted of docs) {
 			if (!shouldDeleteUpload(deleted)) continue;

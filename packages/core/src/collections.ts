@@ -371,6 +371,23 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 		}
 	}
 
+	// mongodb-adapter R2.2: nombres canónicos para el acceso directo
+	// (`flexicms.db.collections`/`.globals`/`.versions`). Opcional: los adapters
+	// sin acceso directo lo ignoran. Versions registra el nombre completo del
+	// store porque el sufijo difiere por scope (`getVersionsTableName`).
+	db.registerDirectAccessNames?.({
+		collections: config.collections.map((collection) => collection.slug),
+		globals: (config.globals ?? []).map((global) => global.slug),
+		versions: [
+			...config.collections
+				.filter((collection) => collection.versions !== undefined)
+				.map((collection) => ({ slug: collection.slug, name: versionsTableName(db, collection, 'collection') })),
+			...(config.globals ?? [])
+				.filter((global) => global.versions !== undefined)
+				.map((global) => ({ slug: global.slug, name: versionsTableName(db, global, 'global') })),
+		],
+	});
+
 	// migrations R5.2 (F4): registro del push — solo en dev, la DB de dev se
 	// trata como sandbox (R5.1); en producción el esquema se gestiona con
 	// migraciones. Best-effort: el marker no debe romper el boot.

@@ -1,5 +1,5 @@
 import type { EmailMessage, FlexiCmsConfig, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
-import type { PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
+import type { DatabaseAdapter, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
 
 /** Documento plano devuelto por la Local API (id + campos persistidos). */
@@ -433,6 +433,16 @@ export type OperationArgs = {
  */
 export interface FlexiCms {
 	config: FlexiCmsConfig;
+	/**
+	 * Adapter de base de datos registrado en `defineConfig()` (mongodb-adapter
+	 * R2.1, parity con `payload.db`): acceso directo a los handles nativos del
+	 * motor para trabajar fuera de la Local API (`db.collections[slug]`,
+	 * `db.globals`, `db.versions[slug]` cuando el adapter los expone). Sin
+	 * casting/validación ni access control — responsabilidad del consumidor.
+	 * Estrechado por el adapter concreto p.ej. `as MongoAdapter`
+	 * (`@flexicms/db/mongo`).
+	 */
+	db: DatabaseAdapter;
 	find(args: FindOptions): Promise<FindResponse>;
 	findByID(args: FindByIDOptions): Promise<Document | null>;
 	count(args: CountOptions): Promise<CountResult>;

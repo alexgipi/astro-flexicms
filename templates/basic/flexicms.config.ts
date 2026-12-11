@@ -3,7 +3,8 @@ import {
   addLocalesToRequestFromData,
   headersWithCors,
 } from "@flexicms/core/flexi";
-import { mongoAdapter, postgresAdapter } from "@flexicms/db";
+import { mongoAdapter } from "@flexicms/db/mongo";
+import { postgresAdapter } from "@flexicms/db/postgres";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";
@@ -81,7 +82,7 @@ export default defineConfig({
   secret: flexicmsSecret,
   serverURL: process.env.SERVER_URL,
   db: process.env.FLEXICMS_DB_TYPE === "mongodb"
-    ? mongoAdapter({ uri: process.env.DATABASE_URL })
+    ? mongoAdapter({ url: process.env.DATABASE_URL })
     : postgresAdapter({
         pool: {
           connectionString: process.env.DATABASE_URL,

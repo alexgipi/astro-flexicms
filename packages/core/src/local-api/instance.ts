@@ -126,6 +126,8 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 
 	const flexicms: FlexiCms = {
 		config,
+		// mongodb-adapter R2.1: acceso directo al adapter (parity `payload.db`).
+		db: config.db,
 		find: read(findOperation, { docs: [] } as never),
 		findByID: read(findByIDOperation, null as never),
 		count: read(countOperation, { totalDocs: 0 } as never),
