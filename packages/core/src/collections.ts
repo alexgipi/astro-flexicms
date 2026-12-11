@@ -325,6 +325,13 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 			structuralChanges = (await syncColumns(db, collection.slug, fields)) || structuralChanges;
 		}
 		await db.ensureIndexes(collection.slug, fields);
+		if (collection.indexes?.length) {
+			if (typeof db.ensureCompoundIndexes === 'function') {
+				await db.ensureCompoundIndexes(collection.slug, collection.indexes);
+			} else {
+		console.warn(`[flexicms:db] El adaptador no soporta indices compuestos (ensureCompoundIndexes); se omite collection ${collection.slug}`);
+			}
+		}
 		if (collection.versions !== undefined) {
 			// adapter-interface R1.2: `versions` = ensureVersionStore + getVersionsTableName.
 			if (!adapterCapabilities(db).versions) {
@@ -362,6 +369,13 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 			structuralChanges = (await syncColumns(db, global.slug, fields)) || structuralChanges;
 		}
 		await db.ensureIndexes(global.slug, fields);
+		if (global.indexes?.length) {
+			if (typeof db.ensureCompoundIndexes === 'function') {
+				await db.ensureCompoundIndexes(global.slug, global.indexes);
+			} else {
+		console.warn(`[flexicms:db] El adaptador no soporta indices compuestos (ensureCompoundIndexes); se omite global ${global.slug}`);
+			}
+		}
 		if (global.versions !== undefined) {
 			// adapter-interface R1.2: `versions` = ensureVersionStore + getVersionsTableName.
 			if (!adapterCapabilities(db).versions) {

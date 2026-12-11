@@ -328,7 +328,18 @@ export interface FieldBase {
 	name: string;
 	label?: ConfiguredLabel;
 	required?: boolean;
+	/**
+	 * Índice single-field (indexes/spec R1): el adapter materializa un índice
+	 * idempotente sobre la columna/campo. `id`/`createdAt`/`updatedAt` se
+	 * indexan por defecto (R3) aunque no se declare aquí.
+	 */
 	index?: boolean;
+	/**
+	 * Índice único single-field (indexes/spec R2): ningún documento de la
+	 * colección comparte valor en ese path. Para campos string el adapter lo
+	 * materializa como índice único parcial que excluye el string vacío (R2.2)
+	 * para que un draft incompleto no reserve `''`.
+	 */
 	unique?: boolean;
 	/**
 	 * Localización de contenido (localization/spec R5): el valor se persiste
@@ -908,10 +919,20 @@ export interface UploadGlobalLimits {
 	};
 }
 
+/** Índice compuesto declarado a nivel de colección/global (indexes/spec R4). */
+export interface CollectionIndex {
+	/** Campos que forman el índice (ordenados, tal como se declaran). */
+	fields: string[];
+	/** `true` crea un índice único sobre la combinación completa de `fields`. */
+	unique?: boolean;
+}
+
 export interface Collection {
 	slug: string;
 	labels?: CollectionLabels;
 	fields: Field[];
+	/** Índices compuestos a nivel de colección (indexes/spec R4). */
+	indexes?: CollectionIndex[];
 	/** Opt-in version history and optional drafts/autosave. */
 	versions?: CollectionVersions;
 	/** Orden manual por fractional indexing; omitido/false conserva el sort histórico. */
@@ -940,6 +961,8 @@ export interface Global {
 	slug: string;
 	label: string;
 	fields: Field[];
+	/** Índices compuestos a nivel de global (indexes/spec R4). */
+	indexes?: CollectionIndex[];
 	admin?: AdminNavigationOptions;
 	/** Opt-in version history and optional drafts/autosave. */
 	versions?: GlobalVersions;

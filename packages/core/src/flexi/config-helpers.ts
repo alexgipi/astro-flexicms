@@ -119,6 +119,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		}
 		validateCollectionUploadConfig(collection, errors);
 		validateFields(collection.slug, collection.fields, collections, errors);
+		validateIndexes(`collection '${collection.slug}'`, collection, errors);
 		if (!config.localization) {
 			// localization/spec R1.3/R5: `localized` sin config raíz no cambia el
 			// shape de datos en silencio; se rechaza en la validación.
@@ -152,6 +153,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	for (const global of config.globals ?? []) {
 		validateAdminNavigation(`global '${global.slug}'`, global.admin, errors);
 		validateFields(global.slug, global.fields, collections, errors);
+		validateIndexes(`global '${global.slug}'`, global, errors);
 		if (!config.localization) {
 			walkFieldTree(global.fields, (field) => {
 				if ((field as { localized?: unknown }).localized === true) {
@@ -1283,6 +1285,37 @@ function pathCrossesRepeatedContainer(fields: readonly CollectionField[], path: 
 function validateGlobalBlocks(config: FlexiCmsConfig, errors: string[]): void {
 	const globalVisible = new Set(globalBlocks(config).map((b) => b.slug));
 
+	const warnNested = (owner: string, fields: readonly CollectionField[], insideRepeated: boolean): void => {
+		for (const field of fields) {
+			const fieldName = (field as { name?: string }).name ?? field.type;
+			const nextRepeated = insideRepeated || field.type === 'array' || field.type === 'blocks';
+			if (insideRepeated && (field.index === true || field.unique === true)) {
+				const kind = field.unique === true ? 'unique' : 'index';
+				console.warn(
+					`FlexiCMS: '${owner}' — '${kind}' en el campo anidado '${fieldName}' (dentro de array/blocks) se ignora a nivel de BD: los contenedores persisten como una columna unica; usa 'validate' custom para unicidad intra-documento (indexes/spec R5)`,
+				);
+			}
+			if (field.type === 'array') {
+				warnNested(`${owner}.${fieldName}`, (field as CollectionField & { fields?: CollectionField[] }).fields ?? [], true);
+			} else if (field.type === 'blocks') {
+				for (const block of (field as CollectionField & { blocks?: BlockConfig[] }).blocks ?? []) {
+					warnNested(`${owner}.${fieldName}.${block.slug}`, block.fields ?? [], true);
+				}
+				for (const slug of (field as CollectionField & { blockReferences?: string[] }).blockReferences ?? []) {
+					const block = globalBlocks(config).find((b) => b.slug === slug);
+					if (block) warnNested(`${owner}.${fieldName}.${block.slug}`, block.fields ?? [], true);
+				}
+			} else if (field.type === 'group' || field.type === 'row' || field.type === 'collapsible') {
+				warnNested(owner, (field as CollectionField & { fields?: CollectionField[] }).fields ?? [], insideRepeated);
+			} else if (field.type === 'tabs') {
+				const tabs = (field as CollectionField & { tabs?: { fields?: CollectionField[] }[] }).tabs ?? [];
+				for (const tab of tabs) {
+					warnNested(owner, tab.fields ?? [], insideRepeated);
+				}
+			}
+		}
+	};
+
 	const visit = (owner: string, fields: readonly CollectionField[]): void => {
 		for (const field of fields) {
 			if (field.type !== 'blocks') {
@@ -1306,16 +1339,60 @@ function validateGlobalBlocks(config: FlexiCmsConfig, errors: string[]): void {
 			}
 			for (const block of resolveBlocks(field, config)) {
 				walkFieldTree(block.fields ?? [], (nested) => {
-					if (nested.unique === true) {
+					if (nested.unique === true || nested.index === true) {
+						const kind = nested.unique === true ? 'unique' : 'index';
 						console.warn(
-							`FlexiCMS: '${owner}.${field.name}' — 'unique' en el campo '${(nested as { name?: string }).name}' del bloque '${block.slug}' crea un índice único a nivel de colección, no por documento (paridad Payload R4.5)`,
+							`FlexiCMS: '${owner}.${field.name}' — '${kind}' en el campo '${(nested as { name?: string }).name}' del bloque '${block.slug}' crea un índice a nivel de colección, no por documento (paridad Payload R4.5/R5)`,
 						);
 					}
 				});
 			}
 		}
+		// Warn for nested index/unique inside arrays/blocks at this level.
+		warnNested(owner, fields, false);
 	};
 
 	for (const collection of config.collections) visit(collection.slug, collection.fields);
 	for (const global of config.globals ?? []) visit(global.slug, global.fields);
+}
+
+function validateIndexes(owner: string, entity: unknown, errors: string[]): void {
+	const indexes = (entity as { indexes?: unknown }).indexes;
+	if (indexes === undefined) return;
+	if (!Array.isArray(indexes)) {
+		errors.push(owner + '.indexes debe ser un array');
+		return;
+	}
+	if (indexes.length === 0) {
+		errors.push(owner + '.indexes no puede estar vacio');
+	}
+	const fields = (entity as { fields?: unknown }).fields;
+	const effective = (typeof flattenContainerFields === 'function' ? flattenContainerFields(fields as never) : []).filter((f) => !['join', 'ui'].includes((f as { type?: string }).type ?? ''));
+	const allowed = new Set(['id', 'createdAt', 'updatedAt', ...effective.map((f) => (f as { name: string }).name)]);
+	indexes.forEach((entry, i) => {
+		if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+			errors.push(owner + '.indexes[' + i + '] debe ser un objeto con fields');
+			return;
+		}
+		const e = entry as Record<string, unknown>;
+		const fs = e.fields;
+		if (!Array.isArray(fs) || fs.length === 0) {
+			errors.push(owner + '.indexes[' + i + '].fields debe ser un array no vacio');
+			return;
+		}
+		if (fs.some((f) => typeof f !== 'string' || (f as string).trim() === '')) {
+			errors.push(owner + '.indexes[' + i + '].fields debe contener strings no vacios');
+		}
+		if (new Set(fs).size !== fs.length) {
+			errors.push(owner + '.indexes[' + i + ']: campos duplicados en el indice');
+		}
+		for (const f of fs) {
+			if (typeof f === 'string' && !allowed.has(f)) {
+				errors.push(owner + '.indexes[' + i + ']: campo inexistente en el schema efectivo: ' + f);
+			}
+		}
+		if (e.unique !== undefined && typeof e.unique !== 'boolean') {
+			errors.push(owner + '.indexes[' + i + '].unique debe ser boolean');
+		}
+	});
 }
