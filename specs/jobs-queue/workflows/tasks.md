@@ -1,6 +1,6 @@
 # Tasks Jobs Queue — Workflows — FlexiCMS
 
-- **Estado:** ✅ Fases 1–5 completas. Fase 1 cerrada (contrato, validación, tipado del handler vía `defineWorkflow` e invokers `tasks.<slug>` tipados en compile-time desde el registro pasado como segundo argumento del helper). Fases 2–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1; tests en `test/jobs-queue/workflows.int.spec.ts`). Fase 5 operativa (key computada al encolar, `supersedes` en F2 de `../jobs/`, exclusión en el runner con tests en `runner.int.spec.ts`). Abiertos: `.d.ts` (diferido) y docs de best practices (F6, con las user docs de queues F5).
+- **Estado:** ✅ Fases 1–6 completas. Fase 1 cerrada (contrato, validación, tipado del handler vía `defineWorkflow` e invokers `tasks.<slug>` tipados en compile-time desde el registro pasado como segundo argumento del helper). Fases 2–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1; tests en `test/jobs-queue/workflows.int.spec.ts`). Fase 5 operativa (key computada al encolar, `supersedes` en F2 de `../jobs/`, exclusión en el runner con tests en `runner.int.spec.ts`). F6 cerrada con las best practices publicadas en `docs-flexicms/jobs-queue/workflows.md` (§ Workflow best practices). Abierto solo el `.d.ts` (diferido a la generación de tipos global).
 - **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1 slugs/schemas), `test/jobs-queue/jobs.int.spec.ts` (default de `queue`, `concurrencyKey`/`supersedes`), `test/jobs-queue/workflows.int.spec.ts` (F2–F4: invokers, `inlineTask`, reanudación, `retries`), `test/jobs-queue/runner.int.spec.ts` (exclusión por key, cancelación entre tasks), `test/jobs-queue/tasks.typing.unit.spec.ts` (tipado de invokers F1: `typedInvokerWorkflow`), `test/jobs-queue/subtasks.int.spec.ts` (motor compartido con tasks F5).
 
 ## Fase 1 — Contrato y validación
@@ -44,5 +44,5 @@
 
 - [x] `test/jobs-queue/workflows.int.spec.ts` en verde (adapter memory; 8 tests — el nombre literal `workflows.spec.ts`/`concurrency.spec.ts` del DoD se dobla en `workflows.int.spec.ts` + `runner.int.spec.ts` por el patrón de proyectos Vitest de la suite).
 - [x] `pnpm typecheck` (core y raíz) en verde tras F2–F5.
-- [ ] Docs de best practices (ids descriptivos, tasks pequeños, pasar IDs, reintentos por tipo de operación) reflejadas en la doc de FlexiCMS cuando exista.
+- [x] Docs de best practices (ids descriptivos, tasks pequeños, pasar IDs, reintentos por tipo de operación) publicadas en `docs-flexicms/jobs-queue/workflows.md` (§ Workflow best practices, § Concurrency Controls).
 - [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: este commit (F2–F4; F1 invokers tipados pendiente).

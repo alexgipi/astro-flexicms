@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Workflows — FlexiCMS
 
-- **Última actualización:** 2026-12-11 (F1 invokers tipados)
-- **Estado:** ✅ Fases 1–5 completas. Fase 1 cerrada (contrato, validación, tipado del handler vía `defineWorkflow` e invokers tipados en compile-time con el registro explícito — decisión D6). Fases 2–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1); F5 (concurrency) operativa con exclusión en el runner. Abiertos: `.d.ts` (diferido) y best-practices docs (F6).
+- **Última actualización:** 2026-12-11 (F1 invokers tipados + F6 best practices publicadas)
+- **Estado:** ✅ Fases 1–6 completas. Fase 1 cerrada (contrato, validación, tipado del handler vía `defineWorkflow` e invokers tipados en compile-time con el registro explícito — decisión D6). Fases 2–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1); F5 (concurrency) operativa con exclusión en el runner. F6 cerrada con las best practices publicadas en `docs-flexicms/jobs-queue/workflows.md` (§ Workflow best practices). Abierto solo el `.d.ts` (diferido a la generación de tipos global).
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx`
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc/taskStatus)
 

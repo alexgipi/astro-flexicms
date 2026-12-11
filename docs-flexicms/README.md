@@ -1,0 +1,18 @@
+# FlexiCMS Documentation
+
+User documentation for FlexiCMS, the Astro-native headless CMS.
+
+> Sections mirror the structure and concepts of Payload CMS, adapted to
+> FlexiCMS naming and runtime: `defineConfig` in `flexicms.config.ts`,
+> `getFlexicms()` / `req.flexicms`, internal `flexicms_jobs` collection,
+> CLI `flexicms jobs:*` and endpoints under `/api/flexicms-jobs/*`.
+
+## Jobs Queue
+
+- [Overview](jobs-queue/overview.md) — what the Jobs Queue is and how jobs flow through the system
+- [Quick Start Example](jobs-queue/quick-start-example.md) — from zero to a running job in ~5 minutes
+- [Jobs](jobs-queue/jobs.md) — job instances and `flexicms.jobs.queue()`
+- [Tasks](jobs-queue/tasks.md) — `defineTask`, retries, sub-tasks
+- [Workflows](jobs-queue/workflows.md) — `defineWorkflow`, recovery, concurrency, best practices
+- [Queues](jobs-queue/queues.md) — running jobs (CLI, `autoRun`, endpoint, Local API) and troubleshooting
+- [Schedules](jobs-queue/schedules.md) — recurring cron schedules, `schedule` vs `waitUntil`

@@ -523,7 +523,11 @@ export async function runJobsOperation(flexicms: FlexiCms, args: RunJobsOptions)
 
 	const batch = await flexicms.db.list(JOBS_TABLE, {
 		where,
-		sort: resolveProcessingOrder(jobsConfig, queue ?? 'default'),
+		// Override puntual del caller (queues/spec R1): `args.processingOrder`
+		// gana sobre el `jobs.processingOrder` de la config.
+		sort: args.processingOrder
+			? parseProcessingOrder(args.processingOrder)
+			: resolveProcessingOrder(jobsConfig, queue ?? 'default'),
 		limit,
 	});
 

@@ -76,8 +76,6 @@ export interface QueueJobOptions {
 	queue?: string;
 	/** Entries iniciales de log persistidas desde la creación. */
 	log?: JobLogEntry[];
-	/** Override puntual del orden de procesamiento (queues/spec R1). */
-	processingOrder?: string;
 	/** `req` de la operación (HTTP, hook o sintético). */
 	req?: OperationRequest;
 	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.queue`. */
@@ -166,6 +164,14 @@ export interface RunJobsOptions {
 	allQueues?: boolean;
 	/** Filtro `Where` adicional sobre la recogida (misma sintaxis que `find`). */
 	where?: Where;
+	/**
+	 * Override puntual del orden de procesamiento de este lote (queues/spec
+	 * R1, parity `RunJobsArgs.processingOrder` de Payload): sintaxis sort de
+	 * `flexicms.find` (`'-createdAt'` = LIFO). Gana sobre `jobs.processingOrder`
+	 * de la config (string, por-cola o función). No se persiste por job —
+	 * solo afecta a la recogida de esta invocación.
+	 */
+	processingOrder?: string;
 	/** `req` de la operación (HTTP, hook o sintético). */
 	req?: OperationRequest;
 	/** Default `true` (parity Local API); con `false` evalúa `jobs.access.run`. */

@@ -52,7 +52,6 @@ const job = await flexicms.jobs.queue({
   waitUntil?: Date         // ejecutar a partir de esta fecha
   queue?: string           // default 'default'
   log?: JobLogEntry[]       // metadata inicial de tracking
-  processingOrder?: string // override puntual (ver ../queues/spec.md R1)
   // contexto
   req?: RequestContext
   overrideAccess?: boolean // default true (parity Local API)

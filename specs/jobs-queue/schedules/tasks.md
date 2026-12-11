@@ -1,6 +1,6 @@
 # Tasks Jobs Queue — Schedules — FlexiCMS
 
-- **Estado:** completas Fases 1–4 (parser cron compartido `croner` + `ScheduleConfig` validada, global interno `flexicms_jobs_stats` con lifecycle R3 completo, disparadores Local API/endpoint/CLI y verificación memory, 104 tests en `pnpm test:jobs` tras `../queues/` F4). El disparador `autoRun` (línea F3-4) quedó cerrado en `../queues/` F4 por contrato (ver `queues/tasks.md` F4). El nombre de suite responde al patrón Vitest (`*.int.spec.ts`), no al literal `schedules.spec.ts` del DoD original.
+- **Estado:** completas Fases 1–4 (parser cron compartido `croner` + `ScheduleConfig` validada, global interno `flexicms_jobs_stats` con lifecycle R3 completo, disparadores Local API/endpoint/CLI y verificación memory) y user docs publicadas en `docs-flexicms/jobs-queue/schedules.md` con la distinción `schedule` vs `waitUntil` (124 tests en `pnpm test:jobs` tras el override puntual de `../queues/` F1). El disparador `autoRun` (línea F3-4) quedó cerrado en `../queues/` F4 por contrato (ver `queues/tasks.md` F4). El nombre de suite responde al patrón Vitest (`*.int.spec.ts`), no al literal `schedules.spec.ts` del DoD original.
 - **Evidencias:** `test/jobs-queue/schedules.int.spec.ts` (13 tests: lifecycle, idempotencia, anti-duplicado, hooks custom, allQueues, 6 campos, endpoint REST, access D6), `test/jobs-queue/config-validation.unit.spec.ts` (cron inválido 5/6 campos), `packages/cli/tests/jobs-cli.test.ts` (6 tests: flags, pasada única, `--all-queues`, loop `--cron` con sleep inyectable), `test/jobs-queue/rest.int.spec.ts` (doble propósito del endpoint `/run`), `pnpm --filter @flexicms/{core,astro,cli} typecheck` en verde.
 
 ## Fase 1 — Contrato y parser
@@ -30,7 +30,7 @@
 
 ## Fase 4 — Verificación
 
-- [x] `test/jobs-queue/schedules.int.spec.ts` en verde: vencimiento, anti-duplicado, input dinámico, `allQueues`, `waitUntil` de próxima ocurrencia, workflows scheduled, cron de 6 campos y `countRunnableOrActiveJobsForQueue`. Suite completa: `pnpm test:jobs` (104 tests con `auto-run.int.spec.ts` de `../queues/` F4).
+- [x] `test/jobs-queue/schedules.int.spec.ts` en verde: vencimiento, anti-duplicado, input dinámico, `allQueues`, `waitUntil` de próxima ocurrencia, workflows scheduled, cron de 6 campos y `countRunnableOrActiveJobsForQueue`. Suite completa en su momento: 104 tests con `auto-run.int.spec.ts` de `../queues/` F4; hoy `pnpm test:jobs` son 124 tras el override puntual `processingOrder` de `../queues/` F1.
 - [x] Typecheck core/astro/cli en verde.
-- [ ] Doc de FlexiCMS distingue `schedule` (recurrente) vs `waitUntil` (único) cuando exista la sección de user docs — no existe aún la doc de usuario (igual que `../queues/` F5).
+- [x] Doc de FlexiCMS distingue `schedule` (recurrente) vs `waitUntil` (único): publicada en `docs-flexicms/jobs-queue/schedules.md` (§ When to use Schedules, tabla de comparación + `jobs.md` § `waitUntil`), con el `schedulePublish` de `versions/` como ejemplo canónico de job único futuro.
 - [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: este commit (F1–F4).

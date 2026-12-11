@@ -111,6 +111,29 @@ describe('flexicms.jobs.run — recogida y ejecución (queues F1, R4)', () => {
 		expect(calls).toEqual(['second', 'first']);
 	});
 
+	it('run({ processingOrder }) override puntual: gana sobre la config (LIFO puntual)', async () => {
+		const db = new MemoryDatabase();
+		const calls: string[] = [];
+		// Config FIFO (default) pero el caller pide LIFO para este lote.
+		const flexicms = instance(db, { tasks: [recorderTask('greet', calls)] });
+		const first = await flexicms.jobs.queue({ task: 'greet', input: { name: 'first' } });
+		const second = await flexicms.jobs.queue({ task: 'greet', input: { name: 'second' } });
+		await setCreatedAt(db, first.id, '2026-01-01T00:00:01.000Z');
+		await setCreatedAt(db, second.id, '2026-01-01T00:00:02.000Z');
+
+		await flexicms.jobs.run({ processingOrder: '-createdAt' });
+		expect(calls).toEqual(['second', 'first']);
+
+		// Sin override vuelve al FIFO de la config.
+		calls.length = 0;
+		const a = await flexicms.jobs.queue({ task: 'greet', input: { name: 'a' } });
+		const b = await flexicms.jobs.queue({ task: 'greet', input: { name: 'b' } });
+		await setCreatedAt(db, a.id, '2026-01-01T00:00:04.000Z');
+		await setCreatedAt(db, b.id, '2026-01-01T00:00:05.000Z');
+		await flexicms.jobs.run({});
+		expect(calls).toEqual(['a', 'b']);
+	});
+
 	it('processingOrder por cola: { default, queues } y función ({ queue })', async () => {
 		const calls: string[] = [];
 		const task = recorderTask('greet', calls);
