@@ -1,4 +1,5 @@
 import type { EmailMessage, FlexiCmsConfig, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
+import type { JobDoc, QueueJobOptions } from '../jobs/types';
 import type { DatabaseAdapter, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
 
@@ -427,6 +428,16 @@ export type OperationArgs = {
 };
 
 /**
+ * Operaciones del sistema de jobs (spec `specs/jobs-queue/jobs/` R2/R8). F2
+ * monta `queue`; `run`/`runByID`/`cancel`/`cancelByID`/`handleSchedules`
+ * llegan con sus fases (`../queues/`, `../schedules/`).
+ */
+export interface FlexiCmsJobs {
+	/** Encola un task/workflow validando su input; devuelve el JobDoc persistido. */
+	queue(args: QueueJobOptions): Promise<JobDoc>;
+}
+
+/**
  * Instancia de la Local API (AGENTS.md: el nombre canónico es `flexicms`, nunca
  * `payload`). `FlexiCmsRef` (`req.flexicms` en hooks/access) apunta a esta
  * interfaz (spec local-api L1–L3).
@@ -468,4 +479,6 @@ export interface FlexiCms {
 	unlock(args: UnlockOptions): Promise<boolean>;
 	verifyEmail(args: VerifyEmailOptions): Promise<boolean>;
 	sendEmail(args: SendEmailOptions): Promise<void>;
+	/** Sistema de jobs (spec `specs/jobs-queue/jobs/` R8). */
+	jobs: FlexiCmsJobs;
 }

@@ -3,7 +3,7 @@
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** `WorkflowConfig`, ordenación de tasks con reanudación desde el punto de fallo, `inlineTask` y concurrency controls.
 - **Última actualización:** 2026-12-11
-- **Estado:** en curso. F1 parcial (contrato y validación de slugs implementados; tipado de handlers/invokers y runtime pendientes).
+- **Estado:** en curso. F1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow` con tests; default de `queue` en runtime aplicado por `flexicms.jobs.queue`; falta tipado de invokers, que llega con el runtime de F2); Fases 2–5 pendientes.
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc y `taskStatus`)
 
 ## Contexto

@@ -1,14 +1,15 @@
 # Tasks Jobs Queue — Workflows — FlexiCMS
 
-- **Estado:** en curso. Fase 1 parcial (contrato y validación de slugs ya implementados y testeados en `test/jobs-queue/config-validation.unit.spec.ts`; falta tipado de handlers/invokers desde `inputSchema` y default de `queue` en runtime); Fases 2–5 pendientes.
-- **Evidencias previstas:** `test/jobs-queue/workflows.spec.ts`, `test/jobs-queue/concurrency.spec.ts`, `pnpm --filter @flexicms/core typecheck`.
+- **Estado:** en curso. Fase 1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow` implementados y testeados; default de `queue` en runtime aplicado por `flexicms.jobs.queue`; falta tipado de invokers, que llega con el runtime de la Fase 2); Fases 2–5 pendientes.
+- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (slugs/schemas, compartida con tasks F1), `test/jobs-queue/tasks.typing.unit.spec.ts` (`typedWorkflow`, tipado compile-time del handler), `test/jobs-queue/jobs.int.spec.ts` (default de `queue`). Previstas: `test/jobs-queue/workflows.spec.ts`, `test/jobs-queue/concurrency.spec.ts`.
 
 ## Fase 1 — Contrato y validación
 
-- [ ] `WorkflowConfig` en `JobsConfig.workflows` con `slug`/`handler`/`inputSchema`/`interfaceName`/`label`/`queue`/`retries`/`concurrency` (tipos en `packages/core/src/flexi/types.ts`).
-- [ ] `validateConfig`: slug único (tasks ∪ workflows), schemas válidos, `queue` default `'default'` aplicado en runtime.
-- [ ] Tipado del input del handler desde `inputSchema`; invokers `tasks.<slug>` tipados desde el `inputSchema` de cada task.
-- [ ] Test: config con slug de workflow duplicado contra task rechazada.
+- [x] `WorkflowConfig` en `JobsConfig.workflows` con `slug`/`handler`/`inputSchema`/`interfaceName`/`label`/`queue`/`retries`/`concurrency` (tipos en `packages/core/src/flexi/types.ts`). Evidencia: `WorkflowConfig` genérico en el input + `WorkflowHandlerArgs`; slot `jobs.workflows: WorkflowConfig<any>[]`.
+- [x] `validateConfig`: slug único (tasks ∪ workflows), schemas válidos; `queue` aplicado en runtime con precedencia caller > `workflow.queue` > `'default'` (`queueJobOperation`, `packages/core/src/jobs/operations.ts`). Evidencia: `config-validation.unit.spec.ts` (slugs) + `jobs.int.spec.ts` ("encola un workflow" usa `'nightly'`, "el queue explícito del caller gana").
+- [x] Tipado del input del handler desde `inputSchema` vía `defineWorkflow` (`packages/core/src/jobs/define.ts`). Evidencia: `typedWorkflow` con aserción `@ts-expect-error` en `tasks.typing.unit.spec.ts`.
+- [ ] Invokers `tasks.<slug>` tipados desde el `inputSchema` de cada task — requiere el registro de tasks en el tipado del workflow; llega con el runtime de la Fase 2 (se documenta en `plan.md`).
+- [x] Test: config con slug de workflow duplicado contra task rechazada. Evidencia: `config-validation.unit.spec.ts` ("rechaza slug de workflow duplicado con un task").
 
 ## Fase 2 — Runtime de workflow
 

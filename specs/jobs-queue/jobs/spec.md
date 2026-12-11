@@ -3,7 +3,7 @@
 - **Referencia:** `../../../docs/jobs-queue/jobs.mdx` y `overview.mdx` § Inspecting Jobs (inspiración Payload, no implementación literal)
 - **Ámbito:** la colección interna de jobs, la API `flexicms.jobs.*` (queue/run/cancel/handleSchedules), access control de las operaciones de jobs y la inspección de jobs.
 - **Última actualización:** 2026-12-11
-- **Estado:** en curso. F1 completa (tabla interna `flexicms_jobs` con tests); Fases 2–5 de `tasks.md` pendientes.
+- **Estado:** en curso. F1 completa (tabla interna `flexicms_jobs` con tests); F2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fases 3–5 de `tasks.md` pendientes. DoD cubierto: 1, 2 (parcial: `deleteJobOnComplete` requiere runner), 6; access/cancel/overrides (3–5) pendientes.
 - **Depende de:** `../tasks/spec.md`, `../workflows/spec.md`
 
 ## Contexto

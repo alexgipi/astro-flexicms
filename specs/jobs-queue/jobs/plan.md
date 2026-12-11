@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Jobs — FlexiCMS
 
 - **Última actualización:** 2026-12-11
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fases 2–5 pendientes.
+- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fases 3–5 pendientes.
 - **Referencia:** `../../../docs/jobs-queue/jobs.mdx`, `../../../docs/jobs-queue/overview.mdx` § Inspecting Jobs
 - **Depende de:** `../tasks/spec.md`, `../workflows/spec.md`
 
@@ -11,6 +11,7 @@
 - `createFlexicms` (`packages/core/src/local-api/instance.ts`) monta operaciones como funciones `(flexicms, args)` con wrappers `read`/`run` — punto de montaje de `flexicms.jobs` (F2, pendiente).
 - La interfaz `FlexiCms` (`packages/core/src/local-api/types.ts`) aún no tiene `jobs`.
 - REST: solo slugs de config; la tabla interna no recibe rutas automáticas (verificado por test: `getCollection` no la resuelve).
+- F2 cerrada: `flexicms.jobs.queue()` montado en `createFlexicms` (`instance.ts`, `jobs: { queue: run(queueJobOperation) }`) con la interfaz `FlexiCmsJobs` en `local-api/types.ts` (`queue` por ahora; `run`/`cancel`/`handleSchedules` llegan con sus fases). Valida el target y su input reutilizando `validateFieldsData` (D3/D4), persiste el JobDoc y computa `concurrencyKey` con `supersedes` (workflows R7). Contratos `JobDoc`/`JobLogEntry`/`QueueJobOptions` en `packages/core/src/jobs/types.ts`. Evidencia: `test/jobs-queue/jobs.int.spec.ts` (10 tests).
 - El diff de migraciones del CLI usa `collectionSchemaFields`/`globalSchemaFields` (`packages/core/src/collections.ts`): decidir cómo entra `flexicms_jobs` en ese diff (ver Riesgos).
 
 ## Enfoque

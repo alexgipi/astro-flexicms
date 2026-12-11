@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Jobs — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fases 2–5 pendientes.
-- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1, en verde). Previstas: `test/jobs-queue/jobs.int.spec.ts` (F2–F5), `pnpm --filter @flexicms/core typecheck`.
+- **Estado:** en curso. Fase 1 completa (tabla interna `flexicms_jobs`, tests en `test/jobs-queue/jobs-table.unit.spec.ts`); Fase 2 completa (`flexicms.jobs.queue()`, tests en `test/jobs-queue/jobs.int.spec.ts`); Fases 3–5 pendientes.
+- **Evidencias:** `test/jobs-queue/jobs-table.unit.spec.ts` (F1), `test/jobs-queue/jobs.int.spec.ts` (F2, 10 tests en verde), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: F3–F5 en `jobs.int.spec.ts`.
 
 ## Fase 1 — Colección interna
 
@@ -13,12 +13,12 @@
 
 ## Fase 2 — `flexicms.jobs.queue()`
 
-- [ ] Montar `flexicms.jobs` en `createFlexicms` (wrappers `read`/`run`, `ensure()` perezoso) y añadirlo a la interface `FlexiCms` (`packages/core/src/local-api/types.ts`).
-- [ ] `queue({ task? | workflow?, input, waitUntil?, queue?, log?, processingOrder?, req?, overrideAccess? })`: valida existencia del task/workflow, valida input contra `inputSchema`, persiste con `processing: false`, devuelve el JobDoc.
-- [ ] `queue` default `'default'`; `deleteJobOnComplete` respetado al completar.
-- [ ] `concurrencyKey` computada y persistida con `enableConcurrencyControl`; `supersedes` elimina pending con la misma key (nunca running).
-- [ ] Disponible como `getFlexicms().jobs` y `req.flexicms.jobs`.
-- [ ] Tests: encolado de task y de workflow; input inválido rechazado sin crear job; `waitUntil` y `log` persistidos; `deleteJobOnComplete` true/false.
+- [x] Montar `flexicms.jobs` en `createFlexicms` (wrappers `read`/`run`, `ensure()` perezoso) y añadirlo a la interface `FlexiCms` (`packages/core/src/local-api/types.ts`). Evidencia: `instance.ts` (`jobs: { queue: run(queueJobOperation) }`) + `FlexiCmsJobs` en `local-api/types.ts` y exportada de `local-api/index.ts`.
+- [x] `queue({ task? | workflow?, input, waitUntil?, queue?, log?, processingOrder?, req?, overrideAccess? })`: valida existencia del task/workflow, valida input contra `inputSchema`, persiste con `processing: false`, devuelve el JobDoc. Evidencia: `queueJobOperation` (`packages/core/src/jobs/operations.ts`) reutilizando `validateFieldsData` (D3/D4); tests "encola un task", "encola un workflow", "exige exactamente una de las claves", "rechaza un task/workflow inexistente sin crear el job", "valida el input al encolar".
+- [x] `queue` default `'default'` (tests de encolado); `deleteJobOnComplete` queda pendiente del runner — se aplica al completar (`../queues/`), no al encolar; la config ya se acepta (F1).
+- [x] `concurrencyKey` computada y persistida con `enableConcurrencyControl`; `supersedes` elimina pending con la misma key (nunca running, ni completados/fallidos). Evidencia: `computeConcurrencyKey` + bloque `supersedes` en `jobs/operations.ts`; tests "computa concurrencyKey solo con enableConcurrencyControl" y "supersedes elimina pending".
+- [x] Disponible como `getFlexicms().jobs` y `req.flexicms.jobs`. Evidencia: `FlexiCmsRef = FlexiCms` (`flexi/context.ts`) hace disponible la interfaz completa en hooks/access; tests "está disponible como getFlexicms().jobs" y "req.flexicms.jobs desde hooks de colección".
+- [ ] `deleteJobOnComplete` true/false — requiere el runner (`flexicms.jobs.run`, `../queues/`); testeable al cerrar esa fase.
 
 ## Fase 3 — Access control
 

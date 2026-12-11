@@ -126,6 +126,15 @@ export type {
 
 export { addDataAndFileToRequest, addLocalesToRequestFromData, headersWithCors } from '../api/custom-endpoints';
 
+export { defineTask, defineWorkflow } from '../jobs/define';
+export type {
+	FieldsToTS,
+	FieldValue,
+	TaskInputFrom,
+	TaskOutputFrom,
+} from '../jobs/schema-types';
+export type { JobDoc, JobLogEntry, QueueJobOptions } from '../jobs/types';
+
 /**
  * adapter-interface R1.1/R3.1: sin los métodos obligatorios el adapter no es
  * conforme y el registro falla con error explícito.

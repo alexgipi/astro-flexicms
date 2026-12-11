@@ -94,6 +94,35 @@ export default buildConfig({
 })
 ```
 
+### Type-Safe Task Definitions (FlexiCMS)
+
+In FlexiCMS, the `input` and `output` of a task's `handler` can be typed at compile time directly from its `inputSchema` / `outputSchema` by defining the task with the `defineTask` helper. The returned task drops straight into `jobs.tasks`:
+
+```ts
+import { defineConfig, defineTask } from '@flexicms/core'
+
+export default defineConfig({
+  // ...
+  jobs: {
+    tasks: [
+      defineTask({
+        slug: 'createPost',
+        inputSchema: [{ name: 'title', type: 'text', required: true }],
+        outputSchema: [{ name: 'postID', type: 'text', required: true }],
+        handler: ({ input }) => {
+          // `input.title` is typed as a required `string`
+          return { output: { postID: input.title } }
+        },
+      }),
+    ],
+  },
+})
+```
+
+Field types map to TypeScript types as follows: `text`-like fields map to `string`, `number` to `number`, `checkbox` to `boolean`, `date` to `Date`, `select` / `radio` / `relationship` / `upload` to `string` (or `string[]` with `hasMany: true`), and `group` / `array` are derived recursively from their `fields`. Fields with `required: true` produce required keys; the rest are optional. Fields declared without a schema degrade to `Record<string, unknown>` for the input and `unknown` for the output.
+
+Generating `.d.ts` interfaces with `interfaceName` (default: `Task` + the capitalized task slug) is deferred to the global type-generation feature; `interfaceName` and `label` are preserved in the config for that generator.
+
 ### Scheduling Tasks to Run Automatically
 
 Tasks can be configured to run automatically on a schedule by adding the `schedule` property. This is useful for recurring operations like daily reports, periodic syncs, or scheduled cleanups.

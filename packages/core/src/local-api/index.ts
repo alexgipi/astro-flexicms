@@ -37,5 +37,6 @@ export type {
 	AuthResult,
 	SendEmailOptions,
 	FlexiCms,
+	FlexiCmsJobs,
 } from './types';
 export { APIError, ValidationError, forbiddenError, notFoundError } from './errors';

@@ -1,14 +1,15 @@
 # Plan Jobs Queue — Tasks — FlexiCMS
 
 - **Última actualización:** 2026-12-11
-- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fases 2–6 pendientes.
+- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 completa (tipado compile-time vía `defineTask`, tests en `test/jobs-queue/tasks.typing.unit.spec.ts`); Fases 3–6 pendientes.
 - **Referencia:** `../../../docs/jobs-queue/tasks.mdx`
 - **Depende de:** `../jobs/spec.md` (persistencia de `taskStatus`), `../../fields/common/spec.md` (campos)
 
 ## Estado actual
 
 - `JobsConfig` existe en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`: `TaskConfig`, `TaskHandler`, `TaskConcurrencyConfig`, `WorkflowConfig`, `ScheduleConfig`, `JobsAccessConfig`, `JobCancelledError`), aceptado por `defineConfig` y validado por `validateJobsConfig` (`packages/core/src/flexi/config-helpers.ts`) — F1 cerrada con `test/jobs-queue/config-validation.unit.spec.ts`.
-- La Local API (`packages/core/src/local-api/{types,operations,instance}.ts`) monta operaciones como funciones `(flexicms, args)` en `createFlexicms`; un runtime de tasks se montaría igual. Aún no existe ejecutor de tasks.
+- F2 cerrada: `TaskHandler`/`TaskConfig` son genéricos y el helper `defineTask` (`packages/core/src/jobs/define.ts`) tipa `input`/`output` del handler en compile-time desde `inputSchema`/`outputSchema` con los tipos condicionales de `packages/core/src/jobs/schema-types.ts` (R9). El slot `jobs.tasks` usa `TaskConfig<any, any>[]` para aceptar cualquier especialización. La generación de `.d.ts` con `interfaceName` se difiere con la generación de tipos global. Evidencia: `test/jobs-queue/tasks.typing.unit.spec.ts`.
+- La Local API (`packages/core/src/local-api/{types,operations,instance}.ts`) monta operaciones como funciones `(flexicms, args)` en `createFlexicms`; un runtime de tasks se montaría igual. Aún no existe ejecutor de tasks (F3).
 - `req.flexicms` ya se inyecta en hooks/access (`packages/core/src/flexi/context.ts`, `buildHookRequest`).
 - `specs/versions/spec.md` V4.11 exige un worker durable para `schedulePublish` — sigue pendiente (F3+ y `../queues/`).
 

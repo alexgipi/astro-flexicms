@@ -401,6 +401,26 @@
       "import": "./src/jobs/table.ts",
       "default": "./src/jobs/table.ts"
     },
+    "./jobs/define": {
+      "types": "./src/jobs/define.ts",
+      "import": "./src/jobs/define.ts",
+      "default": "./src/jobs/define.ts"
+    },
+    "./jobs/operations": {
+      "types": "./src/jobs/operations.ts",
+      "import": "./src/jobs/operations.ts",
+      "default": "./src/jobs/operations.ts"
+    },
+    "./jobs/schema-types": {
+      "types": "./src/jobs/schema-types.ts",
+      "import": "./src/jobs/schema-types.ts",
+      "default": "./src/jobs/schema-types.ts"
+    },
+    "./jobs/types": {
+      "types": "./src/jobs/types.ts",
+      "import": "./src/jobs/types.ts",
+      "default": "./src/jobs/types.ts"
+    },
     "./import-map/generate": {
       "types": "./src/import-map/generate.ts",
       "import": "./src/import-map/generate.ts",

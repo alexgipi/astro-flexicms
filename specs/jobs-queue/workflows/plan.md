@@ -1,15 +1,17 @@
 # Plan Jobs Queue — Workflows — FlexiCMS
 
 - **Última actualización:** 2026-12-11
-- **Estado:** en curso. Fase 1 parcial (contrato y validación de slugs ya implementados y testeados en `test/jobs-queue/config-validation.unit.spec.ts`; falta tipado de handlers/invokers desde `inputSchema` y default de `queue` en runtime); Fases 2–5 pendientes.
+- **Estado:** en curso. Fase 1 casi completa (contrato, validación y tipado del handler vía `defineWorkflow` implementados y testeados; default de `queue` en runtime aplicado por `flexicms.jobs.queue`; falta tipado de invokers, que llega con el runtime de la Fase 2); Fases 2–5 pendientes.
 - **Referencia:** `../../../docs/jobs-queue/workflows.mdx`
 - **Depende de:** `../tasks/spec.md` (motor de tasks/reintentos), `../jobs/spec.md` (JobDoc/taskStatus)
 
 ## Estado actual
 
-- No existe `jobs.workflows` ni motor alguno de workflows. La clave `jobs` no existe en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`).
-- El motor de reintentos que exige la reanudación (R3) se define en `../tasks/plan.md` F4 (D5: el motor es del job); esta spec lo consume para secuencias de varios tasks.
-- `taskStatus` se persistirá en la colección interna de jobs (`../jobs/plan.md`); esta spec define su contrato de uso.
+- `WorkflowConfig` existe y está tipado en `JobsConfig.workflows` (`packages/core/src/flexi/types.ts`, genérico en el input del handler); `defineWorkflow` (`packages/core/src/jobs/define.ts`) tipa el handler desde `inputSchema` en compile-time (paridad con `defineTask` de tasks F2). Evidencia: `typedWorkflow` en `test/jobs-queue/tasks.typing.unit.spec.ts`.
+- La validación de slugs/schemas/`queue`/`schedule` corre en `validateJobsConfig` (F1 de tasks, compartida); test de slug workflow∪task en `config-validation.unit.spec.ts`.
+- `flexicms.jobs.queue` (`packages/core/src/jobs/operations.ts`) aplica el default de `queue` con precedencia caller > `workflow.queue` > `'default'`, y computa `concurrencyKey` con `supersedes` (R7) — evidencia en `test/jobs-queue/jobs.int.spec.ts`.
+- El motor de reintentos que exige la reanudación (R3) se define en `../tasks/plan.md` F4 (D5: el motor es del job); esta spec lo consume para secuencias de varios tasks. Aún no existe runtime de workflows (F2).
+- `taskStatus` se persiste en la colección interna `flexicms_jobs` (`../jobs/`, F1 completa); esta spec define su contrato de uso.
 
 ## Enfoque
 

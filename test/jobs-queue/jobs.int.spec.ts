@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { createFlexicms, getFlexicms } from '@flexicms/core/local-api';
+import { defineTask } from '@flexicms/core/jobs/define';
+import { JOBS_TABLE } from '@flexicms/core/jobs/table';
+import type { JobDoc } from '@flexicms/core/jobs/types';
+import type { FlexiCms } from '@flexicms/core/local-api';
+import type { FlexiCmsConfig, JobsConfig, WorkflowConfig } from '@flexicms/core/flexi/types';
+import { MemoryDatabase } from '../__helpers/memory-db';
+
+/**
+ * spec `specs/jobs-queue/jobs/` F2 (R2/R3/R8) — `flexicms.jobs.queue()`
+ * montado en `createFlexicms`: valida el target y su input (D3/D4), persiste
+ * en `flexicms_jobs` con `processing: false`, respeta `waitUntil`/`log`/
+ * `queue` default, y computa `concurrencyKey` con `supersedes` (workflows R7).
+ * Access control (F3) y `deleteJobOnComplete` (runner, `../queues/`) llegan
+ * con sus fases.
+ */
+
+const sayHello = defineTask({
+	slug: 'say-hello',
+	inputSchema: [
+		{ name: 'title', type: 'text', required: true },
+		{ name: 'count', type: 'number' },
+	],
+	handler: ({ input }) => ({ output: { ok: input.title } }),
+});
+
+const keyedTask = defineTask({
+	slug: 'keyed-task',
+	inputSchema: [{ name: 'tenant', type: 'text', required: true }],
+	concurrency: {
+		key: ({ input }) => String((input as Record<string, unknown>).tenant),
+		supersedes: true,
+	},
+	handler: () => ({ output: {} }),
+});
+
+const nightlyWorkflow: WorkflowConfig = {
+	slug: 'publish-flow',
+	handler: () => {},
+	inputSchema: [{ name: 'postId', type: 'text', required: true }],
+	queue: 'nightly',
+};
+
+function config(db: MemoryDatabase, jobs?: JobsConfig): FlexiCmsConfig {
+	return {
+		name: 'jobs-queue-test',
+		db,
+		collections: [{ slug: 'posts', fields: [{ name: 'title', type: 'text' }] }],
+		...(jobs === undefined ? {} : { jobs }),
+	};
+}
+
+function instance(db: MemoryDatabase, jobs?: JobsConfig): FlexiCms {
+	return createFlexicms(config(db, jobs));
+}
+
+const jobsConfig = (extra: JobsConfig = {}): JobsConfig => ({
+	tasks: [sayHello, keyedTask],
+	workflows: [nightlyWorkflow],
+	...extra,
+});
+
+describe('flexicms.jobs.queue — R2 (jobs F2)', () => {
+	it('encola un task: JobDoc con processing false, queue default y totalTried 0', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const job = await flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola' } });
+		expect(job.taskSlug).toBe('say-hello');
+		expect(job.workflowSlug).toBeNull();
+		expect(job.queue).toBe('default');
+		expect(job.processing).toBe(false);
+		expect(job.totalTried).toBe(0);
+		expect(job.hasError).toBe(false);
+		expect(job.input).toEqual({ title: 'Hola' });
+		expect(job.id).toBeDefined();
+		const stored = await db.get(JOBS_TABLE, job.id);
+		expect(stored).toMatchObject({ taskSlug: 'say-hello', queue: 'default', processing: false });
+	});
+
+	it('encola un workflow con input validado contra su inputSchema', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const job = await flexicms.jobs.queue({ workflow: 'publish-flow', input: { postId: 'p1' } });
+		expect(job.workflowSlug).toBe('publish-flow');
+		expect(job.taskSlug).toBeNull();
+		expect(job.input).toEqual({ postId: 'p1' });
+		// workflows/spec R1: default de `queue` declarado por el workflow.
+		expect(job.queue).toBe('nightly');
+	});
+
+	it('el queue explícito del caller gana sobre el default del workflow', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const job = await flexicms.jobs.queue({
+			workflow: 'publish-flow',
+			input: { postId: 'p1' },
+			queue: 'urgent',
+		});
+		expect(job.queue).toBe('urgent');
+	});
+
+	it('exige exactamente una de las claves task/workflow', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		await expect(flexicms.jobs.queue({ input: {} } as never)).rejects.toThrow(
+			"se requiere exactamente una de las claves 'task' o 'workflow'",
+		);
+		await expect(
+			flexicms.jobs.queue({ task: 'say-hello', workflow: 'publish-flow', input: {} } as never),
+		).rejects.toThrow("se requiere exactamente una de las claves 'task' o 'workflow'");
+	});
+
+	it('rechaza un task/workflow inexistente sin crear el job', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		await expect(flexicms.jobs.queue({ task: 'nope', input: {} })).rejects.toThrow(
+			"no hay ningún task 'nope' definido en jobs.tasks",
+		);
+		await expect(flexicms.jobs.queue({ workflow: 'nope', input: {} })).rejects.toThrow(
+			"no hay ningún workflow 'nope' definido en jobs.workflows",
+		);
+		expect(await db.count(JOBS_TABLE)).toBe(0);
+	});
+
+	it('valida el input contra inputSchema al encolar y no crea el job (D4)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		// required ausente
+		await expect(flexicms.jobs.queue({ task: 'say-hello', input: {} })).rejects.toThrow(
+			/jobs.queue: input inválido para 'say-hello'.*title/,
+		);
+		// tipo incorrecto: number recibe string no numérica
+		await expect(
+			flexicms.jobs.queue({ task: 'say-hello', input: { title: 'Hola', count: 'NaN!' } }),
+		).rejects.toThrow(/count.*número/);
+		expect(await db.count(JOBS_TABLE)).toBe(0);
+	});
+
+	it('persiste waitUntil y log (con createdAt rellenado) pasados al encolar', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig());
+		const waitUntil = new Date('2030-01-01T00:00:00.000Z');
+		const job = await flexicms.jobs.queue({
+			task: 'say-hello',
+			input: { title: 'Hola' },
+			waitUntil,
+			queue: 'nightly',
+			log: [{ message: 'encolado por el test', state: 'info' }],
+		});
+		expect(job.waitUntil).toEqual(waitUntil);
+		expect(job.queue).toBe('nightly');
+		expect(job.log).toHaveLength(1);
+		expect(job.log[0]).toMatchObject({ message: 'encolado por el test', state: 'info' });
+		expect(typeof job.log[0].createdAt).toBe('string');
+	});
+
+	it('computa concurrencyKey solo con enableConcurrencyControl; sin él queda null', async () => {
+		const db = new MemoryDatabase();
+		const off = instance(db, jobsConfig({ enableConcurrencyControl: false }));
+		const withoutFlag = await off.jobs.queue({ task: 'keyed-task', input: { tenant: 'acme' } });
+		expect(withoutFlag.concurrencyKey).toBeNull();
+
+		const dbOn = new MemoryDatabase();
+		const on = instance(dbOn, jobsConfig({ enableConcurrencyControl: true }));
+		const withFlag = await on.jobs.queue({ task: 'keyed-task', input: { tenant: 'acme' } });
+		expect(withFlag.concurrencyKey).toBe('acme');
+	});
+
+	it('supersedes elimina pending con la misma key; running y completados se conservan (workflows R7)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = instance(db, jobsConfig({ enableConcurrencyControl: true }));
+		const first = await flexicms.jobs.queue({ task: 'keyed-task', input: { tenant: 'acme' } });
+		// Un job running con la misma key no debe tocarse.
+		const running = await flexicms.jobs.queue({ task: 'keyed-task', input: { tenant: 'acme' } });
+		await db.update(JOBS_TABLE, running.id, { processing: true });
+		// Un job completado con la misma key conserva el historial.
+		const completed = await flexicms.jobs.queue({ task: 'keyed-task', input: { tenant: 'acme' } });
+		await db.update(JOBS_TABLE, completed.id, { completedAt: new Date() });
+
+		const superseder = await flexicms.jobs.queue({ task: 'keyed-task', input: { tenant: 'acme' } });
+		expect(superseder.concurrencyKey).toBe('acme');
+		expect(await db.get(JOBS_TABLE, first.id)).toBeNull();
+		expect(await db.get(JOBS_TABLE, running.id)).toMatchObject({ processing: true });
+		expect(await db.get(JOBS_TABLE, completed.id)).toMatchObject({ completedAt: expect.anything() });
+	});
+
+	it('está disponible como getFlexicms().jobs (R8)', async () => {
+		const db = new MemoryDatabase();
+		const flexicms = getFlexicms({ config: config(db, jobsConfig()) });
+		expect(getFlexicms().jobs).toBeDefined();
+		const job: JobDoc = await getFlexicms().jobs.queue({ task: 'say-hello', input: { title: 'Singleton' } });
+		expect(job.taskSlug).toBe('say-hello');
+	});
+
+	it('está disponible como req.flexicms.jobs desde hooks de colección (R8, patrón buildHookRequest)', async () => {
+		const db = new MemoryDatabase();
+		const cfg = config(db, jobsConfig());
+		cfg.collections = [
+			{
+				slug: 'posts',
+				fields: [{ name: 'title', type: 'text' }],
+				hooks: {
+					afterChange: [
+						async ({ req, result }) => {
+							void result;
+							await req?.flexicms?.jobs.queue({ task: 'say-hello', input: { title: 'from-hook' } });
+						},
+					],
+				},
+			},
+		];
+		const flexicms = createFlexicms(cfg);
+		await flexicms.create({ collection: 'posts', data: { title: 'Dispara el hook' } });
+		const jobs = await db.list(JOBS_TABLE);
+		expect(jobs).toHaveLength(1);
+		expect(jobs[0]).toMatchObject({ taskSlug: 'say-hello', input: { title: 'from-hook' }, processing: false });
+	});
+});

@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Tasks — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fases 2–6 pendientes.
-- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1, en verde). Previstas: `test/jobs-queue/tasks.int.spec.ts` (F3–F5), `pnpm --filter @flexicms/core typecheck`.
+- **Estado:** en curso. Fase 1 completa (contrato y validación, tests en `test/jobs-queue/config-validation.unit.spec.ts`); Fase 2 completa (tipado compile-time vía `defineTask`, tests en `test/jobs-queue/tasks.typing.unit.spec.ts`); Fases 3–6 pendientes.
+- **Evidencias:** `test/jobs-queue/config-validation.unit.spec.ts` (F1), `test/jobs-queue/tasks.typing.unit.spec.ts` (F2, con aserciones `@ts-expect-error` verificadas por `pnpm typecheck`), `pnpm --filter @flexicms/core typecheck` en verde. Previstas: `test/jobs-queue/tasks.int.spec.ts` (F3–F5).
 
 ## Fase 1 — Contrato y validación de config
 
@@ -13,10 +13,10 @@
 
 ## Fase 2 — Tipado input/output
 
-- [ ] Derivar `input` del handler desde `inputSchema` y `output` desde `outputSchema` (tipos condicionales por tipo de campo).
-- [ ] Respetar `interfaceName` (default `Task` + slug capitalizado) y `label`.
-- [ ] Si la derivación completa no es viable en V1, degradar a `Record<string, unknown>` con TODO referenciando R9 y la generación de tipos global.
-- [ ] Typecheck en verde: un task con `inputSchema` de `text` required acepta `{ title: string }` y rechaza tipos incorrectos en compile-time.
+- [x] Derivar `input` del handler desde `inputSchema` y `output` desde `outputSchema` (tipos condicionales por tipo de campo). Evidencia: `packages/core/src/jobs/schema-types.ts` (`FieldValue`/`FieldsToTS`/`TaskInputFrom`/`TaskOutputFrom`) + helper `defineTask` (`packages/core/src/jobs/define.ts`); test `tasks.typing.unit.spec.ts` (input tipado en handler, derivación recursiva de `group`/`array`, output tipado desde `outputSchema`).
+- [ ] Respetar `interfaceName` (default `Task` + slug capitalizado) y `label` — la generación de ficheros `.d.ts` queda diferida a la generación de tipos global (`spec.md` R9, `../../local-api/spec.md` L36); `defineTask` preserva ambas claves para ese generador (test de passthrough en `tasks.typing.unit.spec.ts`).
+- [x] Degradación explícita: sin `inputSchema` el handler recibe `Record<string, unknown>`, sin `outputSchema` devuelve `{ output: unknown }`; `json`/`richText`/`blocks` → `unknown` (TODO R9 documentado en `schema-types.ts`). Evidencia: `untypedTask` en `tasks.typing.unit.spec.ts`.
+- [x] Typecheck en verde: un task con `inputSchema` de `text` required acepta `{ title: string }` y rechaza tipos incorrectos en compile-time. Evidencia: aserciones `@ts-expect-error` en `tasks.typing.unit.spec.ts`, verificadas por `pnpm typecheck` (el tsconfig raíz incluye `test/`); `pnpm --filter @flexicms/core typecheck` sin errores.
 
 ## Fase 3 — Ejecución del task
 

@@ -1142,17 +1142,34 @@ export type Queueable = {
 	scheduleConfig: ScheduleConfig;
 };
 
-export type TaskHandler = (args: {
-	input: Record<string, unknown>;
+/**
+ * Args del handler de un task (tasks/spec R2). `input` se tipa desde
+ * `inputSchema` vía `defineTask` (R9, F2); `job` es el documento de
+ * `flexicms_jobs` (ver `../jobs/types.ts` `JobDoc`); `req` lleva `req.flexicms`
+ * (patrón `buildHookRequest`). `tasks`/`inlineTask` (sub-tasks, R7) se tipan
+ * en la Fase 5.
+ */
+export interface TaskHandlerArgs<TInput = Record<string, unknown>> {
+	input: TInput;
 	job: unknown;
 	req: FlexiCmsRequest;
 	tasks?: unknown;
 	inlineTask?: unknown;
-}) => Promise<{ output: unknown }> | { output: unknown };
+}
 
-export type TaskConfig = {
+export type TaskHandler<TInput = Record<string, unknown>, TOutput = unknown> = (
+	args: TaskHandlerArgs<TInput>,
+) => Promise<{ output: TOutput }> | { output: TOutput };
+
+/**
+ * Config de un task (tasks/spec R1). Los parámetros tipan `input`/`output` del
+ * handler desde los schemas cuando se define con `defineTask` (R9); el slot de
+ * `JobsConfig.tasks` usa `TaskConfig<any, any>` para aceptar cualquier
+ * especialización sin romper la varianza del handler.
+ */
+export type TaskConfig<TInput = Record<string, unknown>, TOutput = unknown> = {
 	slug: string;
-	handler: TaskHandler;
+	handler: TaskHandler<TInput, TOutput>;
 	inputSchema?: Field[];
 	outputSchema?: Field[];
 	label?: string;
@@ -1164,16 +1181,27 @@ export type TaskConfig = {
 	schedule?: ScheduleConfig[];
 };
 
-export type WorkflowHandler = (args: {
+/**
+ * Args del handler de un workflow (workflows/spec). `input` se tipa desde
+ * `inputSchema` vía `defineWorkflow` (paridad con `defineTask`); los invokers
+ * `tasks.<slug>`/`inlineTask` se tipan con el runtime de la Fase 2.
+ */
+export interface WorkflowHandlerArgs<TInput = Record<string, unknown>> {
+	input: TInput;
 	job: unknown;
 	tasks: unknown;
 	inlineTask: unknown;
 	req: FlexiCmsRequest;
-}) => Promise<void> | void;
+}
 
-export type WorkflowConfig = {
+export type WorkflowHandler<TInput = Record<string, unknown>> = (
+	args: WorkflowHandlerArgs<TInput>,
+) => Promise<void> | void;
+
+/** Config de un workflow (workflows/spec R1). `queue` es el default de sus jobs. */
+export type WorkflowConfig<TInput = Record<string, unknown>> = {
 	slug: string;
-	handler: WorkflowHandler;
+	handler: WorkflowHandler<TInput>;
 	inputSchema?: Field[];
 	interfaceName?: string;
 	label?: string;
@@ -1190,8 +1218,8 @@ export type JobsAccessConfig = {
 };
 
 export type JobsConfig = {
-	tasks?: TaskConfig[];
-	workflows?: WorkflowConfig[];
+	tasks?: TaskConfig<any, any>[];
+	workflows?: WorkflowConfig<any>[];
 	access?: JobsAccessConfig;
 	jobsCollectionOverrides?: (args: { defaultJobsCollection: unknown }) => unknown;
 	deleteJobOnComplete?: boolean | ((args: { job: unknown }) => boolean);
