@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCLIArgs, runMigrateCLI } from '../src/index';
-import type { DatabaseAdapter, Where } from '@flexicms/db';
+import { getFlexicms } from '@flexicms/core/local-api';
+import type { DatabaseAdapter, SortKey, Where } from '@flexicms/db';
 import type { FlexiCmsConfig, JobsConfig } from '@flexicms/core/flexi/types';
 
 /**
@@ -16,7 +17,7 @@ interface FakeJobsAdapter {
 	printed: string[];
 }
 
-/** Where mínimo (solo `equals`/`and`/`or`) — lo único que usa el scheduler. */
+/** Where mínimo (`equals`/`and`/`or`/`less_than_equal`) — lo que usan scheduler y runner. */
 function matches(row: Record<string, unknown>, where?: Where): boolean {
 	if (!where) return true;
 	return Object.entries(where).every(([key, expected]) => {
@@ -26,14 +27,44 @@ function matches(row: Record<string, unknown>, where?: Where): boolean {
 		if (key === 'or' && Array.isArray(expected)) {
 			return (expected as Where[]).some((part) => matches(row, part));
 		}
-		const filter = expected && typeof expected === 'object' && !Array.isArray(expected)
-			? (expected as { equals?: unknown })
+		const filter = expected && typeof expected === 'object' && !Array.isArray(expected) && !(expected instanceof Date)
+			? (expected as Record<string, unknown>)
 			: { equals: expected };
-		if (!('equals' in filter)) return row[key] !== undefined;
-		const value = filter.equals;
-		if (value === null) return row[key] == null;
-		return row[key] === value;
+		if ('equals' in filter) {
+			const value = filter.equals;
+			if (value === null) return row[key] == null;
+			return row[key] === value;
+		}
+		if ('less_than_equal' in filter) {
+			const actual = row[key];
+			if (actual == null) return false;
+			const time = (v: unknown): number =>
+				v instanceof Date ? v.getTime() : new Date(String(v)).getTime();
+			return time(actual) <= time(filter.less_than_equal);
+		}
+		return row[key] !== undefined;
 	});
+}
+
+/** Orden y límite del `list` del runner (FIFO default por `createdAt`). */
+function sortAndLimit(rows: Record<string, unknown>[], sort?: SortKey[], limit?: number): Record<string, unknown>[] {
+	const ordered = [...rows];
+	if (sort?.length) {
+		ordered.sort((a, b) => {
+			for (const key of sort) {
+				let cmp = 0;
+				const av = a[key.field];
+				const bv = b[key.field];
+				if (av == null && bv != null) cmp = -1;
+				else if (av != null && bv == null) cmp = 1;
+				else if (av instanceof Date && bv instanceof Date) cmp = av.getTime() - bv.getTime();
+				else cmp = String(av ?? '') < String(bv ?? '') ? -1 : String(av ?? '') > String(bv ?? '') ? 1 : 0;
+				if (cmp !== 0) return key.direction === 'desc' ? -cmp : cmp;
+			}
+			return 0;
+		});
+	}
+	return limit && limit > 0 ? ordered.slice(0, limit) : ordered;
 }
 
 function makeAdapter(): FakeJobsAdapter {
@@ -57,15 +88,15 @@ function makeAdapter(): FakeJobsAdapter {
 		async ensureColumns() {},
 		async ensureIndexes() {},
 		async ensureCompoundIndexes() {},
-		async list(name: string, options?: { where?: Where }) {
+		async list(name: string, options?: { where?: Where; sort?: SortKey[]; limit?: number }) {
 			const where = options?.where;
 			if (name === 'flexicms_jobs') {
-				return state.jobsRows.filter((row) => matches(row, where)) as never;
+				return sortAndLimit(state.jobsRows.filter((row) => matches(row, where)), options?.sort, options?.limit) as never;
 			}
 			if (name === 'flexicms_jobs_stats') {
 				return (state.statsRow ? [state.statsRow] : []).filter((row) => matches(row, where)) as never;
 			}
-			return [...(collectionRows.get(name) ?? [])].filter((row) => matches(row, where)) as never;
+			return sortAndLimit((collectionRows.get(name) ?? []).filter((row) => matches(row, where)), options?.sort, options?.limit) as never;
 		},
 		async get(name: string, id: string | number) {
 			if (name === 'flexicms_jobs_stats') return state.statsRow as never;
@@ -213,5 +244,136 @@ describe('runMigrateCLI jobs:handle-schedules (schedules F3, R4 vía 2)', () => 
 		expect(code).toBe(1);
 		expect(errors.some((m) => m.includes('Cron inválido'))).toBe(true);
 		expect(fake.jobsRows).toHaveLength(0);
+	});
+});
+
+describe('parseCLIArgs — flags de jobs:run (queues F2)', () => {
+	it('parsea --limit, --handle-schedules y --all-queues', () => {
+		const parsed = parseCLIArgs(['jobs:run', '--queue', 'nightly', '--limit', '3', '--handle-schedules', '--all-queues']);
+		expect(parsed.command).toBe('jobs:run');
+		expect(parsed.jobsFlags.queue).toBe('nightly');
+		expect(parsed.jobsFlags.limit).toBe(3);
+		expect(parsed.jobsFlags.handleSchedules).toBe(true);
+		expect(parsed.jobsFlags.allQueues).toBe(true);
+	});
+
+	it('--limit requiere un entero positivo', () => {
+		expect(() => parseCLIArgs(['jobs:run', '--limit', 'cero'])).toThrow('número entero positivo');
+		expect(() => parseCLIArgs(['jobs:run', '--limit', '0'])).toThrow('número entero positivo');
+		expect(() => parseCLIArgs(['jobs:run', '--limit'])).toThrow('requiere un valor');
+	});
+});
+
+describe('runMigrateCLI jobs:run (queues F2, R2 vía 1)', () => {
+	function runConfig(adapter: DatabaseAdapter, handler: (input: Record<string, unknown>) => void): FlexiCmsConfig {
+		return makeConfig(adapter, {
+			tasks: [{
+				slug: 'greet',
+				handler: async ({ input }) => {
+					handler(input);
+					return { output: { ok: true } };
+				},
+			}],
+		});
+	}
+
+	it('ejecuta un job encolado y reporta el resultado', async () => {
+		const fake = makeAdapter();
+		const inputs: Record<string, unknown>[] = [];
+		const config = runConfig(fake.adapter, (input) => inputs.push(input));
+		await getFlexicms({ config }).jobs.queue({ task: 'greet', input: { name: 'Ada' } });
+
+		const printed: string[] = [];
+		const code = await runMigrateCLI(['jobs:run'], {
+			config,
+			io: { print: (m) => printed.push(m), error: (m) => printed.push(m) },
+		});
+		expect(code).toBe(0);
+		expect(inputs).toEqual([{ name: 'Ada' }]);
+		expect(printed.some((line) => line.startsWith('Executed:') && line.includes('succeeded'))).toBe(true);
+		expect(fake.jobsRows[0].completedAt).not.toBeNull();
+	});
+
+	it('--limit recorta el lote y deja el resto pendiente para otra pasada', async () => {
+		const fake = makeAdapter();
+		let calls = 0;
+		const config = runConfig(fake.adapter, () => { calls++; });
+		const flexicms = getFlexicms({ config });
+		await flexicms.jobs.queue({ task: 'greet', input: { n: 1 } });
+		await flexicms.jobs.queue({ task: 'greet', input: { n: 2 } });
+
+		const code = await runMigrateCLI(['jobs:run', '--limit', '1'], {
+			config,
+			io: { print: () => {}, error: () => {} },
+		});
+		expect(code).toBe(0);
+		expect(calls).toBe(1);
+		expect(fake.jobsRows.filter((row) => row.completedAt != null)).toHaveLength(1);
+	});
+
+	it('--queue aísla la cola indicada', async () => {
+		const fake = makeAdapter();
+		const inputs: Record<string, unknown>[] = [];
+		const config = runConfig(fake.adapter, (input) => inputs.push(input));
+		const flexicms = getFlexicms({ config });
+		await flexicms.jobs.queue({ task: 'greet', input: { n: 1 } }); // 'default'
+		await flexicms.jobs.queue({ task: 'greet', input: { n: 2 }, queue: 'nightly' });
+
+		const code = await runMigrateCLI(['jobs:run', '--queue', 'nightly'], {
+			config,
+			io: { print: () => {}, error: () => {} },
+		});
+		expect(code).toBe(0);
+		expect(inputs).toEqual([{ n: 2 }]);
+	});
+
+	it('--handle-schedules encola los schedules vencidos antes de ejecutar la cola', async () => {
+		const fake = makeAdapter();
+		const config = makeConfig(fake.adapter, { tasks: scheduledTasks });
+		const printed: string[] = [];
+		const code = await runMigrateCLI(['jobs:run', '--queue', 'nightly', '--handle-schedules'], {
+			config,
+			io: { print: (m) => printed.push(m), error: (m) => printed.push(m) },
+		});
+		expect(code).toBe(0);
+		expect(fake.jobsRows).toHaveLength(1);
+		expect(fake.jobsRows[0].taskSlug).toBe('digest');
+		expect(printed.some((line) => line.startsWith('Scheduled: task:digest:0'))).toBe(true);
+	});
+
+	it('--cron entra en loop con sleep inyectable y sale limpio al parar', async () => {
+		const fake = makeAdapter();
+		let calls = 0;
+		const config = runConfig(fake.adapter, () => { calls++; });
+		const sleeps: number[] = [];
+		const code = await runMigrateCLI(['jobs:run', '--cron', '* * * * *'], {
+			config,
+			io: { print: () => {}, error: () => {} },
+			sleep: (ms) => {
+				sleeps.push(ms);
+				return sleeps.length < 2;
+			},
+		});
+		expect(code).toBe(0);
+		expect(sleeps).toHaveLength(2);
+		for (const ms of sleeps) {
+			expect(ms).toBeGreaterThan(0);
+			expect(ms).toBeLessThanOrEqual(60_000);
+		}
+		expect(calls).toBe(0); // sin jobs encolados, el loop corre pero no ejecuta nada
+	});
+
+	it('cron inválido: error y código 1 sin ejecutar jobs', async () => {
+		const fake = makeAdapter();
+		let calls = 0;
+		const config = runConfig(fake.adapter, () => { calls++; });
+		const errors: string[] = [];
+		const code = await runMigrateCLI(['jobs:run', '--cron', 'nope'], {
+			config,
+			io: { print: () => {}, error: (m) => errors.push(m) },
+		});
+		expect(code).toBe(1);
+		expect(errors.some((m) => m.includes('Cron inválido'))).toBe(true);
+		expect(calls).toBe(0);
 	});
 });

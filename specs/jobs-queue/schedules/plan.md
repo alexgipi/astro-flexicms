@@ -1,7 +1,7 @@
 # Plan Jobs Queue — Schedules — FlexiCMS
 
-- **Última actualización:** 2026-12-11 (implementación F1–F4)
-- **Estado:** implementado en esencia: F1–F3 completas (parser `croner`, stats `flexicms_jobs_stats`, lifecycle R3, disparadores Local API + endpoint + CLI) y F4 de verificación cerrada para memory; queda el disparador `autoRun` (pertenece a `../queues/` F4 por contrato) y los casos live PG/Mongo si se consideran oportunos (patrón de otras suites).
+- **Última actualización:** 2026-12-11 (implementación F1–F4 + cierre del disparador `autoRun` vía `../queues/` F4)
+- **Estado:** implementado: F1–F4 completas (parser `croner`, stats `flexicms_jobs_stats`, lifecycle R3, disparadores Local API + endpoint + CLI) y el disparador `autoRun` cerrado por `../queues/` F4 (`runAutoRunTick` en `@flexicms/core/jobs/auto-run` + timers en `@flexicms/astro/jobs/auto-run`; `disableScheduling` salta `handleSchedules`). Quedan los casos live PG/Mongo si se consideran oportunos (patrón de otras suites) y las user docs.
 - **Referencia:** `../../../docs/jobs-queue/schedules.mdx`
 - **Depende de:** `../jobs/spec.md`
 
@@ -18,7 +18,7 @@
 2. Parser cron compartido (única dependencia, usada también por `autoRun` de `../queues/`): evaluar "¿hay ocurrencia vencida desde `lastScheduled`?" y calcular la próxima para `waitUntil`.
 3. `flexicms_jobs_stats` como tabla interna de global con `lastScheduled[<queueable-key>]`.
 4. `handleSchedules()` (core) con el lifecycle de la spec R3; expuesto como Local API op, endpoint REST y subcomando CLI.
-5. `autoRun` integra la llamada (comportamiento completo en `../queues/`).
+5. ✅ `autoRun` integra la llamada (comportamiento completo en `../queues/` F4: tick que llama `handleSchedules` salvo `disableScheduling` y luego `run`).
 
 ## Decisiones
 

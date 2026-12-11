@@ -109,6 +109,21 @@ export interface CancelJobOptions {
 }
 
 /**
+ * Config de un worker `autoRun` (queues/spec R2): un tick evaluado según
+ * `cron` (mismo parser que `../schedules/`) que por defecto encola los
+ * schedules vencidos de la cola y ejecuta un lote de jobs.
+ */
+export interface AutoRunConfig {
+	cron: string;
+	/** Cola a manejar; default `'default'`. */
+	queue?: string;
+	/** Jobs por lote; default 10. */
+	limit?: number;
+	/** `true` salta `handleSchedules` y solo ejecuta jobs. Default `false`. */
+	disableScheduling?: boolean;
+}
+
+/**
  * Args de `flexicms.jobs.run` (queues/spec R4): ejecuta un lote de jobs de
  * una cola (o de todas con `allQueues`) con la query de recogida del runner.
  */

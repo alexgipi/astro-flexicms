@@ -1,4 +1,5 @@
 import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
+import type { AutoRunConfig } from '../jobs/types';
 import type { FlexiCms, OperationRequest } from '../local-api/types';
 import type {
 	BaseOperationArgs,
@@ -1226,8 +1227,10 @@ export type JobsConfig = {
 	enableConcurrencyControl?: boolean;
 	addParentToTaskLog?: boolean;
 	processingOrder?: string | { default?: string; queues?: Record<string, string> } | ((args: { queue: string }) => string);
-	autoRun?: unknown[] | ((flexicms: unknown) => unknown[] | Promise<unknown[]>);
-	shouldAutoRun?: (flexicms: unknown) => boolean | Promise<boolean>;
+	/** Workers periódicos en proceso persistente (queues/spec R2/R3). */
+	autoRun?: AutoRunConfig[] | ((flexicms: FlexiCms) => AutoRunConfig[] | Promise<AutoRunConfig[]>);
+	/** Evaluado antes de cada tick; `false` salta el tick (default `true`). */
+	shouldAutoRun?: (flexicms: FlexiCms) => boolean | Promise<boolean>;
 };
 
 export class JobCancelledError extends Error {

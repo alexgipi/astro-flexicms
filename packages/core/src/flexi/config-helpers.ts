@@ -1558,4 +1558,37 @@ function validateJobsConfig(config: FlexiCmsConfig, errors: string[]): void {
 			errors.push('jobs.processingOrder debe ser string, funcion o { default, queues }');
 		}
 	}
+
+	// queues/spec R2/R3: `autoRun` (array o funcion) y `shouldAutoRun`.
+	if (j.autoRun !== undefined && typeof j.autoRun !== 'function') {
+		if (!Array.isArray(j.autoRun)) {
+			errors.push('jobs.autoRun debe ser un array o una funcion (flexicms) => array');
+		} else {
+			j.autoRun.forEach((entry, index) => {
+				const label = "jobs.autoRun[" + index + "]";
+				if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+					errors.push(label + ' debe ser un objeto');
+					return;
+				}
+				const a = entry as Record<string, unknown>;
+				if (typeof a.cron !== 'string' || a.cron.trim() === '') {
+					errors.push(label + '.cron requerido');
+				} else if (!isCronParseable(a.cron)) {
+					errors.push(label + ".cron invalido: '" + a.cron + "'");
+				}
+				if (a.queue !== undefined && (typeof a.queue !== 'string' || a.queue.trim() === '')) {
+					errors.push(label + '.queue debe ser un string no vacio');
+				}
+				if (a.limit !== undefined && (!Number.isInteger(a.limit) || (a.limit as number) <= 0)) {
+					errors.push(label + '.limit debe ser un entero >= 1');
+				}
+				if (a.disableScheduling !== undefined && typeof a.disableScheduling !== 'boolean') {
+					errors.push(label + '.disableScheduling debe ser boolean');
+				}
+			});
+		}
+	}
+	if (j.shouldAutoRun !== undefined && typeof j.shouldAutoRun !== 'function') {
+		errors.push('jobs.shouldAutoRun debe ser una funcion');
+	}
 }

@@ -1,7 +1,7 @@
 # Tasks Jobs Queue — Queues — FlexiCMS
 
-- **Estado:** en curso. Fase 1 completa (runner core `flexicms.jobs.run`/`runByID` en `packages/core/src/jobs/runner.ts`, tests en `test/jobs-queue/runner.int.spec.ts` + `workflows.int.spec.ts`); Fase 3 completa (endpoint `/api/flexicms-jobs/run` con `jobs.access.run` siempre evaluado y, desde `../schedules/` F3, doble propósito completo: sin `disableScheduling` también dispara `handleSchedules`); Fases 2 (CLI `jobs:run`) y 4 (`autoRun`) pendientes. El flag `--handle-schedules` de F2 ya tiene su runtime disponible (`flexicms jobs:handle-schedules`, spec `../schedules/`).
-- **Evidencias:** `test/jobs-queue/runner.int.spec.ts` (F1, 23 tests), `test/jobs-queue/workflows.int.spec.ts` (invokers/reanudación, 8 tests), `test/jobs-queue/rest.int.spec.ts` (F3, 4 tests), `pnpm --filter @flexicms/core typecheck` + `pnpm --filter @flexicms/astro typecheck` en verde. El sufijo `*.int.spec.ts` responde al patrón de los proyectos Vitest de la suite (`test/vitest.config.ts`), no al nombre literal `queues.spec.ts` del DoD original.
+- **Estado:** Fases 1–4 completas (runner core, CLI `jobs:run`, endpoint REST con doble propósito y `autoRun`/`shouldAutoRun`); Fase 5 pendiente solo para verificación live y user docs. Cuatro disparadores del sistema de jobs cerrados (CLI, `autoRun`, endpoint, Local API).
+- **Evidencias:** `test/jobs-queue/runner.int.spec.ts` (F1, 23 tests), `workflows.int.spec.ts` (8), `rest.int.spec.ts` (F3, 4), `auto-run.int.spec.ts` (F4, 8), `packages/cli/tests/jobs-cli.test.ts` (F2 + schedules F3, 40); `pnpm test:jobs` 104/104, CLI 40/40, typecheck core/astro/cli y build del template en verde. El sufijo `*.int.spec.ts` responde al patrón de los proyectos Vitest de la suite (`test/vitest.config.ts`), no al nombre literal `queues.spec.ts` del DoD original.
 
 ## Fase 1 — Runner core
 
@@ -15,10 +15,10 @@
 
 ## Fase 2 — CLI `jobs:run`
 
-- [ ] Comando `jobs:run` en `@flexicms/cli` (mismo dispatcher que `migrate:*`, IO inyectable `CLIIO` — ya usado por `jobs:handle-schedules` de `../schedules/`).
-- [ ] Flags: `--queue`, `--limit`, `--cron` (loop con el parser compartido), `--all-queues`, `--handle-schedules` (también ejecuta `handleSchedules` de la cola — requiere `../schedules/`).
-- [ ] Carga de `flexicms.config.ts` igual que `migrate` (`CONFIG_FILES`) y `getFlexicms()` sin evaluar `jobs.access` (D3).
-- [ ] Tests unit con fake IO: flags parseados, dispatch correcto, loop cron con timer inyectable.
+- [x] Comando `jobs:run` en `@flexicms/cli` (mismo dispatcher que `migrate:*`, IO inyectable `CLIIO` — compartido con `jobs:handle-schedules` de `../schedules/`). Evidencia: `JOBS_COMMANDS`/`jobsRunCommand` en `packages/cli/src/index.ts`.
+- [x] Flags: `--queue`, `--limit`, `--cron` (loop con el parser compartido y sleep inyectable), `--all-queues`, `--handle-schedules` (también ejecuta `handleSchedules` de la cola). Evidencia: `parseCLIArgs`/`runJobsCLIWithCron` y tests "parsea --limit...", "--cron entra en loop...", "--handle-schedules encola...".
+- [x] Carga de `flexicms.config.ts` igual que `migrate` (`CONFIG_FILES`) y `getFlexicms()` sin evaluar `jobs.access` (D3, `overrideAccess: true`).
+- [x] Tests unit con fake IO: flags parseados, dispatch correcto, loop cron con timer inyectable. Evidencia: `packages/cli/tests/jobs-cli.test.ts` (40 tests totales).
 
 ## Fase 3 — Endpoint REST
 
@@ -29,16 +29,16 @@
 
 ## Fase 4 — `autoRun`
 
-- [ ] `jobs.autoRun` (array o función `(flexicms) => array`) y `jobs.shouldAutoRun` (default true, evaluado por tick) en `JobsConfig`.
-- [ ] Arranque desde la integración de Astro en modo servidor persistente (dev/standalone/Node adapter); sin arranque en build estático/serverless (D1) con warning si `autoRun` está configurado en un entorno serverless detectable.
-- [ ] Cada tick: `shouldAutoRun` → `handleSchedules` de la cola (salvo `disableScheduling: true`) → `run` de la cola con `limit`.
-- [ ] Teardown del timer en el ciclo de vida de la integración (HMR-safe).
-- [ ] Tests: tick ejecuta run + handleSchedules; `disableScheduling` solo runea; `shouldAutoRun: false` salta.
+- [x] `jobs.autoRun` (array o función `(flexicms) => array`) y `jobs.shouldAutoRun` (default true, evaluado por tick) en `JobsConfig` — tipos reales `AutoRunConfig` en `packages/core/src/jobs/types.ts`, validación en `config-helpers.ts`; tests en `config-validation.unit.spec.ts`.
+- [x] Arranque desde la integración de Astro en modo servidor persistente (dev vía `astro:server:setup`; Node standalone vía `startAutoRun()` exportado por `@flexicms/astro` para el entrypoint); sin arranque en build estático/serverless (D1) con warning detectable (`isServerlessEnvironment`). Evidencia: `packages/astro/src/index.ts`, `packages/astro/src/jobs/auto-run.ts`.
+- [x] Cada tick: `shouldAutoRun` → `handleSchedules` de la cola (salvo `disableScheduling: true`) → `run` de la cola con `limit`. Evidencia: `runAutoRunTick` (`packages/core/src/jobs/auto-run.ts`).
+- [x] Teardown del timer en el ciclo de vida de la integración (HMR-safe): `astro:server:done` para el controller, reinicio al recargar la config en el watcher; `AutoRunController.stop()` cancela timers y evita reprogramar.
+- [x] Tests: tick ejecuta run + handleSchedules; `disableScheduling` solo runea; `shouldAutoRun: false` salta; `limit`, resolución de entradas, detección serverless y timers reprogramables. Evidencia: `test/jobs-queue/auto-run.int.spec.ts` (8 tests).
 
 ## Fase 5 — Verificación y cierre
 
-- [ ] Suites `test/jobs-queue/{runner,rest}.int.spec.ts` en verde (hecho hasta F3: 94 tests en `pnpm test:jobs`, incluyendo `schedules.int.spec.ts`); CLI/autoRun añadirán las suyas; casos live PG/Mongo siguiendo el patrón de otras suites si aplica.
-- [ ] Typecheck core/astro/cli y build del template en verde. Parcial: core + astro + cli en verde tras `../schedules/` F1–F4 (cli typecheck ya existe); falta el build del template al cerrar F2/F4.
+- [ ] Suites `test/jobs-queue/{runner,rest,auto-run}.int.spec.ts` + `packages/cli/tests/jobs-cli.test.ts` en verde (hecho: `pnpm test:jobs` 104/104, CLI 40/40); casos live PG/Mongo siguiendo el patrón de otras suites si aplica.
+- [x] Typecheck core/astro/cli y build del template en verde. Evidencia: `pnpm --filter @flexicms/{core,astro,cli} typecheck`, `pnpm --dir templates/basic typecheck`, `pnpm --dir templates/basic build`.
 - [ ] Documentar troubleshooting canónico (mismatch de cola, `waitUntil` futuro, serverless sin `autoRun`, worker crasheado con `processing: true`, single-runner por cola). Parcial: R6 del spec lo recoge; la doc de usuario de FlexiCMS no existe todavía.
-- [ ] Desbloquear `schedulePublish` en `specs/versions/` (V4.11) — cross-check con su tasks.md: el runtime de schedules ya existe (`handleSchedules` + parser cron); falta el disparador desde versions (job `waitUntil`) y `autoRun`.
-- [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: commit F1+F3 y este commit (doble propósito del endpoint vía `../schedules/`).
+- [ ] Desbloquear `schedulePublish` en `specs/versions/` (V4.11) — los disparadores ya están disponibles (`handleSchedules` + parser cron + `autoRun` + CLI `jobs:run`); falta el cableado desde versions (job `waitUntil`).
+- [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: commit F1+F3, commit `ce0eeed` (`../schedules/` F1–F4) y este commit (F2 CLI + F4 `autoRun`).

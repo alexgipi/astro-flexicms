@@ -3,7 +3,7 @@
 Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progreso se mantiene en `specs/README.md`.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter. La suite general (`pnpm test`) pasa en verde (66 archivos + 10 skipped; 355 tests + 45 skipped) desde 2026-12-02 tras la higiene de aserciones y la capability `versions` en MemoryDatabase. `schedulePublish` depende de jobs; `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter. La suite general (`pnpm test`) pasa en verde (66 archivos + 10 skipped; 355 tests + 45 skipped) desde 2026-12-02 tras la higiene de aserciones y la capability `versions` en MemoryDatabase. `schedulePublish` depende del cableado desde versions (el worker de `../jobs-queue/` ya está operativo: CLI, `autoRun`, endpoint y Local API; F1–F4 de `queues/` y `schedules/` cerrados 2026-12-11); `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
 
 ## Estado actual
 
@@ -12,7 +12,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 - `src/lib/versions/operations.ts`, `src/lib/local-api/` y `src/pages/api/**/versions*` implementan las seis operaciones Local API, rutas REST, `readVersions`, paginación y restore.
 - Drafts/Autosave atraviesan CRUD Local/REST, conservan el principal en edits draft, inyectan `_status` y reutilizan un autosave solo mientras su `autosaveBaseVersionId` coincide con la versión no-autosave que inició el ciclo. Publicar conserva el autosave anterior y una edición posterior crea otro ciclo. El Admin expone acciones/debounce en `DocForm`/`GlobalView`; un payload autosave fallido no se reintenta hasta que cambie el contenido, y errores de validación manuales aparecen junto al campo afectado. El botón Crear del listado crea el draft por POST y abre directamente el editor para colecciones no-upload, mientras `/admin/c/{collection}/create` mantiene el flujo de prefills/fallback. Índices string `unique` ignoran `''` para permitir borradores incompletos, manteniendo unicidad de valores no vacíos.
 - El Admin tiene listas SSR para collections/globals con badges de estado combinables y referencia publicada disponible durante la edición draft, además de `VersionDiff.svelte`; comparador estructural y adapter line-mode viven en `src/lib/versions/compare.ts` y `line-diff.ts`.
-- Dependencias todavía no operativas: `schedulePublish` (jobs). ~~`localizeStatus`~~ retirado en `configuration/localization/` F4. Persisten riesgos de autosave concurrente, restore de uploads por snapshot referencial y QA visual/teclado.
+- Dependencias: `schedulePublish` ya tiene el worker operativo (`../jobs-queue/` F1–F4 de `queues/` y `schedules/`); falta su cableado (job con `waitUntil` + task de publish/unpublish). ~~`localizeStatus`~~ retirado en `configuration/localization/` F4. Persisten riesgos de autosave concurrente, restore de uploads por snapshot referencial y QA visual/teclado.
 
 ## Brechas frente al contrato
 
@@ -24,7 +24,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 | G4 | Drafts, `_status`, publish/unpublish/revert | V4 | ✅ Implementado en collection/global; Changed y revert reaccionan al primer autosave posterior a publicar; `_status` registrado en `fields/default-fields` |
 | G5 | Autosave y reutilización de versión | V5–V6 | ✅ Debounce/UI, reuso por ciclo, nuevo ciclo tras publicar y contención de reintentos idénticos tras error; falta test de carreras cross-tab/multiwriter |
 | G6 | Tabla, JSON diff, selector y restore en Admin | V7–V8 | ✅ SSR + Svelte, badges combinables; falta QA visual/teclado en navegador |
-| G7 | Publicación programada | V1.7/V4.11 | Dependiente de un job queue/worker aún no especificado |
+| G7 | Publicación programada | V1.7/V4.11 | Worker disponible (`../jobs-queue/`); pendiente el cableado desde versions |
 | G8 | Status localizado | V1.6 | Dependiente de i18n |
 | G9 | GraphQL | V9 | Diferido fuera del alcance del proyecto |
 

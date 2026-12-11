@@ -441,6 +441,11 @@
       "import": "./src/jobs/cron.ts",
       "default": "./src/jobs/cron.ts"
     },
+    "./jobs/auto-run": {
+      "types": "./src/jobs/auto-run.ts",
+      "import": "./src/jobs/auto-run.ts",
+      "default": "./src/jobs/auto-run.ts"
+    },
     "./import-map/generate": {
       "types": "./src/import-map/generate.ts",
       "import": "./src/import-map/generate.ts",

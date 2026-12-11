@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/queues.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** la ejecución de jobs — `flexicms.jobs.run`/`runByID`, colas y orden de procesamiento, los cuatro disparadores (CLI, `autoRun`, endpoint, Local API) y el comportamiento multi-runner.
-- **Última actualización:** 2026-12-11 (F1 + F3)
-- **Estado:** en curso. F1 completa (runner core `flexicms.jobs.run`/`runByID` en `packages/core/src/jobs/runner.ts`: recogida FIFO/`processingOrder`/`waitUntil`/`limit`/`where`, reintentos, cancelación entre tasks, exclusión por `concurrencyKey`, `deleteJobOnComplete`; tests en `test/jobs-queue/runner.int.spec.ts`) y F3 completa (endpoint `GET /api/flexicms-jobs/run` con `jobs.access.run` siempre evaluado y patrón `CRON_SECRET` testeable, `test/jobs-queue/rest.int.spec.ts`). F2 (CLI) y F4 (`autoRun`) pendientes; el manejo de schedules del endpoint/CLI llega con `../schedules/`.
+- **Última actualización:** 2026-12-11 (F1 + F2 + F3 + F4)
+- **Estado:** implementado (DoD 1–8; F5 queda para verificación live y docs). F1 completa (runner core `flexicms.jobs.run`/`runByID`: recogida FIFO/`processingOrder`/`waitUntil`/`limit`/`where`, reintentos, cancelación entre tasks, exclusión por `concurrencyKey`, `deleteJobOnComplete`; `runner.int.spec.ts`), F2 completa (CLI `flexicms jobs:run` con `--queue`/`--limit`/`--cron`/`--all-queues`/`--handle-schedules`, IO y sleep inyectables; `packages/cli/tests/jobs-cli.test.ts`), F3 completa (endpoint `GET /api/flexicms-jobs/run` con `jobs.access.run` siempre evaluado y patrón `CRON_SECRET`, doble propósito con schedules) y F4 completa (`autoRun`/`shouldAutoRun` tipados y validados, tick en `@flexicms/core/jobs/auto-run`, timers en `@flexicms/astro/jobs/auto-run` arrancados por la integración en dev y exportados para entrypoints Node; `auto-run.int.spec.ts`). Evidencia: `pnpm test:jobs` 104/104, CLI 40/40, typecheck core/astro/cli y build del template en verde.
 - **Depende de:** `../jobs/spec.md` (colección, `jobs.access`), `../schedules/spec.md` (cron compartido, `handleSchedules`)
 
 ## Contexto
@@ -66,7 +66,7 @@ jobs: {
 }
 ```
 
-   - Se arranca con la integración de Astro (`packages/astro/src/index.ts`) solo en modo servidor persistente (dev/preview/server dedicado).
+   - Se arranca con la integración de Astro (`packages/astro/src/index.ts`) en dev; en un servidor Node standalone el entrypoint llama a `startAutoRun()` exportado por `@flexicms/astro` (los hooks de integración no cubren el servidor compilado). Solo en modo servidor persistente; en serverless se avisa y no arranca.
    - Doble propósito: ejecuta schedules (encola) + ejecuta jobs. `disableScheduling: true` lo limita a ejecutar.
    - **Prohibido en serverless** (misma advertencia que Payload): `autoRun` es para servidores long-running.
    - No encolar nada por sí solo: sin jobs encolados (manuales o por `schedule`), `autoRun` no hace nada.
@@ -114,12 +114,12 @@ jobs: {
 ## Definition of Done
 
 1. `flexicms.jobs.run({ queue, limit, allQueues, where })` y `runByID({ id })` ejecutan jobs con FIFO default, `processingOrder` (string, por-cola y función). **Nota:** el override puntual `processingOrder` al encolar (`jobs.queue`) sigue pendiente — la opción ya se acepta en el contrato pero no se persiste por lote.
-2. CLI `flexicms jobs:run` con flags `--queue`, `--limit`, `--cron`, `--all-queues`, `--handle-schedules` (proceso separado, IO inyectable, testeable). Pendiente (F2).
-3. `autoRun` + `shouldAutoRun` arrancados desde la integración de Astro en modo servidor persistente, con `disableScheduling` y la alternativa función `(flexicms) => array`. Pendiente (F4).
+2. ✅ CLI `flexicms jobs:run` con flags `--queue`, `--limit`, `--cron`, `--all-queues`, `--handle-schedules` (proceso separado, IO y sleep inyectables, testeable). Evidencia: `packages/cli/src/index.ts`, `packages/cli/tests/jobs-cli.test.ts` (8 tests nuevos, CLI 40/40).
+3. ✅ `autoRun` + `shouldAutoRun` arrancados desde la integración de Astro en modo servidor persistente, con `disableScheduling` y la alternativa función `(flexicms) => array`. Evidencia: `packages/core/src/flexi/types.ts` (tipos reales), `config-helpers.ts` (validación), `packages/core/src/jobs/auto-run.ts`, `packages/astro/src/jobs/auto-run.ts` (timers + detección serverless), `test/jobs-queue/auto-run.int.spec.ts`.
 4. Endpoint `/api/flexicms-jobs/run` con `limit`/`queue`/`allQueues`/`disableScheduling`, `jobs.access.run` siempre evaluado, y patrón `CRON_SECRET` documentado y testeado. **Nota:** el manejo de schedules por defecto (`disableScheduling=false`) llega con `../schedules/`; el parámetro ya se acepta.
 5. Runner: reintentos, cancelación entre tasks, `concurrencyKey` exclusión (con `enableConcurrencyControl`) y `deleteJobOnComplete` verificados por tests.
 6. Multi-runner documentado como single-runner-per-queue en V1, con el caveat del worker crasheado y el trigger de reapertura. Documentado en este spec (R6) y `plan.md` D2.
-7. Tests: `test/jobs-queue/runner.int.spec.ts` + `test/jobs-queue/rest.int.spec.ts` en verde (el sufijo `*.int.spec.ts` es el patrón de los proyectos Vitest de la suite; las fases restantes añaden CLI/autoRun cuando lleguen).
+7. ✅ Tests: `test/jobs-queue/runner.int.spec.ts`, `rest.int.spec.ts` y `auto-run.int.spec.ts` + `packages/cli/tests/jobs-cli.test.ts` en verde (el sufijo `*.int.spec.ts` es el patrón Vitest de la suite): `pnpm test:jobs` 104/104 y CLI 40/40.
 8. Fases de `tasks.md` marcadas; `- **Estado:**` de `plan.md` y `tasks.md` coincidente.
 
 ## Fuera de alcance

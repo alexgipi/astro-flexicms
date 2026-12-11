@@ -147,4 +147,30 @@ describe('validateConfig — jobs (tasks F1 / workflows F1)', () => {
 		const errors = validateConfig(config({ processingOrder: 42 as never }));
 		expect(errors).toContain('jobs.processingOrder debe ser string, funcion o { default, queues }');
 	});
+
+	// ————— queues F4 (queues/spec R2/R3): autoRun / shouldAutoRun —————
+
+	it('acepta autoRun como array y como función con shouldAutoRun', () => {
+		expect(validateConfig(config({
+			tasks: [validTask],
+			autoRun: [{ cron: '*/5 * * * *', queue: 'nightly', limit: 3, disableScheduling: true }],
+			shouldAutoRun: (flexicms) => Boolean(flexicms),
+		}))).toEqual([]);
+		expect(validateConfig(config({ autoRun: (flexicms) => [{ cron: '*/5 * * * *', queue: flexicms.config.name }] }))).toEqual([]);
+	});
+
+	it('rechaza autoRun con cron inválido, limit no entero y shouldAutoRun no función', () => {
+		const errors = validateConfig(config({
+			autoRun: [
+				{ cron: 'nope' } as never,
+				{ cron: '* * * * *', limit: 0 } as never,
+				{ cron: '* * * * *', disableScheduling: 'yes' } as never,
+			],
+			shouldAutoRun: 'nope' as never,
+		}));
+		expect(errors.some((e) => e.includes("jobs.autoRun[0].cron invalido: 'nope'"))).toBe(true);
+		expect(errors).toContain('jobs.autoRun[1].limit debe ser un entero >= 1');
+		expect(errors).toContain('jobs.autoRun[2].disableScheduling debe ser boolean');
+		expect(errors).toContain('jobs.shouldAutoRun debe ser una funcion');
+	});
 });

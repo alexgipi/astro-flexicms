@@ -10,6 +10,8 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { injectAdminRoutes } from './injector/admin';
 import { injectApiRoutes } from './injector/api';
 import { watchFlexicmsConfig } from './dev-config-reload';
+import { startAutoRun } from './jobs/auto-run';
+import type { AutoRunController } from './jobs/auto-run';
 
 // Resuelve la ruta convencional del archivo de config del usuario, si existe.
 function resolveConfigPath(): string | null {
@@ -33,6 +35,8 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
   // que un último reload del watcher dispare el push de esquema contra el
   // module runner de Vite ya cerrado ("Vite module runner has been closed").
   let serverClosing = false;
+  // Timers de `autoRun` del dev server; se reinician al recargar la config (HMR).
+  let autoRun: AutoRunController | null = null;
 
   return {
     name: '@flexicms/astro',
@@ -72,8 +76,20 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
       },
       'astro:server:setup': async ({ server }) => {
+        // queues/spec F4: arranque en servidor persistente (dev). Se reinicia
+        // al recargar la config para no dejar timers con la config antigua.
+        const startAutoRunForDev = async () => {
+          if (serverClosing) return;
+          autoRun?.stop();
+          autoRun = await startAutoRun({ logger: server.config?.logger });
+        };
+
         const configPath = resolveConfigPath();
-        if (!configPath) return;
+        if (!configPath) {
+          // Sin archivo de config, `options.config` ya fue aplicado en setup.
+          await startAutoRunForDev();
+          return;
+        }
 
         const runtimeConfigPath = fileURLToPath(new URL('./runtime-config.ts', import.meta.url));
         await watchFlexicmsConfig(server, configPath, async (fresh) => {
@@ -99,11 +115,19 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
               }
             }
           }
+          await startAutoRunForDev();
         });
       },
       'astro:server:done': () => {
         serverClosing = true;
+        autoRun?.stop();
+        autoRun = null;
       },
     },
   };
 }
+
+// Para servidores Node standalone: el entrypoint llama a `startAutoRun()`
+// tras crear la instancia de FlexiCMS (D1: los timers no viven en el core).
+export { startAutoRun, isServerlessEnvironment } from './jobs/auto-run';
+export type { AutoRunController, AutoRunTimer, StartAutoRunOptions } from './jobs/auto-run';

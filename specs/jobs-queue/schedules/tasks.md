@@ -1,6 +1,6 @@
 # Tasks Jobs Queue — Schedules — FlexiCMS
 
-- **Estado:** en curso. Fases 1–3 completas (parser cron compartido `croner` + `ScheduleConfig` validada, global interno `flexicms_jobs_stats` con lifecycle R3 completo, disparadores Local API/endpoint/CLI); Fase 4 de verificación cerrada para memory (94 tests en `pnpm test:jobs`); solo queda el disparador `autoRun` (línea F3-4), que pertenece a `../queues/` F4 por contrato (ver `queues/tasks.md` F4). El nombre de suite responde al patrón Vitest (`*.int.spec.ts`), no al literal `schedules.spec.ts` del DoD original.
+- **Estado:** completas Fases 1–4 (parser cron compartido `croner` + `ScheduleConfig` validada, global interno `flexicms_jobs_stats` con lifecycle R3 completo, disparadores Local API/endpoint/CLI y verificación memory, 104 tests en `pnpm test:jobs` tras `../queues/` F4). El disparador `autoRun` (línea F3-4) quedó cerrado en `../queues/` F4 por contrato (ver `queues/tasks.md` F4). El nombre de suite responde al patrón Vitest (`*.int.spec.ts`), no al literal `schedules.spec.ts` del DoD original.
 - **Evidencias:** `test/jobs-queue/schedules.int.spec.ts` (13 tests: lifecycle, idempotencia, anti-duplicado, hooks custom, allQueues, 6 campos, endpoint REST, access D6), `test/jobs-queue/config-validation.unit.spec.ts` (cron inválido 5/6 campos), `packages/cli/tests/jobs-cli.test.ts` (6 tests: flags, pasada única, `--all-queues`, loop `--cron` con sleep inyectable), `test/jobs-queue/rest.int.spec.ts` (doble propósito del endpoint `/run`), `pnpm --filter @flexicms/{core,astro,cli} typecheck` en verde.
 
 ## Fase 1 — Contrato y parser
@@ -25,12 +25,12 @@
 - [x] Local API: `flexicms.jobs.handleSchedules({ queue?, allQueues?, req?, overrideAccess? })` montado en `createFlexicms` (`packages/core/src/local-api/instance.ts`), tipo en `FlexiCmsJobs`. Con `overrideAccess: false` evalúa `jobs.access.run` (decisión D6).
 - [x] Endpoint: `GET /api/flexicms-jobs/handle-schedules?queue=&allQueues=true` (`packages/astro/src/pages/api/flexicms-jobs/handle-schedules.ts`, registrado en `injector/api.ts`) con `jobs.access.run` **siempre** evaluado (patrón CRON_SECRET testeable vía `buildJobsAccessRequest`). Evidencia: tests "200 con user autenticado...", "anónimo deniega con 403...". Además, el endpoint `/api/flexicms-jobs/run` de `../queues/` F3 ahora cumple su doble propósito: sin `disableScheduling` también dispara `handleSchedules` antes de ejecutar (test "doble propósito..." en `rest.int.spec.ts`).
 - [x] CLI: `flexicms jobs:handle-schedules --cron "* * * * *" [--queue <q> | --all-queues]` en `@flexicms/cli` con IO inyectable (`CLIIO`) y loop por cron con sleep inyectable (`packages/cli/src/index.ts`, dispatcher compartido con `MIGRATE_COMMANDS`). Sin `--cron` corre una vez. Evidencia: `packages/cli/tests/jobs-cli.test.ts`.
-- [ ] `autoRun` llama `handleSchedules` de su cola por defecto; `disableScheduling: true` lo evita — pertenece a `../queues/` F4 (contract completo allí; el runtime del scheduler ya está disponible).
+- [x] `autoRun` llama `handleSchedules` de su cola por defecto; `disableScheduling: true` lo evita — cerrado en `../queues/` F4. Evidencia: `runAutoRunTick` (`packages/core/src/jobs/auto-run.ts`) y `test/jobs-queue/auto-run.int.spec.ts` ("tick por defecto encola los schedules...", "disableScheduling salta handleSchedules").
 - [x] Tests: endpoint con access ok/denied; CLI ejecuta y evalúa (unit con fake IO).
 
 ## Fase 4 — Verificación
 
-- [x] `test/jobs-queue/schedules.int.spec.ts` en verde: vencimiento, anti-duplicado, input dinámico, `allQueues`, `waitUntil` de próxima ocurrencia, workflows scheduled, cron de 6 campos y `countRunnableOrActiveJobsForQueue`. Suite completa: `pnpm test:jobs` (94 tests).
+- [x] `test/jobs-queue/schedules.int.spec.ts` en verde: vencimiento, anti-duplicado, input dinámico, `allQueues`, `waitUntil` de próxima ocurrencia, workflows scheduled, cron de 6 campos y `countRunnableOrActiveJobsForQueue`. Suite completa: `pnpm test:jobs` (104 tests con `auto-run.int.spec.ts` de `../queues/` F4).
 - [x] Typecheck core/astro/cli en verde.
 - [ ] Doc de FlexiCMS distingue `schedule` (recurrente) vs `waitUntil` (único) cuando exista la sección de user docs — no existe aún la doc de usuario (igual que `../queues/` F5).
 - [x] Actualizar `specs/README.md` y este documento en el mismo commit al cerrar fases. Evidencia: este commit (F1–F4).

@@ -96,29 +96,36 @@ export const MIGRATE_COMMANDS: readonly MigrateCommand[] = [
 	'migrate:fresh',
 ];
 
-/** Comando del scheduler de jobs (schedules/spec R4 vía 2). */
-export type JobsCommand = 'jobs:handle-schedules';
+/** Comandos de jobs (schedules/spec R4 vía 2 y queues/spec R2 vía 1). */
+export type JobsCommand = 'jobs:handle-schedules' | 'jobs:run';
 
-export const JOBS_COMMANDS: readonly JobsCommand[] = ['jobs:handle-schedules'];
+export const JOBS_COMMANDS: readonly JobsCommand[] = ['jobs:handle-schedules', 'jobs:run'];
 
-/** Flags del comando `jobs:handle-schedules`. */
+/** Flags de los comandos de jobs (compartidos por `handle-schedules` y `run`). */
 export interface JobsCommandFlags {
 	/** `--cron "* * * * *"` — loop persistente con el parser compartido (D4). */
 	cron?: string;
 	/** `--queue <q>` — solo la cola dada; default `'default'`. */
 	queue?: string;
-	/** `--all-queues` — schedules de todas las colas (ignora `--queue`). */
+	/** `--all-queues` — todas las colas (ignora `--queue`). */
 	allQueues: boolean;
+	/** `--limit <n>` — jobs por lote de `jobs:run` (default 10). */
+	limit?: number;
+	/** `--handle-schedules` — `jobs:run` también evalúa los schedules de la cola. */
+	handleSchedules: boolean;
 }
 
 export const JOBS_USAGE = [
 	'  jobs:handle-schedules        Evalúa los schedules vencidos y encola sus jobs (una vez)',
 	'                                 o en loop con --cron (worker dedicado, recomendado)',
+	'  jobs:run                     Ejecuta un lote de jobs (una vez) o en loop con --cron',
 	'',
 	'Flags de jobs:',
 	'  --cron "<expr>"            Loop con el parser cron compartido (5/6 campos)',
-	'  --queue <q>                Solo los schedules de la cola <q> (default "default")',
-	'  --all-queues               Schedules de todas las colas (ignora --queue)',
+	'  --queue <q>                Solo la cola <q> (default "default")',
+	'  --all-queues               Todas las colas (ignora --queue)',
+	'  --limit <n>                Jobs por lote de jobs:run (default 10)',
+	'  --handle-schedules         jobs:run también encola los schedules vencidos de la cola',
 ].join('\n');
 
 export const USAGE = [
@@ -444,47 +451,28 @@ const defaultCronSleep = (ms: number): Promise<boolean> =>
 	new Promise((resolve) => setTimeout(() => resolve(true), ms));
 
 /**
- * schedules/spec R4 (vía 2, bin script recomendado) — `flexicms jobs:handle-schedules`:
- * evalúa los schedules vencidos y encola sus jobs vía la Local API **sin
- * evaluar `jobs.access`** (decisión D3 de `../queues/`: el proceso ya es de
- * confianza, igual que `migrate`). Sin `--cron` corre una vez; con `--cron`
- * entra en loop esperando cada próxima ocurrencia con el parser compartido.
+ * Loop `--cron` compartido por los dos comandos de jobs: valida la expresión
+ * con el parser único (D4) y espera a la próxima ocurrencia con el sleep
+ * inyectable (tests) o `setTimeout` real.
  */
-async function jobsHandleSchedulesCommand(
+async function runJobsCLIWithCron(
 	ctx: ResolvedContext,
-	flags: JobsCommandFlags,
-	options: JobsCommandOptions = {},
+	cron: string | undefined,
+	runOnce: () => Promise<number>,
+	options: JobsCommandOptions,
 ): Promise<number> {
-	if (flags.cron !== undefined && !isCronParseable(flags.cron)) {
-		ctx.io.error(`Cron inválido: "${flags.cron}" (5 campos, o 6 con segundos)`);
+	if (cron === undefined) return runOnce();
+	if (!isCronParseable(cron)) {
+		ctx.io.error(`Cron inválido: "${cron}" (5 campos, o 6 con segundos)`);
 		return 1;
 	}
-
-	const runOnce = async (): Promise<number> => {
-		const result = await ctx.flexicms.jobs.handleSchedules({
-			...(flags.allQueues ? { allQueues: true } : { queue: flags.queue ?? 'default' }),
-			// El CLI no evalúa `jobs.access` (decisión D3, paridad `migrate`).
-			overrideAccess: true,
-		});
-		if (result.results.length === 0) {
-			ctx.io.print('No schedules due.');
-			return 0;
-		}
-		for (const r of result.results) {
-			if (r.status === 'scheduled') ctx.io.print(`Scheduled: ${r.key} → job ${String(r.jobId)}`);
-			else ctx.io.print(`Skipped: ${r.key} (${r.reason})`);
-		}
-		return 0;
-	};
-
-	if (flags.cron === undefined) return runOnce();
 
 	const sleep = options.sleep ?? defaultCronSleep;
 	const now = options.now ?? (() => new Date());
 	for (;;) {
 		const code = await runOnce();
 		if (code !== 0) return code;
-		const next = nextCronOccurrence(flags.cron, now());
+		const next = nextCronOccurrence(cron, now());
 		if (next === null) {
 			ctx.io.print('La expresión cron no vuelve a ocurrir; se sale del loop.');
 			return 0;
@@ -495,18 +483,88 @@ async function jobsHandleSchedulesCommand(
 	}
 }
 
+/** Reporte de `handleSchedules` compartido con el doble propósito de `jobs:run`. */
+async function handleSchedulesOnce(ctx: ResolvedContext, flags: JobsCommandFlags): Promise<number> {
+	const result = await ctx.flexicms.jobs.handleSchedules({
+		...(flags.allQueues ? { allQueues: true } : { queue: flags.queue ?? 'default' }),
+		// El CLI no evalúa `jobs.access` (decisión D3, paridad `migrate`).
+		overrideAccess: true,
+	});
+	if (result.results.length === 0) {
+		ctx.io.print('No schedules due.');
+		return 0;
+	}
+	for (const r of result.results) {
+		if (r.status === 'scheduled') ctx.io.print(`Scheduled: ${r.key} → job ${String(r.jobId)}`);
+		else ctx.io.print(`Skipped: ${r.key} (${r.reason})`);
+	}
+	return 0;
+}
+
+/**
+ * schedules/spec R4 (vía 2, bin script recomendado) — `flexicms jobs:handle-schedules`:
+ * evalúa los schedules vencidos y encola sus jobs vía la Local API **sin
+ * evaluar `jobs.access`** (decisión D3 de `../queues/`). Sin `--cron` corre una
+ * vez; con `--cron` entra en loop esperando cada próxima ocurrencia.
+ */
+async function jobsHandleSchedulesCommand(
+	ctx: ResolvedContext,
+	flags: JobsCommandFlags,
+	options: JobsCommandOptions = {},
+): Promise<number> {
+	return runJobsCLIWithCron(ctx, flags.cron, () => handleSchedulesOnce(ctx, flags), options);
+}
+
+/**
+ * queues/spec R2 vía 1 — `flexicms jobs:run`: ejecuta un lote de la cola (o de
+ * todas) vía la Local API, sin evaluar `jobs.access` (D3). Con
+ * `--handle-schedules` encola antes los schedules vencidos de esa cola (mismo
+ * doble propósito del endpoint `/api/flexicms-jobs/run`); con `--cron` entra en
+ * loop. Los fallos de jobs se reportan por `io` y no cambian el código de
+ * salida: el proceso es un worker, no una validación.
+ */
+async function jobsRunCommand(
+	ctx: ResolvedContext,
+	flags: JobsCommandFlags,
+	options: JobsCommandOptions = {},
+): Promise<number> {
+	const runOnce = async (): Promise<number> => {
+		if (flags.handleSchedules) {
+			const code = await handleSchedulesOnce(ctx, flags);
+			if (code !== 0) return code;
+		}
+		const result = await ctx.flexicms.jobs.run({
+			...(flags.allQueues ? { allQueues: true } : { queue: flags.queue ?? 'default' }),
+			...(flags.limit === undefined ? {} : { limit: flags.limit }),
+			// CLI = proceso de confianza (decisión D3).
+			overrideAccess: true,
+		});
+		if (result.results.length === 0) {
+			ctx.io.print('No jobs to run.');
+			return 0;
+		}
+		for (const r of result.results) {
+			if (r.status === 'succeeded') ctx.io.print(`Executed: ${String(r.id)} (succeeded)`);
+			else if (r.status === 'failed') ctx.io.print(`Failed: ${String(r.id)} — ${r.error ?? 'unknown error'}`);
+			else ctx.io.print(`Skipped: ${String(r.id)} (${r.status})`);
+		}
+		return 0;
+	};
+	return runJobsCLIWithCron(ctx, flags.cron, runOnce, options);
+}
+
 export interface ParsedCLIArgs {
 	command: string | undefined;
 	/** Posicional (nombre de `migrate:create`). */
 	name?: string;
 	flags: MigrateCommandFlags;
-	/** Flags de `jobs:handle-schedules` (schedules/spec R4). */
+	/** Flags de los comandos de jobs (schedules R4 y queues R2 vía 1). */
 	jobsFlags: JobsCommandFlags;
 }
 
 export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
 	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false, acceptDataLoss: false };
-	const jobsFlags: JobsCommandFlags = { allQueues: false };
+	const jobsFlags: JobsCommandFlags = { allQueues: false, handleSchedules: false };
 	const [command, ...rest] = argv;
 	let name: string | undefined;
 	for (let i = 0; i < rest.length; i++) {
@@ -515,13 +573,21 @@ export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
 		else if (arg === '--force-accept-warning') flags.acceptWarnings = true;
 		else if (arg === '--accept-data-loss') flags.acceptDataLoss = true;
 		else if (arg === '--all-queues') jobsFlags.allQueues = true;
-		else if (arg === '--cron' || arg === '--queue') {
+		else if (arg === '--handle-schedules') jobsFlags.handleSchedules = true;
+		else if (arg === '--cron' || arg === '--queue' || arg === '--limit') {
 			const value = rest[i + 1];
 			if (value === undefined || value.startsWith('--')) {
 				throw new Error(`El flag "${arg}" requiere un valor`);
 			}
 			if (arg === '--cron') jobsFlags.cron = value;
-			else jobsFlags.queue = value;
+			else if (arg === '--queue') jobsFlags.queue = value;
+			else {
+				const limit = Number(value);
+				if (!Number.isInteger(limit) || limit <= 0) {
+					throw new Error(`El flag "${arg}" requiere un número entero positivo`);
+				}
+				jobsFlags.limit = limit;
+			}
 			i++;
 		}
 		else if (arg.startsWith('--')) throw new Error(`Flag desconocido: "${arg}"`);
@@ -575,6 +641,7 @@ export async function runMigrateCLI(
 		}
 		if (JOBS_COMMANDS.includes(parsed.command as JobsCommand)) {
 			const jobsCtx = await resolveContext(options, io);
+			if (parsed.command === 'jobs:run') return jobsRunCommand(jobsCtx, parsed.jobsFlags, options);
 			return jobsHandleSchedulesCommand(jobsCtx, parsed.jobsFlags, options);
 		}
 		if (!MIGRATE_COMMANDS.includes(parsed.command as MigrateCommand)) {
