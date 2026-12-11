@@ -1,4 +1,4 @@
-import { MongoClient, type ClientSession, type Sort } from 'mongodb';
+import { Long, MongoClient, type ClientSession, type CollationOptions, type Collection, type Document, type MongoClientOptions, type Sort } from 'mongodb';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseAdapter, DistinctOptions, ListOptions, Where } from './types';
 import type { FieldType, CollectionField } from '@flexicms/core/flexi/types';
@@ -43,6 +43,28 @@ export function pointValidatorSpec(): Record<string, unknown> {
 
 const toJSON = (value: unknown): Record<string, unknown> =>
 	JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+
+/**
+ * Serialización tolerante a `BigInt` (mongodb-adapter R3.9): los IDs numéricos
+ * que no caben en un double seguro viajan como `BigInt` en los resultados. El
+ * roundtrip usa una etiqueta interna `$bigint` (un objeto de una sola key con
+ * contenido decimal) para no depender del `toJSON` de `Long`, que degradaría a
+ * string con pérdida de tipo.
+ */
+const toJSONWithBigInt = (value: unknown): Record<string, unknown> =>
+	JSON.parse(
+		JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? { $bigint: v.toString() } : v)),
+		(_key, v) => {
+			if (
+				v !== null && typeof v === 'object' && !Array.isArray(v) &&
+				Object.keys(v).length === 1 && typeof (v as { $bigint?: unknown }).$bigint === 'string' &&
+				/^-?\d+$/.test((v as { $bigint: string }).$bigint)
+			) {
+				return BigInt((v as { $bigint: string }).$bigint);
+			}
+			return v;
+		},
+	) as Record<string, unknown>;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' &&
@@ -185,8 +207,35 @@ const normalizePoint = (
 };
 
 export interface MongoAdapterOptions {
+	/**
+	 * Cadena de conexión canónica (`mongodb://` o `mongodb+srv://`) — spec
+	 * `specs/database/mongodb-adapter/` R1.1. Requerida salvo que se inyecte
+	 * `client` (tests): sin ninguna de las dos el adapter no se construye.
+	 * Se valida al construir — una URL malformada falla con error explícito.
+	 */
+	url?: string;
+	/**
+	 * Alias deprecado de `url` (R1.1). Se conserva para no romper configs
+	 * existentes; los adapters nuevos deben usar `url`.
+	 *
+	 * @deprecated usar `url`
+	 */
 	uri?: string;
+	/**
+	 * Opciones de conexión del driver (`MongoClientOptions`, R1.2): defaults
+	 * sobreescribibles, pasadas tal cual a `new MongoClient`.
+	 */
+	connectOptions?: MongoClientOptions;
+	/**
+	 * Nombre de la base de datos (extra propio de FlexiCMS, documentado para
+	 * tests; el driver aplica su default si se omite).
+	 */
 	dbName?: string;
+	/**
+	 * Cliente inyectado para tests: sustituye a `url`/`connectOptions` y
+	 * esquiva la validación de conexión (el consumidor gestiona el ciclo de
+	 * vida).
+	 */
 	client?: MongoClient;
 	/**
 	 * transactions R1.3: objeto de configuración de sesión/transacción o `false`
@@ -220,6 +269,51 @@ export interface MongoAdapterOptions {
 	 * Default `false` (el `id` recibido se ignora).
 	 */
 	allowIDOnCreate?: boolean;
+	/**
+	 * `bulkOperationsSingleTransaction` (mongodb-adapter R3.2): con `true`,
+	 * los bulk update/delete de la Local API procesan cada documento en su
+	 * propia transacción en lugar de una compartida all-or-nothing. Útil
+	 * contra los límites de tamaño de transacción de DocumentDB y Azure
+	 * Cosmos DB. Default `false`.
+	 */
+	bulkOperationsSingleTransaction?: boolean;
+	/**
+	 * `allowAdditionalKeys` (mongodb-adapter R3.5): por defecto (`false`) el
+	 * adapter elimina de los resultados las claves que no existen en el schema
+	 * de FlexiCMS; con `true` se conservan. Advertencia: el access control de
+	 * FlexiCMS no aplica a esos datos (responsabilidad del consumidor).
+	 */
+	allowAdditionalKeys?: boolean;
+	/**
+	 * `disableFallbackSort` (mongodb-adapter R3.7): con `true` se deshabilita
+	 * el sort de fallback (`id` como tiebreaker) al ordenar por campos no
+	 * únicos — menos overhead, a costa de un orden no determinista entre
+	 * páginas. Default `false` (orden consistente).
+	 */
+	disableFallbackSort?: boolean;
+	/**
+	 * `useAlternativeDropDatabase` (mongodb-adapter R3.8): con `true`,
+	 * `dropDatabase` se implementa como `deleteMany({})` sobre cada colección
+	 * en lugar del comando nativo `dropDatabase`. Sujeto de tests (parity
+	 * Payload). Default `false`.
+	 */
+	useAlternativeDropDatabase?: boolean;
+	/**
+	 * `useBigIntForNumberIDs` (mongodb-adapter R3.9): con `true`, los IDs
+	 * custom de tipo `number` se almacenan como int64 (`Long`) y los IDs que
+	 * no caben en un entero seguro de JS se devuelven como `BigInt` — útil
+	 * para bases que no soportan `double`/`int32` para IDs. Default `false`.
+	 */
+	useBigIntForNumberIDs?: boolean;
+	/**
+	 * `collation` (mongodb-adapter R3.4, Mongo 3.4+): habilita la comparación
+	 * de strings con reglas del idioma. Opciones de collation **sin `locale`**
+	 * — el locale se inyecta automáticamente desde el locale de la petición
+	 * (threading del core) y defaultea a `'en'`. Ejemplo: `{ strength: 3 }`
+	 * (comparación por acentos/mayúsculas según nivel). Advertencia: afecta al
+	 * orden/sort — probar a fondo antes de producción.
+	 */
+	collation?: Omit<CollationOptions, 'locale'>;
 }
 
 /**
@@ -230,6 +324,23 @@ export interface MongoAdapterOptions {
 type SessionOf = () => ClientSession;
 
 /**
+ * Opciones de comportamiento de documento propagadas por `mongoAdapter`
+ * (mongodb-adapter F3): strip de claves ajenas (R3.5), fallback sort (R3.7) e
+ * IDs numéricos como int64/BigInt (R3.9). Compartidas por el adapter base y
+ * los acotados a transacción (misma fuente de verdad).
+ */
+interface MongoDocumentFeatures {
+	allowAdditionalKeys: boolean;
+	disableFallbackSort: boolean;
+	useBigIntForNumberIDs: boolean;
+	/**
+	 * `collation` (R3.4): opciones de collation sin `locale` — el locale se
+	 * inyecta desde el de la petición (threading del core) con default `'en'`.
+	 */
+	collation: Omit<CollationOptions, 'locale'> | undefined;
+}
+
+/**
  * Factoría del adapter Mongo: `getSession` define si las operaciones de datos
  * participan de una transacción activa (threads `{ session }` en cada op).
  */
@@ -237,6 +348,8 @@ function createMongoAdapter(
 	database: ReturnType<MongoClient['db']>,
 	pointFieldPaths: Map<string, Set<string>>,
 	orderableRankFields: Map<string, Set<string>>,
+	allowedKeys: Map<string, Set<string>>,
+	features: MongoDocumentFeatures,
 	getSession?: SessionOf,
 ): DatabaseAdapter {
 	const session = (): ClientSession | undefined => getSession?.();
@@ -255,6 +368,46 @@ function createMongoAdapter(
 			mapAtPath(out, path, toStoredPoint);
 		}
 		return out;
+	};
+
+	// mongodb-adapter R3.5 (`allowAdditionalKeys`, default `false`): el
+	// adapter elimina de los resultados las claves que no existen en el
+	// schema (las claves internas de identidad/timestamps se conservan). Solo
+	// aplica a nombres con schema registrado (los stores de versions y
+	// escrituras directas del consumidor no se tocan).
+	const stripAdditional = (name: string, doc: Record<string, unknown>): Record<string, unknown> => {
+		if (features.allowAdditionalKeys) return doc;
+		const keys = allowedKeys.get(name);
+		if (!keys) return doc;
+		const out: Record<string, unknown> = {};
+		for (const [key, value] of Object.entries(doc)) {
+			if (keys.has(key)) out[key] = value;
+		}
+		return out;
+	};
+
+	// mongodb-adapter R3.9 (`useBigIntForNumberIDs`): los IDs custom de tipo
+	// `number` se persisten como int64 exacto (`Long`) en lugar de double;
+	// en lectura, un `Long` seguro vuelve como `number` y uno que no cabe en
+	// un entero seguro como `BigInt` (con la opción) o string (sin ella, el
+	// comportamiento del `toJSON` del driver).
+	const storedID = (value: unknown): unknown =>
+		features.useBigIntForNumberIDs && (typeof value === 'number' || typeof value === 'bigint')
+			? Long.fromBigInt(BigInt(value))
+			: value;
+	const readID = (value: unknown): unknown => {
+		if (!(value instanceof Long)) return value;
+		const big = value.toBigInt();
+		const asNumber = Number(big);
+		if (Number.isSafeInteger(asNumber)) return asNumber;
+		return features.useBigIntForNumberIDs ? big : value.toString();
+	};
+	/** Normaliza un documento leído: ID (R3.9), GeoJSON y strip de claves ajenas (R3.5). */
+	const readDoc = (name: string, raw: Record<string, unknown> | null): Record<string, unknown> | null => {
+		if (!raw) return null;
+		const withID = raw.id !== undefined ? { ...raw, id: readID(raw.id) } : raw;
+		const serialized = features.useBigIntForNumberIDs ? toJSONWithBigInt(withID) : toJSON(withID);
+		return stripAdditional(name, normalizePoint(name, serialized, pointFieldPaths));
 	};
 
 	return {
@@ -435,11 +588,24 @@ function createMongoAdapter(
 				const sort: Record<string, 1 | -1> = {};
 				if (options.sort?.length) {
 					for (const key of options.sort) sort[key.field] = key.direction === 'desc' ? -1 : 1;
+					// mongodb-adapter R3.7 (`disableFallbackSort`, default `false`):
+					// tiebreaker único para paginación consistente al ordenar por
+					// campos no únicos; deshabilitable para priorizar performance.
+					if (!features.disableFallbackSort && !options.sort.some((key) => key.field === 'id')) {
+						sort.id = 1;
+					}
 				} else {
 					sort.createdAt = -1;
 				}
 				if (options.sort?.some((key) => orderableRankFields.get(name)?.has(key.field))) {
 					cursor.collation({ locale: 'simple' });
+				} else if (features.collation) {
+					// mongodb-adapter R3.4 (`collation`): comparación de strings
+					// por idioma — el locale llega del threading del core
+					// (`ListOptions.locale`, locale de la petición) con default
+					// 'en'. Advertencia: afecta a orden/sort; los orderable rank
+					// mantienen su collation 'simple' (índice dedicado).
+					cursor.collation({ locale: options.locale ?? 'en', ...features.collation });
 				}
 				cursor.sort(sort as Sort);
 			}
@@ -451,7 +617,7 @@ function createMongoAdapter(
 				cursor.project(projection);
 			}
 			const docs = await cursor.toArray();
-			return docs.map((doc) => normalizePoint(name, toJSON(doc), pointFieldPaths));
+			return docs.map((doc) => readDoc(name, doc) as Record<string, unknown>);
 		},
 
 		async distinct(name, field, options: DistinctOptions = {}) {
@@ -464,6 +630,7 @@ function createMongoAdapter(
 				.distinct(field, buildFilter(options.where, pointFields), { session: session() });
 			const desc = options.sort?.[0]?.direction === 'desc';
 			const values = raw
+				.map((value) => readID(value))
 				.filter((value) => value !== null && value !== undefined)
 				.map((value) => (value instanceof Date ? value.toISOString() : value))
 				.sort((a, b) => (desc ? -compareDistinct(a, b) : compareDistinct(a, b)));
@@ -482,7 +649,7 @@ function createMongoAdapter(
 				{ id },
 				projection ? { projection, session: session() } : { session: session() },
 			);
-			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
+			return readDoc(name, doc);
 		},
 
 		async count(name, where) {
@@ -497,12 +664,12 @@ function createMongoAdapter(
 				createdAt: now,
 				updatedAt: now,
 			};
+			if (doc.id !== undefined) doc.id = storedID(doc.id);
 			for (const key of Object.keys(doc)) {
 				if (doc[key] === null) delete doc[key];
 			}
 			const result = await database.collection(name).insertOne(doc, { session: session() });
-			doc = toJSON({ _id: result.insertedId, ...doc });
-			return normalizePoint(name, doc, pointFieldPaths);
+			return readDoc(name, { _id: result.insertedId, ...doc }) as Record<string, unknown>;
 		},
 
 		async update(name, id, data) {
@@ -515,21 +682,140 @@ function createMongoAdapter(
 				{ $set: updateData },
 				{ returnDocument: 'after', session: session() },
 			);
-			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
+			return readDoc(name, doc);
 		},
 
 		async delete(name, id) {
 			const doc = await database.collection(name).findOneAndDelete({ id }, { session: session() });
-			return doc ? normalizePoint(name, toJSON(doc), pointFieldPaths) : null;
+			return readDoc(name, doc);
 		},
 	};
 }
 
-export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter {
-	const client = options.client ?? new MongoClient(options.uri ?? 'mongodb://127.0.0.1:27017');
+const MONGO_URL_SCHEME = /^mongodb(\+srv)?:\/\//;
+
+/**
+ * Validación de la cadena de conexión (mongodb-adapter R1.1): scheme Mongo
+ * + URL parseable. Falla alto al construir el adapter, nunca en la primera
+ * operación contra la base.
+ */
+function parseMongoURL(raw: string): string {
+	const url = raw.trim();
+	if (!MONGO_URL_SCHEME.test(url)) {
+		throw new Error(
+			`mongoAdapter: la URL de conexión debe empezar por 'mongodb://' o 'mongodb+srv://' (mongodb-adapter R1.1; recibido: '${url.slice(0, 60)}')`,
+		);
+	}
+	try {
+		new URL(url);
+	} catch {
+		throw new Error(
+			`mongoAdapter: URL de conexión malformada (mongodb-adapter R1.1; recibido: '${url.slice(0, 60)}')`,
+		);
+	}
+	return url;
+}
+
+/**
+ * mongodb-adapter R2.1 — acceso directo: handles nativos del driver por slug.
+ * El consumidor trabaja fuera de la Local API bajo su propia responsabilidad
+ * (R2.2): sin casting/validación ni access control.
+ */
+export interface MongoDirectAccess {
+	/** Colección nativa de cada slug registrado (nombre interno = slug). */
+	collections: Record<string, Collection<Document>>;
+	/** Colección nativa de cada global (singleton con `id = slug`). */
+	globals: Record<string, Collection<Document>>;
+	/** Colección nativa del store de versions de cada slug registrado. */
+	versions: Record<string, Collection<Document>>;
+}
+
+/** El adapter Mongo con el acceso directo de R2 declarado. */
+export type MongoAdapter = DatabaseAdapter & MongoDirectAccess;
+
+/**
+ * `compatibilityOptions` (mongodb-adapter R4.1) — settings recomendados para
+ * implementaciones compatibles con MongoDB, para esparcir sobre `mongoAdapter`:
+ *
+ * ```ts
+ * import { mongoAdapter, compatibilityOptions } from '@flexicms/db/mongo'
+ *
+ * export default defineConfig({
+ *   db: mongoAdapter({
+ *     url: process.env.DATABASE_URL,
+ *     ...compatibilityOptions.cosmosdb,
+ *   }),
+ * })
+ * ```
+ *
+ * Adaptado de Payload (que las define para su adapter Mongoose — desviación
+ * principal de esta spec): se omiten las opciones sin sujeto en FlexiCMS —
+ * `useJoinAggregations`/`usePipelineInSortLookup` (R3.12/R3.13: los joins aún
+ * no existen en el adapter Mongo), `disableIndexHints` (R3.14: FlexiCMS no
+ * hint-ea `id` en counts) y `ensureIndexes` (el índice siempre lo crea
+ * `ensureSchema`). No soportados oficialmente: pueden quedar gaps.
+ *
+ * Limitaciones conocidas:
+ * - **Azure Cosmos DB** no soporta transacciones que actualicen dos o más
+ *   documentos en distintas colecciones (caso común vía hooks de FlexiCMS) —
+ *   por eso el preset deshabilita transacciones y activa los bulk por fila.
+ * - **DocumentDB** no soporta transacciones — el preset activa los bulk por
+ *   fila para datasets grandes.
+ */
+export const compatibilityOptions = {
+	/** Azure Cosmos DB (Mongo compatibility). */
+	cosmosdb: {
+		bulkOperationsSingleTransaction: true,
+		transactionOptions: false,
+	},
+	/** AWS DocumentDB. */
+	documentdb: {
+		bulkOperationsSingleTransaction: true,
+	},
+	/** Google Firestore (Mongo compatibility). */
+	firestore: {
+		transactionOptions: false,
+		useAlternativeDropDatabase: true,
+		useBigIntForNumberIDs: true,
+	},
+} satisfies Record<string, Partial<MongoAdapterOptions>>;
+
+export function mongoAdapter(options: MongoAdapterOptions = {}): MongoAdapter {
+	// mongodb-adapter R1.1: `url` canónico, `uri` alias deprecado (warn único
+	// para guiar la migración), `client` inyectable para tests. Sin ninguna de
+	// las tres no hay conexión posible: error explícito, no default silencioso.
+	if (options.uri !== undefined && options.url === undefined) {
+		console.warn(
+			"[flexicms:db] mongoAdapter: la opción 'uri' está deprecada — usa 'url' (specs/database/mongodb-adapter R1.1)",
+		);
+	}
+	let connectionURL: string | undefined;
+	if (options.client === undefined) {
+		const rawURL = options.url ?? options.uri ?? '';
+		if (rawURL.trim() === '') {
+			throw new Error(
+				"mongoAdapter: falta la URL de conexión — pasa 'url' (mongodb://…) o inyecta 'client' en tests (mongodb-adapter R1.1)",
+			);
+		}
+		connectionURL = parseMongoURL(rawURL);
+	}
+	const client = options.client ?? new MongoClient(connectionURL as string, options.connectOptions);
 	const database = client.db(options.dbName ?? 'flexicms');
 	const pointFieldPaths = new Map<string, Set<string>>();
 	const orderableRankFields = new Map<string, Set<string>>();
+	// mongodb-adapter R3.5 (`allowAdditionalKeys`, default `false`): claves
+	// permitidas por colección — campos del schema (con los inyectados por el
+	// core: uploads, `deletedAt` de trash, slugs, `_status`) más la identidad
+	// y los timestamps internos del adapter (R2.2).
+	const allowedKeys = new Map<string, Set<string>>();
+	// mongodb-adapter F3 — comportamiento de documento compartido por el
+	// adapter base y los acotados a transacción (misma fuente de verdad).
+	const features: MongoDocumentFeatures = {
+		allowAdditionalKeys: options.allowAdditionalKeys === true,
+		disableFallbackSort: options.disableFallbackSort === true,
+		useBigIntForNumberIDs: options.useBigIntForNumberIDs === true,
+		collation: options.collation,
+	};
 
 	const capturePointFields = (name: string, fields: CollectionField[]): void => {
 		const paths = new Set(
@@ -541,13 +827,21 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		orderableRankFields.set(name, new Set(flattenContainerFields(fields)
 			.filter((field) => (field as CollectionField & { orderableRank?: boolean }).orderableRank === true)
 			.map((field) => field.name)));
+		const keys = new Set(flattenContainerFields(fields)
+			.filter((field) => field.type !== 'join' && field.type !== 'ui')
+			.map((field) => field.name));
+		keys.add('id');
+		keys.add('createdAt');
+		keys.add('updatedAt');
+		keys.add('_id');
+		allowedKeys.set(name, keys);
 	};
 
 	// `ensureColumns`/`createTable`/`ensureIndexes` capturan los campos
 	// point/orderable; se declaran aquí sobre el adapter base para compartir
 	// los maps con la factoría (transactions F3: el adapter acotado hereda el
 	// mismo registro).
-	const adapter = createMongoAdapter(database, pointFieldPaths, orderableRankFields);
+	const adapter = createMongoAdapter(database, pointFieldPaths, orderableRankFields, allowedKeys, features);
 	const baseCreateTable = adapter.createTable.bind(adapter);
 	adapter.createTable = async (name: string, fields: CollectionField[]) => {
 		capturePointFields(name, fields);
@@ -571,6 +865,57 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 	// postgres-adapter R10 (`allowIDOnCreate`): la Local API lo consulta al
 	// crear para respetar un `id` explícito en `data`.
 	adapter.allowIDOnCreate = options.allowIDOnCreate === true;
+	// mongodb-adapter R3.2: la Local API lo consulta en los bulk update/delete
+	// para procesar cada documento en su propia transacción.
+	adapter.bulkOperationsSingleTransaction = options.bulkOperationsSingleTransaction === true;
+
+	// mongodb-adapter R2 — acceso directo a colecciones nativas: el core
+	// registra los nombres canónicos durante `ensureSchema`
+	// (`registerDirectAccessNames`) y los proxies resuelven el handle nativo
+	// con exactamente el mismo nombre que usa el adapter internamente (R2.2).
+	// Sin casting/validación ni access control: responsabilidad del consumidor.
+	const directNames = {
+		collections: new Map<string, string>(),
+		globals: new Map<string, string>(),
+		versions: new Map<string, string>(),
+	};
+	adapter.registerDirectAccessNames = (names) => {
+		for (const slug of names.collections ?? []) directNames.collections.set(slug, slug);
+		for (const slug of names.globals ?? []) directNames.globals.set(slug, slug);
+		for (const version of names.versions ?? []) directNames.versions.set(version.slug, version.name);
+	};
+	const directProxy = (registry: Map<string, string>, kind: 'collections' | 'globals' | 'versions') =>
+		new Proxy({} as Record<string, Collection<Document>>, {
+			get(_target, slug) {
+				// `then` (await accidental del registry) y symbols no son slugs.
+				if (typeof slug !== 'string' || slug === 'then') return undefined;
+				const name = registry.get(slug);
+				if (name === undefined) {
+					throw new Error(
+						`mongoAdapter: acceso directo '${kind}.${slug}' no registrado — el slug no existe en la config o ensureSchema no ha inicializado el esquema (mongodb-adapter R2.2)`,
+					);
+				}
+				return database.collection(name);
+			},
+		});
+	adapter.collections = directProxy(directNames.collections, 'collections');
+	adapter.globals = directProxy(directNames.globals, 'globals');
+	adapter.versions = directProxy(directNames.versions, 'versions');
+
+	// mongodb-adapter R3.8 (`useAlternativeDropDatabase`): `dropDatabase` es
+	// sujeto de tests (parity `payload.db.dropDatabase()`). El modo
+	// alternativo vacía cada colección con `deleteMany({})` en lugar del
+	// comando nativo — para entornos que no soportan `dropDatabase`.
+	adapter.dropDatabase = async () => {
+		if (options.useAlternativeDropDatabase === true) {
+			const collections = await database.listCollections({}, { nameOnly: true }).toArray();
+			for (const { name } of collections) {
+				await database.collection(name).deleteMany({});
+			}
+			return;
+		}
+		await database.dropDatabase();
+	};
 
 	// transactions R3 — registro de transacciones activas (ID → ClientSession).
 	const activeTransactions = new Map<string, ClientSession>();
@@ -652,7 +997,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 				`mongoAdapter: la transacción '${id}' no está activa. Un hook async no awaited no debe propagar req.transactionID (specs/database/transactions R2.4).`,
 			);
 		}
-		return createMongoAdapter(database, pointFieldPaths, orderableRankFields, () => {
+		return createMongoAdapter(database, pointFieldPaths, orderableRankFields, allowedKeys, features, () => {
 			const session = activeTransactions.get(id);
 			if (!session) throw new Error(`mongoAdapter: la transacción '${id}' terminó durante la operación`);
 			return session;
@@ -675,5 +1020,7 @@ export function mongoAdapter(options: MongoAdapterOptions = {}): DatabaseAdapter
 		};
 	}
 
-	return adapter;
+	// MongoAdapter: el acceso directo de R2 está declarado en el factory
+	// (`collections`/`globals`/`versions` proxies sobre el registro).
+	return adapter as MongoAdapter;
 }

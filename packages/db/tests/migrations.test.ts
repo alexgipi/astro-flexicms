@@ -262,7 +262,7 @@ describe('migrations F1 — cableado de migrationDir en adapters (R1.3)', () => 
 	});
 
 	it('mongoAdapter propaga migrationDir de sus opciones', () => {
-		const adapter = mongoAdapter({ migrationDir: 'mongo/migrations' });
+		const adapter = mongoAdapter({ url: 'mongodb://127.0.0.1:27017', migrationDir: 'mongo/migrations' });
 		expect(adapter.migrationDir).toBe('mongo/migrations');
 	});
 

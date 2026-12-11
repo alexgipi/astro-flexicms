@@ -23,12 +23,12 @@ describe('allowIDOnCreate — cableado en adapters (R10/R3.6)', () => {
 	});
 
 	it('mongoAdapter propaga allowIDOnCreate de sus opciones', () => {
-		const adapter = mongoAdapter({ allowIDOnCreate: true });
+		const adapter = mongoAdapter({ url: 'mongodb://127.0.0.1:27017', allowIDOnCreate: true });
 		expect(adapter.allowIDOnCreate).toBe(true);
 	});
 
 	it('mongoAdapter sin allowIDOnCreate declara false', () => {
-		const adapter = mongoAdapter({});
+		const adapter = mongoAdapter({ url: 'mongodb://127.0.0.1:27017' });
 		expect(adapter.allowIDOnCreate).toBe(false);
 	});
 });

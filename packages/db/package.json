@@ -37,6 +37,11 @@
       "import": "./src/schema-diff.ts",
       "default": "./src/schema-diff.ts"
     },
+    "./conformance": {
+      "types": "./src/conformance.ts",
+      "import": "./src/conformance.ts",
+      "default": "./src/conformance.ts"
+    },
     "./errors": {
       "types": "./src/errors.ts",
       "import": "./src/errors.ts",
@@ -51,7 +56,10 @@
     "migrate:point-geojson": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-point-geojson.ts"
   },
   "dependencies": {
-    "@flexicms/core": "workspace:*"
+    "@flexicms/core": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "mongodb": "^7.6.0",
+    "pg": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",

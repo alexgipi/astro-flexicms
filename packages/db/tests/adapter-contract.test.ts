@@ -64,6 +64,13 @@ const _transactionAdapter: Equal<NonNullable<DatabaseAdapter['transactionAdapter
 const _ensureVersionStore: Equal<NonNullable<DatabaseAdapter['ensureVersionStore']>, (name: string) => Promise<void>> = true;
 const _getVersionsTableName: Equal<NonNullable<DatabaseAdapter['getVersionsTableName']>, (slug: string, scope: 'collection' | 'global') => string> = true;
 const _geoCandidates: Equal<NonNullable<DatabaseAdapter['geoCandidates']>, (name: string, field: string, bounds: GeoBounds) => Promise<GeoCandidate[]>> = true;
+// mongodb-adapter R2: acceso directo a handles nativos del motor.
+const _registerDirectAccessNames: Equal<
+	NonNullable<DatabaseAdapter['registerDirectAccessNames']>,
+	(names: { collections?: string[]; globals?: string[]; versions?: Array<{ slug: string; name: string }> }) => void
+> = true;
+// mongodb-adapter R3.8: dropDatabase (sujeto de tests).
+const _dropDatabase: Equal<NonNullable<DatabaseAdapter['dropDatabase']>, () => Promise<void>> = true;
 
 // ————— R1.3: flags/atributos de capacidad declarados —————
 
@@ -72,6 +79,12 @@ const _nativeGeo: Equal<DatabaseAdapter['nativeGeo'], boolean | undefined> = tru
 const _migrationDir: Equal<DatabaseAdapter['migrationDir'], string | undefined> = true;
 // postgres-adapter R10 / mongodb-adapter R3.6: atributo de configuración (patrón R1.3).
 const _allowIDOnCreate: Equal<DatabaseAdapter['allowIDOnCreate'], boolean | undefined> = true;
+// mongodb-adapter R3.2: atributo de configuración consultado por los bulk de la Local API.
+const _bulkOperationsSingleTransaction: Equal<DatabaseAdapter['bulkOperationsSingleTransaction'], boolean | undefined> = true;
+// mongodb-adapter R2.1: handles nativos por slug (estrechados por el adapter concreto).
+const _collections: Equal<DatabaseAdapter['collections'], Record<string, object> | undefined> = true;
+const _globals: Equal<DatabaseAdapter['globals'], Record<string, object> | undefined> = true;
+const _versions: Equal<DatabaseAdapter['versions'], Record<string, object> | undefined> = true;
 
 // ————— Asignabilidad: conforme = exactamente los 10 obligatorios —————
 

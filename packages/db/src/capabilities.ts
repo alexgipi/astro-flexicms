@@ -49,6 +49,8 @@ export interface AdapterCapabilities {
 	nativeGeo: boolean;
 	/** `geoCandidates`: prefilter bbox para la reescritura geo del core. */
 	geoCandidates: boolean;
+	/** `dropDatabase` (mongodb-adapter R3.8): sujeto de tests; no se reporta como degradación. */
+	dropDatabase: boolean;
 }
 
 const isMethod = (adapter: object, key: string): boolean =>
@@ -81,6 +83,7 @@ export function resolveAdapterCapabilities(adapter: DatabaseAdapter): AdapterCap
 		versions: isMethod(adapter, 'ensureVersionStore') && isMethod(adapter, 'getVersionsTableName'),
 		nativeGeo: adapter.nativeGeo === true,
 		geoCandidates: isMethod(adapter, 'geoCandidates'),
+		dropDatabase: isMethod(adapter, 'dropDatabase'),
 	};
 }
 

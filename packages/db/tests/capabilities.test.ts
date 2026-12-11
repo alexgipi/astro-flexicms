@@ -79,6 +79,8 @@ function makeFullAdapter(): DatabaseAdapter {
 		async geoCandidates() {
 			return [];
 		},
+		// mongodb-adapter R3.8: dropDatabase (sujeto de tests).
+		async dropDatabase() {},
 	};
 }
 
@@ -131,6 +133,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			versions: false,
 			nativeGeo: false,
 			geoCandidates: false,
+			dropDatabase: false,
 		});
 	});
 
@@ -147,6 +150,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			versions: true,
 			nativeGeo: true,
 			geoCandidates: true,
+			dropDatabase: true,
 		});
 	});
 

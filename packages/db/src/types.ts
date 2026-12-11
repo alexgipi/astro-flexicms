@@ -96,6 +96,13 @@ export interface ListOptions {
 	offset?: number;
 	pagination?: boolean;
 	select?: string[];
+	/**
+	 * Locale activo de la operación (threading de collation, mongodb-adapter
+	 * R3.4): el core lo fija desde la localización cuando la config la declara;
+	 * el adapter lo usa como `locale` de collation cuando la opción `collation`
+	 * está habilitada (default `'en'`). Adapters sin collation lo ignoran.
+	 */
+	locale?: string;
 }
 
 /** Opciones de `distinct` (local-api L18): `where` + orden/paginación sobre la propia columna. */
@@ -148,10 +155,21 @@ export type OptionalAdapterMethod =
 	| 'transactionAdapter'
 	| 'ensureVersionStore'
 	| 'getVersionsTableName'
-	| 'geoCandidates';
+	| 'registerDirectAccessNames'
+	| 'geoCandidates'
+	| 'dropDatabase';
 
 /** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
-export type OptionalAdapterMember = OptionalAdapterMethod | 'nativeGeo' | 'migrationDir' | 'prodMigrations' | 'allowIDOnCreate';
+export type OptionalAdapterMember =
+	| OptionalAdapterMethod
+	| 'nativeGeo'
+	| 'migrationDir'
+	| 'prodMigrations'
+	| 'allowIDOnCreate'
+	| 'bulkOperationsSingleTransaction'
+	| 'collections'
+	| 'globals'
+	| 'versions';
 
 /** Columna/key existente introspectada por el adapter (push de esquema, migrations R4). */
 export interface ExistingColumn {
@@ -327,9 +345,64 @@ export interface DatabaseAdapter {
 	 */
 	allowIDOnCreate?: boolean;
 	/**
+	 * **Atributo de configuración (patrón R1.3, spec `specs/database/mongodb-adapter/`
+	 * R3.2).** `bulkOperationsSingleTransaction: true` hace que los bulk
+	 * update/delete de la Local API procesen cada documento en su propia
+	 * transacción en lugar de una compartida — útil contra límites de tamaño
+	 * de transacción en DocumentDB/Azure Cosmos DB. Default `false` (una
+	 * transacción para todo el bulk, garantía all-or-nothing).
+	 */
+	bulkOperationsSingleTransaction?: boolean;
+	/**
+	 * **Opcional (R1.2, spec `specs/database/mongodb-adapter/` R2).** El core
+	 * registra aquí los nombres canónicos de las entidades durante
+	 * `ensureSchema`: collections/globals por slug (el nombre interno coincide
+	 * con el slug) y versions con el nombre completo del store (el sufijo
+	 * difiere por scope — ver `getVersionsTableName`). Alimenta los handles
+	 * de acceso directo (`collections`/`globals`/`versions`). Sin él no hay
+	 * acceso directo nativo.
+	 */
+	registerDirectAccessNames?(names: {
+		collections?: string[];
+		globals?: string[];
+		versions?: Array<{ slug: string; name: string }>;
+	}): void;
+	/**
+	 * **Atributo de capacidad (patrón R1.3, spec `specs/database/mongodb-adapter/`
+	 * R2.1).** Handles nativos del motor por slug (mongo: `Collection` del
+	 * driver) para trabajar fuera de la Local API: `flexicms.db.collections`.
+	 * El acceso no pasa por casting/validación ni access control —
+	 * responsabilidad del consumidor. Los nombres coinciden exactamente con
+	 * los que usa el adapter internamente (R2.2); un slug no registrado falla
+	 * con error explícito. En el contrato se tipan como `object`; el adapter
+	 * concreto los estrecha (mongo: `MongoAdapter.collections` →
+	 * `Record<string, Collection>`).
+	 */
+	collections?: Record<string, object>;
+	/**
+	 * **Atributo de capacidad (patrón R1.3, mongodb-adapter R2.1).** Igual que
+	 * `collections`, para globals (mongo: colección singleton con
+	 * `id = slug`).
+	 */
+	globals?: Record<string, object>;
+	/**
+	 * **Atributo de capacidad (patrón R1.3, mongodb-adapter R2.1).** Igual que
+	 * `collections`, para los stores de versions (mongo: `_<slug>_versions`,
+	 * `getVersionsTableName`).
+	 */
+	versions?: Record<string, object>;
+	/**
 	 * **Opcional (R1.2).** Candidatos (id + punto) dentro de un bbox —
 	 * prefilter SQL para la reescritura geo del core (postgres). Sin él el
 	 * core escanea y filtra los puntos en memoria.
 	 */
 	geoCandidates?(name: string, field: string, bounds: GeoBounds): Promise<GeoCandidate[]>;
+	/**
+	 * **Opcional (R1.2, spec `specs/database/mongodb-adapter/` R3.8).**
+	 * Elimina toda la base de datos (o su equivalente: todos los documentos
+	 * de cada colección con `useAlternativeDropDatabase`). Sujeto de **tests**
+	 * — parity `payload.db.dropDatabase()`; sin él la operación falla con
+	 * error explícito si alguien la invoca.
+	 */
+	dropDatabase?(): Promise<void>;
 }
