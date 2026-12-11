@@ -59,7 +59,7 @@ const job = await flexicms.jobs.queue({
 })
 ```
 
-- Valida que exista el task/workflow y que el input pase su `inputSchema` (`../tasks/spec.md` R3); en caso contrario lanza error al caller sin crear el job.
+- Valida que exista el task/workflow y que el input pase su `inputSchema` (`../tasks/spec.md` R3); en caso contrario lanza error al caller sin crear el job. El task interno `schedulePublish` de `versions/` V4.11 se resuelve desde `jobs/registry.ts` cuando algún collection/global habilita `versions.drafts.schedulePublish`; usa el slug reservado `schedulePublish` y no se declara en `jobs.tasks`.
 - Persiste el job en `flexicms_jobs` con `processing: false` y devuelve el documento creado (incl. `id`).
 - Si el task/workflow declara `concurrency` y `enableConcurrencyControl` está activo, calcula y persiste `concurrencyKey`; con `supersedes: true` elimina pending jobs con la misma key (ver `../workflows/spec.md` R7).
 - Encolable desde cualquier código de servidor: hooks de colección/campo (vía `req.flexicms`), custom endpoints, middleware, server code con `getFlexicms()`.

@@ -17,6 +17,7 @@ import { MemoryDatabase } from '../__helpers/memory-db';
 // El handler es un módulo de `@flexicms/astro`; el paquete se consume como
 // external (patrón de las suites de integración).
 import { GET } from '@flexicms/astro/pages/api/flexicms-jobs/run';
+import { POST } from '@flexicms/astro/pages/api/flexicms-jobs/schedule-publish';
 
 function makeConfig(db: MemoryDatabase, jobs: JobsConfig): FlexiCmsConfig {
 	return {
@@ -163,5 +164,62 @@ describe('GET /api/flexicms-jobs/run — queues F3 (R5 access siempre)', () => {
 		expect(plainBody.scheduled).toBe(0);
 		expect(await db2.list(JOBS_TABLE)).toHaveLength(0);
 		expect(flexicms2).toBeDefined();
+	});
+});
+
+describe('POST /api/flexicms-jobs/schedule-publish — versions V4.11', () => {
+	const scheduledConfig = (db: MemoryDatabase): FlexiCmsConfig => ({
+		name: 'schedule-publish-rest-test',
+		db,
+		collections: [{
+			slug: 'posts',
+			fields: [{ name: 'title', type: 'text' }],
+			versions: { drafts: { schedulePublish: true } },
+		}],
+	});
+
+	const postContext = (body: unknown, user: Record<string, unknown> | null): APIContext => {
+		const url = new URL('http://localhost/api/flexicms-jobs/schedule-publish');
+		return {
+			params: {},
+			url,
+			request: new Request(url.toString(), {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body),
+			}),
+			locals: { user },
+		} as unknown as APIContext;
+	};
+
+	it('con sesión encola el job con waitUntil y responde 200', async () => {
+		const db = new MemoryDatabase();
+		getFlexicms({ config: scheduledConfig(db) });
+		const response = await POST(postContext({
+			collection: 'posts',
+			id: 'doc-1',
+			status: 'published',
+			waitUntil: new Date(Date.now() + 60_000).toISOString(),
+		}, { id: 'u1' }));
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { id: unknown };
+		expect(body.id).toBeDefined();
+		const rows = await db.list(JOBS_TABLE);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].taskSlug).toBe('schedulePublish');
+		expect(rows[0].processing).toBe(false);
+	});
+
+	it('anónimo deniega con 403 (jobs.access.queue) y no encola', async () => {
+		const db = new MemoryDatabase();
+		getFlexicms({ config: scheduledConfig(db) });
+		const response = await POST(postContext({
+			collection: 'posts',
+			id: 'doc-1',
+			status: 'published',
+			waitUntil: new Date(Date.now() + 60_000).toISOString(),
+		}, null));
+		expect(response.status).toBe(403);
+		expect(await db.list(JOBS_TABLE)).toHaveLength(0);
 	});
 });

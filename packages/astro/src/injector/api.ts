@@ -12,6 +12,8 @@ export function injectApiRoutes(injectRoute: InjectRoute) {
   // jobs-queue (schedules/spec R4 vía 3 + D6): scheduler desde cron externo.
   // `jobs.access.run` SIEMPRE se evalúa en este endpoint.
   injectRoute({ pattern: '/api/flexicms-jobs/handle-schedules', entrypoint: new URL('../pages/api/flexicms-jobs/handle-schedules.ts', import.meta.url), prerender: false });
+  // versions/spec V4.11: el Admin programa publish/unpublish con waitUntil.
+  injectRoute({ pattern: '/api/flexicms-jobs/schedule-publish', entrypoint: new URL('../pages/api/flexicms-jobs/schedule-publish.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]', entrypoint: new URL('../pages/api/[col].ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/[id]', entrypoint: new URL('../pages/api/[col]/[id].ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/[col]/count', entrypoint: new URL('../pages/api/[col]/count.ts', import.meta.url), prerender: false });

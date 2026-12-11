@@ -11,7 +11,7 @@
 - F2 cerrada: `TaskHandler`/`TaskConfig` son genéricos y el helper `defineTask` (`packages/core/src/jobs/define.ts`) tipa `input`/`output` del handler en compile-time desde `inputSchema`/`outputSchema` con los tipos condicionales de `packages/core/src/jobs/schema-types.ts` (R9). El slot `jobs.tasks` usa `TaskConfig<any, any>[]` para aceptar cualquier especialización. La generación de `.d.ts` con `interfaceName` se difiere con la generación de tipos global. Evidencia: `test/jobs-queue/tasks.typing.unit.spec.ts`.
 - La Local API (`packages/core/src/local-api/{types,operations,instance}.ts`) monta operaciones como funciones `(flexicms, args)` en `createFlexicms`; un runtime de tasks se montaría igual. Aún no existe ejecutor de tasks (F3).
 - `req.flexicms` ya se inyecta en hooks/access (`packages/core/src/flexi/context.ts`, `buildHookRequest`).
-- `specs/versions/spec.md` V4.11 exige un worker durable para `schedulePublish` — sigue pendiente (F3+ y `../queues/`).
+- `specs/versions/spec.md` V4.11 exige un worker durable para `schedulePublish`: ya está cableado con el task interno `schedulePublish` resuelto por `jobs/registry.ts` y el worker de `../queues/` (evidencia: `test/versions/schedule-publish.int.spec.ts`).
 
 ## Enfoque
 

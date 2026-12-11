@@ -38,6 +38,7 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		versionsCount = 0,
 		draftsEnabled = false,
 		draftsValidate = false,
+		schedulePublishEnabled = false,
 		autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
 		slugLocks = {},
 		revertVersionId = null,
@@ -52,6 +53,8 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		versionsCount?: number;
 		draftsEnabled?: boolean;
 		draftsValidate?: boolean;
+		/** V4.11: mostrar los controles de publicación programada. */
+		schedulePublishEnabled?: boolean;
 		autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
 		slugLocks?: Record<string, boolean>;
 		revertVersionId?: string | null;
@@ -133,6 +136,8 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 	let autosaveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let lastSavedAt = $state<string | null>(typeof doc.updatedAt === 'string' ? doc.updatedAt : null);
 	let activeSave = $state(false);
+	let scheduleDate = $state('');
+	let scheduleBusy = $state(false);
 	// R8.2: huellas de autosave por locale — mismo arreglo que DocForm.
 	let lastAutosaveFingerprints = $state<Record<string, string>>({});
 	let lastFailedAutosaveFingerprints = $state<Record<string, string>>({});
@@ -518,6 +523,38 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		}
 	}
 
+	/** V4.11: encola publish/unpublish futuro del global; el worker lo ejecuta al vencer. */
+	async function scheduleStatus(status: 'published' | 'draft') {
+		if (!scheduleDate) {
+			error = t('form.scheduleDateRequired');
+			toast.error(error);
+			return;
+		}
+		scheduleBusy = true;
+		try {
+			const res = await fetch('/api/flexicms-jobs/schedule-publish', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					global: slug,
+					status,
+					waitUntil: new Date(scheduleDate).toISOString(),
+					allLocales: localizedStatus,
+				}),
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			message = t('form.scheduled');
+			toast.success(message);
+			scheduleDate = '';
+		} catch (e) {
+			const reason = e instanceof Error ? e.message : String(e);
+			error = reason;
+			toast.error(reason);
+		} finally {
+			scheduleBusy = false;
+		}
+	}
+
 	async function revertToPublished() {
 		if (!revertVersionId || !confirm(t('form.revertConfirm'))) return;
 		try {
@@ -617,6 +654,11 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 				{#if effectiveStatus === 'published'}
 					<button type="button" onclick={() => saveStatusAllLocales(false)} disabled={activeSave}>{t('form.unpublishAllLocales')}</button>
 				{/if}
+			{/if}
+			{#if schedulePublishEnabled && canUpdate}
+				<input type="datetime-local" aria-label={t('form.scheduleDate')} bind:value={scheduleDate} disabled={scheduleBusy} />
+				<button type="button" onclick={() => scheduleStatus('published')} disabled={scheduleBusy || !scheduleDate}>{t('form.schedulePublish')}</button>
+				<button type="button" onclick={() => scheduleStatus('draft')} disabled={scheduleBusy || !scheduleDate}>{t('form.scheduleUnpublish')}</button>
 			{/if}
 			<button type="submit" disabled={!canUpdate || activeSave || publishUnchanged}>{draftsEnabled ? t('form.publish') : t('general.save')}</button>
 		</div>

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-02
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave, listado Admin con snapshot Draft/Autosave activo, badges Draft/Changed y contención de reintentos fallidos implementadas y cubiertas por `test/core/integration/versions-store-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts` y `test/versions/versions-adapter.int.spec.ts` (PostgreSQL). `pnpm test:versions`, `pnpm test:ssr`, typecheck y build pasan. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter. La suite general (`pnpm test`) pasa en verde (66 archivos + 10 skipped; 355 tests + 45 skipped) desde 2026-12-02 tras la higiene de aserciones y la capability `versions` en MemoryDatabase. `schedulePublish` depende del cableado desde versions (el worker de `../jobs-queue/` ya está operativo: CLI, `autoRun`, endpoint y Local API); `localizeStatus` retirado en `configuration/localization/` F4 (V1.6 sustituida por la localización automática del `_status`). GraphQL queda diferido.
+- **Última actualización:** 2026-12-11 (V4.11 `schedulePublish` cableado)
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` 107/107, typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
@@ -79,8 +79,8 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 
 ## Fase 7 — Programación y dependencias externas
 
-- [ ] Definir primero una spec/runtime de jobs con ejecución durable, reintentos y contexto de access.
-- [ ] Después implementar `schedulePublish` para publish/unpublish futuro; no marcarlo completo si solo se agenda pero no se ejecuta.
+- [x] Definir primero una spec/runtime de jobs con ejecución durable, reintentos y contexto de access: `../jobs-queue/` F1–F4 (CLI, `autoRun`, endpoint y Local API) cerradas 2026-12-11.
+- [x] Implementar `schedulePublish` para publish/unpublish futuro y verificar su ejecución: `flexicms.jobs.schedulePublish()` encola con `waitUntil` el task interno `schedulePublish` (`packages/core/src/versions/scheduled-publish.ts`, resuelto por `packages/core/src/jobs/registry.ts`), que aplica `_status` con `overrideAccess: true` vía `req.flexicms`; UI en `DocForm`/`GlobalView` y endpoint `POST /api/flexicms-jobs/schedule-publish`. Evidencia: `test/versions/schedule-publish.int.spec.ts` (6 tests: futuro no recogido, ejecución al vencer, global, validaciones, access y slug reservado), `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts` (2 tests del endpoint).
 - [x] `localizeStatus` retirado en F4 de `configuration/localization`: el `_status` se localiza automáticamente cuando hay `localization` + drafts + al menos un campo `localized` (sin opción ni flag).
 - [x] GraphQL permanece diferido y fuera del alcance de esta spec.
 

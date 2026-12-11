@@ -66,6 +66,7 @@
         versionsCount = 0,
         draftsEnabled = false,
         draftsValidate = false,
+        schedulePublishEnabled = false,
         autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false },
         revertVersionId = null,
         trashed = false,
@@ -100,6 +101,8 @@
         versionsCount?: number;
         draftsEnabled?: boolean;
         draftsValidate?: boolean;
+        /** V4.11: mostrar los controles de publicación programada. */
+        schedulePublishEnabled?: boolean;
         autosaveOptions?: { enabled: boolean; interval: number; showSaveDraftButton: boolean };
         revertVersionId?: string | null;
         trashed?: boolean;
@@ -268,6 +271,8 @@
     const lastFailedAutosaveFingerprint = $derived(lastFailedAutosaveFingerprints[activeLocale] ?? "");
     let lastAutosaveRevision = 0;
     let activeSave = $state(false);
+    let scheduleDate = $state("");
+    let scheduleBusy = $state(false);
     let activeSavePromise: Promise<void> | null = null;
     let resolveActiveSave: (() => void) | null = null;
     let creatingInitialDraft = $state(false);
@@ -1223,6 +1228,42 @@
         }
     }
 
+    /**
+     * V4.11: programa publish/unpublish en el futuro sin alterar el documento
+     * actual. El worker ejecutará el job cuando venza `waitUntil`.
+     */
+    async function scheduleStatus(status: "published" | "draft") {
+        const id = String(initial?.id ?? "");
+        if (!id || !scheduleDate) {
+            toast.error(t('form.scheduleDateRequired'));
+            return;
+        }
+        scheduleBusy = true;
+        try {
+            const res = await fetch("/api/flexicms-jobs/schedule-publish", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    collection: slug,
+                    id,
+                    status,
+                    waitUntil: new Date(scheduleDate).toISOString(),
+                    allLocales: localizedStatus,
+                }),
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(errorFrom(data, res.status));
+            }
+            toast.success(t('form.scheduled'));
+            scheduleDate = "";
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : String(e));
+        } finally {
+            scheduleBusy = false;
+        }
+    }
+
     /** Ensure custom actions operate on the latest persisted draft snapshot. */
     async function flushDraft(): Promise<void> {
         if (!draftsEnabled) return;
@@ -1528,6 +1569,20 @@
                                 {t('form.unpublishAllLocales')}
                             </button>
                         {/if}
+                    {/if}
+                    {#if schedulePublishEnabled && mode === "edit" && canSave}
+                        <div class="admin-docform-schedule">
+                            <label class="admin-docform-schedule__label" for="schedule-publish-date">
+                                {t('form.scheduleDate')}
+                                <input id="schedule-publish-date" type="datetime-local" bind:value={scheduleDate} disabled={scheduleBusy} />
+                            </label>
+                            <button type="button" class="admin-docform-secondary" onclick={() => scheduleStatus("published")} disabled={scheduleBusy || !scheduleDate}>
+                                {t('form.schedulePublish')}
+                            </button>
+                            <button type="button" class="admin-docform-secondary" onclick={() => scheduleStatus("draft")} disabled={scheduleBusy || !scheduleDate}>
+                                {t('form.scheduleUnpublish')}
+                            </button>
+                        </div>
                     {/if}
                 {:else}
                     <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit") || (mode === "edit" && !formDirty)}>
@@ -2242,6 +2297,18 @@
         gap: 0.5rem;
         position: relative;
         z-index: 4;
+    }
+
+    .admin-docform-schedule {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .admin-docform-schedule__label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
     }
 
     .admin-docform-save {

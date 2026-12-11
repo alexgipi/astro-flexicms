@@ -41,6 +41,7 @@ import {
 } from '../jobs/operations';
 import { runJobsByIDOperation, runJobsOperation } from '../jobs/runner';
 import { handleSchedulesOperation } from '../jobs/scheduler';
+import { schedulePublishOperation } from '../versions/scheduled-publish';
 
 /**
  * Crea una instancia de la Local API (AGENTS.md: el nombre canónico es
@@ -190,6 +191,8 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 			runByID: run(runJobsByIDOperation),
 			// spec jobs-queue/schedules R4: scheduler montado con el mismo patrón.
 			handleSchedules: run(handleSchedulesOperation),
+			// versions/spec V1.7/V4.11: encola publish/unpublish con `waitUntil`.
+			schedulePublish: run(schedulePublishOperation),
 		},
 	};
 

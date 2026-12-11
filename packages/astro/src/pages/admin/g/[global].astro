@@ -42,6 +42,7 @@ let versionsCount = 0;
 let revertVersionId: string | null = null;
 let draftsEnabled = false;
 let draftsValidate = false;
+let schedulePublishEnabled = false;
 let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
 let canUpdate = false;
 let slugLocks: Record<string, boolean> = {};
@@ -50,6 +51,7 @@ if (g) {
 	const versionsConfig = normalizeVersionsConfig(g, "global");
 	draftsEnabled = versionsConfig.drafts.enabled;
 	draftsValidate = versionsConfig.drafts.validate;
+	schedulePublishEnabled = draftsEnabled && versionsConfig.drafts.schedulePublish !== false;
 	autosaveOptions = versionsConfig.drafts.autosave;
 	await ensureSchema();
 	try {
@@ -162,6 +164,7 @@ if (g) {
 			versionsCount={versionsCount}
 			draftsEnabled={draftsEnabled}
 			draftsValidate={draftsValidate}
+			schedulePublishEnabled={schedulePublishEnabled}
 			autosaveOptions={autosaveOptions}
 			revertVersionId={revertVersionId}
 			canUpdate={canUpdate}

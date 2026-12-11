@@ -10,6 +10,7 @@ import type {
 	RunByIDJobOptions,
 	RunJobsOptions,
 	RunJobsResult,
+	SchedulePublishOptions,
 } from '../jobs/types';
 import type { DatabaseAdapter, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
@@ -457,6 +458,8 @@ export interface FlexiCmsJobs {
 	runByID(args: RunByIDJobOptions): Promise<JobRunResult>;
 	/** Scheduler: evalúa los schedules vencidos y encola sus jobs (schedules/spec R4). */
 	handleSchedules(args: HandleSchedulesOptions): Promise<HandleSchedulesResult>;
+	/** Programa publish/unpublish con `waitUntil` (versions/spec V1.7/V4.11). */
+	schedulePublish(args: SchedulePublishOptions): Promise<JobDoc>;
 }
 
 /**

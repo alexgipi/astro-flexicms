@@ -9,6 +9,7 @@ import type { FlexiCms } from '../local-api/types';
 import { notFoundError } from '../local-api/errors';
 import { validateFieldsData } from '../validation';
 import { buildJobsAccessRequest, evaluateJobsAccess } from './access';
+import { allTaskConfigs, resolveTaskConfig } from './registry';
 import { JOBS_TABLE } from './table';
 import type {
 	JobDoc,
@@ -235,7 +236,7 @@ async function executeWorkflowHandler(
 	// Invokers tipados por slug: un slug no registrado falla el intento con un
 	// error descriptivo en vez de un TypeError opaco.
 	const registeredTasks: Record<string, (taskId: string, args: { input: Record<string, unknown> }) => Promise<{ output: unknown }>> = {};
-	for (const taskConfig of ctx.jobsConfig?.tasks ?? []) {
+	for (const taskConfig of allTaskConfigs(ctx.flexicms.config)) {
 		registeredTasks[taskConfig.slug] = (taskId, args) =>
 			runTaskFn(taskConfig.slug, taskConfig, taskId, (args?.input ?? {}) as Record<string, unknown>);
 	}
@@ -285,7 +286,7 @@ async function executeWorkflowHandler(
 async function runMarkedJob(ctx: RunContext, initialJob: AnyJobRow): Promise<JobRunResult> {
 	const id = initialJob.id as string | number;
 	const jobsConfig = ctx.jobsConfig;
-	const taskConfig = jobsConfig?.tasks?.find((t) => t.slug === initialJob.taskSlug);
+	const taskConfig = resolveTaskConfig(ctx.flexicms, initialJob.taskSlug);
 	const workflowConfig = jobsConfig?.workflows?.find((w) => w.slug === initialJob.workflowSlug);
 
 	const failAttempt = async (error: unknown): Promise<JobRunResult> => {

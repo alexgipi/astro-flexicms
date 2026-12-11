@@ -446,6 +446,11 @@
       "import": "./src/jobs/auto-run.ts",
       "default": "./src/jobs/auto-run.ts"
     },
+    "./jobs/registry": {
+      "types": "./src/jobs/registry.ts",
+      "import": "./src/jobs/registry.ts",
+      "default": "./src/jobs/registry.ts"
+    },
     "./import-map/generate": {
       "types": "./src/import-map/generate.ts",
       "import": "./src/import-map/generate.ts",
@@ -580,6 +585,11 @@
       "types": "./src/versions/status.ts",
       "import": "./src/versions/status.ts",
       "default": "./src/versions/status.ts"
+    },
+    "./versions/scheduled-publish": {
+      "types": "./src/versions/scheduled-publish.ts",
+      "import": "./src/versions/scheduled-publish.ts",
+      "default": "./src/versions/scheduled-publish.ts"
     },
     "./versions/store": {
       "types": "./src/versions/store.ts",

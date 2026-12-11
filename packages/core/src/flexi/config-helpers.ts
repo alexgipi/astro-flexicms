@@ -6,6 +6,7 @@ import { isSafeFieldPath, isSafeLinkPrefix } from '../admin/ui-link';
 import { getJoinOrderFieldName } from '../orderable';
 import { getDefaultCollectionLabels } from './labels';
 import { isCronParseable } from '../jobs/cron';
+import { hasSchedulePublishEnabled, SCHEDULE_PUBLISH_TASK_SLUG } from '../versions/scheduled-publish';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	const collection = config.collections.find((c) => c.slug === slug);
@@ -1457,6 +1458,16 @@ function validateJobsConfig(config: FlexiCmsConfig, errors: string[]): void {
 	const workflows = Array.isArray(j.workflows) ? (j.workflows as unknown[]) : [];
 
 	const seen = new Set<string>();
+	// V4.11: el task interno de publicación programada tiene un slug reservado
+	// para que una config de usuario no lo sombre en el registro compartido.
+	if (hasSchedulePublishEnabled(config)) {
+		for (const item of [...tasks, ...workflows]) {
+			const entry = item as Record<string, unknown>;
+			if (entry?.slug === SCHEDULE_PUBLISH_TASK_SLUG) {
+				errors.push(`jobs.tasks/workflows: el slug '${SCHEDULE_PUBLISH_TASK_SLUG}' está reservado por versions.drafts.schedulePublish`);
+			}
+		}
+	}
 	for (const t of tasks) {
 		if (typeof t !== 'object' || t === null || Array.isArray(t)) {
 			errors.push('jobs.tasks: cada task debe ser un objeto');

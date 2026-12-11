@@ -68,12 +68,14 @@ let versionsCount = 0;
 let revertVersionId: string | null = null;
 let draftsEnabled = false;
 let draftsValidate = false;
+let schedulePublishEnabled = false;
 let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
 
 if (coll && id) {
     const versionsConfig = normalizeVersionsConfig(coll, "collection");
     draftsEnabled = versionsConfig.drafts.enabled;
     draftsValidate = versionsConfig.drafts.validate;
+    schedulePublishEnabled = draftsEnabled && versionsConfig.drafts.schedulePublish !== false;
     autosaveOptions = {
         ...versionsConfig.drafts.autosave,
         enabled: versionsConfig.drafts.autosave.enabled && !coll.upload,
@@ -307,6 +309,7 @@ if (coll && doc) {
             versionsCount={versionsCount}
             draftsEnabled={draftsEnabled}
             draftsValidate={draftsValidate}
+            schedulePublishEnabled={schedulePublishEnabled}
             autosaveOptions={autosaveOptions}
             revertVersionId={revertVersionId}
             announce={announce}

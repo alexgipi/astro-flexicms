@@ -81,6 +81,32 @@ export interface QueueJobOptions {
 }
 
 /**
+ * Args de `flexicms.jobs.schedulePublish` (versions/spec V1.7/V4.11): encola
+ * el task interno de publish/unpublish con `waitUntil`. Con
+ * `overrideAccess: false` se evalúa `jobs.access.queue` con el `req` recibido.
+ */
+export interface SchedulePublishOptions {
+	/** Slug de la colección; exactamente uno de `collection`/`global`. */
+	collection?: string;
+	/** Slug del global; exactamente uno de `collection`/`global`. */
+	global?: string;
+	/** ID del documento (obligatorio para colecciones). */
+	id?: string;
+	/** Estado a aplicar cuando venza el job. */
+	status: 'published' | 'draft';
+	/** Fecha (o ISO) de publicación/despublicación; debe ser futura. */
+	waitUntil: Date | string;
+	/** Aplica `_status` a todos los locales (localization/spec R6). */
+	allLocales?: boolean;
+	/** Nombre de cola; default `'default'`. */
+	queue?: string;
+	/** `req` de la operación (HTTP, hook o sintético). */
+	req?: OperationRequest;
+	/** Default `true`; con `false` evalúa `jobs.access.queue`. */
+	overrideAccess?: boolean;
+}
+
+/**
  * Args de `flexicms.jobs.cancelByID` (jobs/spec R6, F4): cancela un job
  * encolado o en curso por ID. Con `overrideAccess: false` se evalúa
  * `jobs.access.cancel`.

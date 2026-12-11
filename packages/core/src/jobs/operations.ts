@@ -4,6 +4,7 @@ import type { FlexiCms } from '../local-api/types';
 import { notFoundError } from '../local-api/errors';
 import { validateFieldsData } from '../validation';
 import { evaluateJobsAccess } from './access';
+import { resolveTaskConfig } from './registry';
 import { JOBS_TABLE } from './table';
 import type {
 	CancelByIDJobOptions,
@@ -51,9 +52,7 @@ export async function queueJobOperation(flexicms: FlexiCms, args: QueueJobOption
 	if (hasTask === hasWorkflow) {
 		throw new Error("jobs.queue: se requiere exactamente una de las claves 'task' o 'workflow'");
 	}
-	const taskConfig = hasTask
-		? jobsConfig?.tasks?.find((t) => t.slug === args.task)
-		: undefined;
+	const taskConfig = hasTask ? resolveTaskConfig(flexicms, args.task) : undefined;
 	const workflowConfig = hasWorkflow
 		? jobsConfig?.workflows?.find((w) => w.slug === args.workflow)
 		: undefined;
