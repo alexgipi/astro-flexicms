@@ -3,7 +3,7 @@
 - **Referencia:** Admin Panel de Payload (migas en el header).
 - **Ámbito:** barra de breadcrumb en el header del Admin, presente en todas las rutas `/admin`.
 - **Última actualización:** 2026-10-25
-- **Dependencias:** `specs/admin/dashboard/`.
+- **Dependencias:** `specs/admin-panel/dashboard/`.
 
 ## Requisitos
 

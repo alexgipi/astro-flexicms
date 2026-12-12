@@ -5,7 +5,7 @@
 - **Ámbito:** orden manual de documentos de una Collection y de los documentos relacionados que presenta un Join, con claves de fractional indexing, APIs y Admin.
 - **Última actualización:** 2026-10-21
 - **Estado:** ⚠️ Runtime, APIs y Admin implementados; faltan HTTP E2E de la mutation, conformance live PostgreSQL/MongoDB y QA visual/teclado.
-- **Relacionado:** [`../fields/join/spec.md`](../fields/join/spec.md), [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../admin/collection-list/spec.md`](../admin/collection-list/spec.md).
+- **Relacionado:** [`../fields/join/spec.md`](../fields/join/spec.md), [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../admin-panel/collection-list/spec.md`](../admin-panel/collection-list/spec.md).
 
 ## Contexto y decisiones
 

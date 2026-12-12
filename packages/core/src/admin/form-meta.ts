@@ -13,7 +13,7 @@ import type { SortKey, Where } from '@flexicms/db';
 
 /**
  * Meta de cada campo que el formulario del Admin necesita para renderizar y
- * respetar el field access (spec `specs/admin/collection-form`, F2/F3). Incluye
+ * respetar el field access (spec `specs/admin-panel/collection-form`, F2/F3). Incluye
  * las props serializadas de R3 (R2 admin opts, condition, validate, defaultValue).
  */
 export interface FormFieldMeta {

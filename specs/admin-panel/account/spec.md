@@ -3,7 +3,7 @@
 - **Referencia:** página de cuenta y preferencias del Admin de Payload CMS.
 - **Ámbito:** ruta `/admin/account`, formulario de perfil del usuario autenticado y preferencias de idioma/tema del Admin.
 - **Última actualización:** 2026-11-16
-- **Dependencias:** `specs/admin/auth` (resolución de sesión y colección `admin.user`), `specs/admin/collection-form` (formulario de edición), `specs/i18n` (idioma del Admin).
+- **Dependencias:** `specs/admin-panel/auth` (resolución de sesión y colección `admin.user`), `specs/admin-panel/collection-form` (formulario de edición), `specs/i18n` (idioma del Admin).
 
 ## Requisitos
 

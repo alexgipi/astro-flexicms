@@ -1,7 +1,7 @@
 import { it } from 'vitest';
 /**
  * Verifica el contrato, metadata y layout de `admin.position` (spec
- * `specs/admin/field-sidebar`). Ejecutar con `pnpm test:admin-field-sidebar`.
+ * `specs/admin-panel/field-sidebar`). Ejecutar con `pnpm test:admin-field-sidebar`.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

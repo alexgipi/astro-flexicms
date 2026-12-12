@@ -18,7 +18,7 @@ import type { Collection, FlexiCmsConfig } from '../flexi/types';
 import type { HookContext } from '../flexi/context';
 
 /**
- * Bootstrap del primer usuario del Admin (spec `specs/admin/first-user-setup/`).
+ * Bootstrap del primer usuario del Admin (spec `specs/admin-panel/first-user-setup/`).
  *
  * El estado inicial se decide por la colección que `getAdminUserCollection()`
  * resuelve (`admin.user` o la primera colección con `auth`), nunca por el

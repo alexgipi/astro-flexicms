@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ✅ Local API, prefill contextual y Admin sin Type con drawers Edit/create implementados; ⚠️ pendiente QA visual/teclado en navegador (`specs/admin/form-drawer/`).
+- **Estado:** ✅ Local API, prefill contextual y Admin sin Type con drawers Edit/create implementados; ⚠️ pendiente QA visual/teclado en navegador (`specs/admin-panel/form-drawer/`).
 - **Prerrequisitos:** infraestructura común, `relationship` (lado directo), capa de queries + auth y Local API (G2).
 
 ## Estado actual (implementado)
@@ -20,10 +20,10 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G3 | `validateConfig` de `on`/`collection`/límites/`where`/sort/columnas | R3 | Config inválida ✔ |
 | G4 | Resolución en read (pag., where, populate, acceso) | R4 | API ✔ |
 | G5 | Shape `{docs,hasNextPage,totalDocs?}` + options `joins` | R5 | Parity ✔ |
-| G6 | Admin: tabla read-only sin Type, `defaultColumns`, Edit y create en drawer | R6 / `specs/admin/form-drawer/` | Implementado; QA visual pendiente |
+| G6 | Admin: tabla read-only sin Type, `defaultColumns`, Edit y create en drawer | R6 / `specs/admin-panel/form-drawer/` | Implementado; QA visual pendiente |
 | G7 | Columnas relación renderizan `useAsTitle`; globals admin SSR; populate sin secrets | R6 | Admin+seguridad ✔ |
 | G8 | Crear un documento desde `allowCreate` debe preseleccionar la relación `on` con el ID del padre persistido, validando el contexto server-side | R6 | Implementado ✔ |
-| G9 | Reemplazar Type/enlaces por columnas de datos + Edit; create/edit en drawer y refresh inline | `specs/admin/form-drawer/` | Implementado; QA visual pendiente |
+| G9 | Reemplazar Type/enlaces por columnas de datos + Edit; create/edit en drawer y refresh inline | `specs/admin-panel/form-drawer/` | Implementado; QA visual pendiente |
 
 ## Enfoque implementado
 

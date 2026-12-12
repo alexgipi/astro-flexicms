@@ -3,13 +3,13 @@
 - **Referencia:** autenticación del Admin Panel de Payload CMS (login, logout, forgot/reset password, verify email y protección de `/admin`).
 - **Ámbito:** UI de autenticación del Admin Panel: página de login, logout, forgot-password, reset-password y verify, menú de usuario en el header, y guarda de las rutas `/admin/*`. Incluye la opción de config `admin.user` para designar la colección de autenticación del panel.
 - **Última actualización:** 2026-12-09
-- **Dependencias:** `specs/authentication` (endpoints REST de auth ya implementados y verificados) y `specs/admin/dashboard` (shell del admin: `AdminLayout`, `Sidebar`, `Dashboard`).
+- **Dependencias:** `specs/authentication` (endpoints REST de auth ya implementados y verificados) y `specs/admin-panel/dashboard` (shell del admin: `AdminLayout`, `Sidebar`, `Dashboard`).
 
 ## Contexto
 
 Los endpoints de autenticación ya existen y están verificados: `POST /api/{col}/login`, `logout`, `forgot-password`, `reset-password`, `GET /api/{col}/me` y `POST /api/{col}/verify/{token}` (`src/lib/auth/operations.ts`). La cookie `flexicms-token` es HttpOnly y se setea/limpia desde las respuestas.
 
-Sin embargo, la UI del admin no tiene puerta de entrada: no hay login, no hay logout, no hay reset/verify, y las páginas `/admin/*` renderizan datos del servidor sin comprobar sesión (`src/middleware.ts` solo actúa en `/api/*`). La propia `specs/authentication/spec.md` deja esta UI fuera de alcance y delega su contrato a `specs/admin`.
+Sin embargo, la UI del admin no tiene puerta de entrada: no hay login, no hay logout, no hay reset/verify, y las páginas `/admin/*` renderizan datos del servidor sin comprobar sesión (`src/middleware.ts` solo actúa en `/api/*`). La propia `specs/authentication/spec.md` deja esta UI fuera de alcance y delega su contrato a `specs/admin-panel`.
 
 Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{token}` (`src/lib/auth/email.ts`), por lo que las rutas de esta spec deben coincidir con esos enlaces.
 
@@ -68,7 +68,7 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 
 - **R8.1** `AdminLayout.astro` muestra el usuario actual (`Astro.locals.user`): valor de `admin.useAsTitle` de la colección admin si existe y está presente, si no `email`.
 - **R8.2** Incluye `LogoutButton`.
-- **R8.3** La sidebar conserva el botón de logout, pero no aloja el selector de idioma; la ubicación de este selector en `/admin/account` se define en `specs/admin/account/`.
+- **R8.3** La sidebar conserva el botón de logout, pero no aloja el selector de idioma; la ubicación de este selector en `/admin/account` se define en `specs/admin-panel/account/`.
 
 ### R9 — Layout y estilos
 
@@ -91,7 +91,7 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 - [x] R5: forgot muestra siempre el mensaje genérico.
 - [x] R6: reset válido auto-loguea y entra a `/admin`; token inválido muestra error (400).
 - [x] R7: verify muestra éxito o error (página servida; API 404 si `verify` no está habilitado).
-- [x] R8: el header muestra el usuario y el footer del sidebar permite cerrar sesión; el idioma se configura en `/admin/account` (contrato en `specs/admin/account/`).
+- [x] R8: el header muestra el usuario y el footer del sidebar permite cerrar sesión; el idioma se configura en `/admin/account` (contrato en `specs/admin-panel/account/`).
 - [x] R9: layout de auth centrado y coherente; `pnpm astro build` y `pnpm exec tsc --noEmit` limpios.
 - [x] R10: `/admin/unauthorized` muestra el rechazo de acceso en HTML, ofrece logout y localiza todos sus textos para los cuatro idiomas integrados.
 

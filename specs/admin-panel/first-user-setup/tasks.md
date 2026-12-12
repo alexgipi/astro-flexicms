@@ -4,9 +4,9 @@
 
 ## Fase 0 — Contrato y planificación ✅
 
-- [x] `specs/admin/first-user-setup/spec.md`
-- [x] `specs/admin/first-user-setup/plan.md`
-- [x] `specs/admin/first-user-setup/tasks.md`
+- [x] `specs/admin-panel/first-user-setup/spec.md`
+- [x] `specs/admin-panel/first-user-setup/plan.md`
+- [x] `specs/admin-panel/first-user-setup/tasks.md`
 - [x] Registrar la propuesta en `specs/README.md`.
 
 ## Fase 1 — Detección de colección vacía ✅

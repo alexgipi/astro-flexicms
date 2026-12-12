@@ -8,7 +8,7 @@
 
 ## Contexto
 
-La guarda de `specs/admin/auth/` envía a login a quien no tiene sesión, pero una instalación nueva no tiene credenciales con las que entrar. FlexiCMS ya resuelve la colección del Admin mediante `getAdminUserCollection()` (`admin.user` o la primera colección con `auth`), pero no tiene un flujo de bootstrap para crear su primer usuario.
+La guarda de `specs/admin-panel/auth/` envía a login a quien no tiene sesión, pero una instalación nueva no tiene credenciales con las que entrar. FlexiCMS ya resuelve la colección del Admin mediante `getAdminUserCollection()` (`admin.user` o la primera colección con `auth`), pero no tiene un flujo de bootstrap para crear su primer usuario.
 
 La comprobación debe referirse a esa colección de autenticación, no a si la base de datos carece de cualquier documento. La creación debe pasar por el pipeline de auth de FlexiCMS —validación, hooks y hash de contraseña— y no convertirse en un registro público general.
 

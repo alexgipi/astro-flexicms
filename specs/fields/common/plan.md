@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-11-08
-- **Estado:** Fases 0–7 de infraestructura común implementadas; labels de campo localizables para el Admin; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
+- **Estado:** Fases 0–7 de infraestructura común implementadas; labels de campo localizables para el Admin; `admin.position` main/sidebar implementado y verificado (`../../admin-panel/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Estado actual (implementado)
 
@@ -33,7 +33,7 @@ Las brechas de las Fases 0–7 están resueltas para campos planos, anidados y d
 ## Trabajo pendiente
 
 1. ~~Exponer la operación `duplicate` en la Local API para que `beforeDuplicate` sea alcanzable.~~ **Resuelto** (local-api L14.3/Fase 11).
-2. Opciones visuales de layout pendientes: `width` y estilos de fila. `admin.position` main/sidebar está implementado en `../../admin/field-sidebar/`.
+2. Opciones visuales de layout pendientes: `width` y estilos de fila. `admin.position` main/sidebar está implementado en `../../admin-panel/field-sidebar/`.
 3. Completar `relationship`, `upload` y los pendientes de `richText` (validación, MongoDB, `editor.features`, `blocks`) según sus roadmaps.
 
 ## Orden sugerido

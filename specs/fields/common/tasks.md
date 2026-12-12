@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-11-08
-- **Estado:** Fases 0–7 de infraestructura común implementadas; labels de campo localizables para el Admin; `admin.position` main/sidebar implementado y verificado (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
+- **Estado:** Fases 0–7 de infraestructura común implementadas; labels de campo localizables para el Admin; `admin.position` main/sidebar implementado y verificado (`../../admin-panel/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`). Pendientes: layout `width`, `localized` de valores de contenido, `virtual`, `admin.components.*` y `condition`/`validate` anidados.
 
 ## Fase 0 — Renombrado de tipos (bloqueante)
 
@@ -43,7 +43,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Integrado en `DocForm.svelte` (colección create/edit) y `GlobalView.svelte` (globals): el form usa `draft` como `data`/`siblingData` (equivalente a store plano)
 - [x] Opciones admin aplicadas: `placeholder`, `rows`, `readOnly`, `disabled` (via writeProtected/access/readOnly), `description`, `hidden`, `condition`, `maxLength`
 - [x] **Renderizador recursivo:** `FieldRenderer.svelte` (evalúa `condition` y valida por path; despacha por tipo, incl. `array`) + `ArrayEditor.svelte` (motor de filas: añadir/quitar/duplicar/reordenar/colapsar, `_key` efímera). `DocForm` y `GlobalView` ya usan `FieldRenderer`, no if/else planos.
-- [x] `admin.position?: 'main' | 'sidebar'` tipado, validado, serializado y aplicado a los campos raíz de `DocForm` (`../../admin/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`).
+- [x] `admin.position?: 'main' | 'sidebar'` tipado, validado, serializado y aplicado a los campos raíz de `DocForm` (`../../admin-panel/field-sidebar/`, `test/astro/ssr/admin-field-sidebar-test.spec.ts`).
 - [ ] ⚠️ Opciones de layout `width`, `style`, `className` — requieren renderizado de filas/columnas.
 
 ## Fase 4 — Condition (R4) — ✅ plano + anidado

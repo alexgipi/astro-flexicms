@@ -7,9 +7,9 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 0 — Docs de la spec ✅
 
-- [x] `specs/admin/auth/spec.md`
-- [x] `specs/admin/auth/plan.md`
-- [x] `specs/admin/auth/tasks.md`
+- [x] `specs/admin-panel/auth/spec.md`
+- [x] `specs/admin-panel/auth/plan.md`
+- [x] `specs/admin-panel/auth/tasks.md`
 
 ## Fase 1 — Config `admin.user` (R1) ✅
 
@@ -29,7 +29,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 3 — Layouts (R8/R9) ✅
 
 - [x] `src/layouts/AuthLayout.astro` (tarjeta centrada, marca, `admin.css`)
-- [x] `src/layouts/AdminLayout.astro`: usuario actual en header; logout en footer del sidebar (selector de idioma trasladado a `/admin/account`, ver `specs/admin/account/`)
+- [x] `src/layouts/AdminLayout.astro`: usuario actual en header; logout en footer del sidebar (selector de idioma trasladado a `/admin/account`, ver `specs/admin-panel/account/`)
 - [x] `src/components/admin/LogoutButton.svelte`
 
 ## Fase 4 — Login/logout (R3/R4) ✅

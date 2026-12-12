@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-10-20
-- **Estado:** ✅ Local API, prefill contextual y Admin sin Type con drawers Edit/create implementados; ⚠️ pendiente QA visual/teclado en navegador (`specs/admin/form-drawer/`).
+- **Estado:** ✅ Local API, prefill contextual y Admin sin Type con drawers Edit/create implementados; ⚠️ pendiente QA visual/teclado en navegador (`specs/admin-panel/form-drawer/`).
 
 ## Fase 0 — Bloqueante (roadmap Local API)
 
@@ -31,7 +31,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] SSR: `resolveJoins(..., { depth: 1 })` en `src/pages/admin/c/[collection]/[id].astro` y `src/pages/admin/g/[global].astro` (globals ahora SSR con `initial` en `GlobalView`, ya no fetchean on-mount)
 - [x] `field-form.ts`: `join` nunca se serializa al body (formats como read-only)
 - [x] `populate.ts`: los docs referenciados se strippean de campos ocultos de su colección (`password`, `_verificationToken`, …) — antes viajaban enteros a depth ≥1 (seguridad, parity Payload)
-- [x] Drawer inline de edición/creación, permisos, prefill seguro y refresh del Join (detalle en `specs/admin/form-drawer/`).
+- [x] Drawer inline de edición/creación, permisos, prefill seguro y refresh del Join (detalle en `specs/admin-panel/form-drawer/`).
 
 ## Fase 3.1 — Crear un documento relacionado desde Join (Payload parity)
 
@@ -41,7 +41,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Verificar que, al guardar, el documento hijo queda relacionado mediante su campo `on` y aparece al volver a leer el Join.
 - [x] Añadir pruebas de prefill, creación Local API y rechazos de contexto inválido en `scripts/join-create-prefill-test.ts`.
 
-## Fase 3.2 — Drawer y presentación Admin (spec `admin/form-drawer`)
+## Fase 3.2 — Drawer y presentación Admin (spec `admin-panel/form-drawer`)
 
 - [x] Quitar la columna Type; dejar las columnas efectivas del Join como primera columna visible.
 - [x] Mostrar acción Edit en la primera columna y abrir edición del hijo en el drawer.

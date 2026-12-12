@@ -95,7 +95,7 @@
 - GraphQL. Las operaciones de auth **sí** están expuestas en la Local API (`flexicms.login/logout/auth/me/...`, ver `../local-api/`), pero su contrato pertenece a esa spec.
 - Access control granular (funciones `access` por colección/campo): implementado en `../access-control/` (enforcement server-side); este spec solo plumb-ea `locals.user`.
 - El argumento `payload` de las estrategias custom depende de la capa Local API (hasta que exista, se expone un contexto propio — ver desviaciones).
-- UI del Admin Panel (login, página de reset) — regida por las specs de `specs/admin`.
+- UI del Admin Panel (login, página de reset) — regida por las specs de `specs/admin-panel`.
 - Transporte de email real (SMTP, etc.) — se define solo el contrato plugable.
 - Refresh token OAuth-style (access + refresh separados) — **decisión**: se sigue el modelo fiel de Payload (token único re-emitido via `refresh-token` + sesiones opcionales).
 

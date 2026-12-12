@@ -9,7 +9,7 @@ import { APIError } from '@flexicms/core/local-api/errors';
 import type { Collection, FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 /**
- * first-user-setup (spec `specs/admin/first-user-setup/`): estado inicial,
+ * first-user-setup (spec `specs/admin-panel/first-user-setup/`): estado inicial,
  * creación por el pipeline de auth y límites de seguridad del bootstrap.
  *
  * Cobertura R5.1–R5.4: colección vacía/no vacía con `admin.user` explícito y
