@@ -1,7 +1,7 @@
 # Spec Default Fields — FlexiCMS
 
 - **Referencia:** `docs/fields/default-fields.md` (Payload)
-- **Ámbito:** campos que flexicms **genera automáticamente** en colecciones/globals según su configuración (`id`, timestamps, auth, upload, drafts), y su política de override.
+- **Ámbito:** campos que flexicms **genera automáticamente** en colecciones/globals según su configuración (`id`, timestamps, trash, auth, upload, drafts), y su política de override.
 - **Última actualización:** 2026-12-12
 - **Prerrequisitos:** `specs/fields/common/spec.md`.
 
@@ -15,14 +15,14 @@ Payload inyecta campos por config. FlexiCMS ya genera `id` (UUID string), `creat
 
 | Campo | Añadido cuando | Override | Implementado FlexiCMS |
 | --- | --- | --- | --- |
-| `id` | Todas las colecciones | Sustituye al generado (custom ID). | ✅ (UUID string; custom ID no soportado aún). |
+| `id` | Todas las colecciones | Sustituye al generado (custom ID `text`/`number`, `required` u hook; ver R1.1). | ✅ (`packages/core/src/custom-id.ts`, `config-helpers.ts`, `local-api/operations.ts`). |
 | `createdAt` | Colecciones con timestamps y globals | Sustituye al generado (mantener `date`). | ✅ |
 | `updatedAt` | Ídem | Ídem. | ✅ |
-| `deletedAt` | Colecciones con `trash` | No declarable: lo inyecta `../../trash/` (R1.3). | ✅ `packages/core/src/collections.ts` (`collectionSchemaFields`/`ensureSchema`); contrato en `../../trash/spec.md` R1. |
+| `deletedAt` | Colecciones con `trash` | Sustituye al inyectado (mantener `date`); solo con `trash: true`. | ✅ (`packages/core/src/collections.ts` `collectionSchemaFields`; valor gestionado por `delete`/`restore`, contrato en `../../trash/spec.md` R1/R5). |
 | `_status` | Colecciones/globals con drafts | Merge (mantener `select` de drafts). | ✅ `src/lib/versions/status.ts`; contrato en `../../versions/spec.md` V4. |
 
-- **R1.1** `id`: string UUID (convención FlexiCMS). Custom ID (`number`/`text` sin `/` ni `.`) es decisión futura.
-- **R1.2** `createdAt`/`updatedAt` se suman automáticamente en la creación/actualización (ya en `collections.ts`/rutas API).
+- **R1.1** Sin override, `id` es string UUID (convención FlexiCMS). Con override, `id` debe ser `text` o `number` y ser `required` o tener un hook `beforeChange` que lo genere (parity Payload, *Custom ID fields*): no hay autoincrement implícito. Los IDs `text` no pueden contener `/` ni `.` y los `number` deben ser enteros (validado en create; los parámetros decimales no se normalizan a `BIGINT`). En Postgres el override `number` crea `BIGINT PRIMARY KEY` y el `text` `TEXT PRIMARY KEY`; en Mongo el validator acepta IDs numéricos (int/long/double) y `useBigIntForNumberIDs` sigue disponible para `Long`/BigInt. El cambio de tipo de una tabla ya existente no se migra automáticamente: los custom IDs se aplican a colecciones nuevas.
+- **R1.2** `createdAt`/`updatedAt` se suman automáticamente en la creación/actualización (ya en `collections.ts`/rutas API). Los campos generados declarados en `fields` no duplican columna (`createTable` hace dedupe).
 
 ### R2 — Campos de auth
 
@@ -60,7 +60,7 @@ Se añaden con `upload: true | UploadConfig` (ver `../../upload/spec.md` y `../u
 
 ### R4 — Política de override
 
-1. Un campo top-level con el mismo `name` **sustituye** al generado para `id`/`createdAt`/`updatedAt` (campos de documento).
+1. Un campo top-level con el mismo `name` **sustituye** al generado para `id`/`createdAt`/`updatedAt`/`deletedAt` (campos de documento; `deletedAt` solo en colecciones con `trash: true`). El valor de `deletedAt` sigue siendo gestionado por `delete`/`restore` (R5.4 de trash): el override personaliza la configuración del campo, no lo hace escribible desde el body.
 2. Para auth/upload, el campo definido **se deep-mergea** con el default (se preservan hooks y admin del default).
 3. Otros campos internos (reservados) no deben declararse en `fields`.
 
@@ -75,8 +75,9 @@ Lista vigente: `salt`, `hash`, `file`, `storageKey`, `storageAdapter`.
 
 #### R4.2 — Tipos de los overrides de documento
 
-- `id` → debe declararse como `text`.
+- `id` → debe declararse como `text` o `number` y cumplir R1.1 (`required` u hook `beforeChange`).
 - `createdAt`/`updatedAt` → deben declararse como `date`.
+- `deletedAt` → debe declararse como `date` y solo en una colección con `trash: true`.
 
 Cualquier otro tipo es un error de config explícito, para no romper el contrato de la API.
 
@@ -111,24 +112,42 @@ Cualquier otro tipo es un error de config explícito, para no romper el contrato
 }
 ```
 
+### Custom ID y override de `deletedAt`
+
+```ts
+{
+	slug: 'products',
+	fields: [
+		{ name: 'id', type: 'number', required: true }, // o hooks: { beforeChange: [generateID] }
+		{ name: 'deletedAt', type: 'date', admin: { hidden: true } }, // solo con trash: true
+	],
+	trash: true,
+}
+```
+
 ### Inválido: reservado y tipo incorrecto
 
 ```ts
 { name: 'storageKey', type: 'text' }   // ❌ reservado en la raíz
 { name: 'createdAt', type: 'text' }    // ❌ debe ser 'date'
+{ name: 'id', type: 'number' }         // ❌ sin required ni hook beforeChange
+{ name: 'deletedAt', type: 'date' }    // ❌ sin trash: true en la colección
 { name: 'meta', type: 'group', fields: [{ name: 'storageKey', type: 'text' }] } // ✅ clave normal del subdocumento
 ```
 
 ## Criterios de aceptación (Definition of Done)
 
 - [x] `id`/`createdAt`/`updatedAt` generados y documentados.
+- [x] Custom ID `text`/`number` con `required` o hook `beforeChange`, soporte en BD/Admin/REST/referencias y tipos generados. Evidencia: `test/core/integration/default-fields-custom-id.int.spec.ts`, `test/core/unit/fields-option2.unit.spec.ts`, `packages/core/src/custom-id.ts`.
 - [x] `resolveAuthFields` documentado como generador de campos auth con merge.
-- [x] `_status` (drafts) se genera solo con `versions.drafts` conforme a `../../versions/spec.md` V4; `deletedAt` lo inyecta `../../trash/` en el esquema de colecciones con `trash` (`collectionSchemaFields`/`ensureSchema`), con soft delete y restore en la Local API. Evidencia: `../../trash/tasks.md` y `test/core/integration/trash.int.spec.ts`.
+- [x] `_status` (drafts) se genera solo con `versions.drafts` conforme a `../../versions/spec.md` V4; `deletedAt` se inyecta con `trash` o se sustituye por el override `date` (sin duplicar columna), con soft delete y restore en la Local API y valor no escribible desde el body. Evidencia: `../../trash/tasks.md`, `test/core/integration/trash.int.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts`.
 - [x] Campos base administrados de upload generados para colecciones `upload`, con claves internas protegidas; `filename` editable solo mediante el flujo de rename.
 - [x] Generación de dimensiones de imagen y metadata de variantes cuando `imageSizes` está configurado; las keys internas de las variantes no se exponen.
 - [x] Campos reservados protegidos: `validateConfig` los rechaza en la raíz efectiva, con override de tipos de `id`/`createdAt`/`updatedAt`.
 
 ## Desviaciones del contrato
 
-- `id` es UUID string (Payload permite number/text custom; decisión FlexiCMS).
-- El campo de trash (`deletedAt`) lo inyecta `../../trash/` (R1.3: no declarable en `fields`, no editable desde el body), no es un override de esta spec. `_status` se implementa con Drafts y se especifica en `../../versions/spec.md`. Los campos base de upload e Image Sizes están implementados; el field referencial y otras extensiones de Admin siguen pendientes según `../../upload/spec.md`.
+- El `id` por defecto es UUID string; con override admite `text`/`number` con semántica Payload (`required` o hook), sin autoincrement. El `idType: 'serial'` global del adapter Postgres sigue disponible como opción del adapter, pero no lo activa el override.
+- `duplicate` no genera IDs: con ID custom exige un hook `beforeDuplicate` que aporte un ID nuevo (400 si falta o es inválido, 409 si ya existe); sin override mantiene el UUID generado por la operación.
+- Los campos generados declarados en `fields` deduplican columnas en `createTable` (`id`/`createdAt`/`updatedAt`); el cambio de tipo del `id` en tablas ya existentes requiere migración manual.
+- `deletedAt` se inyecta con `trash` o se sustituye por un override `date`; en ambos casos el valor lo gestionan `delete`/`restore` (trash R5.4). `_status` se implementa con Drafts y se especifica en `../../versions/spec.md`. Los campos base de upload e Image Sizes están implementados; el field referencial y otras extensiones de Admin siguen pendientes según `../../upload/spec.md`.

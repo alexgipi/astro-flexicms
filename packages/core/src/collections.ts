@@ -108,7 +108,7 @@ export async function findInvalidRelations(
 			const allowedTargets: readonly string[] = Array.isArray(field.relationTo)
 				? field.relationTo
 				: typeof field.relationTo === 'string' ? [field.relationTo] : [];
-			const refs: Array<{ relationTo: string; id: string }> = [];
+			const refs: Array<{ relationTo: string; id: string | number }> = [];
 			const values = isMany ? raw as unknown[] : [raw];
 			let malformed = false;
 			for (const value of values) {
@@ -123,16 +123,18 @@ export async function findInvalidRelations(
 					target = ref.relationTo;
 					id = ref.value;
 				}
-				if (typeof target !== 'string' || !allowedTargets.includes(target) || typeof id !== 'string' || id.trim() === '') {
+				const validID = (typeof id === 'string' && id.trim() !== '') ||
+					(typeof id === 'number' && Number.isFinite(id));
+				if (typeof target !== 'string' || !allowedTargets.includes(target) || !validID) {
 					malformed = true;
 					continue;
 				}
-				refs.push({ relationTo: target, id });
+				refs.push({ relationTo: target, id: id as string | number });
 			}
 			if (malformed) {
-				problems.push({ field: path, invalidIds: [], message: 'la referencia debe tener un destino permitido y un ID string válido' });
+				problems.push({ field: path, invalidIds: [], message: 'la referencia debe tener un destino permitido y un ID válido (string o número)' });
 			}
-			const byTarget = new Map<string, Set<string>>();
+			const byTarget = new Map<string, Set<string | number>>();
 			for (const ref of refs) {
 				if (!byTarget.has(ref.relationTo)) byTarget.set(ref.relationTo, new Set());
 				byTarget.get(ref.relationTo)!.add(ref.id);
@@ -140,7 +142,7 @@ export async function findInvalidRelations(
 			for (const [target, ids] of byTarget) {
 				const rows = await db.list(target, { where: { id: [...ids] } });
 				const found = new Set(rows.map((row) => String(row.id)));
-				const invalidIds = [...ids].filter((id) => !found.has(id));
+				const invalidIds = [...ids].filter((id) => !found.has(String(id))).map(String);
 				if (invalidIds.length) problems.push({ field: path, invalidIds });
 			}
 		}
@@ -282,7 +284,10 @@ function schemaFields(fields: readonly CollectionField[]): FlattenedField[] {
  */
 export function collectionSchemaFields(collection: Collection, config: FlexiCmsConfig): FlattenedField[] {
 	const uploadCollection = injectUploadFields(collection);
-	const withTrash = collection.trash
+	// default-fields R1: el override de `deletedAt` (date) sustituye al campo
+	// inyectado por trash; el valor sigue siendo gestionado por delete/restore.
+	const declaresDeletedAt = flattenContainerFields(uploadCollection.fields).some((field) => field.name === 'deletedAt');
+	const withTrash = collection.trash && !declaresDeletedAt
 		? { ...uploadCollection, fields: [...uploadCollection.fields, { name: 'deletedAt', type: 'date' } as CollectionField] }
 		: uploadCollection;
 	return schemaFields(injectOrderFields(injectDraftStatusField(

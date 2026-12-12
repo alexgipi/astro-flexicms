@@ -18,6 +18,7 @@ import { sanitizeUiHtml } from '@flexicms/core/admin/ui-html';
 import { resolveUiFieldLink } from '@flexicms/core/admin/ui-link';
 import { isSerializedFieldFunction, rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
 import type { Collection, CollectionField, FlexiCmsConfig, Global } from '@flexicms/core/flexi/types';
+import { parseDocumentID, validateCustomIDValue } from '@flexicms/core/custom-id';
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 
 
@@ -148,11 +149,51 @@ it('validateConfig exige date en overrides de createdAt/updatedAt', () => {
 	}
 });
 
-it('validateConfig exige text en el override de id', () => {
-	const bad = validateConfig(withFields([{ name: 'id', type: 'number' }] as CollectionField[]));
+it('validateConfig exige text o number en el override de id', () => {
+	const bad = validateConfig(withFields([{ name: 'id', type: 'date' }] as CollectionField[]));
 	assert.equal(bad.length, 1);
-	assert.match(bad[0], /override de 'id' debe ser de tipo 'text'/);
-	assert.deepEqual(validateConfig(withFields([{ name: 'id', type: 'text' }] as CollectionField[])), []);
+	assert.match(bad[0], /override de 'id' debe ser de tipo 'text' o 'number'/);
+});
+
+it('validateConfig exige required u hook beforeChange en el ID custom', () => {
+	for (const type of ['text', 'number'] as const) {
+		const bad = validateConfig(withFields([{ name: 'id', type }] as CollectionField[]));
+		assert.equal(bad.length, 1, `${type}: ${JSON.stringify(bad)}`);
+		assert.match(bad[0], /debe ser 'required' o tener un hook 'beforeChange'/);
+		assert.deepEqual(validateConfig(withFields([{ name: 'id', type, required: true }] as CollectionField[])), []);
+		assert.deepEqual(
+			validateConfig(withFields([{ name: 'id', type, hooks: { beforeChange: [() => 42] } }] as CollectionField[])),
+			[],
+		);
+	}
+});
+
+it('IDs numéricos custom solo admiten enteros (parámetro de URL y valor)', () => {
+	const collection = { fields: [{ name: 'id', type: 'number', required: true }] } as Collection;
+	const field = collection.fields[0] as CollectionField;
+	assert.equal(parseDocumentID(collection, '42'), 42);
+	assert.equal(parseDocumentID(collection, '-7'), -7);
+	assert.equal(parseDocumentID(collection, '1.5'), '1.5', 'un decimal no se normaliza a BIGINT');
+	assert.equal(parseDocumentID(collection, 'abc'), 'abc');
+	assert.equal(validateCustomIDValue(field, 42), true);
+	assert.match(String(validateCustomIDValue(field, 1.5)), /entero/);
+	assert.match(String(validateCustomIDValue(field, '1.5')), /entero/);
+});
+
+it('validateConfig permite override de deletedAt solo con trash y como date', () => {
+	const fields = [{ name: 'deletedAt', type: 'date' }] as CollectionField[];
+	const withoutTrash = withFields(fields);
+	const bad = validateConfig(withoutTrash);
+	assert.equal(bad.length, 1, JSON.stringify(bad));
+	assert.match(bad[0], /solo se puede declarar en colecciones con 'trash: true'/);
+	const withTrash = { ...withoutTrash, collections: [{ ...withoutTrash.collections[0]!, trash: true }] };
+	assert.deepEqual(validateConfig(withTrash), []);
+	const wrongType = validateConfig({
+		...withTrash,
+		collections: [{ ...withTrash.collections[0]!, fields: [{ name: 'deletedAt', type: 'text' }] as CollectionField[] }],
+	});
+	assert.equal(wrongType.length, 1);
+	assert.match(wrongType[0], /override de 'deletedAt' debe ser de tipo 'date'/);
 });
 
 it('los overrides de id/createdAt se aceptan tambien dentro de un layout', () => {

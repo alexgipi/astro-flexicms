@@ -2,6 +2,7 @@
 import AdminLayout from '../../../../../layouts/AdminLayout.astro';
 import flexicmsConfig from '@flexicms/config';
 import { getCollection, getDb, ensureSchema } from '@flexicms/core/collections';
+import { parseDocumentID } from '@flexicms/core/custom-id';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
@@ -50,7 +51,7 @@ if (collection && id && collection.versions !== undefined) {
 					user,
 					overrideAccess: false,
 				}),
-				getDb().get(collection.slug, id),
+				getDb().get(collection.slug, parseDocumentID(collection, id)),
 				flexicms.findVersions({
 					collection: slug,
 					where: { parent: { equals: id }, autosave: { equals: false } },

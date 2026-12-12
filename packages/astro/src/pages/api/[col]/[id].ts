@@ -13,6 +13,7 @@ import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
+import { parseDocumentID } from '@flexicms/core/custom-id';
 
 export const prerender = false;
 
@@ -57,7 +58,7 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 		const flexicms = getFlexicms();
 		const doc = await flexicms.findByID({
 			collection: col,
-			id,
+			id: parseDocumentID(collection, id),
 			depth,
 			draft: draft.value,
 			trash: trash.value,
@@ -128,7 +129,7 @@ export const POST: APIRoute = async (context) => {
 		const flexicms = getFlexicms();
 		const doc = await flexicms.findByID({
 			collection: col,
-			id,
+			id: parseDocumentID(collection, id),
 			depth,
 			...(options.select !== undefined ? { select: options.select as Record<string, boolean> } : {}),
 			...(options.joins !== undefined ? { joins: options.joins as never } : {}),
@@ -192,7 +193,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			// hooks, validación y versión. El handler no escribe la fila (S16).
 			const doc = await flexicms.restore({
 				collection: col,
-				id,
+				id: parseDocumentID(collection, id),
 				restoreAsPublished: body.restoreAsPublished === true,
 				overrideAccess: false,
 				user: locals.user,
@@ -222,7 +223,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		const flexicms = getFlexicms();
 		const doc = (await flexicms.update({
 			collection: col,
-			id,
+			id: parseDocumentID(collection, id),
 			data: body,
 			draft: draft.value,
 			trash: trash.value,
@@ -276,7 +277,7 @@ export const DELETE: APIRoute = async ({ request, params, url, locals }) => {
 		const flexicms = getFlexicms();
 		const responseDoc = (await flexicms.delete({
 			collection: col,
-			id,
+			id: parseDocumentID(collection, id),
 			trash,
 			overrideAccess: false,
 			user: locals.user,

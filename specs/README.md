@@ -145,7 +145,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [fields/collapsible](fields/collapsible/) | ✅ Transparente a datos | — | `pnpm test:oleada` |
 | [fields/ui](fields/ui/) | ⚙️ HTML allowlist y link HTTPS declarativo implementados | QA manual del link en navegador | `pnpm test:fields:option2` |
 | [fields/join](fields/join/) | ✅ Local API, prefill contextual y tabla Admin sin Type con Edit/create drawer | QA visual/teclado pendiente | `pnpm run test:join-create-prefill`, `pnpm test:joins` (32 checks), `pnpm test:ssr`, typecheck/build |
-| [fields/default-fields](fields/default-fields/) | ✅ `id`/timestamps/auth/upload + `_status` con Drafts y `deletedAt` (trash) implementados | custom ID diferido | `pnpm test:fields:option2`, `pnpm test:versions:config` |
+| [fields/default-fields](fields/default-fields/) | ✅ Overrides de `id` (custom `text`/`number`), timestamps y `deletedAt`, auth/upload y `_status` con Drafts implementados | Migración manual del tipo de `id` en tablas existentes | `pnpm test:fields:option2`, `pnpm --filter flexicms-test-suite exec vitest run core/integration/default-fields-custom-id.int.spec.ts` |
 
 ### hooks
 
@@ -191,7 +191,7 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [trash](trash/) | ✅ R1–R8 implementados y verificados | — | `pnpm test:trash`, `pnpm typecheck`, `pnpm test:versions`, `pnpm test:ssr` |
+| [trash](trash/) | ✅ R1–R8 implementados y verificados, incluido el override `date` de `deletedAt` | — | `pnpm test:trash`, `pnpm --filter flexicms-test-suite exec vitest run core/integration/default-fields-custom-id.int.spec.ts`, `pnpm typecheck`, `pnpm test:versions`, `pnpm test:ssr` |
 
 ### plugins
 

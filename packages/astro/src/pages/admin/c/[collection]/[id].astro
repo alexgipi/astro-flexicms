@@ -34,6 +34,7 @@ import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttr
 import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../../localization";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
+import { parseDocumentID } from "@flexicms/core/custom-id";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -72,6 +73,7 @@ let schedulePublishEnabled = false;
 let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
 
 if (coll && id) {
+    const docID = parseDocumentID(coll, id);
     const versionsConfig = normalizeVersionsConfig(coll, "collection");
     draftsEnabled = versionsConfig.drafts.enabled;
     draftsValidate = versionsConfig.drafts.validate;
@@ -86,9 +88,9 @@ if (coll && id) {
         owner: coll,
         operation: "read",
         req,
-        id,
+        id: docID,
     });
-    doc = await getDb().get(coll.slug, String(id));
+    doc = await getDb().get(coll.slug, docID);
     // Un documento en papelera no se edita desde el form normal: su vista es
     // `/admin/c/{slug}/trash/{id}`. Redirigimos al listado con `?notFound={id}`
     // para que muestre el aviso con el ID, igual que un documento inexistente.
@@ -101,7 +103,7 @@ if (coll && id) {
     } else if (typeof readRes === "object") {
         // Read restringido: el doc debe cumplir el `Where` de la colección.
         const rows = await getDb().list(coll.slug, {
-            where: mergeWhere({ id: { equals: String(id) } }, readRes),
+            where: mergeWhere({ id: { equals: docID } }, readRes),
             limit: 1,
         });
         if (rows.length === 0) notFound = true;
@@ -112,7 +114,7 @@ if (coll && id) {
         if (draftsEnabled) {
             const draftDoc = await getFlexicms().findByID({
                 collection: coll.slug,
-                id,
+                id: docID,
                 draft: true,
                 ...(adminLocaleClientConfig ? { locale: adminLocaleClientConfig.activeLocale } : {}),
                 depth: 0,
@@ -195,7 +197,7 @@ if (coll && id) {
         if (flexicmsConfig.localization && meta) {
             const allLocalesDoc = await getFlexicms().findByID({
                 collection: coll.slug,
-                id,
+                id: docID,
                 draft: draftsEnabled,
                 locale: "all",
                 depth: 0,
@@ -212,14 +214,14 @@ if (coll && id) {
             }
         }
         const [updateRes, deleteRes, trashRes, createRes] = await Promise.all([
-            resolveAccess({ owner: coll, operation: "update", req, id, doc: persistedDocForAccess }),
-            resolveAccess({ owner: coll, operation: "delete", req, id, doc: persistedDocForAccess }),
+            resolveAccess({ owner: coll, operation: "update", req, id: docID, doc: persistedDocForAccess }),
+            resolveAccess({ owner: coll, operation: "delete", req, id: docID, doc: persistedDocForAccess }),
             coll.trash
                 ? resolveAccess({
                       owner: coll,
                       operation: "delete",
                       req,
-                      id,
+                      id: docID,
                       doc: persistedDocForAccess,
                       data: { deletedAt: new Date() },
                   })

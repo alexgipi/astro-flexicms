@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/trash/overview.mdx` (Payload; guía conceptual adaptada a FlexiCMS, no contrato literal).
 - **Ámbito:** `Collection.trash`, campo `deletedAt`, borrado soft/permanente, `restore`, soporte en Local API/REST, access control y vistas del Admin (listado + vista Trash).
-- **Última actualización:** 2026-10-30
+- **Última actualización:** 2026-12-12
 - **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
 - **Relacionado:** [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../versions/spec.md`](../versions/spec.md), [`../access-control/spec.md`](../access-control/spec.md).
 
@@ -10,7 +10,7 @@
 
 Soft delete permite marcar documentos como eliminados sin perderlos: el documento recibe un `deletedAt` y puede restaurarse, listarse aparte o borrarse definitivamente. FlexiCMS sigue el comportamiento de Payload con estas decisiones propias:
 
-1. `deletedAt` es un campo **inyectado por el esquema**, no un campo declarable en la colección. No aparece en `fields`, no se edita desde el Admin y no es escribible desde el body público de `update`.
+1. `deletedAt` es un campo **inyectado por el esquema** cuando no se declara. Puede declararse como override `date` en `fields` (solo con `trash: true`, `../fields/default-fields/spec.md` R4.2) para personalizar su configuración, pero **no es escribible desde el body público** de `create`/`update` (`buildRecord`/`buildPatch` lo excluyen): trashear y restaurar siguen siendo operaciones.
 2. Trashear y restaurar son **operaciones** (`delete` con soft delete, `restore`) con su propio access (`delete`) y su ciclo de hooks; nunca efectos colaterales de un `update`.
 3. Un documento en papelera no es alcanzable por `findByID`/`update`/`updateMany`/`findVersions` sin `trash: true`. Ese flag es el único interruptor de visibilidad.
 4. El Admin separa dos permisos: trashear (access `delete` con `data.deletedAt`) y borrar definitivamente (access `delete` con `data` undefined).
@@ -21,7 +21,7 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 ### R1 — Configuración y esquema
 
 - **R1.1** Una Collection acepta `trash?: boolean`; default `false`.
-- **R1.2** Con `trash: true`, `ensureSchema` inyecta `deletedAt` (tipo `date`) en el esquema de la colección, incluida la migración de tablas ya existentes.
+- **R1.2** Con `trash: true`, `ensureSchema` inyecta `deletedAt` (tipo `date`) en el esquema de la colección, incluida la migración de tablas ya existentes. Si la colección declara `deletedAt` como `date`, ese override sustituye al inyectado (`collectionSchemaFields`) sin duplicar columna.
 - **R1.3** Sin `trash: true` no se inyecta `deletedAt` y el borrado sigue siendo definitivo.
 
 ### R2 — Visibilidad por defecto
@@ -77,11 +77,11 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 
 ## Definition of Done
 
-- [x] R1: `trash` tipado, `deletedAt` inyectado y migrado, borrado definitivo sin la flag.
+- [x] R1: `trash` tipado, `deletedAt` inyectado y migrado, o sustituido por override `date` sin duplicar columna; borrado definitivo sin la flag. Evidencia: `test/core/integration/default-fields-custom-id.int.spec.ts`.
 - [x] R2: `find`/`findByID`/`update`/`updateMany`/`findVersions`/`findVersionByID` respetan `trash`.
 - [x] R3: soft delete por defecto, permanente con `trash: false`, REST con body JSON validado.
 - [x] R4: `restore` como operación con hooks, validación y versión; REST delega.
-- [x] R5: access `delete` con `data.deletedAt`/`undefined`, `deletedAt` fuera de `buildPatch` y permisos granulares en el Admin.
+- [x] R5: access `delete` con `data.deletedAt`/`undefined`, `deletedAt` fuera de `buildRecord`/`buildPatch` (incluso con override declarado) y permisos granulares en el Admin.
 - [x] R6: pestañas, vista Trash correcta y persistente, bulk actions, aviso `?notFound`, guard del documento vivo y form read-only.
 - [x] R7: restore de versión bloqueado en papelera e historial visible.
 - [x] R8: `pnpm test:trash` y `pnpm typecheck` verdes.

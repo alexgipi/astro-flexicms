@@ -7,6 +7,8 @@ import { getJoinOrderFieldName } from '../orderable';
 import { getDefaultCollectionLabels } from './labels';
 import { isCronParseable } from '../jobs/cron';
 import { hasSchedulePublishEnabled, SCHEDULE_PUBLISH_TASK_SLUG } from '../versions/scheduled-publish';
+import { hasIDGenerator } from '../custom-id';
+import { JOBS_TABLE } from '../jobs/table';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	const collection = config.collections.find((c) => c.slug === slug);
@@ -149,7 +151,13 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 			errors.push(`collection '${collection.slug}': '_order' está reservado para el orden manual`);
 		}
 		validateCollectionUploadConfig(collection, errors);
-		validateFields(collection.slug, collection.fields, collections, errors);
+		validateFields(collection.slug, collection.fields, collections, errors, {
+			scope: 'collection',
+			trash: collection.trash === true,
+			// La tabla interna de jobs persiste `deletedAt` como campo propio
+			// (no es soft delete de contenido).
+			internal: collection.slug === JOBS_TABLE,
+		});
 		validateIndexes(`collection '${collection.slug}'`, collection, errors);
 		if (!config.localization) {
 			// localization/spec R1.3/R5: `localized` sin config raíz no cambia el
@@ -676,16 +684,19 @@ function validateCollectionListAdmin(
 	}
 }
 
+type FieldScope = { scope?: 'collection' | 'global' | 'schema'; trash?: boolean; internal?: boolean };
+
 function validateFields(
 	owner: string,
 	fields: CollectionField[],
 	relationTargets: Set<string>,
 	errors: string[],
+	options: FieldScope = {},
 ): void {
 	for (const field of fields) {
 		validateFieldConfig(owner, field, errors, fields, relationTargets);
 	}
-	validateTopLevelFieldNames(owner, fields, errors);
+	validateTopLevelFieldNames(owner, fields, errors, options);
 }
 
 /**
@@ -700,6 +711,7 @@ function validateTopLevelFieldNames(
 	owner: string,
 	fields: CollectionField[],
 	errors: string[],
+	options: FieldScope,
 ): void {
 	for (const field of flattenContainerFields(fields)) {
 		if ((RESERVED_FIELD_NAMES as readonly string[]).includes(field.name)) {
@@ -709,8 +721,21 @@ function validateTopLevelFieldNames(
 		if ((field.name === 'createdAt' || field.name === 'updatedAt') && field.type !== 'date') {
 			errors.push(`${owner}.${field.name}: el override de '${field.name}' debe ser de tipo 'date'`);
 		}
-		if (field.name === 'id' && field.type !== 'text') {
-			errors.push(`${owner}.id: el override de 'id' debe ser de tipo 'text'`);
+		if (field.name === 'id') {
+			// default-fields R1.1/R4.2 (parity Payload): los IDs custom son text/number
+			// y el campo debe ser required o generarse en un hook `beforeChange`.
+			if (field.type !== 'text' && field.type !== 'number') {
+				errors.push(`${owner}.id: el override de 'id' debe ser de tipo 'text' o 'number'`);
+			} else if (!hasIDGenerator(field)) {
+				errors.push(`${owner}.id: el ID custom debe ser 'required' o tener un hook 'beforeChange' que lo genere`);
+			}
+		}
+		if (field.name === 'deletedAt') {
+			if (options.scope !== 'collection' || (options.trash !== true && options.internal !== true)) {
+				errors.push(`${owner}.deletedAt: 'deletedAt' solo se puede declarar en colecciones con 'trash: true'`);
+			} else if (field.type !== 'date') {
+				errors.push(`${owner}.deletedAt: el override de 'deletedAt' debe ser de tipo 'date'`);
+			}
 		}
 	}
 }

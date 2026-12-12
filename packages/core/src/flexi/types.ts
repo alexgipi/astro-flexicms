@@ -435,7 +435,7 @@ export interface UploadFieldType extends Omit<FieldBase, 'relationTo'> {
 /** Filtro server-side de candidatos para un campo `upload`. */
 export type UploadFilterOptionsFunction = (args: {
 	relationTo: string;
-	id?: string;
+	id?: string | number;
 	data: Record<string, unknown>;
 	siblingData: Record<string, unknown>;
 	operation: 'create' | 'update';
@@ -483,7 +483,7 @@ export type RelationshipFilterOptionsFunction = (args: RelationshipOptionArgs) =
 export type RelationshipSortOptionsFunction = (args: RelationshipOptionArgs) => SortKey[] | Promise<SortKey[]>;
 export interface RelationshipOptionArgs {
 	relationTo: string;
-	id?: string;
+	id?: string | number;
 	data: Record<string, unknown>;
 	siblingData: Record<string, unknown>;
 	operation: 'create' | 'update';

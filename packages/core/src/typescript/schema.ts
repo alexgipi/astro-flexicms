@@ -11,6 +11,7 @@ import type {
 import { resolveAuthFields } from '../auth/fields';
 import { resolveBlocks } from '../flexi/blocks';
 import { injectDraftStatusField } from '../versions/status';
+import { customIDType } from '../custom-id';
 
 /**
  * Builder JSON schema → interfaces (typescript/generating-types R4/R5/R8/R10).
@@ -37,6 +38,7 @@ interface BuildContext {
 	warnings: string[];
 	warn: (message: string) => void;
 	idType: 'string' | 'number';
+	collectionIDTypes: Map<string, 'string' | 'number'>;
 	localeCodes: string[];
 	collectionNames: Map<string, string>;
 }
@@ -156,7 +158,7 @@ function effectiveFields(fields: CollectionField[]): CollectionField[] {
 
 function refForCollection(slug: string, ctx: BuildContext): TypeScriptJsonSchema {
 	const name = ctx.collectionNames.get(slug);
-	return name ? ref(name) : { type: ctx.idType };
+	return name ? ref(name) : { type: ctx.collectionIDTypes.get(slug) ?? ctx.idType };
 }
 
 function referenceSchema(field: CollectionField & { relationTo?: string | string[] }, ctx: BuildContext): TypeScriptJsonSchema {
@@ -165,7 +167,10 @@ function referenceSchema(field: CollectionField & { relationTo?: string | string
 		: Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
 	const polymorphic = Array.isArray(field.relationTo);
 	const docs = relationTo.map((slug) => refForCollection(slug, ctx));
-	const idSchema: TypeScriptJsonSchema = { type: ctx.idType };
+	const targetIDType = !polymorphic && relationTo.length === 1
+		? ctx.collectionIDTypes.get(relationTo[0]!) ?? ctx.idType
+		: ctx.idType;
+	const idSchema: TypeScriptJsonSchema = { type: targetIDType };
 	let base: TypeScriptJsonSchema;
 	if (docs.length === 0) {
 		base = idSchema;
@@ -288,15 +293,16 @@ function fieldSchema(field: CollectionField, ctx: BuildContext, ownerName: strin
 	return (field as { localized?: boolean }).localized === true ? localizedSchema(schema, ctx) : schema;
 }
 
-function documentSchema(fields: CollectionField[], ctx: BuildContext, name: string, withTimestamps: boolean): TypeScriptJsonSchema {
+function documentSchema(fields: CollectionField[], ctx: BuildContext, name: string, withTimestamps: boolean, idType: 'string' | 'number' = ctx.idType): TypeScriptJsonSchema {
 	const ownerName = name;
-	const properties: Record<string, TypeScriptJsonSchema> = { id: { type: ctx.idType } };
+	const properties: Record<string, TypeScriptJsonSchema> = { id: { type: idType } };
 	const required = ['id'];
 	for (const field of effectiveFields(fields)) {
 		const fieldName = (field as { name?: string }).name;
 		if (!fieldName) continue;
 		properties[fieldName] = fieldSchema(field, ctx, ownerName);
-		if (field.required === true) required.push(fieldName);
+		// `id` ya está en `required`: no duplicarlo cuando se declara como override.
+		if (field.required === true && fieldName !== 'id') required.push(fieldName);
 	}
 	if (withTimestamps) {
 		properties.createdAt = { type: 'string', format: 'date-time' };
@@ -346,6 +352,7 @@ export function buildTypescriptSchema(config: FlexiCmsConfig, options: BuildSche
 		warnings,
 		warn,
 		idType: (config.db as { idType?: string } | undefined)?.idType === 'serial' ? 'number' : 'string',
+		collectionIDTypes: new Map(),
 		localeCodes: localeCodes(config),
 		collectionNames: new Map<string, string>(),
 	};
@@ -371,7 +378,9 @@ export function buildTypescriptSchema(config: FlexiCmsConfig, options: BuildSche
 			typeof collection.versions === 'object' && collection.versions.drafts !== undefined;
 		const fields = resolveAuthFields(collection);
 		const withFields = withStatus ? injectDraftStatusField({ ...collection, fields }, 'collection', config) : { ...collection, fields };
-		Object.assign(ctx.definitions[name]!, documentSchema(withFields.fields, ctx, name, true));
+		const collectionIDType = customIDType(collection) === 'number' ? 'number' : ctx.idType;
+		ctx.collectionIDTypes.set(collection.slug, collectionIDType);
+		Object.assign(ctx.definitions[name]!, documentSchema(withFields.fields, ctx, name, true, collectionIDType));
 		collectionProperties[collection.slug] = ref(name);
 	}
 

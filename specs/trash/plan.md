@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-10-30
-- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
+- **Última actualización:** 2026-12-12
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts` (override `deletedAt`).
 
 ## Estado actual
 

@@ -3,6 +3,7 @@ import AdminLayout from "../../../../../layouts/AdminLayout.astro";
 import DocForm from "../../../../../components/admin/DocForm.svelte";
 import flexicmsConfig from '@flexicms/config';
 import { getCollection, getDb, ensureSchema } from "@flexicms/core/collections";
+import { parseDocumentID } from "@flexicms/core/custom-id";
 import { buildFormMeta } from "@flexicms/core/admin/form-meta";
 import { documentTitle } from "@flexicms/core/admin/document-title";
 import {
@@ -74,6 +75,7 @@ let autosaveOptions = {
 };
 
 if (coll && id) {
+    const docID = parseDocumentID(coll, id);
     const versionsConfig = normalizeVersionsConfig(coll, "collection");
     draftsEnabled = versionsConfig.drafts.enabled;
     draftsValidate = versionsConfig.drafts.validate;
@@ -87,9 +89,9 @@ if (coll && id) {
         owner: coll,
         operation: "read",
         req,
-        id,
+        id: docID,
     });
-    doc = await getDb().get(coll.slug, String(id));
+    doc = await getDb().get(coll.slug, docID);
     // Esta ruta es la vista de un documento EN PAPELERA (S14): un documento vivo
     // se edita en el form normal, y llegar acá con un doc vivo permitiría
     // borrarlo definitivamente desde un botón sin la confirmación de trash.
@@ -106,7 +108,7 @@ if (coll && id) {
     } else if (typeof readRes === "object") {
         // Read restringido: el doc debe cumplir el `Where` de la colección.
         const rows = await getDb().list(coll.slug, {
-            where: mergeWhere({ id: { equals: String(id) } }, readRes),
+            where: mergeWhere({ id: { equals: docID } }, readRes),
             limit: 1,
         });
         if (rows.length === 0) notFound = true;
@@ -117,7 +119,7 @@ if (coll && id) {
         if (draftsEnabled) {
             const draftDoc = await getFlexicms().findByID({
                 collection: coll.slug,
-                id,
+                id: docID,
                 draft: true,
                 trash: true,
                 depth: 0,
@@ -207,21 +209,21 @@ if (coll && id) {
                 owner: coll,
                 operation: "update",
                 req,
-                id,
+                id: docID,
                 doc: persistedDocForAccess,
             }),
             resolveAccess({
                 owner: coll,
                 operation: "delete",
                 req,
-                id,
+                id: docID,
                 doc: persistedDocForAccess,
             }),
             resolveAccess({
                 owner: coll,
                 operation: "delete",
                 req,
-                id,
+                id: docID,
                 doc: persistedDocForAccess,
                 data: { deletedAt: new Date() },
             }),

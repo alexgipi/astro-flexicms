@@ -10,7 +10,7 @@ export interface ServeUploadFileArgs {
 	collection: Collection;
 	config?: FlexiCmsConfig;
 	flexicms: FlexiCms;
-	id: string;
+	id: string | number;
 	filename?: string;
 	request: Request;
 	user: Record<string, unknown> | null | undefined;

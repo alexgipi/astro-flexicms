@@ -5,6 +5,7 @@ import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { jsonError } from '@flexicms/core/api/errors';
 import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
+import { parseDocumentID } from '@flexicms/core/custom-id';
 import type { APIRoute } from 'astro';
 import { getAdminCollectionLabels, getAdminI18nPageContext, LANGUAGE_KEY } from '../../../../i18n';
 
@@ -34,7 +35,7 @@ export const POST: APIRoute = async ({ params, url, locals, cookies }) => {
 		const flexicms = getFlexicms();
 		const doc = await flexicms.duplicate({
 			collection: col,
-			id,
+			id: parseDocumentID(collection, id),
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

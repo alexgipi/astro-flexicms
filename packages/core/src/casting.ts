@@ -94,6 +94,7 @@ export function buildRecord(
 	const data: Record<string, unknown> = {};
 	for (const field of flattenContainerFields(collection.fields)) {
 		if (field.type === 'join' || field.type === 'ui') continue;
+		if (field.name === 'deletedAt') continue;
 		const value = body[field.name];
 		if (value === undefined) continue;
 		data[field.name] = castField(field, value as FieldValue, codes);
@@ -109,11 +110,13 @@ export function buildPatch(
 	const data: Record<string, unknown> = {};
 	for (const field of flattenContainerFields(collection.fields)) {
 		if (field.type === 'join' || field.type === 'ui') continue;
+		// `deletedAt` no se escribe desde el body público aunque se declare como
+		// override: trashear y restaurar son operaciones (`delete` / `restore`)
+		// con su propio access y hooks (trash R5.4, S18).
+		if (field.name === 'deletedAt') continue;
 		if (body[field.name] === undefined) continue;
 		data[field.name] = castField(field, body[field.name] as FieldValue, codes);
 	}
-	// `deletedAt` no se escribe desde el body público: trashear y restaurar son
-	// operaciones (`delete` / `restore`) con su propio access y hooks (S18).
 	return data;
 }
 

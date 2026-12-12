@@ -2,13 +2,13 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-30
-- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
+- **Última actualización:** 2026-12-12
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts` (override `deletedAt`).
 
 ## Fase 0 — Contrato
 
 - [x] Registrar el contrato de trash (R1–R8) y su estado en `specs/README.md`.
-- [x] Documentar decisiones propias: `deletedAt` inyectado, restore como operación, GraphQL fuera de alcance.
+- [x] Documentar decisiones propias: `deletedAt` inyectado (o override `date` con `trash`), restore como operación, GraphQL fuera de alcance.
 
 ## Fase 1 — Core y schema (R1, R2)
 

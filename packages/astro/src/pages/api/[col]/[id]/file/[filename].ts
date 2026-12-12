@@ -4,6 +4,7 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { getCollection } from '@flexicms/core/collections';
 import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
 import { jsonError } from '@flexicms/core/api/errors';
+import { parseDocumentID } from '@flexicms/core/custom-id';
 
 export const prerender = false;
 
@@ -17,7 +18,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
 		collection,
 		config: flexicmsConfig,
 		flexicms: getFlexicms(),
-		id,
+		id: parseDocumentID(collection, id),
 		filename,
 		request,
 		user: locals.user,

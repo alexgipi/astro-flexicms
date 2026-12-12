@@ -47,6 +47,7 @@ import { findInvalidRelations } from '../collections';
 import { getFlexicmsConfig } from '../collections';
 import { buildRecord, buildPatch, emptyValue, normalizeArrayFieldValues } from '../casting';
 import { flattenContainerFields, flattenFieldPaths } from '../layout';
+import { findCustomIDField, hasCustomID, validateCustomIDValue } from '../custom-id';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
 import { friendlyDbError } from '@flexicms/db/errors';
 import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperationUpload, removeUpload, shouldDeleteUpload, storeUpload, stripManagedUploadInput, uploadMetadata, UPLOAD_MANAGED_FIELDS, type StoredUpload } from '../uploads/runtime';
@@ -406,7 +407,9 @@ async function validateRelationshipFilters(args: {
 					relationTo = ref.relationTo;
 					id = ref.value;
 				}
-				if (typeof relationTo !== 'string' || !allowed.includes(relationTo) || typeof id !== 'string' || id.trim() === '') continue;
+				const validID = (typeof id === 'string' && id.trim() !== '') ||
+					(typeof id === 'number' && Number.isFinite(id));
+				if (typeof relationTo !== 'string' || !allowed.includes(relationTo) || !validID) continue;
 				const filter = (field as CollectionField & { filterOptions?: unknown }).filterOptions;
 				if (filter === undefined) continue;
 				let where: Where = {};
@@ -440,7 +443,7 @@ async function validateRelationshipFilters(args: {
 					where = filter as Where;
 				}
 				const matches = await args.db.list(relationTo, {
-					where: { and: [{ id: { equals: id } }, where] },
+					where: { and: [{ id: { equals: id as string | number } }, where] },
 					limit: 1,
 				});
 				if (!matches[0]) errors.push({ field: path, message: `la referencia '${id}' no cumple filterOptions` });
@@ -1235,19 +1238,27 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		ctx.req.file = uploadFile;
 	}
 
-	// postgres-adapter R10 (`allowIDOnCreate`): cuando el adapter lo declara, el
-	// `id` recibido en `data` se respeta en create (imports/seeds preservando
-	// identidades externas); sin la opción se genera como siempre y el recibido
-	// se ignora (paridad Payload: la opción es del adapter, no de la colección).
-	const explicitID = config.db.allowIDOnCreate === true ? options.data.id : undefined;
+	// default-fields R1.1 (parity Payload): con ID custom el valor de `data.id`
+	// se respeta siempre y no se genera UUID; el campo debe ser required o
+	// generarse en un hook `beforeChange` (validado en `validateConfig`).
+	// Sin override, `allowIDOnCreate` del adapter sigue rigiendo el ID explícito.
+	const customIDField = findCustomIDField(collection);
+	const explicitID = customIDField || config.db.allowIDOnCreate === true
+		? options.data.id
+		: undefined;
 	if (explicitID !== undefined && explicitID !== null) {
-		const valid = (typeof explicitID === 'string' && explicitID.trim() !== '') ||
-			(typeof explicitID === 'number' && Number.isFinite(explicitID));
-		if (!valid) {
-			throw new APIError('create: el `id` explícito debe ser un string no vacío o un número finito', 400);
+		if (customIDField) {
+			const result = validateCustomIDValue(customIDField, explicitID);
+			if (result !== true) throw new APIError(`create: ${result}`, 400);
+		} else {
+			const valid = (typeof explicitID === 'string' && explicitID.trim() !== '') ||
+				(typeof explicitID === 'number' && Number.isFinite(explicitID));
+			if (!valid) {
+				throw new APIError('create: el `id` explícito debe ser un string no vacío o un número finito', 400);
+			}
 		}
 	}
-	const id = explicitID ?? randomUUID();
+	const id = explicitID ?? (customIDField ? undefined : randomUUID());
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'create', args: { body: options.data } }),
@@ -1382,7 +1393,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 
 	let storedUpload: StoredUpload | undefined;
 	if (uploadFile) {
-		storedUpload = await storeUpload({ collection, id, file: uploadFile, data: record });
+		storedUpload = await storeUpload({ collection, id: (record.id ?? id) as string | number, file: uploadFile, data: record });
 		Object.assign(record, storedUpload, uploadMetadata(uploadFile));
 		Object.assign(data, storedUpload, uploadMetadata(uploadFile));
 	}
@@ -1711,6 +1722,23 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		flexicms,
 	});
 
+	// Con ID custom no hay UUID ni autoincrement: el hook `beforeDuplicate`
+	// (o `beforeChange`, si se delegara a create) debe aportar un ID nuevo.
+	// Sin él fallamos con un mensaje claro en vez de insertar un UUID en una
+	// columna BIGINT/TEXT, y validamos el tipo/format antes de escribir.
+	const customIDField = findCustomIDField(collection);
+	if (customIDField) {
+		const checked = validateCustomIDValue(customIDField, base.id);
+		if (checked !== true) {
+			throw new APIError(`duplicate: ${checked}; defina un hook 'beforeDuplicate' que genere el ID`, 400);
+		}
+		const customID = base.id as string | number;
+		base.id = customIDField.type === 'number' ? Number(customID) : customID;
+		if (await config.db.get(collection.slug, customID)) {
+			throw new APIError(`duplicate: ya existe un documento con id '${String(base.id)}'`, 409);
+		}
+	}
+
 	const fields = duplicateSuffixFields(collection);
 	const fieldNames = fields.map((field) => field.name);
 	// Los campos `localized` se sufijan sobre el valor del locale activo (el mapa
@@ -1771,7 +1799,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
 			async (tx) => {
 				const created = await tx.create(collection.slug, {
-					id: randomUUID(),
+					...(hasCustomID(collection) ? {} : { id: randomUUID() }),
 					...mergeLocalizedWrite(collection, rawRow, writeBody, localization, config),
 				});
 				await saveVersionSnapshot({

@@ -21,6 +21,11 @@
       "import": "./src/casting.ts",
       "default": "./src/casting.ts"
     },
+    "./custom-id": {
+      "types": "./src/custom-id.ts",
+      "import": "./src/custom-id.ts",
+      "default": "./src/custom-id.ts"
+    },
     "./collections": {
       "types": "./src/collections.ts",
       "import": "./src/collections.ts",

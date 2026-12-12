@@ -6,6 +6,7 @@ import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
 import { jsonError } from '@flexicms/core/api/errors';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { createHookContext } from '@flexicms/core/hooks/context';
+import { parseDocumentID } from '@flexicms/core/custom-id';
 
 export const prerender = false;
 
@@ -19,7 +20,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
 		collection,
 		config: flexicmsConfig,
 		flexicms: getFlexicms(),
-		id,
+		id: parseDocumentID(collection, id),
 		request,
 		user: locals.user,
 	});
@@ -37,7 +38,7 @@ export const DELETE: APIRoute = async ({ params, request, locals }) => {
 	try {
 		const doc = await flexicms.removeUploadFile({
 			collection: col,
-			id,
+			id: parseDocumentID(collection, id),
 			overrideAccess: false,
 			user: locals.user,
 			req: request,

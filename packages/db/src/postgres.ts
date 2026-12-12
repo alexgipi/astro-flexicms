@@ -5,6 +5,7 @@ import { Pool, type PoolClient, type PoolConfig } from 'pg';
 import type { DatabaseAdapter, DistinctOptions, GeoBounds, GeoPoint, IDType, ListOptions, Where } from './types';
 import type { CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields } from '@flexicms/core/layout';
+import { customIDType } from '@flexicms/core/custom-id';
 
 export interface PostgresAdapterOptions {
 	pool: PoolConfig;
@@ -219,9 +220,17 @@ function createAdapter(
 	jsonbColumns: Map<string, Set<string>> = new Map(),
 ): DatabaseAdapter {
 	const orderableRankColumns = new Map<string, Set<string>>();
+	// default-fields R1.1: un override de `id` sustituye a la columna generada.
+	const customIDTables = new Map<string, 'text' | 'number'>();
 	const idColumnDef = idType === 'serial'
 		? sql`SERIAL PRIMARY KEY`
 		: sql`UUID DEFAULT gen_random_uuid() PRIMARY KEY`;
+	const idColumnDefFor = (fields: CollectionField[]): SQL => {
+		const type = customIDType({ fields });
+		if (type === 'number') return sql`BIGINT PRIMARY KEY`;
+		if (type === 'text') return sql`TEXT PRIMARY KEY`;
+		return idColumnDef;
+	};
 	const registerFields = (table: string, fields: CollectionField[]) => {
 		orderableRankColumns.set(table, new Set(flattenContainerFields(fields)
 			.filter((field) => (field as CollectionField & { orderableRank?: boolean }).orderableRank === true)
@@ -267,11 +276,19 @@ function createAdapter(
 
 		async createTable(name, fields) {
 			registerFields(name, fields);
+			const customID = customIDType({ fields });
+			if (customID) customIDTables.set(name, customID);
+			else customIDTables.delete(name);
+			// Los campos generados declarados en `fields` son overrides: no se
+			// añaden dos veces (default-fields R4).
+			const declared = new Set(flattenContainerFields(fields).map((f) => f.name));
 			const columnDefs = [
-				sql`${sql.identifier('id')} ${idColumnDef}`,
-				...flattenContainerFields(fields).map((f) => sql`${sql.identifier(f.name)} ${sql.raw(postgresColumnType(f))}`),
-				sql`${sql.identifier('createdAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`,
-				sql`${sql.identifier('updatedAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`,
+				sql`${sql.identifier('id')} ${idColumnDefFor(fields)}`,
+				...flattenContainerFields(fields)
+					.filter((f) => !['id', 'createdAt', 'updatedAt'].includes(f.name))
+					.map((f) => sql`${sql.identifier(f.name)} ${sql.raw(postgresColumnType(f))}`),
+				...(declared.has('createdAt') ? [] : [sql`${sql.identifier('createdAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`]),
+				...(declared.has('updatedAt') ? [] : [sql`${sql.identifier('updatedAt')} TIMESTAMPTZ NOT NULL DEFAULT now()`]),
 			];
 			await db.execute(
 				sql`CREATE TABLE IF NOT EXISTS ${sql.identifier(name)} (${sql.join(columnDefs, sql`, `)})`,
@@ -482,11 +499,13 @@ function createAdapter(
 		async create(name: string, data: Record<string, unknown>) {
 			const entries = Object.entries(data);
 
-			const filtered = idType === 'serial' && !('id' in data)
+			const filtered = idType === 'serial' && !('id' in data) && !customIDTables.has(name)
 				? entries.filter(([key]) => key !== 'id')
 				: entries;
 
-			if (idType === 'uuid' && !('id' in data)) {
+			// Con ID custom el valor lo aporta el usuario o su hook: el adapter
+			// no genera UUID (default-fields R1.1).
+			if (idType === 'uuid' && !('id' in data) && !customIDTables.has(name)) {
 				filtered.unshift(['id', crypto.randomUUID()]);
 			}
 

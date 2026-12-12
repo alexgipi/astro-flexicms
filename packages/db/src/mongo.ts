@@ -4,6 +4,7 @@ import type { DatabaseAdapter, DistinctOptions, ListOptions, Where } from './typ
 import type { FieldType, CollectionField } from '@flexicms/core/flexi/types';
 import { flattenContainerFields, flattenFieldPaths, mapAtPath } from '@flexicms/core/layout';
 import { isGeoJsonPoint, toGeoJsonPoint, toGeoPoint } from '@flexicms/core/geo';
+import { customIDType } from '@flexicms/core/custom-id';
 
 /**
  * Tipos BSON numéricos aceptados en los validators para campos `number` y
@@ -360,6 +361,8 @@ function createMongoAdapter(
 	getSession?: SessionOf,
 ): DatabaseAdapter {
 	const session = (): ClientSession | undefined => getSession?.();
+	// default-fields R1.1: colecciones con ID custom (Mongo no tiene SERIAL).
+	const customIDCollections = new Map<string, 'text' | 'number'>();
 
 	const toStoredPoint = (value: unknown): unknown => {
 		if (value === null || value === undefined) return value;
@@ -436,16 +439,24 @@ function createMongoAdapter(
 		},
 
 		async createTable(name, fields) {
+			const customID = customIDType({ fields });
+			if (customID) customIDCollections.set(name, customID);
+			else customIDCollections.delete(name);
 			const required = ['id'];
 			const properties: Record<string, unknown> = {
 				// R3.9 (`useBigIntForNumberIDs`): los ids numéricos se persisten
 				// como `Long` — con la opción el validator acepta ambos; sin ella
 				// el id del adapter es string (UUID).
-				id: { bsonType: features.useBigIntForNumberIDs ? ['string', 'int', 'long', 'double'] : 'string' },
+				id: {
+					bsonType: customID === 'number'
+						? NUMERIC_BSON_TYPES
+						: features.useBigIntForNumberIDs ? ['string', 'int', 'long', 'double'] : 'string',
+				},
 				createdAt: { bsonType: 'date' },
 				updatedAt: { bsonType: 'date' },
 			};
 			for (const field of flattenContainerFields(fields)) {
+				if (field.name === 'id') continue;
 				if (field.required) required.push(field.name);
 				const multiString = (field.type === 'relationship' || field.type === 'select') && field.hasMany;
 				const multiNumber = field.type === 'number' && field.hasMany;
@@ -696,7 +707,7 @@ function createMongoAdapter(
 			// caller no la trae. La Local API siempre pasa la suya, pero las
 			// migraciones (`MigrateUpArgs.db`) y el acceso directo consumen
 			// `create` sin id — y el validator la exige como required.
-			if (doc.id === undefined) doc.id = randomUUID();
+			if (doc.id === undefined && !customIDCollections.has(name)) doc.id = randomUUID();
 			doc.id = storedID(doc.id);
 			// `null` y `undefined` no viajan: el driver serializa `undefined`
 			// como BSON null y los validators ($jsonSchema) lo rechazarían
