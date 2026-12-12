@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-14
-- **Estado:** parcial: `id`/timestamps, auth/upload y `_status` con Drafts implementados; `deletedAt`/trash pendiente; custom ID es decisión futura.
+- **Última actualización:** 2026-12-12
+- **Estado:** `id`/timestamps, auth/upload, `_status` con Drafts y `deletedAt` (inyectado por `../../trash/`) implementados; custom ID es decisión futura.
 
 ## Fase 1 — Protección de config (G5)
 
@@ -24,7 +24,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 4 — trash / drafts
 
-- [ ] `deletedAt` con soft-delete
+- [x] `deletedAt` con soft-delete — implementado por `../../trash/` (`ensureSchema`/`collectionSchemaFields` en `packages/core/src/collections.ts`, `softDelete` en `packages/core/src/local-api/operations.ts`); evidencia `../../trash/tasks.md` y `test/core/integration/trash.int.spec.ts`
 - [x] `_status` con Drafts, conforme a `../../versions/spec.md` V4 (`src/lib/versions/status.ts`).
 
 ## Fase 5 — Verificación

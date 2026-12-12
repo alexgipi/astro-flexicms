@@ -122,11 +122,11 @@
 ## Desviaciones del contrato (Payload)
 
 - **Default en colecciones sin auth**: Payload aplica `Boolean(user)` de forma global; FlexiCMS hace lo mismo, pero como auth solo existe en la colección admin, el user de requests sin token es `null` → default = deny. Se documenta y se ofrece mitigación de demo (B4). Igual que Payload, el ejemplo típico de docs (`read: () => true`) es la vía para abrir colecciones públicas.
-- **`req` reducido**: Payload expone `req.payload`, `req.locale`, etc. FlexiCMS expone solo `{ user, collection, config }` + datos de operación; `req.flexicms` se añadirá con la Local API (contexto `AuthStrategyContext.flexicms` ya lo anticipa en `types.ts:63`).
+- **`req` reducido**: Payload expone `req.payload`, `req.locale`, etc.; FlexiCMS expone `{ user, collection, config }` + datos de operación. `req.flexicms` está disponible desde la Local API (F5: `buildAccessRequest`/`buildHookRequest` inyectan la instancia); `req.locale` se rellena desde el body en custom endpoints y el locale de contenido se resuelve en `../configuration/localization/spec.md` R7.
 - **Access Operation / Admin UI**: el reflejo de field access en los formularios y el listado del Admin sí está (E8); el Access Operation endpoint (`POST /api/access`) y el gate CRUD de la colección en el listado del Admin siguen diferidos (Payload los incluye en el mismo subsistema).
 - **`Where` en `create` y en `update` de globales**: se trata como deny (Payload no los aplica como constraint en esas operaciones). En `read` de globales sí se aplica como constraint.
 - **Envoltura de error**: Payload incluye `field`/`name` en errores de validación (`formatErrors`); FlexiCMS de momento solo emite `message` (se ampliará con la validación).
-- No hay `req.locale` sin i18n.
+- El `req.locale` de custom endpoints depende de `req.data` y no del idioma de interfaz (`specs/i18n/`); el locale de contenido vive en `../configuration/localization/`.
 
 ## Compatibilidad
 

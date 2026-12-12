@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/default-fields.md` (Payload)
 - **Ámbito:** campos que flexicms **genera automáticamente** en colecciones/globals según su configuración (`id`, timestamps, auth, upload, drafts), y su política de override.
-- **Última actualización:** 2026-10-14
+- **Última actualización:** 2026-12-12
 - **Prerrequisitos:** `specs/fields/common/spec.md`.
 
 ## Contexto
@@ -18,7 +18,7 @@ Payload inyecta campos por config. FlexiCMS ya genera `id` (UUID string), `creat
 | `id` | Todas las colecciones | Sustituye al generado (custom ID). | ✅ (UUID string; custom ID no soportado aún). |
 | `createdAt` | Colecciones con timestamps y globals | Sustituye al generado (mantener `date`). | ✅ |
 | `updatedAt` | Ídem | Ídem. | ✅ |
-| `deletedAt` | Colecciones con `trash` | Sustituye al generado. | ❌ (no hay trash/soft-delete). |
+| `deletedAt` | Colecciones con `trash` | No declarable: lo inyecta `../../trash/` (R1.3). | ✅ `packages/core/src/collections.ts` (`collectionSchemaFields`/`ensureSchema`); contrato en `../../trash/spec.md` R1. |
 | `_status` | Colecciones/globals con drafts | Merge (mantener `select` de drafts). | ✅ `src/lib/versions/status.ts`; contrato en `../../versions/spec.md` V4. |
 
 - **R1.1** `id`: string UUID (convención FlexiCMS). Custom ID (`number`/`text` sin `/` ni `.`) es decisión futura.
@@ -123,7 +123,7 @@ Cualquier otro tipo es un error de config explícito, para no romper el contrato
 
 - [x] `id`/`createdAt`/`updatedAt` generados y documentados.
 - [x] `resolveAuthFields` documentado como generador de campos auth con merge.
-- [x] `_status` (drafts) se genera solo con `versions.drafts` conforme a `../../versions/spec.md` V4; `deletedAt` (trash) sigue pendiente.
+- [x] `_status` (drafts) se genera solo con `versions.drafts` conforme a `../../versions/spec.md` V4; `deletedAt` lo inyecta `../../trash/` en el esquema de colecciones con `trash` (`collectionSchemaFields`/`ensureSchema`), con soft delete y restore en la Local API. Evidencia: `../../trash/tasks.md` y `test/core/integration/trash.int.spec.ts`.
 - [x] Campos base administrados de upload generados para colecciones `upload`, con claves internas protegidas; `filename` editable solo mediante el flujo de rename.
 - [x] Generación de dimensiones de imagen y metadata de variantes cuando `imageSizes` está configurado; las keys internas de las variantes no se exponen.
 - [x] Campos reservados protegidos: `validateConfig` los rechaza en la raíz efectiva, con override de tipos de `id`/`createdAt`/`updatedAt`.
@@ -131,4 +131,4 @@ Cualquier otro tipo es un error de config explícito, para no romper el contrato
 ## Desviaciones del contrato
 
 - `id` es UUID string (Payload permite number/text custom; decisión FlexiCMS).
-- El campo de trash (`deletedAt`) depende de una feature pendiente. `_status` se implementa con Drafts y se especifica en `../../versions/spec.md`. Los campos base de upload e Image Sizes están implementados; el field referencial y otras extensiones de Admin siguen pendientes según `../../upload/spec.md`.
+- El campo de trash (`deletedAt`) lo inyecta `../../trash/` (R1.3: no declarable en `fields`, no editable desde el body), no es un override de esta spec. `_status` se implementa con Drafts y se especifica en `../../versions/spec.md`. Los campos base de upload e Image Sizes están implementados; el field referencial y otras extensiones de Admin siguen pendientes según `../../upload/spec.md`.

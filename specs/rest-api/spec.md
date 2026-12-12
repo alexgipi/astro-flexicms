@@ -75,7 +75,7 @@ Endpoints habilitados para colecciones con auth. **No existe ningún soporte de 
 - **R30** `endpoints` a nivel de config — implementado (`config.endpoints`, despachado por `tryDispatchCustom` con los segmentos tras `/api`).
 - **R31** `endpoints` en colecciones — implementado (`collection.endpoints`, despachado con los segmentos tras `/api/{slug}`).
 - **R32** `endpoints` en globals — implementado (`global.endpoints`, despachado con los segmentos tras `/api/globals/{slug}`).
-- **R33** Helpers (`addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors`) — implementados y exportados en `src/lib/flexi/index.ts`. `req.locale`/`req.fallbackLocale` se rellenan desde `req.data`; quedan sin valor cuando no hay i18n.
+- **R33** Helpers (`addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors`) — implementados y exportados en `src/lib/flexi/index.ts`. `req.locale`/`req.fallbackLocale` se rellenan desde `req.data`; quedan sin valor cuando el body no aporta locale (el locale de contenido se resuelve por `../configuration/localization/spec.md` R7).
 
 ### 6. Method Override para GET
 

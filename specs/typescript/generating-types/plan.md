@@ -7,25 +7,25 @@ Análisis de brechas frente al contrato (`spec.md`) y enfoque.
 - **Referencia:** `../../../docs/typescript/generating-types.mdx`
 - **Depende de:** `../../local-api/spec.md` (L36), `../../fields/common/spec.md` (R9), `../../plugins/spec.md` (P4.1), `../../jobs-queue/tasks|workflows/` (R10 de `spec.md`)
 
-## Estado actual
+## Estado actual (implementado, F1–F6)
 
-- **No existe generación de tipos**: el CLI (`packages/cli/src/index.ts`) solo expone `migrate*` y `jobs:*`; `packages/cli/src/generate.ts` es generación de *migraciones*, no de tipos. `typescriptSchema` está explícitamente fuera de scope en `../../fields/common/spec.md` (R9) y es brecha transversal en `specs/README.md` L246.
-- **Pendientes que esperan esta feature**: Local API L36 (tipos generados), common R9, y el `.d.ts` con `interfaceName` de tasks/workflows — `packages/core/src/jobs/define.ts` L25–27 ya preserva la clave para este generador y `packages/core/src/jobs/schema-types.ts` ya tiene los tipos condicionales compile-time (`FieldValue`/`FieldsToTS`) como referencia de mapeo campo→TS.
-- **Plugins**: transformadores síncronos `(config) => config` (`packages/core/src/flexi/types.ts` L1351–1358) que pueden añadir colecciones/globals/campos (P4.1). No hace falta infraestructura nueva para R9: la generación sobre la config efectiva cubre el nivel 1, y el nivel 2 es un plugin inyectando en `typescript.schema` al transformar.
+- **CLI y generación**: `flexicms generate:types` en `@flexicms/cli` corre sin BD sobre la config efectiva (post-plugins) y emite `flexicms-types.ts` con 23 tipos de campo, auth, globals, `interfaceName`, `$ref` externos y `declare module '@flexicms/core/flexi/types'`. Evidencia: `test/typescript/generate-types.unit.spec.ts`, `packages/cli/tests/generate-types.test.ts`, `templates/basic/flexicms-types.ts` (`pnpm test:types`, `pnpm test:cli`).
+- **Dependencias cerradas**: Local API L36 (`GeneratedTypes` en la Local API), common R9 (`typescriptSchema`) y el `.d.ts` con `interfaceName` de tasks/workflows (ahora interfaces en el propio `flexicms-types.ts`, decisión D5). Evidencia: `test/typescript/typed-local-api.check.ts`, `test/typescript/fixtures/flexicms-types.ts`.
+- **Plugins**: transformadores síncronos `(config) => config` (`packages/core/src/flexi/types.ts`) que pueden añadir colecciones/globals/campos (P4.1); la generación sobre la config efectiva cubre el nivel 1 y el patrón `config.typescript.schema` el nivel 2.
 - **Custom components**: strings `"path#Export"` normalizados en `packages/core/src/import-map/normalize.ts`; irrelevantes para esta spec (no se generan tipos de componentes).
 
 ## Brechas frente al contrato
 
-| # | Brecha | Requisito | Prioridad |
+| # | Brecha (histórica) | Requisito | Resolución |
 |---|--------|-----------|-----------|
-| G1 | No existe comando `generate:types` ni builder JSON schema | R1/R4 | Alta |
-| G2 | Sin bloque `typescript` en `FlexiCmsConfig` ni validación | R2 | Alta |
-| G3 | La generación debe correr sobre config post-plugins (hoy no hay consumidor de la config efectiva fuera del runtime) | R3 | Alta |
-| G4 | `interfaceName` no existe en campos de config (solo en `TaskConfig`/`WorkflowConfig`) | R5 | Media |
-| G5 | Sin cableado `GeneratedTypes` ↔ Local API (no hay `declare` target) | R7 | Alta |
-| G6 | Patrón plugins → `typescript.schema` no documentado ni testeado | R9 | Media |
-| G7 | Interfaces de tasks/workflows no se generan (pendiente jobs-queue) | R10 | Media |
-| G8 | Sanitización/colisiones y determinismo del output sin definir | R11/R12 | Media |
+| ~~G1~~ | Sin comando `generate:types` ni builder JSON schema | R1/R4 | ✔ F1/F3 — `runGenerateTypesCommand` + builder en `@flexicms/core/typescript` |
+| ~~G2~~ | Sin bloque `typescript` en `FlexiCmsConfig` ni validación | R2 | ✔ F1 — `TypeScriptConfig` + `validateTypeScriptConfig` |
+| ~~G3~~ | Generación sobre config post-plugins | R3 | ✔ F3/F4 — la CLI corre sobre la config efectiva (D3) |
+| ~~G4~~ | `interfaceName` en campos de config | R5 | ✔ F2 — `group`/`array`/`blocks`/`tab` con hoisting y warning de colisión |
+| ~~G5~~ | Cableado `GeneratedTypes` ↔ Local API | R7 | ✔ F5 — `declare module '@flexicms/core/flexi/types'` (D1) |
+| ~~G6~~ | Patrón plugins → `typescript.schema` | R9 | ✔ F4 — test con `plugin-messages` + user docs |
+| ~~G7~~ | Interfaces de tasks/workflows | R10 | ✔ F6 — `SendEmailTask`/`WorkflowNightly` en `flexicms-types.ts` (D5) |
+| ~~G8~~ | Sanitización/colisiones y determinismo | R11/R12 | ✔ F2/F3 — unicidad de nombres e idempotencia verificada en `templates/basic` |
 
 ## Enfoque
 

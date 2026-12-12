@@ -119,7 +119,7 @@ jobs: {
 4. Endpoint `/api/flexicms-jobs/run` con `limit`/`queue`/`allQueues`/`disableScheduling`, `jobs.access.run` siempre evaluado, y patrón `CRON_SECRET` documentado y testeado. **Nota:** el manejo de schedules por defecto (`disableScheduling=false`) llega con `../schedules/`; el parámetro ya se acepta.
 5. Runner: reintentos, cancelación entre tasks, `concurrencyKey` exclusión (con `enableConcurrencyControl`) y `deleteJobOnComplete` verificados por tests.
 6. Multi-runner documentado como single-runner-per-queue en V1, con el caveat del worker crasheado y el trigger de reapertura. Documentado en este spec (R6) y `plan.md` D2.
-7. ✅ Tests: `test/jobs-queue/runner.int.spec.ts`, `rest.int.spec.ts`, `auto-run.int.spec.ts` y `config-validation.unit.spec.ts` + `packages/cli/tests/jobs-cli.test.ts` en verde (el sufijo `*.int.spec.ts` es el patrón Vitest de la suite): `pnpm test:jobs` 124/124 y CLI 41/41.
+7. ✅ Tests: `test/jobs-queue/runner.int.spec.ts`, `rest.int.spec.ts`, `auto-run.int.spec.ts` y `config-validation.unit.spec.ts` + `packages/cli/tests/jobs-cli.test.ts` en verde (el sufijo `*.int.spec.ts` es el patrón Vitest de la suite): `pnpm test:jobs` 136/136 (124 memory + 12 live) y CLI 41/41.
 8. Fases de `tasks.md` marcadas; `- **Estado:**` de `plan.md` y `tasks.md` coincidente.
 
 ## Fuera de alcance

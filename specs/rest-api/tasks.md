@@ -2,10 +2,10 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-14
-- **Estado:** 35/36 del contrato REST previo; R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Pendiente G1 (`locale`/`fallback-locale`, requiere i18n) y HTTP E2E específico de Versions.
+- **Última actualización:** 2026-12-12
+- **Estado:** 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Único pendiente: HTTP E2E específico de Versions.
 
-> Recuento del contrato previo: R17 (`locale`) y R18 (`fallback-locale`) requieren i18n. R40–R46 ya están implementados; falta cerrar su cobertura HTTP E2E.
+> Recuento del contrato previo: R17 (`locale`) y R18 (`fallback-locale`) están implementados vía `../configuration/localization/` F3 (evidencia `test/rest-api/localization-rest.int.spec.ts`). R40–R46 ya están implementados; falta cerrar su cobertura HTTP E2E.
 
 ## Fase 1 — CRUD de colecciones (R1–R8)
 
@@ -36,8 +36,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] `where` — todos los operadores (JSON y query-string Payload). Spec: `../queries/where-operators/spec.md`
 - [x] `select` — proyección include/exclude con `id` forzado; en list, find-by-id y globals. Spec: `../queries/select/spec.md`
 - [x] `populate` — limitación de campos y override de `defaultPopulate`. Spec: `../queries/select/spec.md`
-- [ ] `locale` — no hay soporte de localización — requiere i18n
-- [ ] `fallback-locale` — no hay soporte de localización — requiere i18n
+- [x] `locale` — implementado el 2026-11-27 por `../configuration/localization/` F3 (R17): `?locale=` en colecciones, globals y versions; evidencia `test/rest-api/localization-rest.int.spec.ts`.
+- [x] `fallback-locale` — implementado en la misma spec (R18): `?fallback-locale=` con tokens `null`/`false`/`none`; misma evidencia.
 - [x] `joins` — parámetro `joins` (campo tipo `join`, spec `../../specs/fields/join/spec.md`). REST delega en la Local API (misma resolución que `find`); con `overrideAccess:false` un `read` denegado del objetivo se excluye (`{docs:[],hasNextPage:false}`); shape `{docs,hasNextPage,totalDocs?}` y options por join `?joins[field][limit|sort|where|count]` + `?joins=false` (R19/R5). Verificado en `test/fields/joins-test.int.spec.ts` (22/22)
 
 ### Archivos relacionados
@@ -79,7 +79,7 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 - [x] Router con rutas dinámicas: `path` con segmentos `:name` → `req.routeParams` (`matchCustomPath`); el primer endpoint que coincide por `method` y shape gana
 - [x] `req.flexicms`, `req.config` y `req.user` en el handler (`runEndpoint`); los endpoints **no** autentican por sí mismos
 - [x] Rutas con 3+ segmentos vía `src/pages/api/[...custom].ts` (p. ej. `/api/globals/{slug}/...`)
-- [x] Helpers exportados en `src/lib/flexi/index.ts`: `addDataAndFileToRequest` (JSON y `multipart/form-data` → `req.file`), `addLocalesToRequestFromData` (`req.locale`/`req.fallbackLocale` desde `req.data`; sin i18n quedan sin valor), `headersWithCors` (según `config.cors`)
+- [x] Helpers exportados en `src/lib/flexi/index.ts`: `addDataAndFileToRequest` (JSON y `multipart/form-data` → `req.file`), `addLocalesToRequestFromData` (`req.locale`/`req.fallbackLocale` desde `req.data`; sin datos de locale quedan sin valor), `headersWithCors` (según `config.cors`)
 - [x] Validación de `endpoints` en config (`src/lib/flexi/config-helpers.ts`)
 
 ### Archivos relacionados

@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progreso se mantiene en `specs/README.md`.
 
-- **Última actualización:** 2026-12-11 (V4.11 `schedulePublish` cableado)
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` 107/107, typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
+- **Última actualización:** 2026-12-12 (reconciliación de dependencias ya cerradas: jobs, localización, tipos)
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
 
 ## Estado actual
 
@@ -25,7 +25,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 | G5 | Autosave y reutilización de versión | V5–V6 | ✅ Debounce/UI, reuso por ciclo, nuevo ciclo tras publicar y contención de reintentos idénticos tras error; falta test de carreras cross-tab/multiwriter |
 | G6 | Tabla, JSON diff, selector y restore en Admin | V7–V8 | ✅ SSR + Svelte, badges combinables; falta QA visual/teclado en navegador |
 | G7 | Publicación programada | V1.7/V4.11 | ✅ Cableado: job con `waitUntil`, task interno ejecutado por el worker, UI y endpoint; `test/versions/schedule-publish.int.spec.ts` |
-| G8 | Status localizado | V1.6 | Dependiente de i18n |
+| G8 | ~~Status localizado~~ (opción retirada) | V1.6 | ✅ Sustituido por `../configuration/localization/` F4 (localización automática del `_status`); no depende de i18n de interfaz |
 | G9 | GraphQL | V9 | Diferido fuera del alcance del proyecto |
 
 ## Enfoque
@@ -36,7 +36,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 4. **REST**: añadir rutas `/versions` y parámetros `draft`/`autosave` como adaptador HTTP del mismo pipeline Local API. Verificar forms de respuesta y errors existentes.
 5. **Autosave**: admitir `autosave` en updates; reutilizar el registro solo dentro del ciclo identificado por su `autosaveBaseVersionId`, abrir un ciclo nuevo al crear otra versión no-autosave y conservar los snapshots anteriores. Cablear debounce/status en `DocForm` y `GlobalView`, incluyendo cancelación/errores para evitar marcar guardados fallidos.
 6. **Admin de versiones**: listado/count/status; derivar Current Draft desde el ciclo autosave vigente y combinar badges de tipo/estado. Mantener la publicación vigente y su referencia de revert visibles después de guardar cambios draft. Pantalla interactiva implementada en Svelte (la página Astro solo carga/autorizada datos SSR); comparador estructural TS como autoridad de paths modificados y `diff-match-patch-es` en line mode solo para alinear el JSON completo. `Modified only` usa proyección estructural, no oculta a ciegas todos los tokens iguales. Dos `<pre>` sincronizados y restore autorizado; no interpolar contenido con `innerHTML`/`{@html}`.
-7. **Jobs/i18n**: `schedulePublish` se declara operativo con el sistema de jobs de `../jobs-queue/`: el encolado evalúa `jobs.access.queue`, el worker despacha con `jobs.access.run` y el task aplica `_status` con `overrideAccess: true`. ~~localizeStatus~~ retirado en `configuration/localization/` F4 (localización automática del `_status`). GraphQL permanece diferido.
+7. **Jobs/localización**: `schedulePublish` se declara operativo con el sistema de jobs de `../jobs-queue/`: el encolado evalúa `jobs.access.queue`, el worker despacha con `jobs.access.run` y el task aplica `_status` con `overrideAccess: true`. ~~localizeStatus~~ retirado en `configuration/localization/` F4 (localización automática del `_status`). GraphQL permanece diferido.
 8. **Verificación**: pruebas de snapshots/retención por adapter, acceso y semánticas API, publicación/drafts/autosave, diff/restore y flujos SSR/cliente del Admin.
 
 ## Riesgos y decisiones abiertas para implementación
@@ -48,7 +48,7 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 - **Version retention**: definir retención y recorte concurrente con writes/restore sin borrar la versión activa antes de que la operación termine.
 - **Diff**: comparación estructural debe distinguir `null` de clave ausente, escapar claves JSON, soportar objetos/arrays y no renderizar contenido como HTML.
 - **Access**: una lista de versiones no debe filtrar existencia/contador de documentos no legibles; restore necesita acceso a la versión y al documento destino.
-- **Jobs e i18n**: `schedulePublish` se marcó completo con la dependencia real (`../jobs-queue/`); `localizeStatus` fue retirado en `configuration/localization/` F4 y ya no es dependencia.
+- **Jobs y localización**: `schedulePublish` se marcó completo con la dependencia real (`../jobs-queue/`); `localizeStatus` fue retirado en `configuration/localization/` F4 y ya no es dependencia.
 
 ## Orden sugerido
 

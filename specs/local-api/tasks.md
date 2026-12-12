@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-14
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks y `permissions` en `auth`; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+- **Última actualización:** 2026-12-12
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12) y generación de tipos (L36) implementados. Pendientes: `overrideLock` (locks) y `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 
@@ -118,7 +118,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Pendientes (no bloquean)
 
-- [ ] L12 `locale`/`fallbackLocale` — requiere i18n.
+- [x] L12 `locale`/`fallbackLocale` — implementado el 2026-11-27 por `../../configuration/localization/` F1–F3 (resolución única en `packages/core/src/localization/resolve.ts`, opciones en `packages/core/src/local-api/types.ts`); evidencia: `test/core/integration/localization-persistence.int.spec.ts`.
 - [ ] L13 `overrideLock` — requiere locks.
 - [ ] L23 `permissions` en `auth` — acceso/permissions (falta fijar el shape del mapa).
 - [x] L36 generación de tipos por documento — cerrado el 2026-12-12 por `../../typescript/generating-types/` (`flexicms generate:types` + `GeneratedTypes` en la Local API); evidencia `test/typescript/typed-local-api.check.ts` y `test/typescript/generate-types.unit.spec.ts`.

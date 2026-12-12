@@ -28,7 +28,7 @@ Las brechas de las Fases 0–7 están resueltas para campos planos, anidados y d
 - Se leyeron los 24 docs de `docs/fields/` y se crearon 22 carpetas de spec per-field (mapa en `spec.md` R10), siguiendo el formato de `text/` (spec/plan/tasks).
 - El estado por campo (✅/⚠️/❌) está en cada plan.md per-field y en la tabla R10.
 - **Prioridad acordada con el usuario:** `blocks` se implementa primero (roadmap propio con `richText` integrando bloques); los campos presentacionales (`group`/`tabs`/`row`/`collapsible`/`ui`) dependen de la Fase UI y son de bajo riesgo.
-- **Custom components confirmado fuera de scope** (R9); cada spec lo refleja como dependencia no bloqueante.
+- **Custom components confirmado fuera de scope**; cada spec lo refleja como dependencia no bloqueante. `typescriptSchema` (R9) quedó cerrado el 2026-12-12 por `../../typescript/generating-types/`.
 
 ## Trabajo pendiente
 

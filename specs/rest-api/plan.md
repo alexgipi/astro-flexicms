@@ -2,14 +2,14 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-10-14
-- **Estado:** 35/36 del contrato REST previo; R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Pendiente G1 (`locale`/`fallback-locale`, requiere i18n) y HTTP E2E específico de Versions.
+- **Última actualización:** 2026-12-12
+- **Estado:** 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Único pendiente: HTTP E2E específico de Versions.
 
-> **Actualización:** G5 (method override, R34) dejó de ser brecha — `src/lib/api/method-override.ts` (`wantsGetOverride`, `overrideSearchParams`, `overrideJsonOptions`) y la delegación en los handlers `GET` de `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts` y `src/pages/api/globals/[global].ts`, con la cabecera propia `X-Flexicms-HTTP-Method-Override: GET` (no se acepta la de Payload; ver desviaciones en `spec.md`). Verificación en `test/rest-api/method-override.int.spec.ts` (`pnpm test:method-override`, 15/15). Pendientes actuales: G1 (i18n) y G6 (Versions/Drafts/Autosave).
+> **Actualización:** G5 (method override, R34) dejó de ser brecha — `src/lib/api/method-override.ts` (`wantsGetOverride`, `overrideSearchParams`, `overrideJsonOptions`) y la delegación en los handlers `GET` de `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts` y `src/pages/api/globals/[global].ts`, con la cabecera propia `X-Flexicms-HTTP-Method-Override: GET` (no se acepta la de Payload; ver desviaciones en `spec.md`). Verificación en `test/rest-api/method-override.int.spec.ts` (`pnpm test:method-override`, 15/15). G6 (Versions/Drafts/Autosave) también quedó implementado; hoy solo falta su HTTP E2E.
 
-> **Actualización:** G4 (custom endpoints, R30–R33) dejó de ser brecha — `endpoints` en `FlexiCmsConfig`/`Collection`/`Global` (`src/lib/flexi/types.ts`), matcher de rutas dinámicas con `req.routeParams` y helpers R33 en `src/lib/api/custom-endpoints.ts`, despachados desde las rutas REST y `src/pages/api/[...custom].ts`. Verificación en `test/rest-api/endpoints-test.int.spec.ts` (`pnpm test:endpoints`). Pendientes: G1 (i18n) y G5 (method override, ya resuelto arriba).
+> **Actualización:** G4 (custom endpoints, R30–R33) dejó de ser brecha — `endpoints` en `FlexiCmsConfig`/`Collection`/`Global` (`src/lib/flexi/types.ts`), matcher de rutas dinámicas con `req.routeParams` y helpers R33 en `src/lib/api/custom-endpoints.ts`, despachados desde las rutas REST y `src/pages/api/[...custom].ts`. Verificación en `test/rest-api/endpoints-test.int.spec.ts` (`pnpm test:endpoints`). G1 y G5 están resueltos (ver estado); hoy solo falta el HTTP E2E de Versions.
 
-> **Actualización:** G2 (`joins`, R19) dejó de ser brecha — el tipo de campo `join` está implementado (`../fields/join/`); REST delega en la Local API (`resolveJoins` en `src/lib/local-api/operations.ts`), con shape `{docs,hasNextPage,totalDocs?}` y options `?joins[field][limit|sort|where|count]` + `?joins=false` (verificación en `test/fields/joins-test.int.spec.ts`, 22/22). Pendientes: G1 (i18n), G4 (custom endpoints), G5 (method override).
+> **Actualización:** G2 (`joins`, R19) dejó de ser brecha — el tipo de campo `join` está implementado (`../fields/join/`); REST delega en la Local API (`resolveJoins` en `src/lib/local-api/operations.ts`), con shape `{docs,hasNextPage,totalDocs?}` y options `?joins[field][limit|sort|where|count]` + `?joins=false` (verificación en `test/fields/joins-test.int.spec.ts`, 22/22). G1, G4 y G5 están resueltos (ver estado); hoy solo falta el HTTP E2E de Versions.
 
 > **Actualización:** los operadores geo del `where` (R14, `near`/`within`/`intersects`, `../queries/geo-operators/`) quedaron implementados — REST y Local API comparten la resolución (`resolveGeoWhere` en `src/lib/local-api/operations.ts`); postgres reescribe a `in:[ids]` y mongo usa operadores nativos. Verificación en `test/fields/geo-operators-test.int.spec.ts`.
 
@@ -43,7 +43,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 
 | # | Brecha | Requisito | Prerrequisito |
 |---|--------|-----------|---------------|
-| G1 | `locale` / `fallback-locale` | R17/R18 | i18n / localized fields |
+| G1 | ~~`locale` / `fallback-locale`~~ (resuelto) | R17/R18 | ✔ `../configuration/localization/` F3 (2026-11-27); evidencia `test/rest-api/localization-rest.int.spec.ts` |
 | G2 | ~~`joins`~~ (resuelto) | R19 | Tipo de campo `join` (`../fields/join/`; REST delega en Local API) |
 | G3 | ~~Auth completo~~ (resuelto) | R20–R27 | Sistema de auth completo — ver `../authentication/spec.md` (config `auth`, `password` hash, JWT `local-jwt`, cookies/API keys, sesiones) + rutas `[col]/...` |
 | G4 | ~~Custom endpoints~~ (resuelto) | R30–R33 | `endpoints` en `FlexiCmsConfig`/`Collection`/`Global`, `req.routeParams`, `req.flexicms`/`req.user` + helpers R33 |
@@ -54,7 +54,7 @@ R35–R36 están implementados mediante los helpers centralizados de `src/lib/ap
 
 ## Enfoque de implementación (futuro)
 
-- **G1**: cuando exista i18n — filtrar documento por `locale` y resolver fallbacks.
+- **G1**: resuelto — `localeParamsFromSearchParams` en `packages/core/src/localization/rest.ts`, aplicado en colecciones, globals y versions (incluido `duplicate` y el method override); `?locale=`/`?fallback-locale=` con 400 sin `localization`.
 - **G2:** resuelto (tipo `join` + Local API).
 - **G3 (auth):** el sistema de auth completo está especificado en `../authentication/spec.md` (config `auth` en `Collection`, `password` con hash bcryptjs, JWT `local-jwt` con `jose`, cookies HTTP-only, API keys `useAPIKey`, sesiones `useSessions`) — ver `../authentication/`; las rutas de auth van bajo `src/pages/api/[col]/...` (R20–R27).
 - **G4 (custom endpoints):** resuelto — `endpoints` en config/colecciones/globals, rutas dinámicas (`:name`) con `req.routeParams`, `req.flexicms`/`req.config`/`req.user` en el handler y helpers `addDataAndFileToRequest`, `addLocalesToRequestFromData`, `headersWithCors` (`src/lib/api/custom-endpoints.ts`).
@@ -63,12 +63,12 @@ R35–R36 están implementados mediante los helpers centralizados de `src/lib/ap
 ## Orden sugerido
 
 1. CRUD/Globals/params + G3 (auth) + G4 (custom endpoints) + G5 (method override) — completado.
-2. G1 (`locale`/`fallback-locale`) — según hoja de ruta de i18n.
+2. G1 (`locale`/`fallback-locale`) — ✅ resuelto por `../configuration/localization/` F3 (2026-11-27).
 3. G6 (Versions/Drafts/Autosave) — tras implementar las operaciones correspondientes de Local API (`../local-api/` y `../versions/`).
 
 R35–R36 no son brechas pendientes: su implementación se mantiene en `src/lib/api/errors.ts`.
 
 ## Riesgos
 
-- `req.user` en el handler de custom endpoints lo deja el middleware (null si guest): el endpoint no autentica por sí mismo y `req.locale` queda sin valor mientras no exista i18n.
+- `req.user` en el handler de custom endpoints lo deja el middleware (null si guest): el endpoint no autentica por sí mismo y `req.locale` queda sin valor cuando el body no trae datos de locale (`addLocalesToRequestFromData` rellena desde `req.data`; el locale de contenido se resuelve en `../configuration/localization/`).
 - La respuesta de globals (doc directo) difiere de colecciones; mantener el contrato de Payload.

@@ -2,15 +2,15 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-10-14
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks y `permissions` en `auth`; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+- **Última actualización:** 2026-12-12
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12) y generación de tipos (L36) implementados. Pendientes: `overrideLock` (locks) y `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
 
 ## Estado actual (implementado salvo pendientes)
 
 - `src/lib/local-api/` expone `getFlexicms()`/`createFlexicms()` y la instancia `flexicms`; `req.flexicms` está disponible en hooks/access.
 - `create`, `update`, `delete`, `duplicate`, lecturas, globals y auth están implementados en la Local API; las rutas REST delegan en sus operaciones y conservan su contrato HTTP.
 - Uploads implementados: `CreateOptions`/`UpdateOptions` aceptan `file`/`filePath`, hay storage local, serving protegido y `removeUploadFile`. Ver `../upload/spec.md`.
-- `packages/db/src/types.ts` expone `distinct?` (L18) como capacidad opcional del adapter; ambos adaptadores lo implementan. Locale/i18n y locks siguen fuera del baseline.
+- `packages/db/src/types.ts` expone `distinct?` (L18) como capacidad opcional del adapter; ambos adaptadores lo implementan. `locale`/`fallbackLocale` (L12) están implementados por `../../configuration/localization/` F1–F3 (`test/core/integration/localization-persistence.int.spec.ts`); `overrideLock` sigue fuera del baseline.
 - Verificación implementada según `tasks.md`: `test/local-api/local-api-test.int.spec.ts` 127/127; suites Versions separadas en `test/core/integration/versions-api-test.int.spec.ts`/`versions-drafts-test.ts`, más joins/uploads/REST HTTP y typecheck/build.
 
 ## Brechas frente al contrato
@@ -22,7 +22,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G3 | Pipeline CRUD duplicado/inline en rutas REST | L14–L22, L29–L30 | ✔ resuelto (REST delega) |
 | G4 | Auth devuelve `Response`, no datos | L23–L28 | ✔ resuelto (datos + capa HTTP) |
 | G5 | `findDistinct` no soportado por adapter | L18 | **Resuelto** (Fase 12): `DatabaseAdapter.distinct` en postgres y mongo |
-| G6 | `locale`/`fallbackLocale` | L12 | Pendiente (requiere i18n) |
+| G6 | `locale`/`fallbackLocale` | L12 | ✔ resuelto (2026-11-27, `../../configuration/localization/` F1–F3; `test/core/integration/localization-persistence.int.spec.ts`) |
 | G7 | `overrideLock` (document locks) | L13 | Pendiente (requiere sistema de locks) |
 | G8 | `duplicateFromID` / `permissions` en `auth` | L14, L23 | `duplicate` ✔ resuelto (F11); `permissions` pendiente (falta fijar el shape). Uploads ya resueltas |
 | G9 | Generación de tipos por documento | L36 | Cerrada (2026-12-12) por `../../typescript/generating-types/`; `GeneratedTypes` en `flexi/types.ts` + overloads en `local-api/types.ts` |
@@ -55,7 +55,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 11. **F11 — `duplicate`**: la operación vive en la Local API y `POST /api/{col}/{id}/duplicate` delega; `create` acepta `duplicateFromID`.
 12. **F12 — `findDistinct`**: capacidad `distinct` en `DatabaseAdapter` (postgres + mongo) y la operación con el access control de lectura.
 
-Pendientes: G6–G9 (menos la parte de `duplicate` de G8). Versions/Drafts/Autosave (G11) ya está implementado.
+Pendientes: G7 (`overrideLock`) y la parte de `permissions` de G8. G6 (L12) y G9 (L36) quedaron cerrados por `../../configuration/localization/` y `../../typescript/generating-types/`; `duplicate` (G8) está resuelto y Versions/Drafts/Autosave (G11) implementado.
 
 ## Resultado (2026-09-27)
 

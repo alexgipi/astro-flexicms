@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-11 (V4.11 `schedulePublish` cableado)
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` 107/107, typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
+- **Última actualización:** 2026-12-12 (reconciliación de dependencias ya cerradas: jobs, localización, tipos)
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
@@ -21,7 +21,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Añadir `readVersions` para Collection/Global y cubrir `overrideAccess`, usuario y errores (`src/lib/versions/operations.ts`).
 - [x] Implementar `findVersions`, `findVersionByID`, `restoreVersion`.
 - [x] Implementar `findGlobalVersions`, `findGlobalVersionByID`, `restoreGlobalVersion`.
-- [x] Cubrir paginación/query options, `depth` y `showHiddenFields`; `locale`/`fallbackLocale` esperan i18n.
+- [x] Cubrir paginación/query options, `depth` y `showHiddenFields`; `locale`/`fallbackLocale` implementados por `../configuration/localization/` F3 (L12/R17/R18), con snapshots presentados al locale pedido (`test/core/integration/localization-persistence.int.spec.ts`).
 - [x] Restore exige lectura permitida de la versión y permiso update del documento; conserva historial y registra el estado restaurado.
 
 ## Fase 3 — Drafts y `_status` (V4–V5)

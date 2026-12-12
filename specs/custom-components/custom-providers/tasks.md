@@ -2,13 +2,13 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-20
-- **Estado:** Propuesta; pendiente de implementación.
+- **Última actualización:** 2026-12-12
+- **Estado:** Propuesta; tipos e import map ya implementados, composición Svelte/integración en islas y QA pendientes.
 
 ## Fase 1 — Configuración e import map (R1–R2, R6.1)
 
-- [ ] Añadir `providers?: string[]` al tipo compartido de `admin.components`.
-- [ ] Extender el descubrimiento del import map para `admin.components.providers`.
+- [x] `providers?: string | string[]` ya está en el tipo compartido (`AdminRootComponents` en `packages/core/src/flexi/types.ts`).
+- [x] El import map ya descubre `admin.components.providers` (`packages/core/src/import-map/discover.ts`); cobertura en `discover.test.ts`.
 - [ ] Preservar el orden de configuración en la composición, pese a deduplicar imports.
 - [ ] Añadir tests Vitest para refs válidas, duplicadas, configuración vacía y diagnósticos con índice.
 - [ ] Verificar regeneración del mapa en build/desarrollo.

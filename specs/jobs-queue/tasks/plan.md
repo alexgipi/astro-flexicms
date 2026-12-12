@@ -27,7 +27,7 @@
 
 - **D1 — Nomenclatura Payload:** opciones y conceptos con parity (`slug`, `handler`, `inputSchema`, `outputSchema`, `retries`, `shouldRestore`, `onFail`, `onSuccess`); instancia/contexto siempre `flexicms` (`req.flexicms`), nunca `payload`.
 - **D2 — Handlers inline only:** V1 sin handler file paths; la motivación de Payload es evitar bundling de Next.js, que no aplica (ver spec.md R8). Diferido explícito.
-- **D3 — `outputSchema` tipa, no valida:** en runtime solo se valida el input. Parity con Payload (que solo tipa el output) y evita acoplarse a la generación de tipos pendiente (`../../local-api/spec.md` L36).
+- **D3 — `outputSchema` tipa, no valida:** en runtime solo se valida el input. Parity con Payload (que solo tipa el output) y no depende de la generación de tipos, ya cerrada el 2026-12-12 por `../../typescript/generating-types/` (que cubre L36 sin cambiar este contrato).
 - **D4 — Input validado al encolar y al ejecutar:** al encolar da feedback inmediato al caller; al ejecutar protege contra jobs encolados antes de un cambio de schema.
 - **D5 — El motor de reintentos es del job, no del task:** un task aislado (sin workflow) se ejecuta desde un job cuyo flujo es "un solo task"; así `../workflows/` reutiliza el mismo mecanismo de restauración desde punto de fallo.
 
