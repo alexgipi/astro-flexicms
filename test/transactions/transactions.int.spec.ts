@@ -220,9 +220,15 @@ describe.skipIf(!DATABASE_URL)('transactions contra PostgreSQL (live)', () => {
 
 describe.skipIf(!MONGO_URI)('transactions contra MongoDB (live, condicional)', () => {
 	it('con replica set: rollback conjunto del write anidado; sin replica set: modo degradado con null (R1.2)', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_tx_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const adapter = mongoAdapter({ url: MONGO_URI, dbName });

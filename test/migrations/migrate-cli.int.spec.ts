@@ -365,7 +365,7 @@ describe.skipIf(!MONGO_URI)('migrations CLI contra MongoDB (condicional MONGO_UR
 	it('migrate, status y fresh operan sobre una base de datos desechable', async () => {
 		const dbName = `flexicms_cli_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 		const migrationDir = await mkdtemp(path.join(tmpdir(), 'flexicms-migrate-live-'));
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 
 		try {
 			const adapter = mongoAdapter({ url: MONGO_URI, dbName, migrationDir });

@@ -16,9 +16,15 @@ const MONGO_URI = process.env.MONGO_URI;
 
 describe.skipIf(!MONGO_URI)('mongodb-adapter F4 — collation y compatibilidad (live, condicional)', () => {
 	it('R3.4: collation ordena strings con reglas del locale (acentos alfabéticos)', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_coll_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const config: FlexiCmsConfig = {
@@ -51,9 +57,15 @@ describe.skipIf(!MONGO_URI)('mongodb-adapter F4 — collation y compatibilidad (
 	});
 
 	it('R4.1: los presets de compatibilityOptions son consumibles por mongoAdapter', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_compat_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const adapter = mongoAdapter({ client, dbName, ...compatibilityOptions.cosmosdb });

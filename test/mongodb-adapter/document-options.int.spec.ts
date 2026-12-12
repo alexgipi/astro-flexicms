@@ -35,9 +35,15 @@ function makeConfig(adapter: MongoAdapter): FlexiCmsConfig {
 
 describe.skipIf(!MONGO_URI)('mongodb-adapter F3 — opciones de documento (live, condicional)', () => {
 	it('R3.5: por defecto el strip oculta claves ajenas; allowAdditionalKeys las conserva', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_opts_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const adapter = mongoAdapter({ client, dbName });
@@ -72,9 +78,15 @@ describe.skipIf(!MONGO_URI)('mongodb-adapter F3 — opciones de documento (live,
 	});
 
 	it('R3.7: el fallback sort ordena de forma consistente por (campo, id)', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_sort_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const flexicms = createFlexicms(makeConfig(mongoAdapter({ client, dbName })));
@@ -94,9 +106,15 @@ describe.skipIf(!MONGO_URI)('mongodb-adapter F3 — opciones de documento (live,
 	});
 
 	it('R3.8: useAlternativeDropDatabase vacía las colecciones sin dropDatabase nativo', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_alt_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const adapter = mongoAdapter({ client, dbName, useAlternativeDropDatabase: true });
@@ -116,9 +134,15 @@ describe.skipIf(!MONGO_URI)('mongodb-adapter F3 — opciones de documento (live,
 	});
 
 	it('R3.9: useBigIntForNumberIDs persiste int64 exacto y lo devuelve como BigInt', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_big_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const adapter = mongoAdapter({ client, dbName, useBigIntForNumberIDs: true });

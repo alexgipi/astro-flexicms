@@ -91,9 +91,15 @@ it.skipIf(!DATABASE_URL)('indexes adapter (live PG): defaults R3 + compuestos R4
 });
 
 it.skipIf(!MONGO_URI)('indexes adapter (live Mongo): defaults R3 + compuestos R4 en collection.indexes()', async () => {
-	const client = new MongoClient(MONGO_URI as string);
+	const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 	const dbName = `flexicms_idx_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-	await client.connect();
+	try {
+		await client.connect();
+	} catch (error) {
+		// Sin close() los monitors de topología quedan vivos en el worker.
+		await client.close().catch(() => undefined);
+		throw error;
+	}
 	try {
 		const adapter = mongoAdapter({ client, dbName });
 		const table = 'idx_posts';

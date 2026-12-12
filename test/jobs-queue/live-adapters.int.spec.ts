@@ -259,9 +259,17 @@ describe.skipIf(!MONGO_URI)('jobs-queue live — MongoDB (runner + schedules, co
 	liveCases(
 		'MongoDB',
 		async (jobs) => {
-			const client = new MongoClient(MONGO_URI as string);
+			// Timeout de selección corto: sin servidor, `connect()` rechaza en ~5s
+			// en vez de los 30s por defecto (la suite parece "colgada" con Mongo caído).
+			const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 			const dbName = `flexicms_jobs_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-			await client.connect();
+			try {
+				await client.connect();
+			} catch (error) {
+				// Sin close() los monitors de topología quedan vivos en el worker.
+				await client.close().catch(() => undefined);
+				throw error;
+			}
 			await client.db(dbName).dropDatabase();
 			const adapter = mongoAdapter({ client, dbName });
 			const flexicms = createFlexicms(makeConfig(adapter, jobs));

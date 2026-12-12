@@ -18,9 +18,15 @@ const MONGO_URI = process.env.MONGO_URI;
 
 describe.skipIf(!MONGO_URI)('mongodb-adapter R2 — acceso directo (live, condicional)', () => {
 	it('expone colecciones nativas con los nombres internos y sin interponer la Local API', async () => {
-		const client = new MongoClient(MONGO_URI as string);
+		const client = new MongoClient(MONGO_URI as string, { serverSelectionTimeoutMS: 5_000 });
 		const dbName = `flexicms_da_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-		await client.connect();
+		try {
+			await client.connect();
+		} catch (error) {
+			// Sin close() los monitors de topología quedan vivos en el worker.
+			await client.close().catch(() => undefined);
+			throw error;
+		}
 		await client.db(dbName).dropDatabase();
 		try {
 			const adapter = mongoAdapter({ client, dbName });
