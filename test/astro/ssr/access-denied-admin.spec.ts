@@ -35,8 +35,8 @@ it('Admin: los usuarios sin acceso al panel llegan a la página HTML de Unauthor
 	);
 	assert.ok(injector.includes("r('/admin/unauthorized', '../pages/admin/unauthorized.astro')"), 'La ruta debe estar inyectada');
 	assert.ok(page.includes("Astro.response.status = 403"), 'La página debe conservar el estado HTTP 403');
-	assert.ok(page.includes("t('admin.unauthorizedPanelTitle')"), 'Debe renderizar el título traducido');
-	assert.ok(page.includes("t('admin.unauthorizedDescription')"), 'Debe renderizar la descripción traducida');
+	assert.match(page, /t\(["']admin\.unauthorizedPanelTitle["']\)/, 'Debe renderizar el título traducido');
+	assert.match(page, /t\(["']admin\.unauthorizedDescription["']\)/, 'Debe renderizar la descripción traducida');
 	assert.ok(page.includes('href="/admin/logout"'), 'El botón debe cerrar sesión mediante la ruta existente');
 });
 

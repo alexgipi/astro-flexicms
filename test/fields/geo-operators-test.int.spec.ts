@@ -219,7 +219,8 @@ describe.skipIf(!DB_LIVE)('geo operators en la Local API (live con DATABASE_URL)
 			}),
 		})) as unknown as { docs: Array<{ id: string }>; totalDocs: number };
 		expect(wide.totalDocs).toBe(2);
-		expect(wide.docs.map((doc) => doc.id)).toEqual([ids[0], ids[1]]);
+		// `within` no define orden: Postgres devuelve la filas en orden físico
+		expect(wide.docs.map((doc) => doc.id).sort()).toEqual([ids[0], ids[1]].sort());
 	});
 
 	it('resuelve intersects con LineString', async () => {
