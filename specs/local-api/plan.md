@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
 - **Última actualización:** 2026-10-14
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks, `permissions` en `auth` y generación de tipos. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct` y Versions/Drafts/Autosave implementados. Pendientes: i18n, locks y `permissions` en `auth`; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
 
 ## Estado actual (implementado salvo pendientes)
 
@@ -25,7 +25,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G6 | `locale`/`fallbackLocale` | L12 | Pendiente (requiere i18n) |
 | G7 | `overrideLock` (document locks) | L13 | Pendiente (requiere sistema de locks) |
 | G8 | `duplicateFromID` / `permissions` en `auth` | L14, L23 | `duplicate` ✔ resuelto (F11); `permissions` pendiente (falta fijar el shape). Uploads ya resueltas |
-| G9 | Generación de tipos por documento | L36 | Pendiente (requiere generador de tipos) |
+| G9 | Generación de tipos por documento | L36 | Cerrada (2026-12-12) por `../../typescript/generating-types/`; `GeneratedTypes` en `flexi/types.ts` + overloads en `local-api/types.ts` |
 | G10 | `logout`/`refresh` no expuestos como ops locales | §4 decisión | ✔ cerrado por decisión (son capa HTTP) |
 | G11 | `draft`/`autosave`, version store, operaciones de versiones y access `readVersions` | L37–L41, `../versions/spec.md` | ✅ Implementado; REST HTTP de Versions aún sin suite E2E |
 

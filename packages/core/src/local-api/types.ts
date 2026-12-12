@@ -1,4 +1,4 @@
-import type { EmailMessage, FlexiCmsConfig, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
+import type { EmailMessage, FlexiCmsConfig, GeneratedTypes, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
 import type {
 	CancelByIDJobOptions,
 	CancelJobOptions,
@@ -17,6 +17,20 @@ import type { PaginationMeta } from '../pagination';
 
 /** Documento plano devuelto por la Local API (id + campos persistidos). */
 export type Document = Record<string, unknown>;
+
+/**
+ * Tipos derivados del fichero generado (`typescript/generating-types` R7/D1).
+ * Sin `flexicms-types.ts`, `GeneratedTypes` está vacía: los slugs no están
+ * registrados y las operaciones caen al `Document` abierto de siempre.
+ */
+export type GeneratedCollections = GeneratedTypes extends { collections: infer C } ? C : Record<string, Document>;
+export type GeneratedGlobals = GeneratedTypes extends { globals: infer G } ? G : Record<string, Document>;
+export type CollectionSlug = Extract<keyof GeneratedCollections, string>;
+export type GlobalSlug = Extract<keyof GeneratedGlobals, string>;
+export type CollectionDocument<C extends string> = C extends keyof GeneratedCollections ? GeneratedCollections[C] : Document;
+export type GlobalDocument<S extends string> = S extends keyof GeneratedGlobals ? GeneratedGlobals[S] : Document;
+/** Datos aceptados por `create`/`update`: claves conocidas tipadas, abierto a metadata extra. */
+export type DocumentData<T> = Partial<T> & Document;
 
 /**
  * Opciones comunes de todas las operaciones (spec local-api L5–L11).
@@ -121,12 +135,12 @@ export interface FindOptions extends CommonOperationOptions, ReadOperationOption
 	skipJoins?: boolean;
 }
 
-export interface FindResult extends PaginationMeta {
-	docs: Document[];
+export interface FindResult<T extends object = Document> extends PaginationMeta {
+	docs: T[];
 }
 
 /** `find` con `pagination: false` devuelve solo `{ docs }` (spec queries/pagination). */
-export type FindResponse = FindResult | { docs: Document[] };
+export type FindResponse<T extends object = Document> = FindResult<T> | { docs: T[] };
 
 export interface VersionDocument extends Document {
 	id: string;
@@ -479,18 +493,19 @@ export interface FlexiCms {
 	 * (`@flexicms/db/mongo`).
 	 */
 	db: DatabaseAdapter;
-	find(args: FindOptions): Promise<FindResponse>;
-	findByID(args: FindByIDOptions): Promise<Document | null>;
+	/** Slugs conocidos (fichero generado) devuelven el documento tipado. */
+	find<C extends string>(args: Omit<FindOptions, 'collection'> & { collection: C }): Promise<FindResponse<CollectionDocument<C>>>;
+	findByID<C extends string>(args: Omit<FindByIDOptions, 'collection'> & { collection: C }): Promise<CollectionDocument<C> | null>;
 	count(args: CountOptions): Promise<CountResult>;
 	findDistinct(args: FindDistinctOptions): Promise<FindDistinctResult>;
-	create(args: CreateOptions): Promise<Document>;
-	update(args: UpdateOptions): Promise<UpdateResult>;
+	create<C extends string>(args: Omit<CreateOptions, 'collection' | 'data'> & { collection: C; data: DocumentData<CollectionDocument<C>> }): Promise<CollectionDocument<C>>;
+	update<C extends string>(args: Omit<UpdateOptions, 'collection' | 'data'> & { collection: C; data: DocumentData<CollectionDocument<C>> }): Promise<CollectionDocument<C> | ManyResult>;
 	delete(args: DeleteOptions): Promise<DeleteResult>;
-	restore(args: RestoreOptions): Promise<Document>;
-	duplicate(args: DuplicateOptions): Promise<Document>;
+	restore<C extends string>(args: Omit<RestoreOptions, 'collection'> & { collection: C }): Promise<CollectionDocument<C>>;
+	duplicate<C extends string>(args: Omit<DuplicateOptions, 'collection'> & { collection: C }): Promise<CollectionDocument<C>>;
 	removeUploadFile(args: RemoveUploadFileOptions): Promise<Document>;
-	findGlobal(args: FindGlobalOptions): Promise<Document>;
-	updateGlobal(args: UpdateGlobalOptions): Promise<Document>;
+	findGlobal<S extends string>(args: Omit<FindGlobalOptions, 'slug'> & { slug: S }): Promise<GlobalDocument<S>>;
+	updateGlobal<S extends string>(args: Omit<UpdateGlobalOptions, 'slug' | 'data'> & { slug: S; data: DocumentData<GlobalDocument<S>> }): Promise<GlobalDocument<S>>;
 	findVersions(args: FindVersionsOptions): Promise<FindVersionsResult>;
 	findVersionByID(args: FindVersionByIDOptions): Promise<VersionDocument | null>;
 	restoreVersion(args: RestoreVersionOptions): Promise<Document>;

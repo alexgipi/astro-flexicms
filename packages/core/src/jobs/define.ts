@@ -21,11 +21,11 @@ import type { TaskInputFrom, TaskOutputFrom } from './schema-types';
  * ```
  *
  * Sin `inputSchema`, el handler recibe `Record<string, unknown>`; sin
- * `outputSchema`, debe devolver `{ output: unknown }`. La generación de
- * ficheros `.d.ts` con `interfaceName` (default `Task` + slug capitalizado)
- * queda diferida junto con la generación de tipos global
- * (`specs/local-api/spec.md` L36); `interfaceName`/`label` se preservan en la
- * config para ese futuro generador.
+ * `outputSchema`, debe devolver `{ output: unknown }`. `interfaceName`/`label`
+ * se preservan en la config para `flexicms generate:types`
+ * (`specs/typescript/generating-types/` R10), que emite las interfaces de
+ * input/output en `flexicms-types.ts` con `interfaceName` o el default
+ * `Task` + slug capitalizado.
  *
  * Segundo argumento opcional (tasks/spec R7, F5): el registro de tasks para
  * tipar los invokers `tasks.<slug>` de sub-tasks del handler. Pasa el mismo

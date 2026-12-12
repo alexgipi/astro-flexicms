@@ -3,7 +3,7 @@
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
 - **Última actualización:** 2026-11-27
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave y `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3) implementados; suites `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts` y `test/core/integration/localization-persistence.int.spec.ts`. Pendientes: locks, `permissions` en `auth` y generación de tipos.
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave y `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3) implementados; suites `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts` y `test/core/integration/localization-persistence.int.spec.ts`. Pendientes: locks y `permissions` en `auth`; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`).
 - **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../versions/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
@@ -78,7 +78,7 @@
 ### 7. Errores y tipado
 
 - **L35** La Local API **lanza errores tipados** (misma semántica y mensajes que los canónicos de REST: `You are not allowed to perform this action.`, `The requested resource was not found.`, validación, …). No usa la envoltura HTTP `{ errors }`; eso lo aplica la capa REST. `disableErrors` (L10) convierte errores de operación en `null`/`[]`.
-- **L36** El tipado TypeScript de los argumentos incrementales se deriva de la config (`FlexiCmsConfig`, `Collection`, `Global`, `Where`, `SelectType`…). Los tipos por documento generados a partir de la config quedan **Pendientes** (generación de tipos, parity con `docs/typescript/generating-types` no implementada).
+- **L36** El tipado TypeScript de los argumentos incrementales se deriva de la config (`FlexiCmsConfig`, `Collection`, `Global`, `Where`, `SelectType`…). **Cerrado (2026-12-12):** los tipos por documento se generan con `flexicms generate:types` (`../../typescript/generating-types/`). `GeneratedTypes` (`packages/core/src/flexi/types.ts`) se aumenta desde `flexicms-types.ts` sobre `@flexicms/core/flexi/types` y los overloads de `packages/core/src/local-api/types.ts` devuelven el documento tipado por slug; evidencia `test/typescript/typed-local-api.check.ts` (`pnpm test:types`, con `@ts-expect-error` verificados) y `templates/basic/flexicms-types.ts`.
 
 ## Criterios de aceptación (Definition of Done)
 
@@ -96,7 +96,7 @@
 - [x] L18: `findDistinct` en la Local API con `DatabaseAdapter.distinct` (postgres + mongo) y el mismo access control de lectura que `find`.
 - [x] L37–L41: argumentos `draft`/`autosave`, seis operaciones Local API de versiones y enforcement de `readVersions`/restore; contrato completo en `../versions/spec.md`.
 - [x] L12: `locale`/`fallbackLocale` implementados vía `configuration/localization/` (F1–F3, 2026-11-27); `../rest-api/` R17/R18 cerrados en el mismo commit.
-- [ ] L13/L36: marcadas como pendientes (locks, generación de tipos), no bloquean.
+- [ ] L13: pendiente (`overrideLock`); [x] L36: cerrado por `../../typescript/generating-types/` (2026-12-12, ver `test/typescript/typed-local-api.check.ts`).
 - [x] `duplicate`/`duplicateFromID` (L14.3/L14.4) ya no bloquean nada: `../hooks/fields/` cierra su pendiente de `beforeDuplicate`.
 
 ## Desviaciones y decisiones de implementación
@@ -107,7 +107,7 @@
 - **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
 - **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
 - **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
-- **Pendiente de esta capa:** `overrideLock` (locks), `permissions` en `auth` y generación de tipos de documentos. `locale`/`fallbackLocale` **ya están implementados** (L12, `configuration/localization/`), igual que la entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` (L14.1–L14.4, L18).
+- **Pendiente de esta capa:** `overrideLock` (locks) y `permissions` en `auth`. La generación de tipos de documentos ya está cerrada (2026-12-12, `../../typescript/generating-types/`; `L36`). `locale`/`fallbackLocale` **ya están implementados** (L12, `configuration/localization/`), igual que la entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` (L14.1–L14.4, L18).
 - **`findDistinct` (L18)**: `perPage` se devuelve como alias de `limit` porque es el nombre que usa Payload en esta operación; el resto de la Local API expone `limit`. `sort` acepta tanto `SortKey[]` como un string con el nombre del campo (Payload). Se excluyen los valores `null` (`SELECT DISTINCT` los traería y `COUNT(DISTINCT)` no los cuenta, así que sin el filtro `values` y `totalDocs` serían incoherentes). Solo se admiten columnas reales (`knownColumns`), no rutas dentro de `group`/`array`/`blocks` (una sola columna JSONB): un `field` compuesto o inexistente es 400. En mongo, orden y paginación se resuelven en memoria replicando el `ORDER BY` de postgres, incluidos los nulos.
 - **`docs/local-api/server-functions.md`** describe React Server Functions (Next.js). En Astro no aplica esa forma concreta; se considera cubierto el concepto por `getFlexicms()` importable desde prerender/middleware/server.
 - **`disableErrors` (L10) extendido a `count` y `findGlobal`** (además de `find`/`findByID` del texto): `count`→`{totalDocs: 0}`, `findGlobal`→`null`. No rompe el contrato; amplía el comportamiento seguro de lecturas.

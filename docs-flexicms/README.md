@@ -7,6 +7,10 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 > `getFlexicms()` / `req.flexicms`, internal `flexicms_jobs` collection,
 > CLI `flexicms jobs:*` and endpoints under `/api/flexicms-jobs/*`.
 
+## TypeScript
+
+- [Generating Types](typescript/generating-types.md) — `flexicms generate:types`, config, plugins, `$ref`s and typed Local API
+
 ## Jobs Queue
 
 - [Overview](jobs-queue/overview.md) — what the Jobs Queue is and how jobs flow through the system

@@ -426,6 +426,11 @@
       "import": "./src/jobs/schema-types.ts",
       "default": "./src/jobs/schema-types.ts"
     },
+    "./typescript": {
+      "types": "./src/typescript/index.ts",
+      "import": "./src/typescript/index.ts",
+      "default": "./src/typescript/index.ts"
+    },
     "./jobs/types": {
       "types": "./src/jobs/types.ts",
       "import": "./src/jobs/types.ts",
@@ -613,6 +618,7 @@
   },
   "dependencies": {
     "@flexicms/db": "workspace:*",
-    "croner": "^11.1.0"
+    "croner": "^11.1.0",
+    "json-schema-to-typescript": "^16.0.0"
   }
 }

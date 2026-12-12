@@ -213,7 +213,37 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 
 	validateJobsConfig(config, errors);
 
+	validateTypeScriptConfig(config, errors);
+
 	return errors;
+}
+
+/** typescript/generating-types R2: validación del bloque `typescript`. */
+function validateTypeScriptConfig(config: FlexiCmsConfig, errors: string[]): void {
+	const ts = config.typescript as unknown;
+	if (ts === undefined) return;
+	if (typeof ts !== 'object' || ts === null || Array.isArray(ts)) {
+		errors.push('typescript debe ser un objeto');
+		return;
+	}
+	const options = ts as Record<string, unknown>;
+	if (options.declare !== undefined && typeof options.declare !== 'boolean') {
+		errors.push('typescript.declare debe ser boolean');
+	}
+	if (options.outputFile !== undefined && (typeof options.outputFile !== 'string' || options.outputFile.trim() === '')) {
+		errors.push('typescript.outputFile debe ser una ruta no vacía');
+	}
+	if (options.schema !== undefined) {
+		if (!Array.isArray(options.schema)) {
+			errors.push('typescript.schema debe ser un array de funciones');
+		} else {
+			options.schema.forEach((mutator, index) => {
+				if (typeof mutator !== 'function') {
+					errors.push(`typescript.schema[${index}] debe ser una función`);
+				}
+			});
+		}
+	}
 }
 
 function isConfiguredLabel(value: unknown): boolean {

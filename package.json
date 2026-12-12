@@ -42,6 +42,7 @@
     "test:db-conformance": "pnpm --filter flexicms-test-suite exec vitest run db-conformance/",
     "test:indexes": "pnpm --filter flexicms-test-suite exec vitest run core/unit/indexes-config.unit.spec.ts db-conformance/indexes-adapter.int.spec.ts",
     "test:jobs": "pnpm --filter flexicms-test-suite exec vitest run jobs-queue/",
+    "test:types": "pnpm --filter flexicms-test-suite exec vitest run typescript/ && tsc -p test/typescript/tsconfig.json",
     "test:cli": "pnpm --filter @flexicms/cli test",
     "test:migrations": "pnpm --filter flexicms-test-suite exec vitest run migrations/",
     "test:transactions": "pnpm --filter flexicms-test-suite exec vitest run transactions/",

@@ -581,6 +581,8 @@ export interface BlockConfig {
 	admin?: BlockAdminOptions;
 	/** Solo adapters SQL (no aplica a JSONB; blocks/spec R3). */
 	dbName?: string;
+	/** Nombre de interfaz top-level al generar tipos (typescript/generating-types R5). */
+	interfaceName?: string;
 }
 
 /** Alias del contrato público (blocks/spec R1). */
@@ -623,6 +625,8 @@ export interface ArrayFieldType extends FieldBase {
 	/** Labels singular/plural para la UI (array/spec R2). */
 	labels?: ArrayLabels;
 	admin?: AdminField & ArrayAdminOptions;
+	/** Nombre de interfaz top-level al generar tipos (typescript/generating-types R5). */
+	interfaceName?: string;
 }
 
 export interface BlocksAdminOptions {
@@ -648,6 +652,8 @@ export interface BlocksFieldType extends FieldBase {
 	/** Slugs disponibles según contexto (`siblingData`); `true` = todos (R2/R4.4). */
 	filterOptions?: FilterOptionsFunction;
 	admin?: AdminField & BlocksAdminOptions;
+	/** Nombre de interfaz top-level al generar tipos (typescript/generating-types R5). */
+	interfaceName?: string;
 }
 
 /** `type: 'group'` (R10, `../group/`). */
@@ -658,6 +664,8 @@ export interface GroupFieldType extends Omit<FieldBase, 'name'> {
 	/** Campos del grupo; requerido (group/spec R1.2). */
 	fields: Field[];
 	admin?: AdminField;
+	/** Nombre de interfaz top-level al generar tipos (typescript/generating-types R5). */
+	interfaceName?: string;
 }
 
 /**
@@ -671,6 +679,8 @@ export interface TabConfig {
 	description?: ConfiguredLabel;
 	fields: Field[];
 	admin?: { description?: ConfiguredLabel; condition?: AdminField['condition'] };
+	/** Nombre de interfaz top-level para un tab con `name` (typescript/generating-types R5). */
+	interfaceName?: string;
 }
 
 /** Opciones admin específicas de `type: 'collapsible'` (collapsible/spec R2). */
@@ -1323,6 +1333,54 @@ export class JobCancelledError extends Error {
 	}
 }
 
+/**
+ * JSON schema intermedio de la generación de tipos (typescript/generating-types
+ * R2/R6/R9). Los mutadores de `typescript.schema` lo reciben y lo devuelven;
+ * es el contrato público entre el builder y los plugins.
+ */
+export interface TypeScriptJsonSchema {
+	$schema?: string;
+	$ref?: string;
+	title?: string;
+	description?: string;
+	type?: string | string[];
+	properties?: Record<string, TypeScriptJsonSchema>;
+	required?: string[];
+	definitions?: Record<string, TypeScriptJsonSchema>;
+	items?: TypeScriptJsonSchema | TypeScriptJsonSchema[];
+	additionalProperties?: boolean | TypeScriptJsonSchema;
+	[key: string]: unknown;
+}
+
+/** Mutador del JSON schema generado (typescript/generating-types R2/R6/R9). */
+export type TypeScriptSchemaMutator = (args: { jsonSchema: TypeScriptJsonSchema }) => TypeScriptJsonSchema;
+
+/** Bloque `typescript` de `defineConfig` (typescript/generating-types R2). */
+export interface TypeScriptConfig {
+	/** Emitir el `declare module` que conecta `GeneratedTypes` con la Local API (default `true`). */
+	declare?: boolean;
+	/** Fichero de salida (default `<cwd>/flexicms-types.ts`). */
+	outputFile?: string;
+	/** Mutadores aplicados al JSON schema antes de renderizar, en orden. */
+	schema?: TypeScriptSchemaMutator[];
+}
+
+/**
+ * Superficie aumentable por el fichero generado (typescript/generating-types
+ * R7/D1). El usuario no la declara: `flexicms-types.ts` hace
+ * `declare module '@flexicms/core' { interface GeneratedTypes extends Config { … } }`
+ * y la Local API consume los mismos símbolos.
+ */
+export interface GeneratedTypesConfig {
+	collections?: Record<string, object>;
+	globals?: Record<string, object>;
+	tasks?: Record<string, { input?: object; output?: object }>;
+	workflows?: Record<string, { input?: object }>;
+}
+
+/** Interfaz aumentable por los tipos generados; vacía hasta generarlos. */
+export interface GeneratedTypes {}
+
 export interface FlexiCmsConfig {
 	name: string;
 	admin?: AdminConfig;
@@ -1335,6 +1393,8 @@ export interface FlexiCmsConfig {
 	localization?: LocalizationConfig;
 	/** Configuraci��n del sistema de jobs (tasks, workflows, schedules, queues). */
 	jobs?: JobsConfig;
+	/** Generación de tipos TypeScript desde la config efectiva (typescript/generating-types). */
+	typescript?: TypeScriptConfig;
 	defaultDepth?: number;
 	upload?: UploadGlobalLimits;
 	secret?: string;

@@ -22,6 +22,7 @@ import {
 	ttyConfirm,
 } from '@flexicms/db/schema-diff';
 import { computeSchemaDiff, renderMigrationFile, summarizeSchemaDiff } from './generate';
+import { generateTypes } from '@flexicms/core/typescript';
 import { SESSIONS_TABLE } from '@flexicms/core/auth/sessions';
 import { hasAuth, normalizeAuth } from '@flexicms/core/auth/fields';
 import { getFlexicms } from '@flexicms/core/local-api';
@@ -96,6 +97,16 @@ export const MIGRATE_COMMANDS: readonly MigrateCommand[] = [
 	'migrate:fresh',
 ];
 
+/** Generación de tipos desde la config efectiva (typescript/generating-types R1). */
+export type GenerateTypesCommand = 'generate:types';
+
+export interface GenerateTypesCommandFlags {
+	/** `--output <file>` — override de `typescript.outputFile`. */
+	output?: string;
+	/** `--no-declare` — override de `typescript.declare: false`. */
+	declare: boolean;
+}
+
 /** Comandos de jobs (schedules/spec R4 vía 2 y queues/spec R2 vía 1). */
 export type JobsCommand = 'jobs:handle-schedules' | 'jobs:run';
 
@@ -142,10 +153,14 @@ export const USAGE = [
 	'',
 	...JOBS_USAGE.split('\n'),
 	'',
+	'  generate:types              Genera flexicms-types.ts desde la config (sin BD)',
+	'',
 	'Flags de migración:',
 	'  --skip-empty               (CI) No crear migración en blanco si el diff no detecta cambios',
 	'  --force-accept-warning     Acepta prompts/warnings sin interacción',
 	'  --accept-data-loss         Aplica cambios destructivos declarados sin confirmación (R4.3)',
+	'  --output <file>            (generate:types) Fichero de salida',
+	'  --no-declare               (generate:types) Emitir tipos portables sin declare module',
 ].join('\n');
 
 /** Archivos de config aceptados, en orden de búsqueda. */
@@ -566,11 +581,14 @@ export interface ParsedCLIArgs {
 	flags: MigrateCommandFlags;
 	/** Flags de los comandos de jobs (schedules R4 y queues R2 vía 1). */
 	jobsFlags: JobsCommandFlags;
+	/** Flags de `generate:types` (typescript/generating-types R1/R7). */
+	generateFlags: GenerateTypesCommandFlags;
 }
 
 export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
 	const flags: MigrateCommandFlags = { skipEmpty: false, acceptWarnings: false, acceptDataLoss: false };
 	const jobsFlags: JobsCommandFlags = { allQueues: false, handleSchedules: false };
+	const generateFlags: GenerateTypesCommandFlags = { declare: true };
 	const [command, ...rest] = argv;
 	let name: string | undefined;
 	for (let i = 0; i < rest.length; i++) {
@@ -580,13 +598,15 @@ export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
 		else if (arg === '--accept-data-loss') flags.acceptDataLoss = true;
 		else if (arg === '--all-queues') jobsFlags.allQueues = true;
 		else if (arg === '--handle-schedules') jobsFlags.handleSchedules = true;
-		else if (arg === '--cron' || arg === '--queue' || arg === '--limit') {
+		else if (arg === '--no-declare') generateFlags.declare = false;
+		else if (arg === '--cron' || arg === '--queue' || arg === '--limit' || arg === '--output') {
 			const value = rest[i + 1];
 			if (value === undefined || value.startsWith('--')) {
 				throw new Error(`El flag "${arg}" requiere un valor`);
 			}
 			if (arg === '--cron') jobsFlags.cron = value;
 			else if (arg === '--queue') jobsFlags.queue = value;
+			else if (arg === '--output') generateFlags.output = value;
 			else {
 				const limit = Number(value);
 				if (!Number.isInteger(limit) || limit <= 0) {
@@ -600,7 +620,7 @@ export function parseCLIArgs(argv: readonly string[]): ParsedCLIArgs {
 		else if (name === undefined) name = arg;
 		else throw new Error(`Argumento inesperado: "${arg}"`);
 	}
-	return { command, name, flags, jobsFlags };
+	return { command, name, flags, jobsFlags, generateFlags };
 }
 
 /** Ejecuta un comando concreto (sin parsear argv ni capturar errores). */
@@ -630,13 +650,35 @@ export async function runMigrateCommand(
 }
 
 /**
+ * `flexicms generate:types` (typescript/generating-types R1): corre sobre la
+ * config efectiva (el default export ya pasó por `defineConfig`, por lo que
+ * incluye colecciones/globals de plugins) y **no conecta a BD** — no llama a
+ * `resolveContext`, así que no hay `ensureSchema` ni adapter live.
+ */
+export async function runGenerateTypesCommand(
+	options: MigrateCommandOptions & { generateFlags?: GenerateTypesCommandFlags } = {},
+): Promise<number> {
+	const io = options.io ?? defaultIO;
+	const cwd = options.cwd ?? process.cwd();
+	const config = options.config ?? (await loadFlexicmsConfigFile(cwd));
+	const result = await generateTypes(config, {
+		cwd,
+		outputFile: options.generateFlags?.output ?? config.typescript?.outputFile,
+		declare: options.generateFlags?.declare ?? config.typescript?.declare,
+		warn: (message) => io.print(`Warning: ${message}`),
+	});
+	io.print(`Tipos generados en ${path.relative(cwd, result.outputFile) || result.outputFile}`);
+	return 0;
+}
+
+/**
  * Pipeline completo del CLI (programático y testeable): parsea `argv`,
  * valida el comando, carga la config, ejecuta y captura errores. Devuelve el
  * código de salida; nunca lanza ni toca `process`.
  */
 export async function runMigrateCLI(
 	argv: readonly string[],
-	options: MigrateCommandOptions & JobsCommandOptions = {},
+	options: MigrateCommandOptions & JobsCommandOptions & { generateFlags?: GenerateTypesCommandFlags } = {},
 ): Promise<number> {
 	const io = options.io ?? defaultIO;
 	try {
@@ -644,6 +686,9 @@ export async function runMigrateCLI(
 		if (parsed.command === undefined || parsed.command === '--help' || parsed.command === 'help') {
 			io.print(USAGE);
 			return parsed.command === undefined ? 1 : 0;
+		}
+		if (parsed.command === ('generate:types' satisfies GenerateTypesCommand)) {
+			return await runGenerateTypesCommand({ ...options, generateFlags: parsed.generateFlags });
 		}
 		if (JOBS_COMMANDS.includes(parsed.command as JobsCommand)) {
 			const jobsCtx = await resolveContext(options, io);

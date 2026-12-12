@@ -2,8 +2,8 @@
 
 - **Referencia:** `../../../docs/jobs-queue/tasks.mdx` (inspiración Payload, no implementación literal)
 - **Ámbito:** contrato de `TaskConfig`, el handler, reintentos, restauración y sub-tasks dentro del sistema de jobs de FlexiCMS.
-- **Última actualización:** 2026-12-11 (F5 sub-tasks)
-- **Estado:** ✅ Fases 1–5 completas. Fase 1 (contrato y validación); Fase 2 (tipado compile-time vía `defineTask`); Fases 3–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): ejecución con `req.flexicms`, revalidación de input, reintentos con `totalTried`/`hasError`, `shouldRestore` (booleano y función), `onFail`/`onSuccess` y `JobCancelledError`. Fase 5 (sub-tasks `tasks`/`inlineTask` en handlers de task) cerrada con la fábrica de invokers compartida y `jobs.addParentToTaskLog` (`JobLogEntry.parentTaskSlug`) — tests en `test/jobs-queue/subtasks.int.spec.ts` y `tasks.typing.unit.spec.ts`. DoD cubierto: 1–9 (6 cerrado; 7 salvo cancelación→onFail, testeado que no corre).
+- **Última actualización:** 2026-12-12 (cierre del tipado generado R9)
+- **Estado:** ✅ Fases 1–5 completas. Fase 1 (contrato y validación); Fase 2 (tipado compile-time vía `defineTask`); Fases 3–4 por el runner (`packages/core/src/jobs/runner.ts`, `../queues/` F1): ejecución con `req.flexicms`, revalidación de input, reintentos con `totalTried`/`hasError`, `shouldRestore` (booleano y función), `onFail`/`onSuccess` y `JobCancelledError`. Fase 5 (sub-tasks `tasks`/`inlineTask` en handlers de task) cerrada con la fábrica de invokers compartida y `jobs.addParentToTaskLog` (`JobLogEntry.parentTaskSlug`) — tests en `test/jobs-queue/subtasks.int.spec.ts` y `tasks.typing.unit.spec.ts`. DoD cubierto: 1–9 (6 cerrado; 7 salvo cancelación→onFail, testeado que no corre). R9 (`.d.ts` con `interfaceName`) cerrado el 2026-12-12 por `../../typescript/generating-types/` R10: interfaces en `flexicms-types.ts`, ver `test/typescript/fixtures/flexicms-types.ts`.
 - **Depende de:** `../../local-api/spec.md` (contexto `req.flexicms`), `../../fields/common/spec.md` (infraestructura de campos para `inputSchema`/`outputSchema`)
 
 ## Contexto
@@ -121,7 +121,7 @@ handler: async ({ input, req, tasks, inlineTask }) => {
 ### R9 — Tipado generado
 
 - `defineConfig` genera (o expone utilidades para generar) interfaces TypeScript de input/output por task a partir de `inputSchema`/`outputSchema`, con `interfaceName` configurable y default `Task` + slug capitalizado. Parity con la generación de tipos de Payload.
-- En V1 basta con que los tipos del handler sean genéricos y deriven del schema en compile-time vía tipos condicionales; la generación de ficheros `.d.ts` puede diferirse si `../../local-api/spec.md` L36 (generación de tipos) también está pendiente.
+- **Cerrado (2026-12-12):** los tipos del handler siguen derivándose en compile-time vía tipos condicionales (`packages/core/src/jobs/schema-types.ts`) y la generación de interfaces vive en `../../typescript/generating-types/` (R10/D5: mismo `flexicms-types.ts`, no `.d.ts` por task). Evidencia: `SendEmailTask`/`SendEmailTaskOutput` en `test/typescript/fixtures/flexicms-types.ts` y `test/typescript/generate-types.unit.spec.ts`; `../../local-api/` L36 cerrado por la misma spec.
 
 ### R10 — `schedule` en tasks
 

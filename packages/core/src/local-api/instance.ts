@@ -33,7 +33,7 @@ import {
 	localVerifyEmail,
 	localAuth,
 } from './auth';
-import type { FlexiCms } from './types';
+import type { FlexiCms, SendEmailOptions } from './types';
 import {
 	cancelJobByIDOperation,
 	cancelJobOperation,
@@ -184,7 +184,7 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 		resetPassword: run(localResetPassword),
 		unlock: run(localUnlock),
 		verifyEmail: run(localVerifyEmail),
-		sendEmail: (args) => sendEmailWithConfig(config, args.message),
+		sendEmail: (args: SendEmailOptions) => sendEmailWithConfig(config, args.message),
 		// spec jobs-queue/jobs R8: montado con el patrón de wrappers existente;
 		// `run` garantiza `ensureSchema` (la tabla interna se crea perezosamente).
 		jobs: {
@@ -199,7 +199,7 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 			// versions/spec V1.7/V4.11: encola publish/unpublish con `waitUntil`.
 			schedulePublish: run(schedulePublishOperation),
 		},
-	};
+	} as unknown as FlexiCms;
 
 	return flexicms;
 }

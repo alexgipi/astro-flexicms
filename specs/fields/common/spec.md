@@ -122,9 +122,9 @@ La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección 
 | queries geo (`point`) | capa de queries (near/within). |
 | editor rich text (`richText`) | Tiptap/Svelte implementado con persistencia JSONB; pendiente `editor.features`, render fuera del Admin y nodos `block` embebidos. |
 
-### R9 — Fuera de scope
+### R9 — Fuera de scope (parcialmente cerrado)
 
-- `typescriptSchema` y generación de tipos.
+- ~~`typescriptSchema` y generación de tipos.~~ **Cerrado el 2026-12-12** en `../../typescript/generating-types/` (R2/R6/R9): generación desde la config efectiva, `typescript.schema` en `defineConfig`, `interfaceName` en campos estructurales y tipos de documentos en la Local API. Evidencia: `test/typescript/generate-types.unit.spec.ts`, `test/typescript/fixtures/flexicms-types.ts`.
 - `custom` (metadatos libres).
 - `admin.components.*` (reemplazo de Field/Cell/Label/Error/Description/afterInput/beforeInput/Diff) — confirmado como fuera de scope (decisión 2026-09-18). También incluye `admin.components.Block`/`Label`/`images` de blocks y los componentes de Lexical custom.
 
@@ -161,7 +161,7 @@ Todas las specs per-field comparten la infraestructura de `common/` y los mismos
 
 - `localized` → **implementado** en `../../configuration/localization/` (F1–F2, 2026-11-27): persistencia por locale en todos los tipos con `name` (incluidos contenedores), casting locale-aware y columnas JSONB en PostgreSQL.
 - `hooks` per-field → implementados en la capa de operaciones (R7), incluido `beforeDuplicate` desde la Local API.
-- `admin.components.*`, `virtual`, `custom`, `typescriptSchema`, `graphQL.*` → fuera de scope / pendientes (R9/R8).
+- `admin.components.*`, `virtual`, `custom`, `graphQL.*` → fuera de scope / pendientes (R9/R8). `typescriptSchema` ya está cubierto por `../../typescript/generating-types/` (2026-12-12).
 - `access` per-field → enforcement server-side **recursivo** ✅ y reflejo en el Admin ✅ (`src/lib/access/`, `../access-control/` E5–E8).
 
 ## Criterios de aceptación (Definition of Done)
@@ -173,7 +173,7 @@ Todas las specs per-field comparten la infraestructura de `common/` y los mismos
 - [x] R5: `validate` cliente + servidor (default por tipo + custom, con `event`). Server = fuente de verdad (`/api/*`).
 - [x] R6: `defaultValue` estático/función en create y en el form.
 - [x] R7: `hooks` de campo ejecutados en la capa de operaciones; `access` de campo implementado de forma **recursiva** en `src/lib/access/` con reflejo en los formularios y el listado del Admin (`../access-control/` E5–E8). `beforeDuplicate` también desde la Local API (local-api L14.3).
-- [x] R8/R9: opciones listadas como pendientes o fuera de scope.
+- [x] R8/R9: opciones listadas como pendientes o fuera de scope; `typescriptSchema` cerrado por `../../typescript/generating-types/` (2026-12-12).
 - [x] Renombrado `image→upload`, `relation→relationship`, `boolean→checkbox`, `datetime→date` aplicado en todo el código.
 - [x] R10: specs per-field creadas para todos los campos documentados (2026-09-18).
 
