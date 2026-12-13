@@ -74,8 +74,9 @@ describe.skipIf(!MONGO_URI)('mongodb-adapter R2 — acceso directo (live, condic
 			expect(doc?.title).toBe('escrito-directo');
 
 			// El global singleton creado por ensureSchema vive en la colección nativa.
-			const singleton = await direct.globals.site_settings.findOne({ id: 'site_settings' });
-			expect(String(singleton?.id)).toBe('site_settings');
+			const singleton = await direct.globals.site_settings.findOne({ globalType: 'site_settings' });
+			expect(singleton?.globalType).toBe('site_settings');
+			expect(singleton?.id).toBeTruthy();
 
 			// Slug no registrado: error explícito, no handle silencioso.
 			expect(() => (direct.collections as Record<string, unknown>).unknown).toThrow(/R2\.2/);

@@ -2,8 +2,14 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-12
+- **Última actualización:** 2026-12-13
 - **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13) y generación de tipos (L36) implementados. Pendiente: `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+
+## Corrección de globals (2026-12-13, L29)
+
+- [x] Identidad Payload: `globalSchemaFields` declara `globalType` (slug) y deja el `id` al adapter — `test/core/unit/global-schema-identity.unit.spec.ts`.
+- [x] `findGlobal`/`updateGlobal` localizan el singleton por `globalType`; bootstrap con `defaultValue` (R6.2) y `globalType` en tipos generados.
+- [x] Migración con datos de tablas legacy (`id = slug`): `normalizeGlobalTable` (PG) + reinserción conservando campos — `test/local-api/globals-uuid-postgres.int.spec.ts` (live) y `GET /api/globals/site_settings` en `templates/basic`.
 
 ## Fase 1 — Instancia `flexicms` y `getFlexicms()` (L1–L3)
 

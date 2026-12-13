@@ -55,7 +55,7 @@ const adapter = {
 	async create(name: string, data: Record<string, unknown>) {
 		const rows = tables.get(name) ?? [];
 		const date = new Date(++tick * 1000);
-		const row = { ...data, createdAt: date, updatedAt: date };
+		const row = { id: `generated-${tick}`, ...data, createdAt: date, updatedAt: date };
 		rows.push(row); tables.set(name, rows); return row;
 	},
 	async update(name: string, id: string | number, data: Record<string, unknown>) {
@@ -94,7 +94,7 @@ const config = {
 	}],
 } as unknown as FlexiCmsConfig;
 const flexicms = createFlexicms(config, true);
-await adapter.create('site', { id: 'site', tagline: { en: 'Built with FlexiCMS' }, _status: { en: 'draft' } });
+await adapter.create('site', { globalType: 'site', tagline: { en: 'Built with FlexiCMS' }, _status: { en: 'draft' } });
 
 it('localization F4: _status localizado automático (R6.1–R6.3)', async () => {
 	// R6.1 — detección automática, sin opción de config.
@@ -257,7 +257,7 @@ it('localization F4: draft/autosave no despublica el locale activo (V4.4)', asyn
 		slug: 'site', locale: 'en', draft: true, autosave: true,
 		data: { tagline: 'Fresh tagline', _status: 'draft' },
 	});
-	const rawGlobal = await adapter.get('site', 'site');
+	const rawGlobal = (await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0];
 	assert.equal((rawGlobal?._status as Record<string, unknown>).en, 'published', 'el autosave del global no despublica en');
 	assert.equal((rawGlobal?._status as Record<string, unknown>).es, 'published', 'el autosave del global no despublica es');
 	assert.deepEqual(rawGlobal?.tagline, { en: 'Built with FlexiCMS' }, 'la fila principal del global conserva el contenido publicado');
@@ -266,17 +266,17 @@ it('localization F4: draft/autosave no despublica el locale activo (V4.4)', asyn
 it('localization F4: globals y snapshots de versión (R6.8, snapshots)', async () => {
 	// R6.8 — el mismo ciclo por locale en globals.
 	await flexicms.updateGlobal({ slug: 'site', locale: 'es', draft: true, data: { _status: 'published' } });
-	let rawGlobal = await adapter.get('site', 'site');
+	let rawGlobal = (await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0];
 	assert.deepEqual(rawGlobal?._status, { en: 'draft', es: 'published' }, 'updateGlobal publica solo el locale de la operación');
 	// R6.8 — unpublish por locale también persiste en la fila principal
 	// (V4.10: sin modo draft).
 	await flexicms.updateGlobal({ slug: 'site', locale: 'es', data: { _status: 'draft' } });
-	rawGlobal = await adapter.get('site', 'site');
+	rawGlobal = (await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0];
 	assert.deepEqual(rawGlobal?._status, { en: 'draft', es: 'draft' }, 'updateGlobal despublica solo el locale de la operación');
 
 	// R6.5 — publishAllLocales fija todos los locales.
 	await flexicms.updateGlobal({ slug: 'site', draft: true, publishAllLocales: true, data: { _status: 'published' } });
-	rawGlobal = await adapter.get('site', 'site');
+	rawGlobal = (await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0];
 	assert.deepEqual(rawGlobal?._status, { en: 'published', es: 'published', de: 'published' }, 'publishAllLocales en globals fija el mapa completo');
 
 	// Snapshots: la versión conserva el objeto de status por locale completo.
@@ -332,7 +332,7 @@ it('localization F4: publishAllLocales con locale all promociona el contenido (R
 		slug: 'site', locale: 'all', draft: true, publishAllLocales: true,
 		data: { tagline: { en: 'Tag en', es: 'Tag es' }, _status: 'published' },
 	});
-	const rawGlobal = await adapter.get('site', 'site');
+	const rawGlobal = (await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0];
 	assert.equal((rawGlobal?.tagline as Record<string, unknown>).en, 'Tag en', 'el global promociona el contenido de en');
 	assert.equal((rawGlobal?.tagline as Record<string, unknown>).es, 'Tag es', 'el global promociona el contenido de es');
 	assert.equal((rawGlobal?._status as Record<string, unknown>).en, 'published', 'el global publica en');

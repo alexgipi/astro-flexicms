@@ -2,8 +2,10 @@
 
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
-- **Última actualización:** 2026-12-11
+- **Última actualización:** 2026-12-13
 - **Estado:** ✅ F1–F4 completadas: contrato formal (F1), resolvedor/validación en `defineConfig` (F2), suite de conformance exportada con corrida Memory + **Postgres/Mongo live en verde 2026-12-11** (memory 17/17, postgres 18/18, mongodb 18/18; ids portables + hook `newId`, fixes en `../mongodb-adapter/` F6) y F4 docs (ejemplo mínimo de adapter custom en `packages/db/README.md` + referencias cruzadas desde las cuatro specs del bloque). Bloque cerrado.
+
+> **Miembro opcional añadido (2026-12-13, vía `../local-api/`):** `normalizeGlobalTable?(name): Promise<boolean>` migra la tabla de un global a la identidad de Payload (`id` del `idType` del adapter + columna `globalType`). Entra en `OptionalAdapterMethod` y en el resolvedor como capacidad `globalIdentity` (fuera del reporte de degradación: Mongo/memory no necesitan DDL). Postgres lo implementa de forma idempotente: añade `globalType` si falta y reconstruye la PK cuando el `id` no tiene el tipo esperado o falta la constraint. Evidencia: `packages/db/tests/adapter-contract.test.ts`, `packages/db/tests/capabilities.test.ts` y `test/local-api/globals-uuid-postgres.int.spec.ts` (live).
 
 ## Estado actual (brechas)
 

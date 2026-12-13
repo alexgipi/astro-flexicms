@@ -156,7 +156,7 @@ it("isIncludeSelect cuenta hojas anidadas", () => {
 
 it("knownColumns solo expone el primer nivel", () => {
   const known = knownColumns(collection);
-  assert.deepEqual(known, ["id", "createdAt", "updatedAt", "title", "address", "gallery", "layout", "metadata"]);
+  assert.deepEqual(known, ["id", "createdAt", "updatedAt", "globalType", "title", "address", "gallery", "layout", "metadata"]);
   assert.equal(known.includes("city"), false);
 });
 
@@ -174,12 +174,13 @@ it("resolveSelectColumns include con objeto trae la columna", () => {
 it("resolveSelectColumns exclude con objeto conserva la columna", () => {
   assert.deepEqual(
     resolveSelectColumns(knownColumns(collection), { address: { city: false } }),
-    ["id", "createdAt", "updatedAt", "title", "address", "gallery", "layout", "metadata"],
+    ["id", "createdAt", "updatedAt", "globalType", "title", "address", "gallery", "layout", "metadata"],
   );
   assert.deepEqual(resolveSelectColumns(knownColumns(collection), { gallery: false }), [
     "id",
     "createdAt",
     "updatedAt",
+    "globalType",
     "title",
     "address",
     "layout",

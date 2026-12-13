@@ -43,7 +43,7 @@ const adapter = {
 	async create(name: string, data: Record<string, unknown>) {
 		const rows = tables.get(name) ?? [];
 		const date = new Date(++tick * 1000);
-		const row = { ...data, createdAt: date, updatedAt: date };
+		const row = { id: `generated-${tick}`, ...data, createdAt: date, updatedAt: date };
 		rows.push(row); tables.set(name, rows); return row;
 	},
 	async update(name: string, id: string | number, data: Record<string, unknown>) {
@@ -90,7 +90,7 @@ const config = {
 	}],
 } as unknown as FlexiCmsConfig;
 const flexicms = createFlexicms(config, true);
-await adapter.create('settings', { id: 'settings', theme: 'initial' });
+await adapter.create('settings', { globalType: 'settings', theme: 'initial' });
 await adapter.create('posts', { id: 'public-1', title: 'public release', _status: 'published' });
 await adapter.create('_posts_versions', {
 	id: 'public-draft-version', parent: 'public-1', version: { id: 'public-1', title: 'secret draft', _status: 'draft' }, autosave: false,
@@ -262,7 +262,7 @@ assert.equal((publicDraftList as { totalDocs?: number }).totalDocs, 0, 'restrict
 assert.equal((await flexicms.findByID({ collection: 'posts', id: 'public-1', overrideAccess: false, user: null }))?.title, 'public release');
 
 await flexicms.updateGlobal({ slug: 'settings', data: { theme: 'working global' }, draft: true });
-assert.equal((await adapter.get('settings', 'settings'))?.theme, 'initial');
+assert.equal(((await adapter.list('settings', { where: { globalType: { equals: 'settings' } }, limit: 1 }))[0])?.theme, 'initial');
 assert.equal((await flexicms.findGlobal({ slug: 'settings', draft: true })).theme, 'working global');
 await flexicms.updateGlobal({ slug: 'settings', data: { theme: 'autosave global 1' }, autosave: true, autosaveRevision: 100 });
 await flexicms.updateGlobal({ slug: 'settings', data: { theme: 'autosave global 2' }, autosave: true, autosaveRevision: 200 });
@@ -271,10 +271,10 @@ const globalHistory = await flexicms.findGlobalVersions({ slug: 'settings' });
 assert.equal(globalHistory.totalDocs, 2, 'global autosave also reuses a single version');
 assert.equal(globalHistory.docs.filter((version) => version.autosave).length, 1);
 assert.equal((await flexicms.findGlobal({ slug: 'settings', draft: true })).theme, 'autosave global 2');
-assert.equal((await adapter.get('settings', 'settings'))?.theme, 'initial');
+assert.equal(((await adapter.list('settings', { where: { globalType: { equals: 'settings' } }, limit: 1 }))[0])?.theme, 'initial');
 await flexicms.updateGlobal({ slug: 'settings', data: { theme: 'published global', _status: 'published' }, draft: true });
-assert.equal((await adapter.get('settings', 'settings'))?._status, 'published');
-assert.equal((await adapter.get('settings', 'settings'))?.theme, 'published global');
+assert.equal(((await adapter.list('settings', { where: { globalType: { equals: 'settings' } }, limit: 1 }))[0])?._status, 'published');
+assert.equal(((await adapter.list('settings', { where: { globalType: { equals: 'settings' } }, limit: 1 }))[0])?.theme, 'published global');
 const publishedGlobalHistory = await flexicms.findGlobalVersions({ slug: 'settings' });
 const publishedGlobalVersion = publishedGlobalHistory.docs.find((version) => !version.autosave && version.version._status === 'published')!;
 const prePublishGlobalAutosave = publishedGlobalHistory.docs.find((version) => version.autosave)!;

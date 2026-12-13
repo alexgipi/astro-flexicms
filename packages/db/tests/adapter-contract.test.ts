@@ -73,6 +73,8 @@ const _registerDirectAccessNames: Equal<
 const _dropDatabase: Equal<NonNullable<DatabaseAdapter['dropDatabase']>, () => Promise<void>> = true;
 // indexes R4: índices compuestos por colección/global.
 const _ensureCompoundIndexes: Equal<NonNullable<DatabaseAdapter['ensureCompoundIndexes']>, (name: string, indexes: CollectionIndex[]) => Promise<void>> = true;
+// globals: migración de la tabla del global a id + `globalType`.
+const _normalizeGlobalTable: Equal<NonNullable<DatabaseAdapter['normalizeGlobalTable']>, (name: string) => Promise<boolean>> = true;
 
 // ————— R1.3: flags/atributos de capacidad declarados —————
 

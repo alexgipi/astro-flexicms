@@ -4,7 +4,7 @@ import type { CollectionField } from './flexi/types';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields, type FlattenedField } from './layout';
 
-const BUILTIN_COLUMNS = ['id', 'createdAt', 'updatedAt'];
+const BUILTIN_COLUMNS = ['id', 'createdAt', 'updatedAt', 'globalType'];
 
 /** Techo de anidación de `select` (mismo límite que el `depth` de `qs`). */
 const MAX_SELECT_DEPTH = 20;

@@ -293,7 +293,14 @@ function fieldSchema(field: CollectionField, ctx: BuildContext, ownerName: strin
 	return (field as { localized?: boolean }).localized === true ? localizedSchema(schema, ctx) : schema;
 }
 
-function documentSchema(fields: CollectionField[], ctx: BuildContext, name: string, withTimestamps: boolean, idType: 'string' | 'number' = ctx.idType): TypeScriptJsonSchema {
+function documentSchema(
+	fields: CollectionField[],
+	ctx: BuildContext,
+	name: string,
+	withTimestamps: boolean,
+	idType: 'string' | 'number' = ctx.idType,
+	globalSlug?: string,
+): TypeScriptJsonSchema {
 	const ownerName = name;
 	const properties: Record<string, TypeScriptJsonSchema> = { id: { type: idType } };
 	const required = ['id'];
@@ -303,6 +310,10 @@ function documentSchema(fields: CollectionField[], ctx: BuildContext, name: stri
 		properties[fieldName] = fieldSchema(field, ctx, ownerName);
 		// `id` ya está en `required`: no duplicarlo cuando se declara como override.
 		if (field.required === true && fieldName !== 'id') required.push(fieldName);
+	}
+	if (globalSlug !== undefined) {
+		properties.globalType = { type: 'string', enum: [globalSlug] };
+		required.push('globalType');
 	}
 	if (withTimestamps) {
 		properties.createdAt = { type: 'string', format: 'date-time' };
@@ -390,7 +401,7 @@ export function buildTypescriptSchema(config: FlexiCmsConfig, options: BuildSche
 		const withStatus = global.versions !== undefined && global.versions !== true &&
 			typeof global.versions === 'object' && global.versions.drafts !== undefined;
 		const target: Global = withStatus ? injectDraftStatusField(global, 'global', config) : global;
-		Object.assign(ctx.definitions[name]!, documentSchema(target.fields, ctx, name, false));
+		Object.assign(ctx.definitions[name]!, documentSchema(target.fields, ctx, name, false, ctx.idType, global.slug));
 		globalProperties[global.slug] = ref(name);
 	}
 

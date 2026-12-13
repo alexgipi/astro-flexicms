@@ -83,6 +83,8 @@ function makeFullAdapter(): DatabaseAdapter {
 		async dropDatabase() {},
 		// indexes R4: índices compuestos.
 		async ensureCompoundIndexes() {},
+		// globals: migración de la tabla del global a id + `globalType`.
+		async normalizeGlobalTable() { return false; },
 	};
 }
 
@@ -137,6 +139,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			geoCandidates: false,
 			dropDatabase: false,
 			compoundIndexes: false,
+			globalIdentity: false,
 		});
 	});
 
@@ -155,6 +158,7 @@ describe('resolveAdapterCapabilities (R1.2/R1.3)', () => {
 			geoCandidates: true,
 			dropDatabase: true,
 			compoundIndexes: true,
+			globalIdentity: true,
 		});
 	});
 

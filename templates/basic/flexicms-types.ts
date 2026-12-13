@@ -30,6 +30,7 @@ export interface Generated {
   };
   globals: {
     site_settings: SiteSettings;
+    header: Header;
   };
   tasks: {};
   workflows: {};
@@ -295,4 +296,14 @@ export interface SiteSettings {
   company_name: string;
   tagline?: string;
   featured_user?: string | Users;
+  globalType: "site_settings";
+}
+/**
+ * This interface was referenced by `Generated`'s JSON-Schema
+ * via the `definition` "Header".
+ */
+export interface Header {
+  id: string;
+  logo?: string;
+  globalType: "header";
 }

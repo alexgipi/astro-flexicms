@@ -108,6 +108,7 @@ export interface SideTab {
 export interface Settings {
   id: string;
   theme?: string;
+  globalType: "settings";
 }
 /**
  * This interface was referenced by `Generated`'s JSON-Schema

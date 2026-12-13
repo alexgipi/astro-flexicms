@@ -53,7 +53,7 @@ const adapter = {
 	async create(name: string, data: Record<string, unknown>) {
 		const rows = tables.get(name) ?? [];
 		const date = new Date(++tick * 1000);
-		const row = { ...data, createdAt: date, updatedAt: date };
+		const row = { id: `generated-${tick}`, ...data, createdAt: date, updatedAt: date };
 		rows.push(row); tables.set(name, rows); return row;
 	},
 	async update(name: string, id: string | number, data: Record<string, unknown>) {
@@ -95,7 +95,7 @@ const config = {
 setFlexicmsConfig(config);
 setCoreConfig(config);
 const flexicms = getFlexicms({ config });
-await adapter.create('site', { id: 'site', tagline: { en: 'Built with FlexiCMS' } });
+await adapter.create('site', { globalType: 'site', tagline: { en: 'Built with FlexiCMS' } });
 
 const json = async (response: Response): Promise<Record<string, unknown>> =>
 	(await response.json()) as Record<string, unknown>;
@@ -175,7 +175,7 @@ it('localization REST: ?locale= y ?fallback-locale= en colecciones, globals y ve
 		{ global: 'site' },
 	)));
 	assert.equal(globalPosted.tagline, 'Hecho con FlexiCMS');
-	assert.deepEqual((await adapter.get('site', 'site'))?.tagline, { en: 'Built with FlexiCMS', es: 'Hecho con FlexiCMS' });
+	assert.deepEqual((await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0]?.tagline, { en: 'Built with FlexiCMS', es: 'Hecho con FlexiCMS' });
 
 	// Versions: los snapshots se presentan al locale pedido (R7.2 incluye versions).
 	const versions = await json(await versionsRoute.GET(routeContext(

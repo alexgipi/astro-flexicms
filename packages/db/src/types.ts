@@ -158,7 +158,8 @@ export type OptionalAdapterMethod =
 	| 'registerDirectAccessNames'
 	| 'geoCandidates'
 	| 'dropDatabase'
-	| 'ensureCompoundIndexes';
+	| 'ensureCompoundIndexes'
+	| 'normalizeGlobalTable';
 
 /** Miembros opcionales completos de la interface: métodos (R1.2) + flag/atributos (R1.3). */
 export type OptionalAdapterMember =
@@ -225,6 +226,15 @@ export interface DatabaseAdapter {
 	dropTable?(name: string): Promise<void>;
 	/** **Obligatorio (R1.1).** Garantiza las columnas/campos de `fields` (idempotente). */
 	ensureColumns(name: string, fields: CollectionField[]): Promise<void>;
+	/**
+	 * **Opcional (R1.2).** Normaliza la tabla de un global a la identidad de
+	 * Payload: añade la columna `globalType` si falta y reconstruye la columna
+	 * `id` con el `idType` del adapter (los globals legacy usaban el slug como
+	 * id). Devuelve `true` si aplicó cambios estructurales (marker anti-mix).
+	 * adapters sin DDL (Mongo/memory) no lo necesitan: basta con reinsertar
+	 * la fila con un id generado.
+	 */
+	normalizeGlobalTable?(name: string): Promise<boolean>;
 	/** **Obligatorio (R1.1).** Garantiza los índices declarados por `fields` (idempotente). */
 	ensureIndexes(name: string, fields: CollectionField[]): Promise<void>;
 	/**

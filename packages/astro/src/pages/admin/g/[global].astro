@@ -140,7 +140,10 @@ if (g) {
 				doc = merged;
 			}
 		}
-	} catch {
+	} catch (error) {
+		// No enmascarar fallos reales (p. ej. columna `id` UUID en un global)
+		// bajo el mensaje genérico de "no existe o sin permiso".
+		console.error(`[flexicms] Error al cargar el global "${g.slug}":`, error);
 		notFound = true;
 	}
 }

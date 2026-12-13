@@ -53,6 +53,8 @@ export interface AdapterCapabilities {
 	dropDatabase: boolean;
 	/** ensureCompoundIndexes (indexes R4): indices compuestos por coleccion/global. */
 	compoundIndexes: boolean;
+	/** `normalizeGlobalTable`: normalización de globals legacy a id + `globalType`. */
+	globalIdentity: boolean;
 }
 
 const isMethod = (adapter: object, key: string): boolean =>
@@ -87,6 +89,7 @@ export function resolveAdapterCapabilities(adapter: DatabaseAdapter): AdapterCap
 		geoCandidates: isMethod(adapter, 'geoCandidates'),
 		dropDatabase: isMethod(adapter, 'dropDatabase'),
 		compoundIndexes: isMethod(adapter, 'ensureCompoundIndexes'),
+		globalIdentity: isMethod(adapter, 'normalizeGlobalTable'),
 	};
 }
 

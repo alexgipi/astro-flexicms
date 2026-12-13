@@ -47,7 +47,7 @@ const adapter = {
 	async create(name: string, data: Record<string, unknown>) {
 		const rows = tables.get(name) ?? [];
 		const date = new Date(++tick * 1000);
-		const row = { ...data, createdAt: date, updatedAt: date };
+		const row = { id: `generated-${tick}`, ...data, createdAt: date, updatedAt: date };
 		rows.push(row); tables.set(name, rows); return row;
 	},
 	async update(name: string, id: string | number, data: Record<string, unknown>) {
@@ -86,7 +86,7 @@ const config = {
 	}],
 } as unknown as FlexiCmsConfig;
 const flexicms = createFlexicms(config, true);
-await adapter.create('site', { id: 'site', tagline: { en: 'Built with FlexiCMS' } });
+await adapter.create('site', { globalType: 'site', tagline: { en: 'Built with FlexiCMS' } });
 
 let firstPostId = '';
 
@@ -171,7 +171,7 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 	const globalEn = await flexicms.updateGlobal({ slug: 'site', locale: 'en', data: { tagline: 'FlexiCMS rocks' } });
 	assert.equal(globalEn.tagline, 'FlexiCMS rocks');
 	await flexicms.updateGlobal({ slug: 'site', locale: 'es', data: { tagline: 'FlexiCMS mola' } });
-	const rawGlobal = await adapter.get('site', 'site');
+	const rawGlobal = await (await adapter.list('site', { where: { globalType: { equals: 'site' } }, limit: 1 }))[0];
 	assert.deepEqual(rawGlobal?.tagline, { en: 'FlexiCMS rocks', es: 'FlexiCMS mola' }, 'updateGlobal por locale sin pisar el resto');
 	assert.equal((await flexicms.findGlobal({ slug: 'site', locale: 'de' })).tagline, 'FlexiCMS mola', 'findGlobal aplica fallback declarado (de→es)');
 

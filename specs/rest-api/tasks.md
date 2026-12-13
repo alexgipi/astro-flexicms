@@ -2,8 +2,12 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-12
+- **Última actualización:** 2026-12-13
 - **Estado:** 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Único pendiente: HTTP E2E específico de Versions.
+
+## Corrección de middleware (2026-12-13)
+
+- [x] `RESERVED_API_PREFIXES` excluye `globals`, `flexicms` y `flexicms-jobs` del gate de `Unknown collection` (`packages/astro/src/middleware.ts`) — evidencia `test/astro/ssr/globals-api-middleware.spec.ts` + HTTP live en `templates/basic`.
 
 > Recuento del contrato previo: R17 (`locale`) y R18 (`fallback-locale`) están implementados vía `../configuration/localization/` F3 (evidencia `test/rest-api/localization-rest.int.spec.ts`). R40–R46 ya están implementados; falta cerrar su cobertura HTTP E2E.
 

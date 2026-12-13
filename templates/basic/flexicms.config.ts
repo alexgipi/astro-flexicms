@@ -211,5 +211,17 @@ export default defineConfig({
         },
       ],
     },
+    {
+      slug: "header",
+      label: "Header",
+      access: { read: () => true },
+      fields: [
+        {
+          name: "logo",
+          type: "text",
+          label: "Logo URL",
+        },
+      ]
+    }
   ],
 });

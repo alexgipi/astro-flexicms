@@ -2,8 +2,10 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-12-12
+- **Última actualización:** 2026-12-13
 - **Estado:** 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Único pendiente: HTTP E2E específico de Versions.
+
+> **Corrección (2026-12-13):** el middleware rechazaba todo `/api/<segmento>` que no fuera colección con `Unknown collection`, de modo que las rutas inyectadas `/api/globals/{slug}`, `/api/flexicms/health` y `/api/flexicms-jobs/*` nunca alcanzaban su handler. Ahora `RESERVED_API_PREFIXES` (`admin`, `globals`, `flexicms`, `flexicms-jobs`) las excluye del gate. Evidencia: `test/astro/ssr/globals-api-middleware.spec.ts` y verificación HTTP en `templates/basic` (`GET /api/globals/site_settings` → doc singleton; `/api/flexicms/health` → `{ok:true}`).
 
 > **Actualización:** G5 (method override, R34) dejó de ser brecha — `src/lib/api/method-override.ts` (`wantsGetOverride`, `overrideSearchParams`, `overrideJsonOptions`) y la delegación en los handlers `GET` de `src/pages/api/[col].ts`, `src/pages/api/[col]/[id].ts` y `src/pages/api/globals/[global].ts`, con la cabecera propia `X-Flexicms-HTTP-Method-Override: GET` (no se acepta la de Payload; ver desviaciones en `spec.md`). Verificación en `test/rest-api/method-override.int.spec.ts` (`pnpm test:method-override`, 15/15). G6 (Versions/Drafts/Autosave) también quedó implementado; hoy solo falta su HTTP E2E.
 

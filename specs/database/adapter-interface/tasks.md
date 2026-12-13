@@ -2,8 +2,12 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-11
+- **Última actualización:** 2026-12-13
 - **Estado:** ✅ F1–F4 completadas: contrato formal + resolvedor/validación + suite de conformance exportada `@flexicms/db/conformance` (Memory/Postgres/Mongo — **live en verde 2026-12-11**: memory 17/17, Postgres 18/18, Mongo 18/18; ids portables + hook `newId`, fixes en `../mongodb-adapter/` F6) y F4 docs cerrada (ejemplo mínimo de adapter custom en `packages/db/README.md`, R4.3 + referencias cruzadas desde las cuatro specs del bloque + consolidación de miembros fuera de fase). Bloque cerrado.
+
+## Miembro opcional añadido (2026-12-13)
+
+- [x] `normalizeGlobalTable?(name): Promise<boolean>` en `DatabaseAdapter`/`OptionalAdapterMethod` + capacidad `globalIdentity` — `packages/db/tests/adapter-contract.test.ts` y `capabilities.test.ts` (`pnpm test:adapter-interface`, 136/136).
 
 ## Fase 1 — Contrato formal (R1, R2)
 

@@ -36,6 +36,14 @@ function isApiPath(pathname: string): boolean {
 	return pathname === '/api' || pathname.startsWith('/api/');
 }
 
+/**
+ * Prefijos propios del framework bajo `/api`: no son colecciones, pero tienen
+ * rutas inyectadas (`/api/globals/*`, `/api/flexicms/health`,
+ * `/api/flexicms-jobs/*`). Tratarlos como slug de colección los-devuelve un
+ * 404 `Unknown collection` antes de que lleguen a su handler.
+ */
+export const RESERVED_API_PREFIXES = new Set(['admin', 'globals', 'flexicms', 'flexicms-jobs']);
+
 export const onRequest = defineMiddleware(async (context, next) => {
 	const config = getRuntimeFlexicmsConfig();
 	const { pathname } = context.url;
@@ -108,7 +116,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	if (colSlug === null) return next();
 
 	const collection = colSlug ? getCollection(colSlug, config) : undefined;
-	if (colSlug && !collection && colSlug !== 'admin') {
+	if (colSlug && !collection && !RESERVED_API_PREFIXES.has(colSlug)) {
 		return applyCors(jsonError(`Unknown collection: ${colSlug}`, 404), context.request, config);
 	}
 

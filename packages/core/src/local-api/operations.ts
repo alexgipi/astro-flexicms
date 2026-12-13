@@ -43,7 +43,7 @@ import { defaultSlugify } from '../slugify';
 import { prepareAuthWriteData, normalizeAuth, stripHiddenFields, hasAuth } from '../auth/fields';
 import { generateUsername } from '../auth/usernames';
 import { sendVerificationEmail } from '../auth/email';
-import { findInvalidRelations } from '../collections';
+import { findInvalidRelations, globalBootstrapData } from '../collections';
 import { getFlexicmsConfig } from '../collections';
 import { buildRecord, buildPatch, emptyValue, normalizeArrayFieldValues } from '../casting';
 import { flattenContainerFields, flattenFieldPaths } from '../layout';
@@ -167,6 +167,20 @@ function resolveGlobal(config: FlexiCmsConfig, slug: string): Global {
 	const global = getGlobalFromConfig(config, slug);
 	if (!global) throw new APIError(`Unknown global: ${slug}`, 404);
 	return injectDraftStatusField(global, 'global', config);
+}
+
+/** Fila única del global, identificada por `globalType` (parity Payload). */
+async function findGlobalRow(
+	config: FlexiCmsConfig,
+	slug: string,
+	select?: string[],
+): Promise<Document | null> {
+	const rows = await config.db.list(slug, {
+		where: { globalType: { equals: slug } },
+		limit: 1,
+		...(select ? { select } : {}),
+	});
+	return (rows[0] as Document | undefined) ?? null;
 }
 
 async function applyStatusAllLocales(
@@ -2850,18 +2864,18 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'read', args: { depth } }));
 
-	let doc = await config.db.get(global.slug, global.slug, select && !applyDraftReadAccess ? { select } : undefined);
+	let doc = await findGlobalRow(config, global.slug, select && !applyDraftReadAccess ? select : undefined);
 	if (!doc) {
-		const defaults = Object.fromEntries(
-			flattenContainerFields(global.fields)
-				.filter((f) => !['join', 'ui'].includes(f.type))
-				.map((f) => [f.name, emptyValue(f)]),
+		const bootstrapFields = flattenContainerFields(global.fields)
+			.filter((field) => !['join', 'ui'].includes(field.type));
+		doc = await config.db.create(
+			global.slug,
+			globalBootstrapData(global, bootstrapFields, config, {}, {
+				user: options.user ?? null,
+				locale: localization?.activeLocale,
+				req: options.req,
+			}),
 		);
-		if (draftsEnabled(global, 'global')) defaults._status = 'draft';
-		// localization/spec R5.3: los defaults de campos `localized` se persisten
-		// bajo el `defaultLocale` desde el bootstrap de la fila.
-		const rawDefaults = wrapLocalizedDefaults(global, defaults, config);
-		doc = await config.db.create(global.slug, { id: global.slug, ...rawDefaults });
 	}
 	if (options.draft === true) {
 		doc = await latestVersionSnapshot(config.db, global, 'global') ?? doc;
@@ -2871,7 +2885,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 	if (readResolution !== true && !applyDraftReadAccess) {
 		const constrained = await resolveNestedWhere(
 			global.slug,
-			mergeWhere({ id: { equals: global.slug } }, readResolution),
+			mergeWhere({ globalType: { equals: global.slug } }, readResolution),
 			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
@@ -2903,7 +2917,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		owner: global,
 		operation: 'read',
 		req: accessReq,
-		id: global.slug,
+		id: ((docs[0] as Document | undefined)?.id as string | number | undefined) ?? global.slug,
 		doc: docs[0],
 	});
 	await runFieldHooks('afterRead', {
@@ -2964,7 +2978,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'update', args: { body: options.data } }));
 
-	const mainExisting = await config.db.get(global.slug, global.slug);
+	const mainExisting = await findGlobalRow(config, global.slug);
 	const rawExisting = draftMode.isDraft
 		? await latestVersionSnapshot(config.db, global, 'global') ?? mainExisting
 		: mainExisting;
@@ -3080,9 +3094,13 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const persistGlobal = async (db: DatabaseAdapter) => {
 		const saveDraftOnly = draftMode.isDraft && !statusIntent;
 		let persisted = saveDraftOnly
-			? { ...(rawExisting ?? { id: global.slug }), ...persistData, id: global.slug, updatedAt: new Date() }
-			: await db.update(global.slug, global.slug, persistData);
-		if (!persisted) persisted = await db.create(global.slug, { id: global.slug, ...persistData });
+			? { ...(rawExisting ?? { globalType: global.slug }), ...persistData, globalType: global.slug, updatedAt: new Date() }
+			: mainExisting?.id
+				? await db.update(global.slug, mainExisting.id as string | number, persistData)
+				: null;
+		if (!persisted) {
+			persisted = await db.create(global.slug, { ...persistData, globalType: global.slug });
+		}
 		normalizeArrayFieldValues(global.fields, persisted, config);
 		const savedVersion = await saveVersionSnapshot({
 			db,

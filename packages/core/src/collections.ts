@@ -51,6 +51,7 @@ import { draftsEnabled, injectDraftStatusField } from './versions/status';
 import { latestVersionSnapshot, versionsTableName } from './versions/store';
 import { injectOrderFields } from './orderable';
 import { wrapLocalizedDefaults } from './localization/fields';
+import { applyFieldDefaults, type DefaultValueArgs } from './validation';
 import { parseSortParam } from './parse-sort';
 
 export { flexicmsConfig };
@@ -301,10 +302,43 @@ export function collectionSchemaFields(collection: Collection, config: FlexiCmsC
 /**
  * Campos efectivos de esquema de un global (slugs con lock, `_status` de
  * drafts, poda de `join`/`ui`) — misma fuente única para `migrate:create`.
+ *
+ * Identidad de Payload: cada global vive en su propia tabla/colección, con un
+ * `id` normal generado por el adapter y un campo `globalType` (el slug) que lo
+ * identifica. El `id` del singleton ya NO es el slug.
  */
 export function globalSchemaFields(global: Global, config: FlexiCmsConfig): FlattenedField[] {
 	const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
-	return schemaFields(injectDraftStatusField(globalWithSlugLocks, 'global', config).fields);
+	const fields = schemaFields(injectDraftStatusField(globalWithSlugLocks, 'global', config).fields);
+	if (fields.some((field) => field.name === 'globalType')) return fields;
+	return [{ name: 'globalType', type: 'text', required: true } as FlattenedField, ...fields];
+}
+
+/** Datos iniciales de la fila única de un global (defaults + `globalType`). */
+export function globalBootstrapData(
+	global: Global,
+	fields: readonly FlattenedField[],
+	config: FlexiCmsConfig,
+	saved: Record<string, unknown> = {},
+	args: { user?: Record<string, unknown> | null; locale?: string; req?: unknown } = {},
+): Record<string, unknown> {
+	const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
+	const defaults = Object.fromEntries(
+		fields
+			.filter((field) => field.name !== 'globalType' && field.defaultValue === undefined)
+			.map((field) => [field.name, emptyValue(field)]),
+	);
+	applyFieldDefaults(globalWithSlugLocks.fields, defaults, {
+		user: args.user ?? null,
+		locale: args.locale,
+		req: args.req as DefaultValueArgs['req'],
+	});
+	if (fields.some((field) => field.name === '_status')) defaults._status = 'draft';
+	return {
+		...wrapLocalizedDefaults(globalWithSlugLocks, defaults, config),
+		...saved,
+		globalType: global.slug,
+	};
 }
 
 /** El warning anti-mix (R5.2) se emite una sola vez por proceso. */
@@ -376,20 +410,35 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 
 	for (const global of config.globals ?? []) {
 		const fields = globalSchemaFields(global, config);
-		const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
-		if (!(await db.tableExists(global.slug))) {
+		const exists = await db.tableExists(global.slug);
+		if (!exists) {
 			await db.createTable(global.slug, fields);
 			structuralChanges = true;
-			const defaults = Object.fromEntries(fields.map((f) => [f.name, emptyValue(f)]));
-			if (fields.some((field) => field.name === '_status')) {
-				defaults._status = 'draft';
-			}
-			// localization/spec R5.3: defaults `localized` bajo el `defaultLocale`.
-			await db.create(global.slug, {
-				id: global.slug,
-				...wrapLocalizedDefaults(globalWithSlugLocks, defaults, config),
-			});
+			await db.create(global.slug, globalBootstrapData(global, fields, config));
 		} else {
+			// Migración de globals heredados (`id = slug`, sin `globalType`):
+			// conservamos los valores de campos, regeneramos el id y añadimos
+			// el discriminador. Los adapters sin DDL (Mongo/memory) solo
+			// necesitan reinsertar el documento: su id ya es un string normal.
+			const legacy = (await db.list(global.slug, { limit: 2 }))
+				.filter((row) => row.id === global.slug || row.globalType === undefined);
+			for (const row of legacy) await db.delete(global.slug, row.id as string | number);
+			// Idempotente: repara también estados parciales de migraciones
+			// anteriores (columna `id` convertida a texto sin PRIMARY KEY).
+			if (adapterCapabilities(db).globalIdentity) {
+				structuralChanges = (await db.normalizeGlobalTable!(global.slug)) || structuralChanges;
+			}
+			if (legacy.length > 0) {
+				for (const row of legacy) {
+					const saved = Object.fromEntries(
+						Object.entries(row).filter(([key, value]) =>
+							!['id', 'createdAt', 'updatedAt', 'globalType'].includes(key)
+							&& value !== null && value !== undefined),
+					);
+					await db.create(global.slug, globalBootstrapData(global, fields, config, saved));
+				}
+				structuralChanges = true;
+			}
 			structuralChanges = (await syncColumns(db, global.slug, fields)) || structuralChanges;
 		}
 		await db.ensureIndexes(global.slug, fields);

@@ -601,6 +601,45 @@ function canonicalPgColumn(dataType: string, udtName: string): string {
 				sql`ALTER TABLE ${sql.identifier(name)} DROP COLUMN IF EXISTS ${sql.identifier(column)}`,
 			);
 		};
+		// Migración de globals heredados: `id` con el slug + sin `globalType`.
+		// Se llama con la tabla vacía (el core ya extrajo la fila legacy), así
+		// que reconstruir la PK no pierde datos de otros campos.
+		adapter.normalizeGlobalTable = async (name: string) => {
+			customIDTables.delete(name);
+			let changed = false;
+			const columns = await db.execute<{ column_name: string; data_type: string }>(
+				sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ${name}`,
+			);
+			if (!columns.rows.some((column) => column.column_name === 'globalType')) {
+				// DDL: Postgres no admite parámetros bind en DEFAULT, literal
+				// escapado (el slug viene validado por la config).
+				const defaultLiteral = sql.raw(`'${name.replace(/'/g, "''")}'`);
+				await db.execute(
+					sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN ${sql.identifier('globalType')} TEXT NOT NULL DEFAULT ${defaultLiteral}`,
+				);
+				changed = true;
+			}
+			const wanted = idType === 'serial' ? 'integer' : 'uuid';
+			const idColumn = columns.rows.find((column) => column.column_name === 'id');
+			const primary = await db.execute<{ conname: string }>(
+				sql`SELECT conname FROM pg_constraint WHERE conrelid = ${name}::regclass AND contype = 'p'`,
+			);
+			if (idColumn && (idColumn.data_type !== wanted || primary.rows.length === 0)) {
+				if (primary.rows[0]) {
+					await db.execute(
+						sql`ALTER TABLE ${sql.identifier(name)} DROP CONSTRAINT ${sql.identifier(primary.rows[0].conname)}`,
+					);
+				}
+				await db.execute(sql`ALTER TABLE ${sql.identifier(name)} DROP COLUMN ${sql.identifier('id')}`);
+				await db.execute(
+					idType === 'serial'
+						? sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN ${sql.identifier('id')} SERIAL PRIMARY KEY`
+						: sql`ALTER TABLE ${sql.identifier(name)} ADD COLUMN ${sql.identifier('id')} UUID DEFAULT gen_random_uuid() PRIMARY KEY`,
+				);
+				changed = true;
+			}
+			return changed;
+		};
 	}
 
 	return adapter;
