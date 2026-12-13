@@ -6,11 +6,20 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { compile } from 'svelte/compiler';
 import { getFlexicms } from '@flexicms/core/local-api';
+import { createTranslator } from '@flexicms/translations';
+import { en } from '@flexicms/translations/languages/en';
+import { es } from '@flexicms/translations/languages/es';
+import { ca } from '@flexicms/translations/languages/ca';
+import { fr } from '@flexicms/translations/languages/fr';
 import type { FlexiCmsConfig, PreviewOptions } from '@flexicms/core/flexi/types';
 import { MemoryDatabase } from '../../__helpers/memory-db';
 import { POST } from '../../../packages/astro/src/pages/api/admin/preview';
 import { injectApiRoutes } from '../../../packages/astro/src/injector/api';
+import { resolveServerPreview } from '../../../packages/astro/src/lib/preview-server';
+
+const read = (path: string): string => readFileSync(`../packages/astro/src/${path}`, 'utf8');
 
 function baseConfig(preview?: (doc: Record<string, unknown>, options: PreviewOptions) => string | null): FlexiCmsConfig {
 	return {
@@ -122,5 +131,102 @@ describe('POST /api/admin/preview (R4)', () => {
 		expect(source).toContain('resolvePreviewUrl');
 		expect(source).toContain("jsonError('Se requiere una sesión de Admin', 401)");
 		expect(source).not.toContain('preview.toString()');
+	});
+});
+
+describe('Botón Preview en la vista de edición (R3/R5)', () => {
+	it('DocForm: mark-up canónico dentro de __right y antes de guardar', () => {
+		const src = read('components/admin/DocForm.svelte');
+		expect(() => compile(src, { filename: 'DocForm.svelte', generate: 'server' })).not.toThrow();
+		const right = src.indexOf('class="admin-docform-actions__right"');
+		const firstPreview = src.indexOf('id="preview-button"');
+		const firstSave = src.indexOf('class="admin-docform-save"', firstPreview);
+		const secondPreview = src.indexOf('id="preview-button"', firstSave);
+		const secondSave = src.indexOf('class="admin-docform-save"', secondPreview + 1);
+		expect(right).toBeGreaterThan(-1);
+		expect(firstPreview).toBeGreaterThan(right);
+		expect(firstPreview).toBeLessThan(firstSave);
+		expect(secondPreview).toBeLessThan(secondSave);
+		expect(src.match(/id="preview-button"/g)).toHaveLength(2); // ramas drafts / sin drafts
+		for (const fragment of [
+			'aria-label={t(\'form.preview\')}',
+			'class="preview-btn"',
+			'target="_blank"',
+			'rel="noopener noreferrer"',
+			'icon icon--externalLink',
+			'M16 10.6667V14.6667',
+			'stroke-linecap="square"',
+			'.preview-btn .icon--externalLink .stroke',
+			'fill: none;',
+			'stroke: currentColor;',
+			'fetchPreviewUrl',
+			'collection: slug',
+			'...(locale ? { locale } : {})',
+			'autosaveOptions.interval',
+			'previewInitialized',
+		]) {
+			expect(src, `DocForm debe incluir ${fragment}`).toContain(fragment);
+		}
+		expect(src).not.toContain('<button id="preview-button"');
+	});
+
+	it('GlobalView: mismo botón en el área de acciones del global', () => {
+		const src = read('components/admin/GlobalView.svelte');
+		expect(() => compile(src, { filename: 'GlobalView.svelte', generate: 'server' })).not.toThrow();
+		const actions = src.indexOf('class="admin-global-actions__buttons"');
+		const preview = src.indexOf('id="preview-button"');
+		expect(preview).toBeGreaterThan(actions);
+		for (const fragment of [
+			'aria-label={t(\'form.preview\')}',
+			'class="preview-btn"',
+			'target="_blank"',
+			'icon icon--externalLink',
+			'.preview-btn .icon--externalLink .stroke',
+			'global: slug',
+			'fetchPreviewUrl',
+		]) {
+			expect(src, `GlobalView debe incluir ${fragment}`).toContain(fragment);
+		}
+	});
+
+	it('las vistas SSR resuelven la URL inicial y no serializan la función', () => {
+		const collection = read('pages/admin/c/[collection]/[id].astro');
+		expect(collection).toContain('resolveServerPreview');
+		expect(collection).toContain('collection: coll.slug');
+		expect(collection).toContain('previewURL={previewURL}');
+		expect(collection).toContain('typeof coll?.admin?.preview === "function"');
+		const global = read('pages/admin/g/[global].astro');
+		expect(global).toContain('resolveServerPreview');
+		expect(global).toContain('global: g.slug');
+		expect(global).toContain('previewURL={previewURL}');
+	});
+
+	it('resolveServerPreview: URL inicial absoluta, locale y null oculta (R3.2)', async () => {
+		const cfg = baseConfig((doc, options) => `/preview/${String(doc.slug)}?locale=${options.locale ?? ''}`);
+		getFlexicms({ config: cfg });
+		const request = new Request('http://localhost:4321/admin/c/pages/1', {
+			headers: { cookie: 'flexicms-token=jwt-de-sesion' },
+		});
+		const url = await resolveServerPreview({
+			collection: 'pages',
+			doc: { slug: 'about' },
+			locale: 'es',
+			request,
+			user: { id: '1' },
+		});
+		expect(url).toBe('http://localhost:4321/preview/about?locale=es');
+
+		getFlexicms({ config: baseConfig(() => null) });
+		expect(await resolveServerPreview({ collection: 'pages', doc: {}, request, user: { id: '1' } })).toBeNull();
+	});
+
+	it('i18n: form.preview existe en en/es/ca/fr (R5.1)', () => {
+		const translations = { en, es, ca, fr };
+		for (const language of Object.keys(translations) as Array<keyof typeof translations>) {
+			const t = createTranslator({ language, fallbackLanguage: 'en', translations });
+			expect(t('form.preview')).not.toBe('form.preview');
+		}
+		const enT = createTranslator({ language: 'en', fallbackLanguage: 'en', translations });
+		expect(enT('form.preview')).toBe('Preview');
 	});
 });

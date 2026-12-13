@@ -36,6 +36,7 @@ import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
 import { parseDocumentID } from "@flexicms/core/custom-id";
 import { lockDurationFor, resolveLockState } from "@flexicms/core/locks";
+import { resolveServerPreview } from "../../../../lib/preview-server";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -297,6 +298,19 @@ if (coll && doc) {
     if (variantTitleInitial) safeDoc.title = variantTitleInitial;
 }
 
+// admin/preview R3.2: URL inicial resuelta en SSR con el doc guardado; la
+// función de config no viaja a la isla, solo el resultado (null la oculta).
+const previewEnabled = typeof coll?.admin?.preview === "function";
+const previewURL = previewEnabled && coll && doc && !notFound
+    ? await resolveServerPreview({
+        collection: coll.slug,
+        doc: safeDoc,
+        locale: adminLocaleClientConfig?.activeLocale,
+        request: Astro.request,
+        user,
+    })
+    : null;
+
 ---
 
 <AdminLayout title={title} titleLabel={coll && !notFound ? coll.labels?.singular : undefined} titleLabelFallback={defaultCollectionLabels?.singular} titleLabelSuffix={coll && !notFound ? ` · ${String(doc?.id ?? id)}` : ""} titleKey={!title ? "admin.notFound" : undefined} breadcrumbs={coll ? [
@@ -313,6 +327,8 @@ if (coll && doc) {
             fields={meta.fields}
             upload={meta.upload}
             initial={safeDoc}
+            previewEnabled={previewEnabled}
+            previewURL={previewURL}
             variantOptionsInitial={variantOptionsInitial}
             isAuth={meta.isAuth}
             verifyEnabled={meta.verifyEnabled}

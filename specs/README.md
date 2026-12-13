@@ -25,7 +25,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | --- | --- | --- |
 | [configuration](configuration/) | 3 | ✅ Navegación Admin, opciones del listado y localización de contenido (F1–F6: datos, APIs, `_status` localizado y Admin) implementadas |
 | [custom-components](custom-components/) | 2 | 📐 root-components ✅; custom-providers con tipos/import map ✅ y composición por isla pendiente; `views` diferido |
-| [admin](admin/) | 2 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13); ✅ `preview` F1–F2 (tipos/validación, resolución y endpoint `POST /api/admin/preview`), F3–F4 pendientes |
+| [admin](admin/) | 2 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13); ✅ `preview` F1–F3 (tipos/validación, endpoint, botón SSR/re-evaluación e i18n), F4 pendiente |
 | [live-preview](live-preview/) | 1 | 📐 Propuesta: panel iframe + breakpoints en la vista de edición, protocolo `postMessage` en ambos modos (server-side/client-side) y paquete `@flexicms/live-preview` con base vanilla + hook Svelte 5 — máxima fidelidad a Payload (`docs/live-preview/` ya copiada) |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
@@ -95,7 +95,7 @@ Contratos inspirados en `docs/admin/` (Payload como referencia, nomenclatura can
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [admin/locked-documents](admin/locked-documents/) | ✅ Fases 0–5 completadas (2026-12-12): `lockDocuments` en Collection/Global, tabla interna `flexicms_locks` con expiración lazy, ciclo del Admin (heartbeat, Read-Only/Take Over/Return, aviso de lock perdido) y `overrideLock` (default `true`) en Local/REST — cierra la brecha transversal "Document locks" y Local API L13/G7 | — | `pnpm test:locked-documents` (27/27), `pnpm test` (669/669), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
-| [admin/preview](admin/preview/) | ✅ Fases 1–2 (2026-12-13): `preview`/`PreviewFunction`/`PreviewOptions` en `AdminNavigationOptions` (Collection + Global) y validado en `validateConfig`; helper `resolvePreviewUrl`/`resolvePreviewHref` y `POST /api/admin/preview` con auth/shape/inyección. Fases 3–4 pendientes (botón SSR + re-evaluación, docs) | Implementación completa (Fases 3–4) | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-preview.unit.spec.ts astro/ssr/admin-preview.spec.ts` (14/14), typecheck core/astro |
+| [admin/preview](admin/preview/) | ✅ Fases 1–3 (2026-12-13): tipos/validación, helper + endpoint con auth/shape/inyección y botón "Preview" en DocForm/GlobalView con URL SSR, re-evaluación debounced (locale) e i18n en 4 idiomas. Fase 4 pendiente (docs, ejemplo y cierre) | Implementación completa (Fase 4) | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-preview.unit.spec.ts astro/ssr/admin-preview.spec.ts` (19/19), `pnpm --filter @flexicms/translations test` (10/10), typecheck core/astro |
 
 ### live-preview
 

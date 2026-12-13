@@ -18,6 +18,7 @@ import { resolveAccess } from "@flexicms/core/access";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../../i18n";
 import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../localization";
 import { lockDurationFor, resolveLockState } from "@flexicms/core/locks";
+import { resolveServerPreview } from "../../../lib/preview-server";
 
 const { global } = Astro.params as { global?: string };
 const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
@@ -154,6 +155,18 @@ const lockState =
 		: null;
 const lockEndpoint = lockState?.enabled ? `/api/admin/locks/globals/${encodeURIComponent(g!.slug)}` : "";
 const lockDuration = lockDurationFor(g);
+
+// admin/preview R3.2: URL inicial del global resuelta en servidor (SSR-first).
+const previewEnabled = typeof g?.admin?.preview === "function";
+const previewURL = previewEnabled && g && doc && !notFound
+    ? await resolveServerPreview({
+        global: g.slug,
+        doc,
+        locale: adminLocaleClientConfig?.activeLocale,
+        request: Astro.request,
+        user,
+    })
+    : null;
 ---
 
 <AdminLayout
@@ -170,6 +183,8 @@ const lockDuration = lockDurationFor(g);
 			description={g.admin?.description}
 			fields={fields}
 			initial={doc}
+			previewEnabled={previewEnabled}
+			previewURL={previewURL}
 			slugLocks={slugLocks}
 			versionsHref={versionsHref}
 			versionsCount={versionsCount}

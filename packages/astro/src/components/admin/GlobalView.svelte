@@ -28,6 +28,7 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 	import type { DocumentLockState } from '@flexicms/core/locks';
 	import DocumentLockBanner from './DocumentLockBanner.svelte';
 	import { isLockConflict, startLockSession } from '../../locks-client';
+	import { fetchPreviewUrl } from '../../lib/preview-client';
 
 	let {
 		i18n,
@@ -37,6 +38,8 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		description = undefined,
 		fields = [],
 		initial = null,
+		previewEnabled = false,
+		previewURL = null,
 		versionsHref = null,
 		versionsCount = 0,
 		draftsEnabled = false,
@@ -56,6 +59,10 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		description?: ConfiguredLabel;
 		fields: FormFieldMeta[];
 		initial?: Record<string, unknown> | null;
+		/** admin/preview: config declara `admin.preview` para este global. */
+		previewEnabled?: boolean;
+		/** URL inicial resuelta en SSR con el global guardado (null la oculta). */
+		previewURL?: string | null;
 		versionsHref?: string | null;
 		versionsCount?: number;
 		draftsEnabled?: boolean;
@@ -650,6 +657,33 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		const timer = window.setTimeout(() => { void save('autosave'); }, autosaveOptions.interval);
 		return () => window.clearTimeout(timer);
 	});
+
+	// admin/preview R3.2–R3.4: URL inicial de SSR y re-evaluación debounced del
+	// global sin guardar contra el endpoint interno, con el locale activo.
+	let previewUrl = $state<string | null>(previewURL);
+	let previewRequestID = 0;
+	let previewInitialized = false;
+	$effect(() => {
+		if (!previewEnabled || lockDisabled) return;
+		const doc = toBody();
+		const locale = activeLocale || undefined;
+		if (!previewInitialized) {
+			previewInitialized = true;
+			return;
+		}
+		const timer = window.setTimeout(() => {
+			const requestID = ++previewRequestID;
+			void fetchPreviewUrl({
+				global: slug,
+				id: (initial?.id ?? doc.id) as string | number | undefined,
+				doc,
+				...(locale ? { locale } : {}),
+			}).then((url) => {
+				if (requestID === previewRequestID) previewUrl = url;
+			});
+		}, autosaveOptions.interval);
+		return () => window.clearTimeout(timer);
+	});
 </script>
 
 <section class="admin-global gutter--left gutter--right">
@@ -722,6 +756,21 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 				<button type="button" onclick={() => scheduleStatus('published')} disabled={scheduleBusy || lockDisabled || !scheduleDate}>{t('form.schedulePublish')}</button>
 				<button type="button" onclick={() => scheduleStatus('draft')} disabled={scheduleBusy || lockDisabled || !scheduleDate}>{t('form.scheduleUnpublish')}</button>
 			{/if}
+			{#if previewEnabled && previewUrl}
+				<a
+					aria-label={t('form.preview')}
+					class="preview-btn"
+					href={previewUrl}
+					id="preview-button"
+					target="_blank"
+					title={t('form.preview')}
+					rel="noopener noreferrer"
+				>
+					<svg class="icon icon--externalLink" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+						<path class="stroke" d="M16 10.6667V14.6667C16 15.0203 15.8595 15.3594 15.6095 15.6095C15.3594 15.8595 15.0203 16 14.6667 16H5.33333C4.97971 16 4.64057 15.8595 4.39052 15.6095C4.14048 15.3594 4 15.0203 4 14.6667V5.33333C4 4.97971 4.14048 4.64057 4.39052 4.39052C4.64057 4.14048 4.97971 4 5.33333 4H9.33333M16 4L10 10M16 4H12M16 4V8" stroke-linecap="square"></path>
+					</svg>
+				</a>
+			{/if}
 			<button type="submit" disabled={!canUpdate || activeSave || lockDisabled || publishUnchanged}>{draftsEnabled ? t('form.publish') : t('general.save')}</button>
 		</div>
 	</form>
@@ -759,6 +808,10 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 	}
 	.admin-global-actions, .admin-global-actions__buttons { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 	.admin-global-actions { margin: 0 0 var(--admin-space-3); color: var(--admin-fg-muted); font-size: .9rem; }
+
+	/* admin/preview R3.0.1: icono SVG literal con estilo local (no hay .icon .stroke global). */
+	.preview-btn .icon--externalLink { width: 20px; height: 20px; }
+	.preview-btn .icon--externalLink .stroke { fill: none; stroke: currentColor; stroke-width: 2px; stroke-linecap: square; }
 
 	.admin-global-form button[type='submit']:hover {
 		filter: brightness(1.08);

@@ -343,6 +343,7 @@ const en = {
 		pending: 'Pending',
 		versions: 'Versions ({{count}})',
 		permanentlyDelete: 'Permanently delete',
+		preview: 'Preview',
 		saveAsDraft: 'Save as draft',
 		publish: 'Publish',
 		unpublish: 'Unpublish',

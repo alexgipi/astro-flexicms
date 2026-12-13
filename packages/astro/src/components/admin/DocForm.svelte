@@ -44,6 +44,7 @@
     import type { DocumentLockState } from "@flexicms/core/locks";
     import DocumentLockBanner from "./DocumentLockBanner.svelte";
     import { isLockConflict, startLockSession } from "../../locks-client";
+    import { fetchPreviewUrl } from "../../lib/preview-client";
 
     let {
         i18n,
@@ -57,6 +58,8 @@
         useAsTitle,
         upload = null,
         initial = null,
+        previewEnabled = false,
+        previewURL = null,
         isAuth = false,
         verifyEnabled = false,
         canSave = true,
@@ -95,6 +98,10 @@
         useAsTitle?: string;
         upload?: FormUploadMeta | null;
         initial?: Record<string, unknown> | null;
+        /** admin/preview: config declara `admin.preview` para esta colección. */
+        previewEnabled?: boolean;
+        /** URL inicial resuelta en SSR con el doc guardado (null la oculta). */
+        previewURL?: string | null;
         isAuth?: boolean;
         verifyEnabled?: boolean;
         canSave?: boolean;
@@ -425,6 +432,36 @@
         })) return;
         const timer = window.setTimeout(() => {
             void save("autosave");
+        }, autosaveOptions.interval);
+        return () => window.clearTimeout(timer);
+    });
+
+    // admin/preview R3.2–R3.4: la URL inicial viene de SSR; los cambios sin
+    // guardar se re-evaluan en el endpoint interno con el mismo ritmo que el
+    // autosave. Se conserva la última URL válida hasta que llega la respuesta
+    // (sin flicker) y se ignoran respuestas obsoletas.
+    let previewUrl = $state<string | null>(previewURL);
+    let previewRequestID = 0;
+    let previewInitialized = false;
+    $effect(() => {
+        if (!previewEnabled || mode !== "edit" || trashed || embedded) return;
+        const doc = toBody();
+        const locale = activeLocale || undefined;
+        if (!previewInitialized) {
+            previewInitialized = true;
+            return;
+        }
+        const timer = window.setTimeout(() => {
+            const requestID = ++previewRequestID;
+            void fetchPreviewUrl({
+                collection: slug,
+                id: initial?.id as string | number | undefined,
+                doc,
+                ...(locale ? { locale } : {}),
+            }).then((url) => {
+                // La petición más reciente gana: un debounce lento no sobrescribe.
+                if (requestID === previewRequestID) previewUrl = url;
+            });
         }, autosaveOptions.interval);
         return () => window.clearTimeout(timer);
     });
@@ -1654,6 +1691,21 @@
                             {t('form.saveAsDraft')}
                         </button>
                     {/if}
+                    {#if previewEnabled && previewUrl}
+                        <a
+                            aria-label={t('form.preview')}
+                            class="preview-btn"
+                            href={previewUrl}
+                            id="preview-button"
+                            target="_blank"
+                            title={t('form.preview')}
+                            rel="noopener noreferrer"
+                        >
+                            <svg class="icon icon--externalLink" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                                <path class="stroke" d="M16 10.6667V14.6667C16 15.0203 15.8595 15.3594 15.6095 15.6095C15.3594 15.8595 15.0203 16 14.6667 16H5.33333C4.97971 16 4.64057 15.8595 4.39052 15.6095C4.14048 15.3594 4 15.0203 4 14.6667V5.33333C4 4.97971 4.14048 4.64057 4.39052 4.39052C4.64057 4.14048 4.97971 4 5.33333 4H9.33333M16 4L10 10M16 4H12M16 4V8" stroke-linecap="square"></path>
+                            </svg>
+                        </a>
+                    {/if}
                     <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || lockDisabled || publishUnchanged}>
                         {mode === "edit" ? t('form.publishChanges') : t('form.publish')}
                     </button>
@@ -1677,6 +1729,21 @@
                         </div>
                     {/if}
                 {:else}
+                    {#if previewEnabled && previewUrl}
+                        <a
+                            aria-label={t('form.preview')}
+                            class="preview-btn"
+                            href={previewUrl}
+                            id="preview-button"
+                            target="_blank"
+                            title={t('form.preview')}
+                            rel="noopener noreferrer"
+                        >
+                            <svg class="icon icon--externalLink" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                                <path class="stroke" d="M16 10.6667V14.6667C16 15.0203 15.8595 15.3594 15.6095 15.6095C15.3594 15.8595 15.0203 16 14.6667 16H5.33333C4.97971 16 4.64057 15.8595 4.39052 15.6095C4.14048 15.3594 4 15.0203 4 14.6667V5.33333C4 4.97971 4.14048 4.64057 4.39052 4.39052C4.64057 4.14048 4.97971 4 5.33333 4H9.33333M16 4L10 10M16 4H12M16 4V8" stroke-linecap="square"></path>
+                            </svg>
+                        </a>
+                    {/if}
                     <button type="submit" class="admin-docform-save" disabled={activeSave || lockDisabled || (!canSave && mode === "edit") || (mode === "edit" && !formDirty)}>
                         {t('general.save')}
                     </button>
@@ -2366,6 +2433,19 @@
         gap: 0.5rem;
         position: relative;
         z-index: 4;
+    }
+
+    /* admin/preview R3.0.1: el icono no existe en admin.css; estilo local. */
+    .preview-btn .icon--externalLink {
+        width: 20px;
+        height: 20px;
+    }
+
+    .preview-btn .icon--externalLink .stroke {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2px;
+        stroke-linecap: square;
     }
 
     .admin-docform-schedule {
