@@ -19,13 +19,14 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-88 specs en 23 áreas:
+90 specs en 24 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [configuration](configuration/) | 3 | ✅ Navegación Admin, opciones del listado y localización de contenido (F1–F6: datos, APIs, `_status` localizado y Admin) implementadas |
 | [custom-components](custom-components/) | 2 | 📐 root-components ✅; custom-providers con tipos/import map ✅ y composición por isla pendiente; `views` diferido |
-| [admin](admin/) | 1 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13) |
+| [admin](admin/) | 2 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13); 📐 `preview` propuesta (enlace dinámico de vista previa, parity Payload) |
+| [live-preview](live-preview/) | 1 | 📐 Propuesta: panel iframe + breakpoints en la vista de edición, protocolo `postMessage` en ambos modos (server-side/client-side) y paquete `@flexicms/live-preview` con base vanilla + hook Svelte 5 — máxima fidelidad a Payload (`docs/live-preview/` ya copiada) |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
 | [admin-panel](admin-panel/) | 12 | ✅ 10 completadas; ⚠️ 2 con QA visual pendiente |
@@ -94,6 +95,15 @@ Contratos inspirados en `docs/admin/` (Payload como referencia, nomenclatura can
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [admin/locked-documents](admin/locked-documents/) | ✅ Fases 0–5 completadas (2026-12-12): `lockDocuments` en Collection/Global, tabla interna `flexicms_locks` con expiración lazy, ciclo del Admin (heartbeat, Read-Only/Take Over/Return, aviso de lock perdido) y `overrideLock` (default `true`) en Local/REST — cierra la brecha transversal "Document locks" y Local API L13/G7 | — | `pnpm test:locked-documents` (27/27), `pnpm test` (669/669), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
+| [admin/preview](admin/preview/) | 📐 Propuesta (2026-12-13): `admin.preview` en Collection/Global (`AdminNavigationOptions` compartido), botón "Preview" en la vista de edición con URL inicial SSR y re-evaluación debounced ante cambios sin guardar vía endpoint interno `POST /api/admin/preview` (paridad total con Payload, decisión confirmada), `options.token` = JWT de la sesión; el patrón de Draft Preview (`previewSecret`/cookie/`draft: true`) es ejemplo de consumidor para `docs-flexicms/` | Implementación completa (Fases 1–4) | (ninguna — propuesta) |
+
+### live-preview
+
+Contratos inspirados en `docs/live-preview/` (Payload como referencia, nomenclatura canónica FlexiCMS). Spec hermana de `admin/preview/` (enlace directo vs iframe en vivo); fidelidad total confirmada: ambos modos dentro del contrato.
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [live-preview](live-preview/) | 📐 Propuesta (2026-12-13): `admin.livePreview` en raíz + overrides por colección/global (merge root→entity), panel iframe con toolbar (Responsive default, breakpoints, ventana nueva) en la isla de edición, protocolo `postMessage` con handshake `ready` en ambos modos (eventos de documento tras save/autosave/publish y form state debounceado), paquete `@flexicms/live-preview` (base vanilla espejo de la API de Payload + hook Svelte 5 en subpath), endpoint interno `POST /api/admin/live-preview/url` para evaluar `url` en servidor, validación de origin bidireccional y caso separado documentado (CSP `frame-ancestors`/cookies) | Implementación completa (Fases 1–6) | (ninguna — propuesta) |
 
 ### authentication
 
