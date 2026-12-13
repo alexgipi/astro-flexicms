@@ -3,7 +3,7 @@
 - **Referencia:** `docs/admin/preview.mdx` (Payload; el bloque Next.js de la referencia es patrón del consumidor, no contrato del CMS).
 - **Ámbito:** `admin.preview` en Collection y Global Config, resolución de URL (absoluta/relativa, async, condicional), botón "Preview" en la vista de edición con re-evaluación ante cambios sin guardar, endpoint interno de resolución y `token` de la sesión. Live Preview tiene spec propia: [`../../live-preview/`](../../live-preview/).
 - **Última actualización:** 2026-12-13
-- **Estado:** 📐 Propuesta; pendiente de implementación.
+- **Estado:** ✅ Fase 1 (R1, config/tipos) completada; Fases 2–4 pendientes.
 - **Relacionado:** [`../../live-preview/`](../../live-preview/) (spec hermana: iframe en vivo vs enlace directo; conviven en la vista de edición con endpoints separados), [`../../versions/`](../../versions/) (`draft: true`, V4.6), [`../../authentication/`](../../authentication/) (JWT/cookie `flexicms-token`), [`../../configuration/localization/`](../../configuration/localization/) (`locale`), [`../locked-documents/`](../locked-documents/) (patrón de endpoint interno `/api/admin/*`).
 
 ## Contexto y decisiones
@@ -35,7 +35,45 @@ Preview genera un enlace directo al frontend para el documento que se edita: un 
 
 ### R3 — Botón en la vista de edición
 
-- **R3.1** Enlace "Preview" en la isla de edición (`DocForm` para colecciones, `GlobalView` para globals) cuando `admin.preview` existe.
+- **R3.0** Ubicación y mark-up canónico (paridad visual con Payload): en `packages/astro/src/components/admin/DocForm.svelte`, el enlace se renderiza **dentro de `<div class="admin-docform-actions__right">`** de la barra `.admin-docform-actions`, a la derecha y **inmediatamente antes del botón de guardar** (`<button type="submit" class="admin-docform-save">` en la rama con drafts; en la rama sin drafts, antes del `<button type="submit">{t('general.save')}</button>`). El contenedor ya es `display: flex` con `gap: 0.5rem`, así que el botón hereda el espaciado y **no hace falta CSS de layout nuevo**. En globals, `GlobalView.svelte` no usa `DocForm` (tiene su propio markup): el equivalente se coloca en su área de acciones con el mismo contrato de mark-up.
+- **R3.0.1** El enlace es un `<a>` (no un `<button>`), sin texto visible (solo icono), con los mismos atributos y forma que Payload:
+
+  ```svelte
+  <a
+      aria-label={t('form.preview')}
+      class="preview-btn"
+      href={resolvedUrl}
+      id="preview-button"
+      target="_blank"
+      title={t('form.preview')}
+      rel="noopener noreferrer"
+  >
+      <svg class="icon icon--externalLink" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+          <path class="stroke" d="M16 10.6667V14.6667C16 15.0203 15.8595 15.3594 15.6095 15.6095C15.3594 15.8595 15.0203 16 14.6667 16H5.33333C4.97971 16 4.64057 15.8595 4.39052 15.6095C4.14048 15.3594 4 15.0203 4 14.6667V5.33333C4 4.97971 4.14048 4.64057 4.39052 4.39052C4.64057 4.14048 4.97971 4 5.33333 4H9.33333M16 4L10 10M16 4H12M16 4V8" stroke-linecap="square"></path>
+      </svg>
+  </a>
+  ```
+
+  `aria-label` y `title` salen del catálogo i18n (R5). `rel="noopener noreferrer"` es un endureimiento local — Payload no lo incluye en su snippet — documentado como desviación mínima, no de contrato.
+
+  **El icono no existe aún en el repo**: no hay componente ni estilo `icon--externalLink` (ni el path `M16 10.6667V14.6667…`) fuera de esta spec; `admin.css` no define `.icon .stroke` global y el Admin estiliza sus SVGs de forma scopeada por componente (p. ej. `.icon--logout .stroke` en `LogoutButton.svelte`). Por tanto el SVG se incrusta **literalmente** en `DocForm.svelte` y se acompaña en su bloque `<style>` con la regla local que Payload obtiene de su librería SCSS — sin ella el path no se dibuja como contorno:
+
+  ```css
+  .preview-btn .icon--externalLink {
+      width: 20px;
+      height: 20px;
+  }
+
+  .preview-btn .icon--externalLink .stroke {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2px;
+      stroke-linecap: square;
+  }
+  ```
+
+  El mismo SVG y la misma regla local se aplican al botón equivalente de `GlobalView.svelte` (que no usa `DocForm`).
+- **R3.1** Enlace "Preview" en la isla de edición (`DocForm` para colecciones, `GlobalView` para globals) cuando `admin.preview` existe, siguiendo R3.0/R3.0.1.
 - **R3.2** URL inicial resuelta en servidor durante SSR con el doc guardado (sin flicker, patrón SSR-first del resto del Admin).
 - **R3.3** Re-evaluación debounced del estado del formulario (sin guardar) contra el endpoint R4: cambios como un `slug` a medio teclear reflejan la URL nueva sin recargar.
 - **R3.4** En colecciones localized, la re-evaluación envía el `locale` activo de la edición.
@@ -66,9 +104,9 @@ Preview genera un enlace directo al frontend para el documento que se edita: un 
 
 ## Definition of Done
 
-- [ ] R1: `preview` tipado en `AdminNavigationOptions` (Collection y Global) y validado en `validateConfig`. Evidencia: `packages/core/src/flexi/types.ts`, `packages/core/src/flexi/config-helpers.ts`, unit spec.
+- [x] R1: `preview` tipado en `AdminNavigationOptions` (Collection y Global) y validado en `validateConfig`. Evidencia: F1; `packages/core/src/flexi/types.ts` (`PreviewFunction`/`PreviewOptions`, `AdminNavigationOptions.preview`), `packages/core/src/flexi/config-helpers.ts` (`validateAdminNavigation`), `test/core/unit/admin-preview.unit.spec.ts` (3 tests), `pnpm --filter @flexicms/core typecheck`.
 - [ ] R2: resolución absoluta/relativa, condicional `null` y errores de la función sin romper la vista. Evidencia: helper de resolución + unit/SSR specs.
-- [ ] R3: botón en `DocForm`/`GlobalView` con URL inicial SSR y re-evaluación debounced con estado sin guardar. Evidencia: `packages/astro/src/components/admin/DocForm.svelte`, `GlobalView.svelte`, SSR spec.
+- [ ] R3: botón en `DocForm`/`GlobalView` con URL inicial SSR y re-evaluación debounced con estado sin guardar; mark-up y ubicación canónicos (`a.preview-btn#preview-button` dentro de `.admin-docform-actions__right`, antes de `.admin-docform-save`). Evidencia: `packages/astro/src/components/admin/DocForm.svelte`, `GlobalView.svelte`, SSR spec.
 - [ ] R4: `POST /api/admin/preview` con auth, shape validado, inyección en `injector/api.ts`. Evidencia: `packages/astro/src/pages/api/admin/preview.ts` (o equivalente), `packages/astro/src/injector/api.ts`, SSR spec.
 - [ ] R5: catálogos `en`/`es`/`ca`/`fr`.
 - [ ] R6: `docs-flexicms/admin/preview.md` con las dos variantes Astro y ejemplo en `templates/basic`.

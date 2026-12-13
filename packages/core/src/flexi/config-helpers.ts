@@ -612,6 +612,9 @@ function validateAdminNavigation(owner: string, admin: unknown, errors: string[]
 	if (options.hidden !== undefined && typeof options.hidden !== 'boolean' && typeof options.hidden !== 'function') {
 		errors.push(`${owner}.admin.hidden debe ser boolean o una función`);
 	}
+	if (options.preview !== undefined && typeof options.preview !== 'function') {
+		errors.push(`${owner}.admin.preview debe ser una función`);
+	}
 }
 
 function validateAdmin(

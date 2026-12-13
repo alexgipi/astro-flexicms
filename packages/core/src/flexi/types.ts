@@ -780,11 +780,34 @@ export interface CollectionAdminPagination {
 	limits?: number[];
 }
 
+/**
+ * Opciones de `admin.preview` (spec `admin/preview/` R1.2–R1.4). `req` es la
+ * petición en servidor con la Local API en `req.flexicms`; `token` es el JWT de
+ * la sesión (`flexicms-token`), `null` si no hay sesión.
+ */
+export interface PreviewOptions {
+	locale?: string;
+	req: FlexiCmsRequest;
+	token: string | null;
+}
+
+/**
+ * Resuelve la URL del enlace "Preview" de la vista de edición. Se evalúa en
+ * servidor (nunca se serializa al cliente); `null`/`undefined` oculta el botón
+ * y puede devolver una promesa (spec `admin/preview/` R1–R2).
+ */
+export type PreviewFunction = (
+	doc: Record<string, unknown>,
+	options: PreviewOptions,
+) => string | null | undefined | Promise<string | null | undefined>;
+
 /** Shared navigation options accepted by Collection and Global Admin config. */
 export interface AdminNavigationOptions {
 	group?: string | Record<string, string> | false;
 	hidden?: boolean | ((user: Record<string, unknown> | null) => boolean);
 	description?: ConfiguredLabel;
+	/** Enlace directo de vista previa al frontend (spec `admin/preview/`). */
+	preview?: PreviewFunction;
 }
 
 export interface CookieAuthConfig {

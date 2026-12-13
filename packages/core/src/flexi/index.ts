@@ -43,6 +43,8 @@ export type {
 	CollectionAdmin,
 	CollectionAdminPagination,
 	AdminNavigationOptions,
+	PreviewFunction,
+	PreviewOptions,
 	CollectionAuthConfig,
 	AuthStrategy,
 	AuthStrategyContext,

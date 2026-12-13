@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-13
-- **Estado:** 📐 Propuesta; Fase 0 registrada, Fases 1–4 pendientes.
+- **Estado:** ✅ Fase 1 (R1, config/tipos) completada; Fases 2–4 pendientes.
 
 ## Fase 0 — Contrato
 
@@ -13,9 +13,9 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 1 — Config y tipos (R1)
 
-- [ ] `AdminNavigationOptions.preview?: PreviewFunction` + `PreviewFunction`/`PreviewOptions` en `packages/core/src/flexi/types.ts` (heredado por `CollectionAdmin`, disponible en `Global.admin`).
-- [ ] Validación en `flexi/config-helpers.ts`: `admin.preview` no-función → error con slug (el punto donde FlexiCMS valida la config; `defineConfig` solo compone plugins).
-- [ ] Unit spec de tipado/validación (`test/core/unit/admin-preview.unit.spec.ts` o equivalente).
+- [x] `AdminNavigationOptions.preview?: PreviewFunction` + `PreviewFunction`/`PreviewOptions` en `packages/core/src/flexi/types.ts` (heredado por `CollectionAdmin`, disponible en `Global.admin`).
+- [x] Validación en `flexi/config-helpers.ts`: `admin.preview` no-función → error con slug (el punto donde FlexiCMS valida la config; `defineConfig` solo compone plugins).
+- [x] Unit spec de tipado/validación (`test/core/unit/admin-preview.unit.spec.ts`, 3 tests).
 
 ## Fase 2 — Resolución y endpoint interno (R2, R4)
 
@@ -28,6 +28,8 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 - [ ] URL inicial resuelta en servidor durante SSR de la vista de edición y pasada a la isla (SSR-first, sin flicker).
 - [ ] Botón "Preview" en `DocForm.svelte` (colecciones) y `GlobalView.svelte` (globals): `target="_blank"`, oculto con `null`.
+- [ ] R3.0 — Ubicación y mark-up: `a.preview-btn#preview-button` dentro de `.admin-docform-actions__right` de `DocForm.svelte`, antes de `.admin-docform-save` (o del botón `general.save` sin drafts); sin CSS de layout nuevo (contenedor flex con `gap: 0.5rem`). Espejo del `<a>` de Payload: `aria-label`/`title` desde i18n (`form.preview`), `href={resolvedUrl}`, `target="_blank"`, SVG `icon icon--externalLink` con `class="stroke"`/`stroke-linecap="square"`, sin texto visible y `rel="noopener noreferrer"`. El icono no existe en el repo: incrustar el SVG literal y añadir en `<style>` la regla local `.preview-btn .icon--externalLink .stroke { fill: none; stroke: currentColor; stroke-width: 2px }` (y `20×20` en el SVG), ya que `admin.css` no define `.icon .stroke` global. En globals, mismo SVG y regla en el área de acciones de `GlobalView.svelte`.
+- [ ] Aserción SSR en `test/astro/ssr/admin-preview.spec.ts`: `#preview-button` existe dentro de `.admin-docform-actions__right` y precede al botón de guardar.
 - [ ] Re-evaluación debounced con el estado del formulario sin guardar contra el endpoint, enviando el `locale` activo en colecciones localized.
 - [ ] Catálogo i18n `en`/`es`/`ca`/`fr` del label del botón.
 
