@@ -366,6 +366,11 @@
       "import": "./src/flexi/labels.ts",
       "default": "./src/flexi/labels.ts"
     },
+    "./flexi/preview": {
+      "types": "./src/flexi/preview.ts",
+      "import": "./src/flexi/preview.ts",
+      "default": "./src/flexi/preview.ts"
+    },
     "./flexi/index": {
       "types": "./src/flexi/index.ts",
       "import": "./src/flexi/index.ts",

@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-13
-- **Estado:** ✅ Fase 1 (R1, config/tipos) completada; Fases 2–4 pendientes.
+- **Estado:** ✅ Fases 1–2 (R1 config/tipos, R2 resolución, R4 endpoint) completadas; Fases 3–4 pendientes.
 
 ## Fase 0 — Contrato
 
@@ -19,10 +19,10 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 2 — Resolución y endpoint interno (R2, R4)
 
-- [ ] Helper `resolvePreviewUrl` en core: async, condicional `null`, try/catch con warning del logger, URL relativa sin resolver (la resuelve quien renderiza contra su origin).
-- [ ] `POST /api/admin/preview` (`packages/astro/src/pages/api/admin/preview.ts` o equivalente): auth obligatoria, body `{ collection?|global?, id?, doc, locale? }`, `404`/`400` según shape, respuesta `{ url }`.
-- [ ] Registro con `injectRoute` en `packages/astro/src/injector/api.ts` (sin inyección no se monta en la app del consumidor).
-- [ ] Tests: unit del helper + HTTP del endpoint (auth, shapes, `null`, error de la función).
+- [x] Helper `resolvePreviewUrl` en core: async, condicional `null`, try/catch con warning del logger, URL relativa sin resolver (la resuelve quien renderiza contra su origin).
+- [x] `POST /api/admin/preview` (`packages/astro/src/pages/api/admin/preview.ts` o equivalente): auth obligatoria, body `{ collection?|global?, id?, doc, locale? }`, `404`/`400` según shape, respuesta `{ url }`.
+- [x] Registro con `injectRoute` en `packages/astro/src/injector/api.ts` (sin inyección no se monta en la app del consumidor).
+- [x] Tests: unit del helper + HTTP del endpoint (auth, shapes, `null`, error de la función).
 
 ## Fase 3 — Admin (R3, R5)
 

@@ -5,6 +5,8 @@ import { registerGlobalBlocks } from './blocks-registry';
 export { generateKeyBetween, generateNKeysBetween, getJoinOrderFieldName, ORDERABLE_DIGITS } from '../orderable';
 
 export { getFlexicms } from '../local-api/instance';
+export { resolvePreviewHref, resolvePreviewUrl } from './preview';
+export type { PreviewUrlResult, ResolvePreviewUrlArgs } from './preview';
 export {
 	defaultFieldSingular,
 	formatFieldLabel,
