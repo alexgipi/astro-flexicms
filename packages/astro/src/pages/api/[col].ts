@@ -17,6 +17,7 @@ import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
+import { parseOverrideLock } from '@flexicms/core/locks/rest';
 import { getAdminCollectionLabels, getAdminI18nPageContext, LANGUAGE_KEY } from '../../i18n';
 
 export const prerender = false;
@@ -287,6 +288,9 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	if ('error' in autosave) return jsonError(autosave.error, 400);
 	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
 	if ('error' in autosaveRevision) return jsonError(autosaveRevision.error, 400);
+	const overrideLock = parseOverrideLock(url.searchParams, body);
+	if ('error' in overrideLock) return jsonError(overrideLock.error, 400);
+	delete body.overrideLock;
 
 	const hookContext = createHookContext();
 	try {
@@ -294,6 +298,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		const result = await flexicms.update({
 			collection: col,
 			where: parsedWhere.where,
+			overrideLock: overrideLock.value,
 			data: body,
 			trash: trash.value,
 			draft: draft.value,
@@ -325,6 +330,7 @@ export const DELETE: APIRoute = async ({ params, url, request, locals }) => {
 	const parsedWhere = parseWhere(url.searchParams);
 	if ('error' in parsedWhere) return jsonError(parsedWhere.error, 400);
 	let trash: boolean | undefined;
+	let lockBody: Record<string, unknown> | undefined;
 	if ((request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
 		let body: unknown;
 		try {
@@ -336,7 +342,10 @@ export const DELETE: APIRoute = async ({ params, url, request, locals }) => {
 		const requestedTrash = (body as Record<string, unknown>).trash;
 		if (requestedTrash !== undefined && typeof requestedTrash !== 'boolean') return jsonError('trash debe ser boolean', 400);
 		trash = requestedTrash as boolean | undefined;
+		lockBody = body as Record<string, unknown>;
 	}
+	const overrideLock = parseOverrideLock(url.searchParams, lockBody);
+	if ('error' in overrideLock) return jsonError(overrideLock.error, 400);
 
 	const hookContext = createHookContext();
 	try {
@@ -345,6 +354,7 @@ export const DELETE: APIRoute = async ({ params, url, request, locals }) => {
 			collection: col,
 			where: parsedWhere.where,
 			trash,
+			overrideLock: overrideLock.value,
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

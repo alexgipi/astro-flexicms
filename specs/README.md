@@ -19,12 +19,13 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-87 specs en 22 áreas:
+88 specs en 23 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
 | [configuration](configuration/) | 3 | ✅ Navegación Admin, opciones del listado y localización de contenido (F1–F6: datos, APIs, `_status` localizado y Admin) implementadas |
 | [custom-components](custom-components/) | 2 | 📐 root-components ✅; custom-providers con tipos/import map ✅ y composición por isla pendiente; `views` diferido |
+| [admin](admin/) | 1 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13) |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9) |
 | [admin-panel](admin-panel/) | 12 | ✅ 10 completadas; ⚠️ 2 con QA visual pendiente |
@@ -36,7 +37,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [hooks](hooks/) | 5 | ✅ Implementado y verificado |
 | [jobs-queue](jobs-queue/) | 5 | ✅ **Bloque 100% cerrado**: tasks F1–F5 (contrato, tipado compile-time `defineTask`/`defineWorkflow`, ejecución/reintentos/`JobCancelledError`, sub-tasks anidados), jobs F1–F5 (tabla interna `flexicms_jobs`, `queue()`, access, cancelación, `jobsCollectionOverrides` read-only), workflows F1–F6 (invokers tipados, runtime/reanudación/`retries`/concurrency, best practices publicadas), queues F1–F5 (runner con override puntual `processingOrder` en `run`, CLI, endpoint + `CRON_SECRET`, `autoRun`, troubleshooting publicado y **verificación live PG/Mongo en verde** que cerró el bug del adapter PG `equals: null`→`IS NULL`) y schedules F1–F4 (croner, `flexicms_jobs_stats`, lifecycle, disparadores, doc `schedule` vs `waitUntil` + live). **User docs completas en `docs-flexicms/jobs-queue/`** (quick-start-example incluido, espejo de Payload). `pnpm test:jobs` 136/136 (124 memory + 12 live), CLI 41/41, typecheck core/astro/cli y build del template en verde. El `.d.ts` con `interfaceName` se cerró el 2026-12-12 con `typescript/generating-types/` R10 (interfaces en `flexicms-types.ts`). Los cuatro disparadores (CLI, `autoRun`, endpoint, Local API) están cerrados; `schedulePublish` de versions está cableado al worker |
 | [i18n](i18n/) | 1 | ⚠️ Fases 1–4 completadas, incluidos labels localizados de colecciones/campos; verificación final e interacción/QA visual (F5) pendientes |
-| [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave + `locale`/`fallbackLocale` + tipos generados; pendientes `overrideLock`/`permissions` |
+| [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave + `locale`/`fallbackLocale` + `overrideLock` + tipos generados; pendiente `permissions` |
 | [orderable](orderable/) | 1 | ⚠️ Runtime/API/Admin implementados; faltan HTTP E2E, conformance live PostgreSQL/MongoDB y QA visual/teclado |
 | [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
@@ -85,6 +86,14 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [admin-panel/collection-form-toasts](admin-panel/collection-form-toasts/) | ✅ Svelte Sonner en `DocForm`; éxitos y errores globales como toast | — | `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` |
 | [admin-panel/form-drawer](admin-panel/form-drawer/) | ⚠️ Drawers inline Relationship/Join, permisos, Drafts; Join conserva el snapshot más reciente tras guardar/cerrar y descarta refrescos obsoletos | QA visual/teclado y prueba E2E específica del fallback `drafts.validate` | `pnpm test:joins`, `pnpm test:relationship`, `pnpm test:ssr`, `pnpm test:versions`, `pnpm typecheck`, `pnpm build` |
 | [admin-panel/field-sidebar](admin-panel/field-sidebar/) | ⚠️ Implementado; pendiente QA visual en navegador | `admin.position?: 'main' \| 'sidebar'` en formularios de colección | `pnpm test:admin-field-sidebar`, `pnpm test:ssr`, `pnpm typecheck`, `pnpm build`; QA visual pendiente |
+
+### admin
+
+Contratos inspirados en `docs/admin/` (Payload como referencia, nomenclatura canónica FlexiCMS).
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [admin/locked-documents](admin/locked-documents/) | ✅ Fases 0–5 completadas (2026-12-12): `lockDocuments` en Collection/Global, tabla interna `flexicms_locks` con expiración lazy, ciclo del Admin (heartbeat, Read-Only/Take Over/Return, aviso de lock perdido) y `overrideLock` (default `true`) en Local/REST — cierra la brecha transversal "Document locks" y Local API L13/G7 | — | `pnpm test:locked-documents` (27/27), `pnpm test` (669/669), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
 
 ### authentication
 
@@ -161,7 +170,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct, Versions/Drafts/Autosave y `locale`/`fallbackLocale` (L12, vía `configuration/localization/`) | `overrideLock`, `permissions` en `auth`; tipos generados cerrados (2026-12-12, `typescript/generating-types/`); falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts`, `test/core/integration/localization-persistence.int.spec.ts` |
+| [local-api](local-api/) | ✅ CRUD, joins, uploads, duplicate, findDistinct, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12, vía `configuration/localization/`) y `overrideLock` (L13, vía `admin/locked-documents/`) | `permissions` en `auth`; tipos generados cerrados (2026-12-12, `typescript/generating-types/`); falta parity HTTP de Versions | `pnpm test:local-api`, `pnpm test:versions:api`, `pnpm test:versions:drafts`, `test/core/integration/localization-persistence.int.spec.ts` |
 
 ### i18n
 
@@ -251,6 +260,6 @@ Registro histórico de brechas transversales y su estado actual (la mayoría ya 
 - **Localización de contenido y APIs** — tiene spec propia desde 2026-11-25: `configuration/localization/` desbloquea `locale`/`fallback-locale` (REST R17/R18, Local API L12), `localized` en campos y la localización automática del `_status` (versions; sustituye su opción `localizeStatus`). `localesSuffix` y `addLocalesToRequestFromData` no están cubiertos por esa spec. La spec `i18n/` sigue cubriendo solo la traducción de la interfaz Admin.
 - **Trash** — tiene spec y runtime propios (`trash/`) que inyectan `deletedAt`; la desviación pendiente de `fields/default-fields` quedó cerrada.
 - **Jobs queue/worker** — tiene specs desde 2026-12-11: `jobs-queue/` (tasks, workflows, jobs, schedules, queues) desbloquea `schedulePublish` (`versions/` V4.11). La doc de referencia vive en `docs/jobs-queue/` (inspiración Payload con nomenclatura canónica FlexiCMS) y la **doc de usuario publicada en `docs-flexicms/jobs-queue/`** (overview, quick-start-example, jobs, tasks, workflows con best practices, queues con troubleshooting, schedules con `schedule` vs `waitUntil`). Completadas: F1–F5 de jobs (tabla interna, `flexicms.jobs.queue()`, access `queue`, cancelación `cancel`/`cancelByID` y `jobsCollectionOverrides` read-only), F1–F5 de tasks (contrato, tipado, ejecución/reintentos/`JobCancelledError` y sub-tasks anidados con invokers compartidos e `addParentToTaskLog`), F1–F6 de workflows (invokers tipados en compile-time con registro explícito, runtime/reanudación/`retries`/concurrency y best practices), **F1–F4 de schedules** (parser cron `croner`, `flexicms_jobs_stats`, lifecycle con anti-duplicado/idempotencia, `handleSchedules` vía Local API + endpoint + CLI) y **F1–F5 de queues** (runner `flexicms.jobs.run`/`runByID` con override puntual `processingOrder` en `run`, CLI `flexicms jobs:run`, endpoint `/api/flexicms-jobs/run` con doble propósito, `autoRun`/`shouldAutoRun` con timers en la integración de Astro y troubleshooting publicado). Los cuatro disparadores (CLI, `autoRun`, endpoint, Local API) están cerrados (`pnpm test:jobs` 136/136 — 124 memory + 12 live, CLI 41/41; queues F5: loop `--cron` resiliente y validación compartida de `autoRun`). `schedulePublish` de `versions/` está cableado al worker (V4.11; `test/versions/schedule-publish.int.spec.ts`). Sin pendientes: el `.d.ts` con `interfaceName` se cerró el 2026-12-12 con `typescript/generating-types/` R10. **Live cerrado 2026-12-11**: `test/jobs-queue/live-adapters.int.spec.ts` (12 tests PG+Mongo) detectó y cerró el bug del adapter PG `{ equals: null }` → `IS NULL` (caso permanente en `@flexicms/db/conformance` + paridad del fake memory).
-- **Document locks** — `overrideLock` (Local API L13).
+- **Document locks** — cerrado el 2026-12-12 por `admin/locked-documents/` (Fases 0–5): `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo del Admin (Read-Only/Take Over/Return, heartbeat, aviso de lock perdido) y `overrideLock` (default `true`) en Local/REST. Cierra Local API L13 (G7 de `local-api/`); `pnpm test:locked-documents` 27/27.
 - **GraphQL** — citado como fuera de scope en todas las specs.
 - **Generación de tipos TypeScript** — resuelta el 2026-12-12: `typescript/generating-types/` F1–F6 implementadas cierran Local API L36, `typescriptSchema` (common R9) y el `.d.ts` con `interfaceName` de `jobs-queue/tasks|workflows`. CLI `flexicms generate:types` sin BD, `GeneratedTypes` cableado a la Local API (D1: `declare module '@flexicms/core/flexi/types'`), `localized` como mapa por locale (D2), plugins/`$ref` y user docs en `docs-flexicms/typescript/`. `typescript/ts-plugin/` queda diferida con desviación documentada (tipo branded `FlexiComponent`, sin aliases, experimental en Payload).

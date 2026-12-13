@@ -40,6 +40,9 @@
     import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from "@flexicms/core/versions/admin-state";
     import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
     import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
+    import type { DocumentLockState } from "@flexicms/core/locks";
+    import DocumentLockBanner from "./DocumentLockBanner.svelte";
+    import { isLockConflict, startLockSession } from "../../locks-client";
 
     let {
         i18n,
@@ -72,6 +75,10 @@
         trashed = false,
         trashEnabled = false,
         deletedAt = null,
+        lockState = null,
+        lockEndpoint = "",
+        lockListURL = "/admin",
+        lockDuration = 300,
         embedded = false,
         onClose = undefined,
         onCreated = undefined,
@@ -108,6 +115,11 @@
         trashed?: boolean;
         trashEnabled?: boolean;
         deletedAt?: string | null;
+        /** admin/locked-documents: estado resuelto en SSR; null si la feature está off. */
+        lockState?: DocumentLockState | null;
+        lockEndpoint?: string;
+        lockListURL?: string;
+        lockDuration?: number;
         embedded?: boolean;
         onClose?: () => void;
         onCreated?: (doc: Record<string, unknown>, action: string) => void;
@@ -148,6 +160,13 @@
     let skipTrash = $state(false);
     /** En la vista trash, sin permiso de trash o con el checkbox, el borrado es definitivo. */
     const permanentDelete = $derived(trashed || skipTrash || !canTrash);
+
+    // admin/locked-documents R3: lock ajeno → read-only; take over → aviso al
+    // lockeador original cuando su guardado/heartbeat recibe un 423.
+    let lockReadOnly = $state(false);
+    let lockLost = $state(false);
+    let lockSession: ReturnType<typeof startLockSession> | null = null;
+    const lockDisabled = $derived(lockReadOnly || lockLost);
 
     // Localización de contenido (localization/spec R8.2–R8.4)
     /** Locale de contenido activo; '' sin `localization` (R1.3). */
@@ -332,6 +351,22 @@
         if (lastLocale) markDraftSaved(lastLocale);
         if (typeof current?.updatedAt === "string") lastSavedAt = current.updatedAt;
         autosaveReady = true;
+        // admin/locked-documents R3.1–R3.3: adquisición al abrir, heartbeat y
+        // liberación al salir de la vista de edición.
+        if (mode === "edit" && !trashed && lockState?.enabled && lockEndpoint) {
+            lockSession = startLockSession({
+                endpoint: lockEndpoint,
+                initial: lockState,
+                durationSeconds: lockDuration,
+                onAcquired: () => { lockLost = false; },
+                onLost: () => {
+                    lockLost = true;
+                    lockReadOnly = true;
+                    toast.error(t('form.lockLost'));
+                },
+            });
+            window.addEventListener("pagehide", releaseLock);
+        }
         // R8.2: el formulario bootstrapea con los mapas por locale completos
         // (`locale=all`, R7.3) para poder alternar entre locales sin recargar.
         // Las páginas normales ya entregan el mapa completo por locale desde SSR.
@@ -362,11 +397,22 @@
                 }
             })();
         }
-        return () => { autosaveReady = false; };
+        return () => {
+            autosaveReady = false;
+            if (lockSession) {
+                window.removeEventListener("pagehide", releaseLock);
+                lockSession.release();
+                lockSession = null;
+            }
+        };
     });
 
+    function releaseLock() {
+        lockSession?.release();
+    }
+
     $effect(() => {
-        const enabled = mode === "edit" && !trashed && draftsEnabled && autosaveOptions.enabled && !upload;
+        const enabled = mode === "edit" && !trashed && !lockDisabled && draftsEnabled && autosaveOptions.enabled && !upload;
         const fingerprint = autosaveFingerprint(toBody());
         if (!shouldScheduleAutosave({
             enabled,
@@ -888,6 +934,9 @@
         // debe actualizar las huellas del locale que quedó activo.
         const saveLocale = activeLocale;
         if (activeSave) return;
+        // Lock ajeno/perdido: el form es de solo lectura, no se guarda nada
+        // aunque queden cambios en pantalla (spec R3.5).
+        if (lockDisabled) return;
         if (saveAction === "publish" && publishUnchanged) return;
         // Sin drafts, un save sin cambios sobre un doc existente es un no-op:
         // el botón ya está desactivado, esto cubre submits programáticos.
@@ -999,6 +1048,12 @@
                 });
                 if (!res.ok) {
                     const data = await res.json().catch(() => null);
+                    if (isLockConflict(res.status)) {
+                        lockLost = true;
+                        lockReadOnly = true;
+                        lockSession?.stop();
+                        toast.error(t('form.lockLost'));
+                    }
                     if (saveAction !== "autosave") {
                         const serverFieldErrors = validationFieldErrorsFromResponse(data);
                         if (Object.keys(serverFieldErrors).length > 0) fieldErrors = serverFieldErrors;
@@ -1486,6 +1541,19 @@
         {/if}
     </div>
 
+    {#if lockState?.enabled}
+        <DocumentLockBanner
+            {lockState}
+            label={collectionLabel}
+            listURL={lockListURL}
+            endpoint={lockEndpoint}
+            readOnly={lockReadOnly}
+            lost={lockLost}
+            onReadOnly={() => { lockReadOnly = true; }}
+            onTakeOver={() => { lockLost = false; }}
+        />
+    {/if}
+
     <form
         novalidate
         class="admin-docform-form"
@@ -1495,7 +1563,7 @@
             e.preventDefault();
             // Un documento en papelera es read-only (S12): Enter en un campo no
             // debe guardar nada.
-            if (trashed) return;
+            if (trashed || lockDisabled) return;
             save();
         }}
     >
@@ -1543,29 +1611,29 @@
                     {/if}
                 {:else if draftsEnabled}
                     {#if mode === "create" || !autosaveOptions.enabled || autosaveOptions.showSaveDraftButton}
-                        <button type="button" class="admin-docform-secondary" onclick={() => save("draft")} disabled={activeSave || (!canSave && mode === "edit")}>
+                        <button type="button" class="admin-docform-secondary" onclick={() => save("draft")} disabled={activeSave || lockDisabled || (!canSave && mode === "edit")}>
                             {t('form.saveAsDraft')}
                         </button>
                     {/if}
-                    <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || publishUnchanged}>
+                    <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || lockDisabled || publishUnchanged}>
                         {mode === "edit" ? t('form.publishChanges') : t('form.publish')}
                     </button>
                     {#if mode === "edit" && effectiveStatus === "published"}
-                        <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave}>
+                        <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave || lockDisabled}>
                             {t('form.unpublish')}
                         </button>
                     {/if}
                     {#if mode === "edit" && effectiveStatus === "draft" && revertVersionId}
-                        <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave}>
+                        <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave || lockDisabled}>
                             {t('form.revertToPublished')}
                         </button>
                     {/if}
                     {#if localizedStatus && mode === "edit" && canSave}
-                        <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(true)} disabled={activeSave}>
+                        <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(true)} disabled={activeSave || lockDisabled}>
                             {t('form.publishAllLocales')}
                         </button>
                         {#if effectiveStatus === "published"}
-                            <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(false)} disabled={activeSave}>
+                            <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(false)} disabled={activeSave || lockDisabled}>
                                 {t('form.unpublishAllLocales')}
                             </button>
                         {/if}
@@ -1574,18 +1642,18 @@
                         <div class="admin-docform-schedule">
                             <label class="admin-docform-schedule__label" for="schedule-publish-date">
                                 {t('form.scheduleDate')}
-                                <input id="schedule-publish-date" type="datetime-local" bind:value={scheduleDate} disabled={scheduleBusy} />
+                                <input id="schedule-publish-date" type="datetime-local" bind:value={scheduleDate} disabled={scheduleBusy || lockDisabled} />
                             </label>
-                            <button type="button" class="admin-docform-secondary" onclick={() => scheduleStatus("published")} disabled={scheduleBusy || !scheduleDate}>
+                            <button type="button" class="admin-docform-secondary" onclick={() => scheduleStatus("published")} disabled={scheduleBusy || lockDisabled || !scheduleDate}>
                                 {t('form.schedulePublish')}
                             </button>
-                            <button type="button" class="admin-docform-secondary" onclick={() => scheduleStatus("draft")} disabled={scheduleBusy || !scheduleDate}>
+                            <button type="button" class="admin-docform-secondary" onclick={() => scheduleStatus("draft")} disabled={scheduleBusy || lockDisabled || !scheduleDate}>
                                 {t('form.scheduleUnpublish')}
                             </button>
                         </div>
                     {/if}
                 {:else}
-                    <button type="submit" class="admin-docform-save" disabled={activeSave || (!canSave && mode === "edit") || (mode === "edit" && !formDirty)}>
+                    <button type="submit" class="admin-docform-save" disabled={activeSave || lockDisabled || (!canSave && mode === "edit") || (mode === "edit" && !formDirty)}>
                         {t('general.save')}
                     </button>
                 {/if}
@@ -1780,7 +1848,7 @@
             {/if}
         {/snippet}
 
-        <fieldset class="admin-docform-readonly" disabled={trashed}>
+        <fieldset class="admin-docform-readonly" disabled={trashed || lockDisabled}>
         <div
             class="admin-docform-fields-layout"
             class:has-sidebar={hasRenderableSidebarFields}
@@ -1852,7 +1920,7 @@
                                 <button
                                     type="button"
                                     class="admin-docform-secondary"
-                                    disabled={activeSave}
+                                    disabled={activeSave || lockDisabled}
                                     onclick={() => (changePassword = true)}
                                 >{t("auth.changePassword")}</button>
                                 <button
@@ -1869,7 +1937,7 @@
                                 <button
                                     type="button"
                                     class="admin-docform-secondary"
-                                    disabled={activeSave}
+                                    disabled={activeSave || lockDisabled}
                                     onclick={cancelPasswordChange}
                                 >{t("general.cancel")}</button>
                             </div>

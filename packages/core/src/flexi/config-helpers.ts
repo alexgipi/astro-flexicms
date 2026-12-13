@@ -9,6 +9,7 @@ import { isCronParseable } from '../jobs/cron';
 import { hasSchedulePublishEnabled, SCHEDULE_PUBLISH_TASK_SLUG } from '../versions/scheduled-publish';
 import { hasIDGenerator } from '../custom-id';
 import { JOBS_TABLE } from '../jobs/table';
+import { validateLockDocuments } from '../locks/config';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	const collection = config.collections.find((c) => c.slug === slug);
@@ -135,6 +136,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		if (collection.orderable !== undefined && typeof collection.orderable !== 'boolean') {
 			errors.push(`collection '${collection.slug}'.orderable debe ser boolean`);
 		}
+		validateLockDocuments(`collection '${collection.slug}'`, collection.lockDocuments, errors);
 		if (collection.defaultSort !== undefined) {
 			if (typeof collection.defaultSort !== 'string' || collection.defaultSort.trim() === '') {
 				errors.push(`collection '${collection.slug}'.defaultSort debe ser un string no vacío`);
@@ -190,6 +192,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 		}
 	}
 	for (const global of config.globals ?? []) {
+		validateLockDocuments(`global '${global.slug}'`, global.lockDocuments, errors);
 		validateAdminNavigation(`global '${global.slug}'`, global.admin, errors);
 		validateFields(global.slug, global.fields, collections, errors);
 		validateIndexes(`global '${global.slug}'`, global, errors);

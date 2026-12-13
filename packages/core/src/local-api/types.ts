@@ -281,6 +281,11 @@ export interface UpdateOptions extends CommonOperationOptions, LocalizationOpera
 	depth?: number;
 	publishAllLocales?: boolean;
 	unpublishAllLocales?: boolean;
+	/**
+	 * admin/locked-documents R4.1: default `true` ignora los locks; con
+	 * `false` la operación falla (423) si otro usuario tiene un lock vivo.
+	 */
+	overrideLock?: boolean;
 }
 
 export interface DeleteOptions extends CommonOperationOptions, LocalizationOperationOptions {
@@ -292,6 +297,8 @@ export interface DeleteOptions extends CommonOperationOptions, LocalizationOpera
 	 * `false`: borrado definitivo. `true`: fuerza el soft delete.
 	 */
 	trash?: boolean;
+	/** admin/locked-documents R4.1: con `false` respeta el lock del documento. */
+	overrideLock?: boolean;
 }
 
 /**
@@ -352,6 +359,8 @@ export interface UpdateGlobalOptions extends CommonOperationOptions, Localizatio
 	publishAllLocales?: boolean;
 	unpublishAllLocales?: boolean;
 	depth?: number;
+	/** admin/locked-documents R4.1: con `false` respeta el lock del global. */
+	overrideLock?: boolean;
 }
 
 export interface LoginOptions extends CommonOperationOptions {

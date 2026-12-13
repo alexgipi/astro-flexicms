@@ -61,6 +61,7 @@ import { draftsEnabled, injectDraftStatusField, isStatusLocalized, resolveDraftW
 import { matchesAccessWhere } from '../versions/access';
 import { assignChangedJoinOrderKeys, assignOrderKeys, getJoinOrderFieldName, getOrderRankDefinitions, injectOrderFields, validateOrderKeys } from '../orderable';
 import { APIError, ValidationError, forbiddenError, notFoundError } from './errors';
+import { getLock, isLockAlive, isLockDocumentsEnabled, lockUserId, shouldEnforceLock } from '../locks';
 import { resolveLocaleContext, configLocales, type LocaleResolution } from '../localization/resolve';
 import { hasLocalizedFields, mergeLocalizedWrite, resolveLocalizedDoc, validationLocaleView, wrapLocalizedDefaults } from '../localization/fields';
 import {
@@ -248,6 +249,33 @@ async function opAccess(args: OpAccessArgs): Promise<true | Where> {
 	});
 	if (resolution === false) throw forbiddenError();
 	return resolution === true ? true : resolution;
+}
+
+interface EnforceLockArgs {
+	config: FlexiCmsConfig;
+	owner: Collection | Global;
+	docId?: string | number | null;
+	user?: Record<string, unknown> | null;
+	overrideLock?: boolean;
+}
+
+/**
+ * admin/locked-documents/spec R4.2–R4.4: con `overrideLock: false` un lock
+ * vivo de otro usuario bloquea la escritura **antes** de hooks o de tocar
+ * datos. El default (`true`) ni consulta la tabla de locks; un lock propio
+ * nunca bloquea; `lockDocuments: false` tampoco consulta.
+ */
+async function enforceDocumentLock(args: EnforceLockArgs): Promise<void> {
+	if (!shouldEnforceLock(args)) return;
+	if (!isLockDocumentsEnabled(args.owner)) return;
+	const lock = await getLock(args.config.db, { slug: args.owner.slug, docId: args.docId ?? null });
+	if (!lock || !isLockAlive(lock)) return;
+	const current = lockUserId(args.user);
+	if (current !== null && current === lock.user) return;
+	throw new APIError(
+		`This document is currently locked by user ${lock.user}. Unlock it or pass overrideLock: true to proceed.`,
+		423,
+	);
 }
 
 /** Aplica `stripHiddenFields` al resultado salvo con `showHiddenFields: true` (L8). */
@@ -1887,6 +1915,7 @@ async function updateByIdOperation(
 	if (!mainExisting) throw notFoundError();
 	// Un documento en papelera no es editable por la API sin `trash: true` (S15).
 	if (collection.trash && options.trash !== true && isTrashed(mainExisting)) throw notFoundError();
+	await enforceDocumentLock({ config, owner: collection, docId: id, user: options.user, overrideLock: options.overrideLock });
 	const rawExisting = draftMode.isDraft
 		? await latestVersionSnapshot(config.db, collection, 'collection', id) ?? mainExisting
 		: mainExisting;
@@ -2349,6 +2378,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 			normalizeArrayFieldValues(collection.fields, row, config);
 			try {
 				const prefix = `Document ${String(row.id)}: `;
+				await enforceDocumentLock({ config, owner: collection, docId: row.id as string | number, user: options.user, overrideLock: options.overrideLock });
 				let perRow: Record<string, unknown> = { ...patchData };
 				const validateArgs = collectionHookArgs(ctx, {
 					operation: 'update',
@@ -2580,6 +2610,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	// distinguir trashear de borrar definitivamente también por el doc.
 	const target = await config.db.get(collection.slug, id);
 	if (!target) throw notFoundError();
+	await enforceDocumentLock({ config, owner: collection, docId: id, user: options.user, overrideLock: options.overrideLock });
 
 	if (!override) {
 		const deleteResolution = await resolveAccess({
@@ -2709,6 +2740,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 	const runDelete = async (db: DatabaseAdapter, rows: Record<string, unknown>[]) => {
 		for (const row of rows) {
 			try {
+				await enforceDocumentLock({ config, owner: collection, docId: row.id as string | number, user: options.user, overrideLock: options.overrideLock });
 				await runCollectionEffect(
 					collection.hooks?.beforeDelete,
 					collectionHookArgs(ctx, { operation: 'delete', id: String(row.id), args: { trash: softDelete } }),
@@ -2928,6 +2960,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		inputData = { ...inputData, _status: 'draft' };
 	}
 
+	await enforceDocumentLock({ config, owner: global, docId: null, user: options.user, overrideLock: options.overrideLock });
 	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'update', args: { body: options.data } }));
 

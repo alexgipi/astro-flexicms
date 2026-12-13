@@ -14,6 +14,7 @@ import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 import { parseDocumentID } from '@flexicms/core/custom-id';
+import { parseOverrideLock } from '@flexicms/core/locks/rest';
 
 export const prerender = false;
 
@@ -185,6 +186,10 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 		}
 	}
 
+	const overrideLock = parseOverrideLock(url.searchParams, body);
+	if ('error' in overrideLock) return jsonError(overrideLock.error, 400);
+	delete body.overrideLock;
+
 	if (body.restore === true) {
 		const hookContext = createHookContext();
 		try {
@@ -230,6 +235,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			autosave: autosave.value,
 			autosaveRevision: autosaveRevision.value,
 			file,
+			overrideLock: overrideLock.value,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,
@@ -259,6 +265,7 @@ export const DELETE: APIRoute = async ({ request, params, url, locals }) => {
 	if (!collection) return jsonError(`Unknown collection: ${col}`, 404);
 
 	let trash: boolean | undefined;
+	let lockBody: Record<string, unknown> | undefined;
 		if ((request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
 			let body: unknown;
 			try {
@@ -270,7 +277,10 @@ export const DELETE: APIRoute = async ({ request, params, url, locals }) => {
 			const requestedTrash = (body as Record<string, unknown>).trash;
 			if (requestedTrash !== undefined && typeof requestedTrash !== 'boolean') return jsonError('trash debe ser boolean', 400);
 			trash = requestedTrash as boolean | undefined;
+			lockBody = body as Record<string, unknown>;
 		}
+	const overrideLock = parseOverrideLock(url.searchParams, lockBody);
+	if ('error' in overrideLock) return jsonError(overrideLock.error, 400);
 
 	const hookContext = createHookContext();
 	try {
@@ -279,6 +289,7 @@ export const DELETE: APIRoute = async ({ request, params, url, locals }) => {
 			collection: col,
 			id: parseDocumentID(collection, id),
 			trash,
+			overrideLock: overrideLock.value,
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

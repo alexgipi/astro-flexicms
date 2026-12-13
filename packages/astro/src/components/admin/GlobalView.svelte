@@ -25,6 +25,9 @@
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '@flexicms/core/versions/admin-state';
+	import type { DocumentLockState } from '@flexicms/core/locks';
+	import DocumentLockBanner from './DocumentLockBanner.svelte';
+	import { isLockConflict, startLockSession } from '../../locks-client';
 
 	let {
 		i18n,
@@ -43,6 +46,10 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		slugLocks = {},
 		revertVersionId = null,
 		canUpdate = true,
+		lockState = null,
+		lockEndpoint = '',
+		lockListURL = '/admin',
+		lockDuration = 300,
 	}: {
 		slug: string;
 		label: string;
@@ -59,6 +66,11 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		slugLocks?: Record<string, boolean>;
 		revertVersionId?: string | null;
 		canUpdate?: boolean;
+		/** admin/locked-documents: estado del lock del global resuelto en SSR. */
+		lockState?: DocumentLockState | null;
+		lockEndpoint?: string;
+		lockListURL?: string;
+		lockDuration?: number;
 		i18n: AdminI18nClientConfig;
 		/** Config de localización de contenido (localization/spec R8); null sin `localization`. */
 		localeConfig?: AdminLocaleClientConfig | null;
@@ -134,6 +146,10 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 	let fieldErrors = $state<Record<string, string>>({});
 	let autosaveReady = $state(false);
 	let autosaveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	let lockReadOnly = $state(false);
+	let lockLost = $state(false);
+	let lockSession: ReturnType<typeof startLockSession> | null = null;
+	const lockDisabled = $derived(lockReadOnly || lockLost);
 	let lastSavedAt = $state<string | null>(typeof doc.updatedAt === 'string' ? doc.updatedAt : null);
 	let activeSave = $state(false);
 	let scheduleDate = $state('');
@@ -384,6 +400,7 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		// debe actualizar las huellas del locale que quedó activo.
 		const saveLocale = activeLocale;
 		if (activeSave) return;
+		if (lockDisabled) return;
 		if (saveAction === 'publish' && publishUnchanged) return;
 		resetMessage();
 		if (draftsEnabled && !draftsValidate && (saveAction === 'draft' || saveAction === 'autosave')) {
@@ -427,6 +444,12 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 			});
 			if (!res.ok) {
 				let msg = `HTTP ${res.status}`;
+				if (isLockConflict(res.status)) {
+					lockLost = true;
+					lockReadOnly = true;
+					lockSession?.stop();
+					toast.error(t('form.lockLost'));
+				}
 				try {
 					const errBody: unknown = await res.json();
 					if (saveAction !== 'autosave') {
@@ -585,13 +608,39 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 			if (typeof doc.updatedAt === 'string') lastSavedAt = doc.updatedAt;
 			autosaveReady = true;
 		})();
-		return () => { cancelled = true; autosaveReady = false; };
+		if (lockState?.enabled && lockEndpoint) {
+			lockSession = startLockSession({
+				endpoint: lockEndpoint,
+				initial: lockState,
+				durationSeconds: lockDuration,
+				onAcquired: () => { lockLost = false; },
+				onLost: () => {
+					lockLost = true;
+					lockReadOnly = true;
+					toast.error(t('form.lockLost'));
+				},
+			});
+			window.addEventListener('pagehide', releaseLock);
+		}
+		return () => {
+			cancelled = true;
+			autosaveReady = false;
+			if (lockSession) {
+				window.removeEventListener('pagehide', releaseLock);
+				lockSession.release();
+				lockSession = null;
+			}
+		};
 	});
+
+	function releaseLock() {
+		lockSession?.release();
+	}
 
 	$effect(() => {
 		const fingerprint = autosaveFingerprint(toBody());
 		if (!shouldScheduleAutosave({
-			enabled: draftsEnabled && autosaveOptions.enabled,
+			enabled: draftsEnabled && autosaveOptions.enabled && !lockDisabled,
 			ready: autosaveReady,
 			saving: activeSave,
 			fingerprint,
@@ -605,6 +654,18 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 
 <section class="admin-global gutter--left gutter--right">
 	<Toaster position="bottom-right" richColors />
+	{#if lockState?.enabled}
+		<DocumentLockBanner
+			{lockState}
+			{label}
+			listURL={lockListURL}
+			endpoint={lockEndpoint}
+			readOnly={lockReadOnly}
+			lost={lockLost}
+			onReadOnly={() => { lockReadOnly = true; }}
+			onTakeOver={() => { lockLost = false; }}
+		/>
+	{/if}
 	<h1 class="admin-global-title">{label}</h1>
 	{#if resolvedDescription}<p class="custom-view-description">{resolvedDescription}</p>{/if}
 	<div class="admin-global-actions" aria-live="polite">
@@ -619,6 +680,7 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		dir={activeRtl ? 'rtl' : undefined}
 		onsubmit={(e) => {
 			e.preventDefault();
+			if (lockDisabled) return;
 			save();
 		}}
 	>
@@ -633,7 +695,7 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 					sibling={draft}
 					errors={fieldErrors}
 					mode="edit"
-					disabled={isFieldDisabled(field, 'edit')}
+					disabled={isFieldDisabled(field, 'edit') || lockDisabled}
 					autogenActive={slugUnlocked[field.name] ?? true}
 					onAutogenToggle={(unlocked) => { slugUnlocked[field.name] = unlocked; }}
 					onRegenerate={field.autogenName && field.useAsSlug ? () => regenerateSlug(field) : undefined}
@@ -646,21 +708,21 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 			{/if}
 		{/each}
 		<div class="admin-global-actions__buttons">
-			{#if draftsEnabled && (!autosaveOptions.enabled || autosaveOptions.showSaveDraftButton)}<button type="button" onclick={() => save('draft')} disabled={!canUpdate || activeSave}>{t('form.saveAsDraft')}</button>{/if}
-			{#if draftsEnabled && effectiveStatus === 'published'}<button type="button" onclick={() => save('unpublish')} disabled={!canUpdate || activeSave}>{t('form.unpublish')}</button>{/if}
-			{#if effectiveStatus === 'draft' && revertVersionId}<button type="button" onclick={revertToPublished} disabled={!canUpdate || activeSave}>{t('form.revertToPublished')}</button>{/if}
+			{#if draftsEnabled && (!autosaveOptions.enabled || autosaveOptions.showSaveDraftButton)}<button type="button" onclick={() => save('draft')} disabled={!canUpdate || activeSave || lockDisabled}>{t('form.saveAsDraft')}</button>{/if}
+			{#if draftsEnabled && effectiveStatus === 'published'}<button type="button" onclick={() => save('unpublish')} disabled={!canUpdate || activeSave || lockDisabled}>{t('form.unpublish')}</button>{/if}
+			{#if effectiveStatus === 'draft' && revertVersionId}<button type="button" onclick={revertToPublished} disabled={!canUpdate || activeSave || lockDisabled}>{t('form.revertToPublished')}</button>{/if}
 			{#if localizedStatus && canUpdate}
-				<button type="button" onclick={() => saveStatusAllLocales(true)} disabled={activeSave}>{t('form.publishAllLocales')}</button>
+				<button type="button" onclick={() => saveStatusAllLocales(true)} disabled={activeSave || lockDisabled}>{t('form.publishAllLocales')}</button>
 				{#if effectiveStatus === 'published'}
-					<button type="button" onclick={() => saveStatusAllLocales(false)} disabled={activeSave}>{t('form.unpublishAllLocales')}</button>
+					<button type="button" onclick={() => saveStatusAllLocales(false)} disabled={activeSave || lockDisabled}>{t('form.unpublishAllLocales')}</button>
 				{/if}
 			{/if}
 			{#if schedulePublishEnabled && canUpdate}
-				<input type="datetime-local" aria-label={t('form.scheduleDate')} bind:value={scheduleDate} disabled={scheduleBusy} />
-				<button type="button" onclick={() => scheduleStatus('published')} disabled={scheduleBusy || !scheduleDate}>{t('form.schedulePublish')}</button>
-				<button type="button" onclick={() => scheduleStatus('draft')} disabled={scheduleBusy || !scheduleDate}>{t('form.scheduleUnpublish')}</button>
+				<input type="datetime-local" aria-label={t('form.scheduleDate')} bind:value={scheduleDate} disabled={scheduleBusy || lockDisabled} />
+				<button type="button" onclick={() => scheduleStatus('published')} disabled={scheduleBusy || lockDisabled || !scheduleDate}>{t('form.schedulePublish')}</button>
+				<button type="button" onclick={() => scheduleStatus('draft')} disabled={scheduleBusy || lockDisabled || !scheduleDate}>{t('form.scheduleUnpublish')}</button>
 			{/if}
-			<button type="submit" disabled={!canUpdate || activeSave || publishUnchanged}>{draftsEnabled ? t('form.publish') : t('general.save')}</button>
+			<button type="submit" disabled={!canUpdate || activeSave || lockDisabled || publishUnchanged}>{draftsEnabled ? t('form.publish') : t('general.save')}</button>
 		</div>
 	</form>
 

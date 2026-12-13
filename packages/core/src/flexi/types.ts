@@ -938,6 +938,12 @@ export interface CollectionIndex {
 	unique?: boolean;
 }
 
+/** Config de bloqueo de documentos durante la edición (admin/locked-documents/spec R1). */
+export interface LockDocumentsConfig {
+	/** Duración del lock en segundos sin actividad; default 300 (5 min). */
+	duration?: number;
+}
+
 export interface Collection {
 	slug: string;
 	labels?: CollectionLabels;
@@ -964,6 +970,8 @@ export interface Collection {
 	endpoints?: Endpoint[];
 	/** Soft delete: documentos marcados con deletedAt en lugar de eliminarse. */
 	trash?: boolean;
+	/** Bloqueo de edición: `false` lo deshabilita; objeto para ajustar `duration`. Default habilitado. */
+	lockDocuments?: boolean | LockDocumentsConfig;
 	/** Deshabilita la acción de duplicar (botón admin y duplicateFromID). */
 	disableDuplicate?: boolean;
 }
@@ -975,6 +983,8 @@ export interface Global {
 	/** Índices compuestos a nivel de global (indexes/spec R4). */
 	indexes?: CollectionIndex[];
 	admin?: AdminNavigationOptions;
+	/** Bloqueo de edición: `false` lo deshabilita; objeto para ajustar `duration`. Default habilitado. */
+	lockDocuments?: boolean | LockDocumentsConfig;
 	/** Opt-in version history and optional drafts/autosave. */
 	versions?: GlobalVersions;
 	defaultPopulate?: SelectType;

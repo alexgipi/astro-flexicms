@@ -61,7 +61,8 @@ describe('mongodb-adapter R2.2 — registro de nombres en ensureSchema', () => {
 		expect(db.registered.length).toBe(1);
 		// jobs/spec R1 (DoD 1): la tabla interna de jobs también se registra
 		// (`flexicms.db.collections.flexicms_jobs` en Mongo).
-		expect(db.registered[0]?.collections).toEqual(['posts', 'pages', 'flexicms_jobs']);
+		// admin/locked-documents R2.2: la tabla interna de locks también se registra.
+		expect(db.registered[0]?.collections).toEqual(['posts', 'pages', 'flexicms_jobs', 'flexicms_locks']);
 		expect(db.registered[0]?.globals).toEqual(['site_settings']);
 		expect(db.registered[0]?.versions).toEqual([
 			{ slug: 'posts', name: '_posts_versions' },

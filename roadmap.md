@@ -15,7 +15,7 @@ La paridad plena con Payload pende de dos frentes: **brechas transversales sin s
 | --- | --- | --- | --- |
 | 1 | i18n de contenido y APIs | ✅ Completado: spec `configuration/localization/` creada y F1–F6 cerradas (2026-11-27; refinements 2026-11-28). Desbloquea REST R17/R18, Local API L12, `localized` en campos | `specs/configuration/localization/`, `specs/local-api/plan.md` G6; `specs/versions/plan.md` G8 |
 | 2 | Jobs queue/worker | `schedulePublish` (V1.7/V4.11) | `specs/versions/plan.md` G7 |
-| 3 | Document locks | `overrideLock` (Local API L13) | `specs/local-api/plan.md` G7 |
+| 3 | Document locks | ✅ Completado (2026-12-12): `overrideLock` (Local API L13), `lockDocuments`/`duration`, tabla `flexicms_locks` y ciclo del Admin | `specs/admin/locked-documents/`, `specs/local-api/plan.md` G7 |
 | 4 | Generación de tipos TS | Local API L36, `typescriptSchema` (common R9); paridad con `payload generate:types` | `specs/local-api/plan.md` G9 |
 | 5 | GraphQL | — | Diferido fuera de scope por decisión explícita en todas las specs |
 

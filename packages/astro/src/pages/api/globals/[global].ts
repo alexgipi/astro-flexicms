@@ -11,6 +11,7 @@ import { isJsonBody, overrideSearchParams, wantsGetOverride } from '@flexicms/co
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
+import { parseOverrideLock } from '@flexicms/core/locks/rest';
 
 export const prerender = false;
 
@@ -125,6 +126,9 @@ export const POST: APIRoute = async (context) => {
 		body.unpublishAllLocales === true;
 	delete body.publishAllLocales;
 	delete body.unpublishAllLocales;
+	const overrideLock = parseOverrideLock(url.searchParams, body);
+	if ('error' in overrideLock) return jsonError(overrideLock.error, 400);
+	delete body.overrideLock;
 
 	const hookContext = createHookContext();
 	try {
@@ -135,6 +139,7 @@ export const POST: APIRoute = async (context) => {
 			draft: draft.value,
 			autosave: autosave.value,
 			autosaveRevision: autosaveRevision.value,
+			overrideLock: overrideLock.value,
 			overrideAccess: false,
 			user: locals.user,
 			req: request,

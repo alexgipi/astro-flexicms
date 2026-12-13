@@ -254,11 +254,11 @@ assert.ok(
 
 // Read-only real del form trashed (S12).
 assert.ok(
-  docForm.includes('<fieldset class="admin-docform-readonly" disabled={trashed}>'),
+  docForm.includes('<fieldset class="admin-docform-readonly" disabled={trashed || lockDisabled}>'),
   'los campos del documento trashed quedan disabled (S12)',
 );
 assert.ok(
-  docForm.includes('if (trashed) return;'),
+  docForm.includes('if (trashed || lockDisabled) return;'),
   'el submit del form trashed no guarda (S12)',
 );
 assert.ok(

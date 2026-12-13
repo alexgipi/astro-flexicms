@@ -17,6 +17,7 @@ import { generateFieldName, slugAutogenDefaults, slugFields } from "@flexicms/co
 import { resolveAccess } from "@flexicms/core/access";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, LANGUAGE_KEY } from "../../../i18n";
 import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../localization";
+import { lockDurationFor, resolveLockState } from "@flexicms/core/locks";
 
 const { global } = Astro.params as { global?: string };
 const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
@@ -143,6 +144,13 @@ if (g) {
 		notFound = true;
 	}
 }
+
+const lockState =
+	g && doc && !notFound
+		? await resolveLockState(flexicmsConfig.db, g, null, user)
+		: null;
+const lockEndpoint = lockState?.enabled ? `/api/admin/locks/globals/${encodeURIComponent(g!.slug)}` : "";
+const lockDuration = lockDurationFor(g);
 ---
 
 <AdminLayout
@@ -168,6 +176,9 @@ if (g) {
 			autosaveOptions={autosaveOptions}
 			revertVersionId={revertVersionId}
 			canUpdate={canUpdate}
+			lockState={lockState}
+			lockEndpoint={lockEndpoint}
+			lockDuration={lockDuration}
 			i18n={adminI18nClientConfig}
 			localeConfig={adminLocaleClientConfig}
 			client:load

@@ -52,6 +52,7 @@
     "test:admin-field-sidebar": "pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-field-sidebar-test.spec.ts",
     "test:admin-list-options": "pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-list-options.unit.spec.ts astro/ssr/admin-list-options.spec.ts astro/ssr/ssr-check-collection-view.spec.ts",
     "test:trash": "pnpm --filter flexicms-test-suite exec vitest run core/integration/trash.int.spec.ts astro/ssr/trash-admin-check.spec.ts",
+    "test:locked-documents": "pnpm --filter flexicms-test-suite exec vitest run core/unit/locked-documents.unit.spec.ts core/integration/locked-documents.int.spec.ts astro/ssr/locked-documents-admin.spec.ts",
     "test:oleada:a": "pnpm --filter flexicms-test-suite exec vitest run fields/oleada-a-check.int.spec.ts",
     "test:http": "pnpm --filter flexicms-test-suite exec vitest run rest-api/ upload/",
     "test:uploads": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-test.int.spec.ts core/integration/uploads-prefixes-test.int.spec.ts core/integration/uploads-conformance-test.int.spec.ts core/integration/uploads-public-url-test.int.spec.ts",

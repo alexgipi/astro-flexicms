@@ -39,6 +39,7 @@ export type {
 	Collection,
 	CollectionVersions,
 	CollectionVersionsOptions,
+	LockDocumentsConfig,
 	CollectionAdmin,
 	CollectionAdminPagination,
 	AdminNavigationOptions,

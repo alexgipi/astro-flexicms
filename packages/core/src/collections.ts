@@ -44,6 +44,7 @@ import { injectGlobalSlugFields, injectSlugFields, withEffectiveUnique } from '.
 import { flattenContainerFields, flattenFieldPaths, type FlattenedField } from './layout';
 import { ensureSessionsTable } from './auth/sessions';
 import { ensureJobsTable, JOBS_TABLE, ensureJobsStatsTable } from './jobs/table';
+import { ensureLocksTable, LOCKS_TABLE } from './locks/table';
 import { backfillUsernames } from './auth/usernames';
 import { injectUploadFields } from './uploads/runtime';
 import { draftsEnabled, injectDraftStatusField } from './versions/status';
@@ -368,6 +369,11 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 	// única, invisible a REST/Admin) — `lastScheduled` por queueable-key.
 	await ensureJobsStatsTable(db);
 
+	// admin/locked-documents/spec R2: tabla interna de locks (invisible a
+	// REST/Admin), con índice único (slug, docId). Se crea siempre: el
+	// locking está habilitado por defecto en colecciones y globals.
+	await ensureLocksTable(db);
+
 	for (const global of config.globals ?? []) {
 		const fields = globalSchemaFields(global, config);
 		const globalWithSlugLocks = { ...global, fields: injectGlobalSlugFields(global) };
@@ -411,7 +417,7 @@ export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig())
 		collections: [
 			// F5: con override, `flexicms_jobs` ya está en `config.collections`;
 			// se deduplica para no registrar el nombre dos veces.
-			...new Set([...config.collections.map((collection) => collection.slug), JOBS_TABLE]),
+			...new Set([...config.collections.map((collection) => collection.slug), JOBS_TABLE, LOCKS_TABLE]),
 		],
 		globals: (config.globals ?? []).map((global) => global.slug),
 		versions: [

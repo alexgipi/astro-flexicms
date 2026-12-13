@@ -401,6 +401,31 @@
       "import": "./src/import-map/discover.ts",
       "default": "./src/import-map/discover.ts"
     },
+    "./locks": {
+      "types": "./src/locks.ts",
+      "import": "./src/locks.ts",
+      "default": "./src/locks.ts"
+    },
+    "./locks/table": {
+      "types": "./src/locks/table.ts",
+      "import": "./src/locks/table.ts",
+      "default": "./src/locks/table.ts"
+    },
+    "./locks/config": {
+      "types": "./src/locks/config.ts",
+      "import": "./src/locks/config.ts",
+      "default": "./src/locks/config.ts"
+    },
+    "./locks/rest": {
+      "types": "./src/locks/rest.ts",
+      "import": "./src/locks/rest.ts",
+      "default": "./src/locks/rest.ts"
+    },
+    "./locks/endpoint": {
+      "types": "./src/locks/endpoint.ts",
+      "import": "./src/locks/endpoint.ts",
+      "default": "./src/locks/endpoint.ts"
+    },
     "./jobs/table": {
       "types": "./src/jobs/table.ts",
       "import": "./src/jobs/table.ts",

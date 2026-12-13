@@ -35,6 +35,7 @@ import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../../localization
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
 import { parseDocumentID } from "@flexicms/core/custom-id";
+import { lockDurationFor, resolveLockState } from "@flexicms/core/locks";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -272,6 +273,19 @@ const title =
           ? collectionLabels?.singular
           : undefined;
 
+// admin/locked-documents R3.4/R5.1: el SSR resuelve el lock antes de hidratar
+// la isla para mostrar el banner sin flicker (patrón SSR-first).
+const lockState =
+    coll && doc && !notFound
+        ? await resolveLockState(flexicmsConfig.db, coll, doc.id as string | number, user)
+        : null;
+const lockEndpoint =
+    lockState?.enabled && coll && doc
+        ? `/api/admin/locks/${encodeURIComponent(coll.slug)}/${encodeURIComponent(String(doc.id))}`
+        : "";
+const lockListURL = coll ? `/admin/c/${encodeURIComponent(coll.slug)}` : "/admin";
+const lockDuration = lockDurationFor(coll);
+
 let safeDoc: Record<string, unknown> = {};
 if (coll && doc) {
     safeDoc =
@@ -307,6 +321,10 @@ if (coll && doc) {
             canTrash={canTrash}
             canDuplicate={canDuplicate}
             trashEnabled={Boolean(coll.trash)}
+            lockState={lockState}
+            lockEndpoint={lockEndpoint}
+            lockListURL={lockListURL}
+            lockDuration={lockDuration}
             versionsHref={versionsHref}
             versionsCount={versionsCount}
             draftsEnabled={draftsEnabled}
