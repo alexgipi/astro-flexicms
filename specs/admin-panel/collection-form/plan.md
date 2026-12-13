@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-09
-- **Estado:** completado (formularios estándar y auth; verificado contra posts/users/media).
+- **Última actualización:** 2026-12-13
+- **Estado:** completado (formularios estándar y auth; verificado contra posts/users/media; acciones secundarias en menú flotante F4.7).
 
 ## Estado actual (implementado)
 
@@ -19,6 +19,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 - Field access listo: `resolveAccess` (colección y campo, `src/lib/access`), `filterFieldsByAccess`/`stripFieldAccess`, `buildAccessRequest`.
 - Utilidades existentes: `hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts:230/241`), `getCollection`/`getDb`, envelope `{ errors }` (`src/lib/api/errors.ts`).
 - El formulario de colección agrupa Email y contraseñas al inicio para colecciones auth; edición incluye Change Password/Cancel y Force Unlock (`POST /api/{slug}/unlock`) con toasts i18n.
+- La barra de acciones separa la acción principal del resto: `MoreActionsMenu.svelte` posiciona con `@floating-ui/dom` (`bottom-end`, `strategy: 'fixed'`, `offset`/`flip`/`shift`) un panel estilo Payload con las cinco acciones secundarias; `DocForm.svelte` construye la lista reactiva `moreActions` con las condiciones originales.
 - Tipos de campo: `text | textarea | slug | image | boolean | number | datetime | relation` (`src/lib/flexi/types.ts:44-52`); `globals` ya tienen form propio (`GlobalView.svelte`).
 
 ## Estado frente al contrato
@@ -35,10 +36,12 @@ Las brechas G1–G6 y el panel de auth F9 están resueltos. Create/edit/delete/d
 - **G6**: `CollectionView.svelte` → eliminar input + handler, botón "Crear" →`/admin/c/{slug}/create`, prop `canCreate` (SSR) para ocultarlo si `access.create !== true`.
 - **F8**: en auth con `verify`, mensaje de éxito "pendiente de verificación"; flujo verificado de extremo a extremo en el smoke test.
 - **F9**: campos de auth arriba del formulario; create y Change Password requieren confirmación; Force Unlock llama al endpoint existente de la colección y notifica el resultado con Sonner.
+- **F4.7**: `MoreActionsMenu.svelte` extrae el kebab inerte en un menú accesible (`aria-haspopup`/`role=menu`, teclado, click fuera y Escape); `DocForm.svelte` elimina los botones inline de Unpublish/Publish all/Unpublish all/Duplicate/Delete y los entrega como `actions` al menú, conservando `Save as draft`, Revert, schedule y trash.
 
 ## Verificación
 
 - `pnpm typecheck` y `pnpm build` en verde.
+- `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/docform-actions-menu.spec.ts` (menú, floating-ui y condicionamiento de las cinco acciones).
 - Smoke tests de create/edit/delete/duplicate en `posts` y `users`.
 - Flujo de verificación de usuarios y field access comprobados.
 

@@ -34,6 +34,7 @@
     } from "@flexicms/core/admin/field-access";
     import FieldRenderer from "./FieldRenderer.svelte";
     import ConfirmModal from "./ConfirmModal.svelte";
+    import MoreActionsMenu from "./MoreActionsMenu.svelte";
     import FormDrawer from "./FormDrawer.svelte";
     import type { FormDrawerOpenRequest, OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
     import { AUTOSAVE_REVISION_HEADER } from "@flexicms/core/versions/rest";
@@ -1472,6 +1473,44 @@
             toast.error(e instanceof Error ? e.message : String(e));
         }
     }
+
+    /**
+     * Acciones secundarias del menú "más" junto a Save/Publish. Se construyen
+     * con las mismas condiciones que antes tenían los botones inline (drafts,
+     * localización, permisos y lock); en trash no se muestra el menú.
+     */
+    const moreActions = $derived.by(() => {
+        if (trashed || mode !== "edit") return [];
+        const items: { label: string; onSelect: () => void; disabled?: boolean }[] = [];
+        if (draftsEnabled && effectiveStatus === "published") {
+            items.push({
+                label: t('form.unpublish'),
+                onSelect: () => save("unpublish"),
+                disabled: !canSave || lockDisabled,
+            });
+        }
+        if (draftsEnabled && localizedStatus && canSave) {
+            items.push({
+                label: t('form.publishAllLocales'),
+                onSelect: () => saveStatusAllLocales(true),
+                disabled: activeSave || lockDisabled,
+            });
+            if (effectiveStatus === "published") {
+                items.push({
+                    label: t('form.unpublishAllLocales'),
+                    onSelect: () => saveStatusAllLocales(false),
+                    disabled: activeSave || lockDisabled,
+                });
+            }
+        }
+        if (canDuplicate) {
+            items.push({ label: t('general.duplicate'), onSelect: duplicate });
+        }
+        if (canDelete || canTrash) {
+            items.push({ label: t('general.delete'), onSelect: remove });
+        }
+        return items;
+    });
 </script>
 
 <section class="admin-docform" class:embedded={embedded}>
@@ -1618,25 +1657,10 @@
                     <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || lockDisabled || publishUnchanged}>
                         {mode === "edit" ? t('form.publishChanges') : t('form.publish')}
                     </button>
-                    {#if mode === "edit" && effectiveStatus === "published"}
-                        <button type="button" class="admin-docform-secondary" onclick={() => save("unpublish")} disabled={!canSave || lockDisabled}>
-                            {t('form.unpublish')}
-                        </button>
-                    {/if}
                     {#if mode === "edit" && effectiveStatus === "draft" && revertVersionId}
                         <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave || lockDisabled}>
                             {t('form.revertToPublished')}
                         </button>
-                    {/if}
-                    {#if localizedStatus && mode === "edit" && canSave}
-                        <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(true)} disabled={activeSave || lockDisabled}>
-                            {t('form.publishAllLocales')}
-                        </button>
-                        {#if effectiveStatus === "published"}
-                            <button type="button" class="admin-docform-secondary" onclick={() => saveStatusAllLocales(false)} disabled={activeSave || lockDisabled}>
-                                {t('form.unpublishAllLocales')}
-                            </button>
-                        {/if}
                     {/if}
                     {#if schedulePublishEnabled && mode === "edit" && canSave}
                         <div class="admin-docform-schedule">
@@ -1659,30 +1683,7 @@
                 {/if}
 
                 {#if !trashed}
-                <button type="button" class="admin-docform-more">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis-vertical preview-icon"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
-                </button>
-
-                {#if mode === "edit"}
-                    {#if canDuplicate}
-                        <button
-                            type="button"
-                            class="admin-docform-secondary"
-                            onclick={duplicate}
-                        >
-                            {t('general.duplicate')}
-                        </button>
-                    {/if}
-                    {#if canDelete || canTrash}
-                        <button
-                            type="button"
-                            class="admin-docform-danger"
-                            onclick={remove}
-                        >
-                            {t('general.delete')}
-                        </button>
-                    {/if}
-                {/if}
+                    <MoreActionsMenu label={t('general.actions')} actions={moreActions} />
                 {/if}
             </div>
 
@@ -2398,24 +2399,6 @@
         cursor: not-allowed;
     }
 
-    .admin-docform-more {
-        border: 1px solid var(--admin-border);
-        border-radius: var(--admin-radius-sm);
-        background: var(--admin-bg);
-        color: var(--admin-fg);
-        cursor: pointer;
-        height: 35px;
-        width: 35px;
-        display:flex;
-        align-items:center;
-        justify-content:center;
-
-        svg {
-            width: 20px;
-            height: 20px;
-        }
-    }
-
     .admin-docform-secondary {
         padding: var(--admin-space-2) var(--admin-space-3);
         border: 1px solid var(--admin-border);
@@ -2428,20 +2411,6 @@
     .admin-docform-secondary:hover {
         border-color: var(--admin-accent);
         color: var(--admin-accent);
-    }
-
-    .admin-docform-danger {
-        padding: var(--admin-space-2) var(--admin-space-3);
-        border: 1px solid #cf222e;
-        border-radius: var(--admin-radius-sm);
-        background: var(--admin-bg);
-        color: #cf222e;
-        cursor: pointer;
-    }
-
-    .admin-docform-danger:hover {
-        background: #cf222e;
-        color: #fff;
     }
 
 </style>

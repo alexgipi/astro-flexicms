@@ -26,7 +26,7 @@ if (!src.includes('class="admin-upload-picker"')) throw new Error("DocForm is mi
 if (!src.includes("aria-label={t('form.removeFile')}")) throw new Error("DocForm is missing the translated remove-file control");
 if (!src.includes('upload?.hideRemoveFile && hasCurrentUpload')) throw new Error("hideRemoveFile must also hide replacement for an existing file");
 if (!src.includes('href={currentFileUrl}')) throw new Error("File preview link must open the original upload, not its thumbnail");
-if (!src.includes("{#if canDelete}")) throw new Error("hideRemoveFile must not hide document deletion");
+if (!src.includes("if (canDelete || canTrash)")) throw new Error("hideRemoveFile must not hide document deletion");
 if (!src.includes('if (containsJoinField(fields))')) throw new Error("Saving a form with joins must refresh the document after PATCH");
 if (!src.includes('const refreshed = await fetch(documentURL)')) throw new Error("DocForm must reload the saved document to resolve virtual joins");
 if (!/preserveJoinValues\(\s*fields,\s*current \?\? \{\},\s*refreshedDoc,?\s*\)/.test(src)) throw new Error("DocForm must preserve the previously loaded join if refresh fails");

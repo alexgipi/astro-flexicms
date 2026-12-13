@@ -2,8 +2,8 @@
 
 - **Referencia:** Create/Edit View de Payload Admin (concepto; formularios guiados por la definición de campos de la colección, con acciones de guardar/eliminar/duplicar).
 - **Ámbito:** reemplazar el formulario de create genérico (solo `title`) de `CollectionView.svelte` por vistas de formulario guiadas por los campos de la colección: **create** (`/admin/c/{slug}/create`), **edit / delete / duplicate** (`/admin/c/{slug}/{id}`). Los endpoints ya existen en la REST API (`POST/PATCH/DELETE /api/{col}[…]`, `POST /api/{col}/{id}/duplicate`); esta spec solo los consume desde el Admin, respetando el field access (V1).
-- **Última actualización:** 2026-12-09
-- **Estado:** completado y verificado contra `posts`, `users` y `media`; los campos y acciones de auth están integrados en el formulario. Ver `plan.md` y `tasks.md`.
+- **Última actualización:** 2026-12-13
+- **Estado:** completado y verificado contra `posts`, `users` y `media`; los campos y acciones de auth están integrados en el formulario. Las acciones secundarias (F4.7) viven en un menú flotante junto a Save/Publish. Ver `plan.md` y `tasks.md`.
 - **Dependencias:** `src/components/admin/CollectionView.svelte` (listado; al inicio embebía el input "Nuevo título"), `src/pages/admin/c/[collection]/[id].astro` (placeholder, ya sustituido por el formulario real), field access (spec `../access-control`), envelope de errores `{ errors: [{ message }] }` (spec `../access-control` §H), `hiddenFieldNames`/`writeProtectedFieldNames` (`src/lib/auth/fields.ts`), API existente.
 
 ## Contexto (estado inicial, ya resuelto)
@@ -53,6 +53,7 @@
 - **F4.4** **Duplicate**: botón → `POST /api/{slug}/{id}/duplicate` → navigate al edit del nuevo doc.
 - **F4.5** Errores con el envelope: `data.errors?.[0]?.message ?? data?.error ?? "HTTP {status}"` (mismos clientes que CollectionView). `403` de access → mensaje del servidor sin romper la vista.
 - **F4.6** Botones Delete/Duplicate solo se renderizan si `canDelete`/`canDuplicate` (access de colección, evaluado SSR).
+- **F4.7** Junto a la acción principal (`Save`/`Publish changes`) se sitúa un botón "more" con un popup `@floating-ui/dom`. En ese menú se agrupan, con las mismas condiciones que las acciones inline anteriores: **Unpublish**, **Publish all locales**, **Unpublish all locales**, **Duplicate** y **Delete**. `Save as draft`, **Revert to published**, la programación de publicación y la vista trash conservan su UI actual. El botón "more" no se renderiza si no hay acciones aplicables (p. ej. en `create`).
 
 ### F5 — Field access (V1, server-first)
 
@@ -88,6 +89,7 @@
 - [x] F2: `buildFormMeta` genera la meta por campo (incl. `password` sintético en auth) y flags de access del admin.
 - [x] F3: `DocForm.svelte` renderiza cada tipo de campo; campos restringidos omitidos/disabled según V1.
 - [x] F4: create/edit/delete/duplicate funcionales con `{ errors }` mapeado; botones condicionados a permisos.
+- [x] F4.7: menú flotante `@floating-ui/dom` con `Unpublish`/`Publish all locales`/`Unpublish all locales`/`Duplicate`/`Delete`, mismo condicionamiento que antes y oculto sin acciones; evidencia: `MoreActionsMenu.svelte`, `moreActions` en `DocForm.svelte` y `test/astro/ssr/docform-actions-menu.spec.ts`.
 - [x] F5: server-first respetado (sin regresión en `filterFieldsByAccess`/`stripFieldAccess`).
 - [x] F6: sin regresión en el listado existente.
 - [x] F7: estilos coherentes.

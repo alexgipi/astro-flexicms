@@ -161,7 +161,7 @@ assert.ok(
   'el form decide soft vs permanente con el mismo criterio',
 );
 assert.ok(
-  docForm.includes('{#if canDelete || canTrash}'),
+  docForm.includes('if (canDelete || canTrash)'),
   'el form muestra Eliminar si puede trashear aunque no borrar definitivamente',
 );
 assert.ok(
