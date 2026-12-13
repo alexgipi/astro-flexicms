@@ -3,7 +3,7 @@
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
 - **Última actualización:** 2026-12-13
-- **Estado:** ✅ Fases 1–3 (R1, R2, R4, R3, R5) completadas; Fase 4 pendiente (paridad total con Payload confirmada: re-evaluación con cambios sin guardar vía endpoint interno).
+- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7, paridad total con Payload confirmada: re-evaluación con cambios sin guardar vía endpoint interno).
 
 ## Estado actual
 
@@ -11,7 +11,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 - `DocForm.svelte`/`GlobalView.svelte` no renderizan ningún botón de preview; no existe endpoint de resolución ni entrada en `injector/api.ts` para ello.
 - Piezas que la spec consume y ya están implementadas: lecturas `draft: true` (versions V4.6; ya usadas por `CollectionView.svelte:329`), JWT de sesión con cookie `flexicms-token` (`packages/core/src/auth/cookies.ts:3`, `signToken` en `auth/operations.ts`), `locale` de edición en la isla (`DocForm` localeContext), middleware auth de `/api/admin/*` y patrón de endpoint interno + `injectRoute` de locked-documents (`packages/astro/src/injector/api.ts`).
 - Documentación de referencia copiada: `docs/admin/preview.mdx` y `docs/live-preview/` (2026-12-13); esta spec cubre solo la primera.
-- F3 cerrada: SSR-first con `resolveServerPreview` (`lib/preview-server.ts`) en las vistas de colección/global; `a.preview-btn#preview-button` literal (SVG + estilo local) en `DocForm.svelte` (antes de guardar en ambas ramas) y `GlobalView.svelte`; re-evaluación debounced vía `lib/preview-client.ts` con el doc sin guardar y el locale activo, descartando respuestas obsoletas; `form.preview` en cuatro catálogos. Evidencia: `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-preview.unit.spec.ts astro/ssr/admin-preview.spec.ts` (19/19), `pnpm --filter @flexicms/translations test` (10/10), typecheck core/astro. Sin implementación aún de R6/R7 final.
+- F4 cerrada: `docs-flexicms/admin/preview.md` (config, opciones, SSR + endpoint, variantes co-ubicada y separada) enlazada desde `docs-flexicms/README.md`; ejemplo runnable en `templates/basic` (`pages.admin.preview`, pane `website/preview/[id].astro` con `draft: true`, middleware con `isPreviewRoute` para resolver la sesión); script `pnpm test:preview`. Evidencia: `pnpm test:preview` 22/22, `pnpm test` 699/699 (41 skipped), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck`, `pnpm --dir templates/basic build`, `pnpm --filter @flexicms/translations test` 10/10.
 
 ## Brechas frente al contrato
 
@@ -22,8 +22,8 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 | G3 | Botón "Preview" en `DocForm`/`GlobalView` con URL inicial SSR y re-evaluación debounced con estado sin guardar | R3 | ✅ F3: SSR + mark-up canónico + debounce + `locale`. |
 | G4 | Endpoint interno `POST /api/admin/preview` con auth + inyección en `injector/api.ts` | R4 | ✅ F2: handler + `injectRoute` + SSR spec. |
 | G5 | Catálogos i18n `en`/`es`/`ca`/`fr` | R5 | ✅ F3: `form.preview` en los cuatro catálogos. |
-| G6 | `docs-flexicms/admin/preview.md` (variantes co-ubicada/separada) + ejemplo en `templates/basic` | R6 | Pendiente. |
-| G7 | Cobertura ejecutable (`pnpm test:preview`, SSR spec) | R7 | Pendiente. |
+| G6 | `docs-flexicms/admin/preview.md` (variantes co-ubicada/separada) + ejemplo en `templates/basic` | R6 | ✅ F4: doc + índice + ejemplo runnable. |
+| G7 | Cobertura ejecutable (`pnpm test:preview`, SSR spec) | R7 | ✅ F4: 22/22, suite 699/699, typechecks y build del template. |
 
 ## Enfoque y límites
 

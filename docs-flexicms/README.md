@@ -7,6 +7,10 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 > `getFlexicms()` / `req.flexicms`, internal `flexicms_jobs` collection,
 > CLI `flexicms jobs:*` and endpoints under `/api/flexicms-jobs/*`.
 
+## Admin
+
+- [Preview](admin/preview.md) — direct link to the front-end from the Edit View, URL resolution and Draft Preview (co-located / separate app)
+
 ## TypeScript
 
 - [Generating Types](typescript/generating-types.md) — `flexicms generate:types`, config, plugins, `$ref`s and typed Local API

@@ -3,7 +3,7 @@
 - **Referencia:** `docs/admin/preview.mdx` (Payload; el bloque Next.js de la referencia es patrón del consumidor, no contrato del CMS).
 - **Ámbito:** `admin.preview` en Collection y Global Config, resolución de URL (absoluta/relativa, async, condicional), botón "Preview" en la vista de edición con re-evaluación ante cambios sin guardar, endpoint interno de resolución y `token` de la sesión. Live Preview tiene spec propia: [`../../live-preview/`](../../live-preview/).
 - **Última actualización:** 2026-12-13
-- **Estado:** ✅ Fases 1–3 (R1 config/tipos, R2 resolución, R4 endpoint, R3 botón SSR/re-evaluación, R5 i18n) completadas; Fase 4 pendiente.
+- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7).
 - **Relacionado:** [`../../live-preview/`](../../live-preview/) (spec hermana: iframe en vivo vs enlace directo; conviven en la vista de edición con endpoints separados), [`../../versions/`](../../versions/) (`draft: true`, V4.6), [`../../authentication/`](../../authentication/) (JWT/cookie `flexicms-token`), [`../../configuration/localization/`](../../configuration/localization/) (`locale`), [`../locked-documents/`](../locked-documents/) (patrón de endpoint interno `/api/admin/*`).
 
 ## Contexto y decisiones
@@ -109,8 +109,8 @@ Preview genera un enlace directo al frontend para el documento que se edita: un 
 - [x] R3: botón en `DocForm`/`GlobalView` con URL inicial SSR y re-evaluación debounced con estado sin guardar; mark-up y ubicación canónicos (`a.preview-btn#preview-button` dentro de `.admin-docform-actions__right`, antes de `.admin-docform-save`). Evidencia: F3; `packages/astro/src/components/admin/DocForm.svelte`, `GlobalView.svelte`, `lib/preview-server.ts`, `lib/preview-client.ts`, vistas `c/[collection]/[id].astro` y `g/[global].astro`, `test/astro/ssr/admin-preview.spec.ts` (5 tests de Admin).
 - [x] R4: `POST /api/admin/preview` con auth, shape validado, inyección en `injector/api.ts`. Evidencia: F2; `packages/astro/src/pages/api/admin/preview.ts`, `packages/astro/src/injector/api.ts`, `test/astro/ssr/admin-preview.spec.ts` (7 tests del endpoint: 401/400/404, colección/global, token, reject, ruta inyectada).
 - [x] R5: catálogos `en`/`es`/`ca`/`fr` (`form.preview`: Preview/Vista previa/Previsualització/Aperçu). Evidencia: F3; `packages/translations/src/languages/{en,es,ca,fr}.ts`, `test/astro/ssr/admin-preview.spec.ts`, `pnpm --filter @flexicms/translations test` (10/10).
-- [ ] R6: `docs-flexicms/admin/preview.md` con las dos variantes Astro y ejemplo en `templates/basic`.
-- [ ] R7: `pnpm test:preview`, typecheck core/astro y build del template en verde; `spec.md` (DoD), `plan.md`/`tasks.md` (Estado) y tabla de `specs/README.md` actualizados en el mismo commit.
+- [x] R6: `docs-flexicms/admin/preview.md` con las dos variantes Astro y ejemplo en `templates/basic`. Evidencia: F4; `docs-flexicms/admin/preview.md`, `docs-flexicms/README.md` (índice), `templates/basic/src/collections/pages.ts`, `templates/basic/src/pages/website/preview/[id].astro`, `templates/basic/src/middleware.ts`, `test/astro/ssr/admin-preview.spec.ts` (3 tests de docs/ejemplo/script).
+- [x] R7: `pnpm test:preview`, typecheck core/astro y build del template en verde; `spec.md` (DoD), `plan.md`/`tasks.md` (Estado) y tabla de `specs/README.md` actualizados en el mismo commit. Evidencia: F4; `pnpm test:preview` 22/22, `pnpm test` 699/699 (41 skipped), `pnpm --filter @flexicms/{core,astro} typecheck`, `pnpm --dir templates/basic typecheck/build`, `pnpm --filter @flexicms/translations test` 10/10.
 
 ## Fuera de alcance
 

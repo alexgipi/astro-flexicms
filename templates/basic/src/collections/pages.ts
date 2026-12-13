@@ -14,7 +14,12 @@ const pages: Collection = {
       en: "Content",
       es: "Contenido",
       ca: "Contingut",
-    }
+    },
+    // admin/preview: enlace directo a la vista de borrador del frontend.
+    preview: (doc, { locale }) => {
+      const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+      return `/preview/pages/${encodeURIComponent(String(doc.id))}${query}`;
+    },
   },
   fields: [
     { name: "title", type: "text", label: "Title", required: true, localized: true },

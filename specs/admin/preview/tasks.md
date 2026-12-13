@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-13
-- **Estado:** ✅ Fases 1–3 (R1, R2, R4, R3, R5) completadas; Fase 4 pendiente.
+- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7).
 
 ## Fase 0 — Contrato
 
@@ -35,8 +35,8 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 4 — Docs de usuario, ejemplo y cierre (R6, R7)
 
-- [ ] `docs-flexicms/admin/preview.md`: variante co-ubicada (misma app Astro; auth por sesión, `getFlexicms().find({ draft: true })`) y separada (`previewSecret` + cookie de draft mode), nomenclatura FlexiCMS.
-- [ ] Ejemplo runnable en `templates/basic` (colección con `admin.preview` y página que consume drafts).
-- [ ] `test/astro/ssr/admin-preview.spec.ts`: botón renderizado/oculto, re-evaluación, auth del endpoint y rutas inyectadas.
-- [ ] Script `pnpm test:preview` en verde; typecheck de core/astro y build de `templates/basic`.
-- [ ] Actualizado en el mismo commit: `spec.md` (DoD), `plan.md`/`tasks.md` (Estado) y tabla de `specs/README.md`.
+- [x] `docs-flexicms/admin/preview.md`: variante co-ubicada (misma app Astro; auth por sesión, `getFlexicms().find({ draft: true })`) y separada (`previewSecret` + cookie de draft mode), nomenclatura FlexiCMS.
+- [x] Ejemplo runnable en `templates/basic` (colección con `admin.preview` y página que consume drafts).
+- [x] `test/astro/ssr/admin-preview.spec.ts`: botón renderizado/oculto, re-evaluación, auth del endpoint y rutas inyectadas.
+- [x] Script `pnpm test:preview` en verde; typecheck de core/astro y build de `templates/basic`.
+- [x] Actualizado en el mismo commit: `spec.md` (DoD), `plan.md`/`tasks.md` (Estado) y tabla de `specs/README.md`.

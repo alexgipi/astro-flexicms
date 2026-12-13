@@ -230,3 +230,31 @@ describe('Botón Preview en la vista de edición (R3/R5)', () => {
 		expect(enT('form.preview')).toBe('Preview');
 	});
 });
+
+describe('Documentación, ejemplo y script (R6/R7)', () => {
+	it('docs-flexicms/admin/preview.md cubre las dos variantes Astro', () => {
+		const docs = readFileSync('../docs-flexicms/admin/preview.md', 'utf8').toLowerCase();
+		for (const fragment of [
+			'admin.preview', 'draft: true', 'previewsecret', 'getflexicms()',
+			'co-located', 'separately', 'templates/basic', 'req.flexicms', 'token',
+		]) {
+			expect(docs, `la doc debe mencionar ${fragment}`).toContain(fragment);
+		}
+	});
+
+	it('templates/basic: colección con preview y página que consume drafts', () => {
+		const collection = readFileSync('../templates/basic/src/collections/pages.ts', 'utf8');
+		expect(collection).toContain('preview: (doc, { locale })');
+		const page = readFileSync('../templates/basic/src/pages/website/preview/[id].astro', 'utf8');
+		expect(page).toContain('draft: true');
+		expect(page).toContain('getFlexicms()');
+		expect(page).toContain('Astro.locals.user');
+		const middleware = readFileSync('../templates/basic/src/middleware.ts', 'utf8');
+		expect(middleware).toContain('isPreviewRoute');
+	});
+
+	it('existe el script pnpm test:preview', () => {
+		const pkg = JSON.parse(readFileSync('../package.json', 'utf8')) as { scripts: Record<string, string> };
+		expect(pkg.scripts['test:preview']).toContain('admin-preview.spec.ts');
+	});
+});

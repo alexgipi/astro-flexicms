@@ -30,8 +30,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		websitePath === '/account/orders';
 	const isStoreAuthPage =
 		websitePath === '/auth/login' || websitePath === '/auth/register';
+	// admin/preview: la página de borrador necesita la sesión para leer con
+	// `draft: true` y `overrideAccess: false`.
+	const isPreviewRoute = websitePath === '/preview' || websitePath.startsWith('/preview/');
 
-	if (isAccountRoute || isStoreAuthPage) {
+	if (isAccountRoute || isStoreAuthPage || isPreviewRoute) {
 		const userCollection = getCollection('users');
 		if (userCollection?.auth) {
 			const resolution = await resolveRequestUser(
