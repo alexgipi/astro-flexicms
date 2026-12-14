@@ -5,6 +5,7 @@ import type { SortKey, Where } from '@flexicms/db';
 import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '@flexicms/core/flexi/config-helpers';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { getFlexicms } from '@flexicms/core/local-api';
+import { isTreeSortActive, loadTreeLevels } from '@flexicms/core/admin/collection-tree';
 import { jsonError } from '@flexicms/core/api/errors';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
@@ -168,15 +169,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		}));
 		const targets = targetResults.filter((target): target is NonNullable<typeof target> => target !== null);
 		let docs: Record<string, unknown>[] = [];
+		let treeLevels: Record<string, number> | undefined;
 
 		if (requestedTarget && body.includeDocs !== false) {
 			const targetFilter = await filterFor(requestedTarget);
+			const sort = await sortFor(requestedTarget);
 			if (targetFilter !== false) {
 				const result = await flexicms.find({
 					collection: requestedTarget,
 					where: targetFilter === true ? {} : targetFilter,
 					...(search ? { search } : {}),
-					sort: await sortFor(requestedTarget),
+					sort: sort ?? undefined,
 					limit: 40,
 					pagination: false,
 					depth: 0,
@@ -186,6 +189,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
 					context,
 				});
 				docs = result.docs.map((doc) => titleFor(requestedTarget, doc));
+				const targetCollection = getRawCollection(flexicmsConfig, requestedTarget);
+				if (isTreeSortActive(targetCollection, (sort?.length ?? 0) > 0)) {
+					treeLevels = await loadTreeLevels(flexicms, targetCollection!, { user, req: request });
+				}
 			}
 		}
 
@@ -232,7 +239,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			}
 		}
 
-		return json({ targets, docs, selectedDocs });
+		return json({ targets, docs, selectedDocs, ...(treeLevels ? { treeLevels } : {}) });
 	} catch (error) {
 		return handleLocalError({ error, config: flexicmsConfig, user, context, flexicms });
 	}
