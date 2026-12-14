@@ -773,6 +773,18 @@ export interface CollectionAdmin extends AdminNavigationOptions {
 	defaultColumns?: string[];
 	searchFields?: string[];
 	pagination?: CollectionAdminPagination;
+	/** Listado jerárquico: guiones por nivel en la columna resuelta. */
+	tree?: CollectionTreeOptions;
+}
+
+/** Opciones de `admin.tree` (spec `admin-panel/collection-tree/`). */
+export interface CollectionTreeOptions {
+	/** Relationship/upload singular hacia la propia colección (p. ej. `parent`). */
+	parentField: string;
+	/** Columna donde se pintan los guiones. Default: `useAsTitle` → primera visible. */
+	field?: string;
+	/** Campo de orden jerárquico: debe coincidir con el de `collection.defaultSort`. */
+	sortField: string;
 }
 
 export interface CollectionAdminPagination {

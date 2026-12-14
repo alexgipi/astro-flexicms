@@ -638,6 +638,38 @@ function validateAdmin(
 			}
 		}
 	}
+	if (admin.tree !== undefined) {
+		const tree = admin.tree as unknown;
+		const owner = `collection '${collection.slug}'.admin.tree`;
+		if (!tree || typeof tree !== 'object' || Array.isArray(tree)) {
+			errors.push(`${owner} debe ser un objeto`);
+		} else {
+			const { parentField, field, sortField } = tree as Record<string, unknown>;
+			if (typeof parentField !== 'string' || parentField.trim() === '') {
+				errors.push(`${owner}.parentField debe ser un string no vacío`);
+			} else {
+				const parent = fields.find((f) => f.name === parentField);
+				const relationTo = parent && (parent as { relationTo?: unknown }).relationTo;
+				const targets = Array.isArray(relationTo) ? relationTo : [relationTo];
+				if (!parent || !['relationship', 'upload'].includes(parent.type) || (parent as { hasMany?: boolean }).hasMany === true) {
+					errors.push(`${owner}.parentField debe ser un relationship/upload singular`);
+				} else if (!targets.includes(collection.slug)) {
+					errors.push(`${owner}.parentField debe apuntar a la propia colección ('${collection.slug}')`);
+				}
+			}
+			if (field !== undefined && (typeof field !== 'string' || (field !== 'id' && !fields.some((f) => f.name === field)))) {
+				errors.push(`${owner}.field: campo '${String(field)}' no existe`);
+			}
+			const effectiveSort = typeof collection.defaultSort === 'string'
+				? collection.defaultSort.split(',')[0]?.replace(/^-/, '').trim()
+				: undefined;
+			if (typeof sortField !== 'string' || sortField.trim() === '') {
+				errors.push(`${owner}.sortField debe ser un string no vacío`);
+			} else if (!effectiveSort || effectiveSort !== sortField) {
+				errors.push(`${owner}.sortField '${sortField}' debe coincidir con el campo principal de '${collection.slug}'.defaultSort (${effectiveSort ?? 'no declarado'})`);
+			}
+		}
+	}
 	if (Array.isArray(admin.searchFields)) {
 		const stringTypes = new Set(STRING_FIELD_TYPES);
 		for (const name of admin.searchFields) {

@@ -8,6 +8,7 @@
 	import PerPageSelect from './PerPageSelect.svelte';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
 	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
+	import { formatTreeCell } from '@flexicms/core/admin/collection-tree';
 	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '@flexicms/core/pagination';
 	import type { CollectionLabels, ConfiguredLabel, FieldType } from '@flexicms/core/flexi/types';
@@ -60,6 +61,9 @@
 		canDeletePermanently = true,
 		orderable = false,
 		manualOrderActive = false,
+		treeField = undefined,
+		treeActive = false,
+		treeLevels = {},
 		trashEnabled = false,
 		trashView = false,
 		currentUserId = '',
@@ -93,6 +97,10 @@
 		canDeletePermanently?: boolean;
 		orderable?: boolean;
 		manualOrderActive?: boolean;
+		/** Columna y niveles del listado jerárquico (`admin.tree`). */
+		treeField?: string;
+		treeActive?: boolean;
+		treeLevels?: Record<string, number>;
 		trashEnabled?: boolean;
 		trashView?: boolean;
 		/** Id del usuario con la sesión activa: si se elimina a sí mismo desde la
@@ -188,6 +196,7 @@
 	let columnsPanelOpen = $state(false);
 	let viewMode = $state<CollectionViewMode>(initialViewValue());
 	let items = $state<Record<string, unknown>[]>(initialItemsValue());
+	let levels = $state<Record<string, number>>({ ...treeLevels });
 	let page = $state(initialPageValue());
 	let limit = $state(initialLimitValue());
 	let totalPages = $state(initialTotalPagesValue());
@@ -327,6 +336,7 @@
 			const params = new URLSearchParams({ page: String(page), limit: String(limit) });
 			if (searchTerm !== '') params.set('search', searchTerm);
 			if (draftsEnabled) params.set('draft', 'true');
+			if (treeActive) params.set('tree', 'true');
 			// La vista Trash tiene que conservar su filtro en cada recarga (S10):
 			// sin esto, paginar/buscar/ordenar/borrar muestra documentos vivos.
 			if (trashView) {
@@ -344,8 +354,10 @@
 				totalPages?: number;
 				hasPrevPage?: boolean;
 				hasNextPage?: boolean;
+				treeLevels?: Record<string, number>;
 			};
 			items = data.docs ?? [];
+			if (treeActive) levels = { ...(data.treeLevels ?? {}) };
 			totalDocs = data.totalDocs ?? items.length;
 			totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / limit));
 			hasPrevPage = data.hasPrevPage ?? page > 1;
@@ -731,6 +743,13 @@
 	}
 
 	function renderCell(name: string, item: Record<string, unknown>): string {
+		const value = formatCell(name, item);
+		if (!treeActive || !treeField || name !== treeField) return value;
+		const level = levels[String(item.id)] ?? 0;
+		return formatTreeCell(value, level);
+	}
+
+	function formatCell(name: string, item: Record<string, unknown>): string {
 		const field = cellField(name);
 		const label = resolveConfiguredLabel(columnOrder.find((column) => column.name === name)?.label ?? field?.label, translation.i18n.language, translation.i18n.fallbackLanguage, name);
 		if (name === 'id') return formatCollectionCellValue(item.id, label);

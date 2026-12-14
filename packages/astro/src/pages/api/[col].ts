@@ -2,6 +2,7 @@ import flexicmsConfig from '@flexicms/config';
 import type { APIRoute } from 'astro';
 import type { ListOptions } from '@flexicms/db';
 import { getCollection } from '@flexicms/core/collections';
+import { isTreeSortActive, loadTreeLevels } from '@flexicms/core/admin/collection-tree';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { parseWhere } from '@flexicms/core/parse-where';
@@ -175,7 +176,10 @@ export const GET: APIRoute = async ({ params, url, request, locals }) => {
 			context: hookContext,
 			...localeParamsFromSearchParams(url.searchParams),
 		});
-		return json(result);
+		const treeLevels = isTreeSortActive(collection, parsed.options.sort !== undefined) && url.searchParams.get('tree') === 'true'
+			? await loadTreeLevels(flexicms, collection, { user: locals.user, req: request })
+			: undefined;
+		return json(treeLevels ? { ...result, treeLevels } : result);
 	} catch (error) {
 		return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, context: hookContext, flexicms: getFlexicms() });
 	}

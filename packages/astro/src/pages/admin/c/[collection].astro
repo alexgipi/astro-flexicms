@@ -20,6 +20,7 @@ import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { parseSortParam } from "@flexicms/core/parse-sort";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../i18n";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
+import { isTreeSortActive, loadTreeLevels, resolveTreeField } from "@flexicms/core/admin/collection-tree";
 import { isAdminResourceHidden } from "../../../lib/admin-navigation";
 
 const { collection } = Astro.params as { collection?: string };
@@ -164,6 +165,13 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             ]
           : ["id", ...fields.slice(0, 3).map((f) => f.name)]
       : [];
+
+// Modo árbol: niveles calculados en servidor (sin fetch ni parpadeo en cliente).
+const treeActive = isTreeSortActive(coll, sortRaw) && !readDenied;
+const treeField = coll ? resolveTreeField(coll, defaultColumns) : undefined;
+const treeLevels = coll?.admin?.tree && treeActive && req
+    ? await loadTreeLevels(getFlexicms(), coll, { user, req })
+    : undefined;
 ---
 
 <AdminLayout
@@ -192,6 +200,9 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             orderable={Boolean(coll.orderable)}
             manualOrderActive={manualOrderActive}
+            treeField={treeField}
+            treeActive={treeActive}
+            treeLevels={treeLevels}
 
             uploadThumbnailSize={
                 typeof coll.upload === "object" &&

@@ -26,7 +26,7 @@
     "test:auth-hooks": "pnpm --filter flexicms-test-suite exec vitest run astro/integration/auth-hooks.int.spec.ts",
     "test:first-user": "pnpm --filter flexicms-test-suite exec vitest run astro/integration/first-user.int.spec.ts astro/ssr/first-user-setup.spec.ts",
     "test:joins": "pnpm --filter flexicms-test-suite exec vitest run fields/joins-test.int.spec.ts",
-    "test:orderable": "pnpm --filter flexicms-test-suite exec vitest run orderable/orderable.int.spec.ts",
+    "test:orderable": "pnpm --filter flexicms-test-suite exec vitest run orderable/orderable.int.spec.ts orderable/product-categories-hierarchy.int.spec.ts",
     "test:geo": "pnpm --filter flexicms-test-suite exec vitest run fields/geo-operators-test.int.spec.ts",
     "test:oleada": "pnpm --filter flexicms-test-suite exec vitest run fields/oleada-a-check.int.spec.ts fields/oleada-array-check.int.spec.ts fields/oleada-blocks-check.int.spec.ts fields/oleada-group-check.int.spec.ts fields/oleada-point-check.int.spec.ts",
     "test:local-api": "pnpm --filter flexicms-test-suite exec vitest run local-api/local-api-test.int.spec.ts",

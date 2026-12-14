@@ -166,6 +166,11 @@
       "import": "./src/admin/collection-cell.ts",
       "default": "./src/admin/collection-cell.ts"
     },
+    "./admin/collection-tree": {
+      "types": "./src/admin/collection-tree.ts",
+      "import": "./src/admin/collection-tree.ts",
+      "default": "./src/admin/collection-tree.ts"
+    },
     "./admin/document-title": {
       "types": "./src/admin/document-title.ts",
       "import": "./src/admin/document-title.ts",
