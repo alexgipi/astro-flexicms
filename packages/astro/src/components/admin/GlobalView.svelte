@@ -809,10 +809,6 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 	.admin-global-actions, .admin-global-actions__buttons { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 	.admin-global-actions { margin: 0 0 var(--admin-space-3); color: var(--admin-fg-muted); font-size: .9rem; }
 
-	/* admin/preview R3.0.1: icono SVG literal con estilo local (no hay .icon .stroke global). */
-	.preview-btn .icon--externalLink { width: 20px; height: 20px; }
-	.preview-btn .icon--externalLink .stroke { fill: none; stroke: currentColor; stroke-width: 2px; stroke-linecap: square; }
-
 	.admin-global-form button[type='submit']:hover {
 		filter: brightness(1.08);
 	}
