@@ -18,7 +18,7 @@ const pages: Collection = {
     // admin/preview: enlace directo a la vista de borrador del frontend.
     preview: (doc, { locale }) => {
       const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
-      return `/preview/pages/${encodeURIComponent(String(doc.id))}${query}`;
+      return `/preview/pages/${doc.slug}${query}`;
     },
   },
   fields: [
