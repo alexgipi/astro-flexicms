@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), labels del Admin localizables, contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
-- **Última actualización:** 2026-11-27
-- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin-panel/field-sidebar/`. `localized` de valores de contenido está implementado en `../../configuration/localization/` (F1–F2: persistencia por locale, contenedores y casting). Pendientes transversales: layout (`width`), `virtual`, `admin.components.*` y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
+- **Última actualización:** 2026-12-14
+- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin-panel/field-sidebar/`. `localized` de valores de contenido está implementado en `../../configuration/localization/` (F1–F2: persistencia por locale, contenedores y casting). `admin.components.{Field,beforeInput,afterInput}` está implementado en `../../custom-components/field-components/` (2026-12-14; antes en R9 como fuera de scope); esa misma spec contrata `Cell`/`Label`/`Error`/`Description` como pendientes. Pendientes transversales: layout (`width`), `virtual`, `Filter`/`Diff` y blocks/Lexical de `admin.components.*`, y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
 
 ## Contexto
 
@@ -126,7 +126,9 @@ La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección 
 
 - ~~`typescriptSchema` y generación de tipos.~~ **Cerrado el 2026-12-12** en `../../typescript/generating-types/` (R2/R6/R9): generación desde la config efectiva, `typescript.schema` en `defineConfig`, `interfaceName` en campos estructurales y tipos de documentos en la Local API. Evidencia: `test/typescript/generate-types.unit.spec.ts`, `test/typescript/fixtures/flexicms-types.ts`.
 - `custom` (metadatos libres).
-- `admin.components.*` (reemplazo de Field/Cell/Label/Error/Description/afterInput/beforeInput/Diff) — confirmado como fuera de scope (decisión 2026-09-18). También incluye `admin.components.Block`/`Label`/`images` de blocks y los componentes de Lexical custom.
+- ~~`admin.components.Field`/`beforeInput`/`afterInput`.~~ **Implementados** vía import map y `FieldRenderer.svelte`; contrato propio en `../../custom-components/field-components/` (2026-12-14; sustituye la decisión de fuera de scope del 2026-09-18).
+- `admin.components.Cell`/`Label`/`Error`/`Description`: **pendientes**, contratados en `../../custom-components/field-components/` R8–R11 (2026-12-14; salen de este R9).
+- `admin.components.Filter`/`Diff`, `admin.components.Block`/`Label`/`images` de blocks y componentes de Lexical custom: fuera de scope (decisión 2026-09-18, R9).
 
 ### R10 — Mapa de campos y specs per-field
 
@@ -161,7 +163,7 @@ Todas las specs per-field comparten la infraestructura de `common/` y los mismos
 
 - `localized` → **implementado** en `../../configuration/localization/` (F1–F2, 2026-11-27): persistencia por locale en todos los tipos con `name` (incluidos contenedores), casting locale-aware y columnas JSONB en PostgreSQL.
 - `hooks` per-field → implementados en la capa de operaciones (R7), incluido `beforeDuplicate` desde la Local API.
-- `admin.components.*`, `virtual`, `custom`, `graphQL.*` → fuera de scope / pendientes (R9/R8). `typescriptSchema` ya está cubierto por `../../typescript/generating-types/` (2026-12-12).
+- `admin.components.Field`/`beforeInput`/`afterInput` → implementados en `../../custom-components/field-components/`; `Cell`/`Label`/`Error`/`Description` → pendientes en la misma spec; `Filter`/`Diff`, blocks/Lexical, `virtual`, `custom`, `graphQL.*` → fuera de scope / pendientes (R9/R8). `typescriptSchema` ya está cubierto por `../../typescript/generating-types/` (2026-12-12).
 - `access` per-field → enforcement server-side **recursivo** ✅ y reflejo en el Admin ✅ (`src/lib/access/`, `../access-control/` E5–E8).
 
 ## Criterios de aceptación (Definition of Done)
@@ -173,7 +175,7 @@ Todas las specs per-field comparten la infraestructura de `common/` y los mismos
 - [x] R5: `validate` cliente + servidor (default por tipo + custom, con `event`). Server = fuente de verdad (`/api/*`).
 - [x] R6: `defaultValue` estático/función en create y en el form.
 - [x] R7: `hooks` de campo ejecutados en la capa de operaciones; `access` de campo implementado de forma **recursiva** en `src/lib/access/` con reflejo en los formularios y el listado del Admin (`../access-control/` E5–E8). `beforeDuplicate` también desde la Local API (local-api L14.3).
-- [x] R8/R9: opciones listadas como pendientes o fuera de scope; `typescriptSchema` cerrado por `../../typescript/generating-types/` (2026-12-12).
+- [x] R8/R9: opciones listadas como pendientes o fuera de scope; `typescriptSchema` cerrado por `../../typescript/generating-types/` (2026-12-12). `admin.components.Field`/`beforeInput`/`afterInput` salen de R9 y se rigen por `../../custom-components/field-components/` (2026-12-14); `Cell`/`Label`/`Error`/`Description` están contratados como pendientes en esa spec; `Filter`/`Diff` y blocks/Lexical permanecen fuera de alcance.
 - [x] Renombrado `image→upload`, `relation→relationship`, `boolean→checkbox`, `datetime→date` aplicado en todo el código.
 - [x] R10: specs per-field creadas para todos los campos documentados (2026-09-18).
 

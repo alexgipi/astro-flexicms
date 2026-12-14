@@ -81,7 +81,7 @@ No se admiten claves literales `"graphics.Icon"`, `"graphics.Logo"` ni `"logout.
 - `admin.components.views`: queda diferido hasta definir su contrato de rutas, reemplazo y props en una spec independiente.
 - Renderizar todos los slots en la primera fase; se implementan progresivamente por grupos de componentes.
 - Componentes React, JSX/TSX o componentes `.astro` como targets dinámicos del import map de Svelte.
-- Reemplazos de componentes a nivel de Collection, Global o Field, cubiertos por sus contratos propios.
+- Reemplazos de componentes a nivel de Collection, Global o Field, cubiertos por sus contratos propios: los slots de Field están en [`../field-components/`](../field-components/).
 
 ## Criterios de aceptación (Definition of Done)
 

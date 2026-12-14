@@ -1,0 +1,53 @@
+# Plan Field Components — slots de `admin.components` por campo
+
+Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuente de progreso.
+
+- **Última actualización:** 2026-12-14
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6). ⏳ Fase 4 (test SSR + QA visual) y Fases 5–6 (`Cell`, `Label`, `Error`, `Description`; R8–R11) pendientes.
+
+## Estado actual
+
+- El contrato fue ejecutado en `odd/tasks/custom-components-importmap.md` (S1–S13 / T1–T8) y corroborado por los commits `3110912`, `5a77e58`, `58f91eb`, `41bdee9`, `4156021`, `8fff775` y `b885a7a`. Antes de esta reconciliación no existía spec en `specs/` que lo representara: `fields/common` R9 lo declaraba fuera de scope y `root-components` solo mencionaba "contratos propios".
+- Fase 1 cerrada: `AdminField.components`, `ClientAdminField.components` y `FormFieldMeta.components` con los tres slots; `toClientField` incluye `components` en la whitelist. Evidencia: `packages/core/src/flexi/types.ts:151`, `client-field.ts:62`/`:163`, `admin/form-meta.ts:54`.
+- Fase 2 cerrada: `normalizeRef`/`aliasFor`, `discoverComponents` (colecciones, globals y campos anidados, dedup y orden), `generateImportMapContent`, script write-if-changed y plugin de Vite (`buildStart`; en dev `change` inmediato y `add`/`unlink` con debounce de 200 ms). Evidencia: `packages/core/src/import-map/{normalize,discover,generate,vite-plugin}.ts`, `packages/core/scripts/generate-import-map.ts`, `templates/basic/importMap.js`.
+- Fase 3 cerrada: `FieldRenderer.svelte` resuelve `Field` desde `importMap` y renderiza `beforeInput`/`afterInput` alrededor del input (custom o estándar) con props compartidos y `handleCustomInput`. No queda `fieldComponentRegistry.ts`. Evidencia: `packages/astro/src/components/admin/FieldRenderer.svelte:161`, `:340`, `:360`, `:812`.
+- Fase 4 abierta: no hay test SSR que verifique el orden y el reemplazo de los tres slots en un formulario, ni QA visual registrada en navegador. La cobertura actual es de descubrimiento (`packages/core/src/import-map/discover.test.ts`, centrado en slots raíz) y de settings menu (`test/astro/ssr/admin-settings-menu.spec.ts`).
+- Ejemplo consumidor vivo: `templates/basic/src/collections/products.ts` (campo `priceInEUREnabled` dentro de un `row` con los tres slots; campo `variants` con `beforeInput`), componentes en `templates/basic/src/custom-fields/`.
+
+## Brechas frente al contrato
+
+| # | Brecha | Requisitos | Estado |
+| --- | --- | --- | --- |
+| G1 | Tipado y serialización de `Field`/`beforeInput`/`afterInput` en config, cliente y meta del form | R1 | ✅ Fase 1 (ODD T1). |
+| G2 | Convención de refs canónicas, `#Export` y errores con ubicación | R2 | ✅ Fase 2 (ODD T3). |
+| G3 | Descubrimiento desde config real (colecciones/globals y anidados), dedup y orden | R3 | ✅ Fase 2 (ODD T2/T5). |
+| G4 | `importMap.js` ESM determinista, write-if-changed y generación en dev/build | R4 | ✅ Fase 2 (ODD T6). |
+| G5 | Reemplazo por `Field` e inserción antes/después sin render duplicado | R5 | ✅ Fase 3 (ODD T4/T7). |
+| G6 | Props compartidos y escritura en el draft por path | R6 | ✅ Fase 3. |
+| G7 | Delimitación frente a otros componentes y a React/Payload | R7 | ✅ Fase 3 (documental; `Filter`/`Diff` diferidos). |
+| G8 | Verificación SSR de los tres slots y QA visual del ejemplo | DoD | ⏳ Fase 4 (ODD T8 parcial). |
+| G9 | `Cell` tipado, descubierto y renderizado en la tabla del List View con props de celda | R8 | ⏳ Fase 5 (sin implementar). |
+| G10 | `Label` en `FieldWrapper` (solo rama estándar, Opción A) | R9 | ⏳ Fase 6 (sin implementar). |
+| G11 | `Error` en `FieldWrapper` para el error de validación del campo | R10 | ⏳ Fase 6 (sin implementar). |
+| G12 | `Description` en `FieldWrapper` con precedencia sobre `admin.description` | R11 | ⏳ Fase 6 (sin implementar). |
+
+## Enfoque y límites
+
+- **Por qué una spec nueva:** el código ya implementa la feature, pero `specs/README.md` no la contaba y `fields/common` R9 decía lo contrario. La spec se escribe a posteriori, marcando como hechas solo las partes con evidencia de código y dejando explícita la verificación pendiente.
+- **Un solo mecanismo de resolución:** los paths viajan serializados al Admin y se resuelven en `importMap`. No se reintroduce el registro manual eliminado en ODD T7; añadir un componente implica regenerar el mapa (lo hace el watcher/build), pero no cambiar el renderer.
+- **Comportamiento del renderer:** los tres slots viven en la rama de input estándar de `FieldRenderer.svelte`. Cuando `Field` está configurado, ese componente sustituye a `FieldWrapper` + input; `beforeInput` se emite antes y `afterInput` después. Los contenedores de layout (`row`, `collapsible`, `tabs`, `group`) y `ui` quedan fuera porque tienen ramas propias.
+- **Estado del draft:** `oninput` del campo propio dispara validación; otros paths se redirigen por contexto (`updateDraftPath`). Los custom components no acceden directamente al store global del form.
+- **Qué no se reabre:** `Filter`/`Diff` (diferidos), componentes de blocks/Lexical, slots raíz, providers y views. `typescript/ts-plugin/` sigue diferida: las refs son `string | string[]` y la validación es en generación, no en IDE.
+- **`Cell`/`Label`/`Error`/`Description` entran en esta spec (no una por slot):** comparten namespace (`field.admin.components`), refs, descubrimiento e import map con los ya implementados; la referencia los agrupa en una sola sección y `root-components` sienta el precedente de varios slots por spec. Se separan por fases porque las superficies difieren: `Cell` en el List View (SSR-first) y `Label`/`Error`/`Description` en `FieldWrapper` (Edit View).
+- **Opción A (decidida 2026-12-14):** `Field` sigue siendo reemplazo total; `Label`/`Error`/`Description` solo actúan en la rama estándar. Configurar `Field` + esos slots los deja sin efecto, sin reestructurar el renderer ni romper el contrato implementado. La Opción B (custom `Field` dentro de `FieldWrapper`) queda descartada y registrada como fuera de alcance.
+- **Props de `Cell`:** la referencia ya le da props de tabla distintos de los de Field; la adaptación FlexiCMS mantiene el SSR-first del listado (sin fetch inicial) y pasa `cellData`/`rowData`/`link`/`columnIndex` ya serializados.
+- **Evidencia y upkeep:** toda casilla marcada cita una ruta de código, un test o una fase de `tasks.md`; al cerrar cada fase se actualizan `spec.md`, `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.
+
+## Fases
+
+1. **Contrato (Fase 0):** crear `spec.md`/`plan.md`/`tasks.md`, enlazar desde `fields/common`, `root-components` y `specs/README.md`. ✅
+2. **Tipos + import map (Fases 1–2):** ✅ ya ejecutado en ODD T1–T3/T5–T7; documentado con rutas de código.
+3. **Render del Admin (Fase 3):** ✅ ya ejecutado en ODD T4; `FieldRenderer.svelte` con props y `handleCustomInput`.
+4. **Verificación (Fase 4):** ⏳ test SSR de reemplazo/orden, QA visual y cierre del upkeep en `specs/README.md`.
+5. **`Cell` en el List View (Fase 5):** ⏳ tipos + descubrimiento + render en `CollectionView.svelte` con props de celda y fallback estándar.
+6. **`Label`/`Error`/`Description` en el form (Fase 6):** ⏳ render en `FieldWrapper.svelte` (Opción A), precedencia de `Description` sobre `admin.description`, ejemplo ampliado y tests.
