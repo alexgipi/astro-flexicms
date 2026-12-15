@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView } from '@flexicms/core/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView, LIVE_PREVIEW_KEY_PREFIX, livePreviewKey, isLivePreviewKey, sanitizeLivePreview } from '@flexicms/core/preferences';
 import { localeCodes } from '@flexicms/core/localization/resolve';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getAdminI18nConfig } from '../../../i18n';
@@ -84,6 +84,24 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 			return jsonError('value debe ser true o false', 400);
 		}
 		cookies.set(NAV_OPEN_KEY, JSON.stringify(value), {
+			path: '/',
+			maxAge: 60 * 60 * 24 * 365,
+		});
+		return new Response(JSON.stringify({ ok: true }), {
+			headers: { 'Content-Type': 'application/json' },
+		});
+	}
+
+	if (isLivePreviewKey(key)) {
+		const slug = key.slice(LIVE_PREVIEW_KEY_PREFIX.length);
+		const collection = getCollection(slug);
+		if (!collection || !slug) {
+			return jsonError(`Unknown collection: ${slug}`, 404);
+		}
+		if (value !== true && value !== false) {
+			return jsonError('value debe ser true o false', 400);
+		}
+		cookies.set(livePreviewKey(collection.slug), JSON.stringify(sanitizeLivePreview(value)), {
 			path: '/',
 			maxAge: 60 * 60 * 24 * 365,
 		});

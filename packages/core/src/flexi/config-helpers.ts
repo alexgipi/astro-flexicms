@@ -1,4 +1,12 @@
-import type { BlockConfig, Collection, CollectionField, Endpoint, FlexiCmsConfig, Global } from './types';
+import type {
+	BlockConfig,
+	Collection,
+	CollectionField,
+	Endpoint,
+	FlexiCmsConfig,
+	Global,
+	LivePreviewEntityConfig,
+} from './types';
 import { normalizeAuth, resolveAuthFields } from '../auth/fields';
 import { resolveBlocks, globalBlocks } from './blocks';
 import { flattenContainerFields } from '../layout';
@@ -26,6 +34,57 @@ export function getCollection(config: FlexiCmsConfig, slug: string): Collection 
 
 export function getGlobal(config: FlexiCmsConfig, slug: string): Global | undefined {
 	return config.globals?.find((g) => g.slug === slug);
+}
+
+/**
+ * live-preview/spec R1.6 (versión mínima de la Fase 0): una entidad muestra el
+ * botón de Live Preview cuando tiene override propio (`admin.livePreview`,
+ * salvo `false` explícito) o cuando su slug está listado en la config raíz
+ * `admin.livePreview.collections`/`.globals`.
+ */
+export function isLivePreviewEnabled(
+	config: FlexiCmsConfig,
+	slug: string,
+): boolean {
+	const entity =
+		getCollection(config, slug)?.admin?.livePreview ??
+		getGlobal(config, slug)?.admin?.livePreview;
+	if (entity !== undefined) return entity !== false;
+	const root = config.admin?.livePreview;
+	return Boolean(
+		root?.collections?.includes(slug) || root?.globals?.includes(slug),
+	);
+}
+
+/**
+ * live-preview/spec R1.3: config efectiva de una entidad, fusionada root→entity
+ * con prevalencia del override. `null` significa "sin preview" (entidad
+ * deshabilitada, no listada o sin URL ni en raíz ni en el override).
+ */
+export function resolveLivePreviewConfig(
+	config: FlexiCmsConfig,
+	slug: string,
+): LivePreviewEntityConfig | null {
+	if (!isLivePreviewEnabled(config, slug)) return null;
+	const root = config.admin?.livePreview;
+	const base: LivePreviewEntityConfig = {
+		...(root?.url !== undefined ? { url: root.url } : {}),
+		...(root?.breakpoints !== undefined ? { breakpoints: root.breakpoints } : {}),
+	};
+	const entity =
+		getCollection(config, slug)?.admin?.livePreview ??
+		getGlobal(config, slug)?.admin?.livePreview;
+	if (entity === undefined || entity === true) {
+		return base.url !== undefined ? base : null;
+	}
+	if (typeof entity !== 'object' || entity === null) return null;
+	const merged: LivePreviewEntityConfig = {
+		...(entity.url !== undefined ? { url: entity.url } : base.url !== undefined ? { url: base.url } : {}),
+		...(entity.breakpoints !== undefined
+			? { breakpoints: entity.breakpoints }
+			: base.breakpoints !== undefined ? { breakpoints: base.breakpoints } : {}),
+	};
+	return merged.url !== undefined ? merged : null;
 }
 
 /**
@@ -57,6 +116,72 @@ export function validateAutoRunEntry(entry: unknown, label: string): string[] {
 	return errors;
 }
 
+function validateLivePreviewBreakpoints(owner: string, value: unknown, errors: string[]): void {
+	if (!Array.isArray(value)) {
+		errors.push(`${owner}.breakpoints debe ser un array`);
+		return;
+	}
+	for (const [index, breakpoint] of value.entries()) {
+		const label = `${owner}.breakpoints[${index}]`;
+		if (!breakpoint || typeof breakpoint !== 'object' || Array.isArray(breakpoint)) {
+			errors.push(`${label} debe ser un objeto`);
+			continue;
+		}
+		const bp = breakpoint as Record<string, unknown>;
+		for (const key of ['label', 'name'] as const) {
+			if (typeof bp[key] !== 'string' || (bp[key] as string).trim() === '') {
+				errors.push(`${label}.${key} debe ser un string no vacío`);
+			}
+		}
+		for (const key of ['width', 'height'] as const) {
+			if (!Number.isSafeInteger(bp[key]) || (bp[key] as number) <= 0) {
+				errors.push(`${label}.${key} debe ser un entero positivo`);
+			}
+		}
+	}
+}
+
+/** live-preview/spec R1.7: validación del shape de `admin.livePreview`. */
+function validateLivePreviewEntity(owner: string, value: unknown, errors: string[]): void {
+	if (value === undefined || typeof value === 'boolean') return;
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		errors.push(`${owner} debe ser boolean o un objeto`);
+		return;
+	}
+	const options = value as Record<string, unknown>;
+	if (options.url !== undefined && typeof options.url !== 'string' && typeof options.url !== 'function') {
+		errors.push(`${owner}.url debe ser un string o una función`);
+	}
+	if (options.breakpoints !== undefined) {
+		validateLivePreviewBreakpoints(owner, options.breakpoints, errors);
+	}
+}
+
+function validateLivePreview(config: FlexiCmsConfig, collections: Set<string>, globalSlugs: string[], errors: string[]): void {
+	const root = config.admin?.livePreview;
+	if (root === undefined) return;
+	validateLivePreviewEntity('admin.livePreview', root, errors);
+	if (!root || typeof root !== 'object' || Array.isArray(root)) return;
+	const options = root as unknown as Record<string, unknown>;
+	if (options.url === undefined) {
+		errors.push('admin.livePreview.url es obligatorio');
+	}
+	for (const [key, slugs] of [['collections', collections], ['globals', new Set(globalSlugs)]] as const) {
+		if (options[key] === undefined) continue;
+		if (!Array.isArray(options[key])) {
+			errors.push(`admin.livePreview.${key} debe ser un array de slugs`);
+			continue;
+		}
+		for (const slug of options[key] as unknown[]) {
+			if (typeof slug !== 'string' || slug.trim() === '') {
+				errors.push(`admin.livePreview.${key} debe contener strings no vacíos`);
+			} else if (!slugs.has(slug)) {
+				errors.push(`admin.livePreview.${key}: la entidad '${slug}' no existe`);
+			}
+		}
+	}
+}
+
 export function validateConfig(config: FlexiCmsConfig): string[] {
 	const errors: string[] = [];
 	const collections = new Set(config.collections.map((c) => c.slug));
@@ -77,6 +202,7 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 	}
 
 	validateGlobalUploadConfig(config, errors);
+	validateLivePreview(config, collections, globalSlugs, errors);
 
 	// localization/spec R2.1: validación de la config raíz de localización.
 	validateLocalization(config, errors);
@@ -614,6 +740,9 @@ function validateAdminNavigation(owner: string, admin: unknown, errors: string[]
 	}
 	if (options.preview !== undefined && typeof options.preview !== 'function') {
 		errors.push(`${owner}.admin.preview debe ser una función`);
+	}
+	if (options.livePreview !== undefined) {
+		validateLivePreviewEntity(`${owner}.admin.livePreview`, options.livePreview, errors);
 	}
 }
 

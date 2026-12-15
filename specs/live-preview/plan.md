@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-13
-- **Estado:** 📐 Propuesta; pendiente de implementación (fidelidad total a Payload confirmada: ambos modos dentro del contrato, paquete dedicado `@flexicms/live-preview`).
+- **Última actualización:** 2026-12-15
+- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; correcciones R3.4/R4/R5/R6 del 2026-12-15; `pnpm test:live-preview` 8 + 36 tests, `pnpm test` 746 passed, typecheck y build del template en verde).
 
 ## Estado actual
 
@@ -19,26 +19,27 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
   - Catálogos i18n `en`/`es`/`ca`/`fr` (`@flexicms/translations`).
   - `templates/basic` co-ubicado — destino del ejemplo con ambos modos.
 - Referencia copiada: `docs/live-preview/` (overview/frontend/server/client, 2026-12-13). Spec hermana registrada: `specs/admin/preview/` (mismo patrón de endpoint interno, semánticas separadas).
-- Evidencia de estado: rutas anteriores; no hay implementación de live preview todavía.
+- Evidencia de estado: `DocForm.svelte`/`GlobalView.svelte`, `LivePreview*.svelte`, `lib/live-preview-{client,server,emitter}.ts`, endpoint `/api/admin/live-preview/url`, `packages/core/src/flexi/live-preview.ts`, `packages/live-preview/`, docs y ejemplo en `templates/basic`. Verificación: `pnpm test:live-preview` (7 + 28), `pnpm test`, typechecks y build del template.
 
 ## Brechas frente al contrato
 
 | # | Brecha | Requisitos | Estado |
 | --- | --- | --- | --- |
-| G1 | `livePreview` tipado (raíz + overrides merge root→entity) + breakpoints + validación | R1 | Pendiente. |
-| G2 | Endpoint interno `POST /api/admin/live-preview/url` + inyección | R2 | Pendiente. |
-| G3 | Panel en la isla: botón, iframe, toolbar (Responsive/breakpoints/ventana nueva) + i18n | R3 | Pendiente. |
-| G4 | Emisor document-level (save/autosave/publish) con handshake `ready` | R4 | Pendiente. |
-| G5 | Emisor client-side (form state debounceado) | R5.1 | Pendiente. |
-| G6 | Paquete `@flexicms/live-preview`: base vanilla + merge/repopulate + hook Svelte + validación de origin | R5.2–R5.3, R6 | Pendiente. |
-| G7 | Seguridad bidireccional (origin en emisor y helper) + docs CSP/cookies | R7 | Pendiente. |
-| G8 | Docs de usuario + ejemplo `templates/basic` + cobertura ejecutable | R8 | Pendiente. |
+| G1 | `livePreview` tipado (raíz + overrides merge root→entity) + breakpoints + validación | R1 | ✅ `resolveLivePreviewConfig` + `validateLivePreview` en `flexi/config-helpers.ts`; unit spec de config. |
+| G2 | Endpoint interno `POST /api/admin/live-preview/url` + inyección | R2 | ✅ endpoint + `resolveLivePreviewUrl` (core) + `injectRoute` + tests HTTP/SSR. |
+| G3 | Panel en la isla: botón, iframe, toolbar (Responsive/breakpoints/zoom/ventana nueva) + i18n | R3 | ✅ `LivePreview.svelte`/`LivePreviewPopup.svelte` con floating-ui, URL real compartida, breakpoints/Custom y zoom; `DocForm` + `GlobalView`; popup sin huérfanos. |
+| G4 | Emisor document-level (save/autosave/publish) con handshake `ready` | R4 | ✅ `createLivePreviewEmitter` + `ready`/`isDocumentEvent` del paquete. |
+| G5 | Emisor client-side (form state debounceado) | R5.1 | ✅ mismo emisor, `sendFormState()` con el intervalo de autosave. |
+| G6 | Paquete `@flexicms/live-preview`: base vanilla + merge/repopulate + hook Svelte + validación de origin | R5.2–R5.3, R6 | ✅ `packages/live-preview` con subpath `/svelte` y 7 tests. |
+| G7 | Seguridad bidireccional (origin en emisor y helper) + docs CSP/cookies | R7 | ✅ `event.origin` validado en ambos extremos; docs `live-preview/`. |
+| G8 | Docs de usuario + ejemplo `templates/basic` + cobertura ejecutable | R8 | ✅ docs de los dos modos, ejemplo con `pages`/`posts`, `pnpm test:live-preview` en verde. |
 
 ## Enfoque y límites
 
 - **Fidelidad:** mismas opciones/merge/toolbar/API del paquete que Payload (`url`/`collections`/`globals`/`breakpoints`, "Responsive" default, `ready`/`isDocumentEvent`/`isLivePreviewEvent`/`subscribe`/`unsubscribe`, hook con `serverURL`/`initialData`/`depth`/`apiRoute` → `{ data, isLoading }`). El bloque Next.js/React de la referencia se traduce: `router.refresh()` → reload/View Transitions documentado como receta; hooks React/Vue → base vanilla + hook Svelte 5 en subpath (Svelte es el ecosistema canónico de FlexiCMS).
 - **Endpoint (G2):** espejo del de `admin/preview/` con semántica propia (`POST /api/admin/live-preview/url`): evalúa `url` en servidor con el `doc`/`locale` del body, devuelve `{ url }` sin resolver el origin (lo resuelve quien monta el iframe). La isla re-resuelve en cada evento: URL cambiada → navega; igual → recarga.
 - **Isla (G3/G4/G5):** el panel, el toolbar y los emisores viven dentro de `DocForm`/`GlobalView` (donde ya están el form state `$state` y los `save(action)`); no se crea una isla raíz nueva. El handshake `ready` gatea ambos emisores; el `postMessage` se dirige siempre al origin del iframe/ventana activo. Ventana nueva = `window.open` del mismo URL + eventos al handle abierto (parity con el breakout de Payload).
+- **Popup (G3, R3.6–R3.8):** el handle de `window.open` y el watcher de `WindowProxy.closed` viven en `DocForm`, no en el panel: al abrir el popup el panel se desmonta, así que un polling dentro de `LivePreview.svelte` moriría con él. Mientras el popup está abierto el toggle sigue activo pero no hay clase de layout ni `live-preview-window`; al detectar `closed` se remonta el panel inline. `beforeunload` cierra el popup (mejora sobre Payload, que lo deja huérfano al navegar) y apagar el toggle lo cierra también. Sin restauración del popup tras recargar: la preferencia vuelve en modo inline.
 - **Paquete (G6):** `packages/live-preview` (naming en línea con `email-nodemailer`/`storage-s3`). Base framework-agnostic con la API espejo de `@payloadcms/live-preview` (vanilla, sin dependencias del Admin) + subpath `svelte` con el hook `useLivePreview`-equivalente sobre runes (`$state`/`$derived`). El merge del client-side repopula vía REST con el `depth` de la petición inicial (misma mecánica y troubleshooting que la referencia).
 - **Seguridad (G7):** origin del emisor derivado de la URL resuelta (config de confianza); helpers validan `event.origin` contra `serverURL`. Caso separado documentado (CSP `frame-ancestors`, cookies cross-site) sin runtime nuevo — el caso canónico de FlexiCMS es co-ubicado (mismo origen, `templates/basic`).
 - **Server-side guidance (parity):** recomendar autosave con intervalo corto en la docs de usuario, igual que la referencia recomienda bajar `versions.autoSave.interval`.
@@ -50,7 +51,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 2. **Endpoint de resolución (R2):** `POST /api/admin/live-preview/url` + `injectRoute` en `injector/api.ts`; tests HTTP (auth, shapes, `null`, error de la función).
 3. **Paquete base y hook Svelte (R6, R5.2–R5.3):** `packages/live-preview` con base vanilla + subpath Svelte; merge/repopulate con `depth`; tests del paquete (handshake, origin, merge, unsubscribe).
 4. **Isla Admin (R3–R5.1, R7.1):** botón, panel iframe, toolbar con breakpoints y ventana nueva, emisores document-level y form-state debounceado con handshake `ready`; i18n en cuatro idiomas.
-5. **Ejemplo y docs de usuario (R8.1):** `templates/basic` con ambos modos; `docs-flexicms/live-preview/` (overview/server/client, nomenclatura FlexiCMS).
+5. **Ejemplo y docs de usuario (R8.1):** `templates/basic` con ambos modos; `docs-flexicms/live-preview/` (overview/server/client, nomenclatura FlexiCMS). Corrección 2026-12-15: funnel único `/preview` compartido con `admin.preview` (patrón `/next/preview` de Payload); los modos viven en las rutas reales draft-aware, no en rutas dedicadas. Corrección 2026-12-15 (bis): `DataCloneError` del `postMessage` con proxies de `$state` — `toCloneableData` (`packages/astro/src/lib/live-preview-clone.ts`) serializa el form state en `post()` del emisor. Enmienda R3.4 (2026-12-15): sin reload forzado del iframe tras eventos de documento (el refresh vive en el frontend, parity `RefreshRouteOnSave`); el reload forzado provocaba doble refresh y flash en cada save/autosave. Enmienda R4/R5/R6 (2026-12-15): `getFormState` separado del doc guardado, `ready()` con reintentos hasta ACK, cache de merges por suscripción, `isLoading` sin falso loading en el mount y props genéricas para tipos generados de colección.
 6. **Verificación y cierre (R8.2–R8.3):** `test/astro/ssr/live-preview-admin.spec.ts`, script `pnpm test:live-preview`, typecheck core/astro/live-preview, build del template; `spec.md`/`plan.md`/`tasks.md`/`specs/README.md` en el mismo commit.
 
 ## Decisiones abiertas para implementación

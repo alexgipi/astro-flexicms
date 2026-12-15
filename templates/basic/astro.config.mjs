@@ -24,6 +24,7 @@ export default defineConfig({
 
   vite: {
     ssr: {
+      // `@flexicms/live-preview` lo inyecta la integración vía updateConfig.
       noExternal: ['@flexicms/translations'],
     },
     plugins: [tailwindcss(), flexicmsImportMapPlugin(process.cwd())],

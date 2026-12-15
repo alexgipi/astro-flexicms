@@ -7,6 +7,15 @@ export { generateKeyBetween, generateNKeysBetween, getJoinOrderFieldName, ORDERA
 export { getFlexicms } from '../local-api/instance';
 export { resolvePreviewHref, resolvePreviewUrl } from './preview';
 export type { PreviewUrlResult, ResolvePreviewUrlArgs } from './preview';
+export { resolveLivePreviewUrl } from './live-preview';
+export type { LivePreviewUrlResult, ResolveLivePreviewUrlArgs } from './live-preview';
+export type {
+	LivePreviewBreakpoint,
+	LivePreviewConfig,
+	LivePreviewEntityConfig,
+	LivePreviewUrlFunction,
+	LivePreviewUrlOptions,
+} from './types';
 export {
 	defaultFieldSingular,
 	formatFieldLabel,

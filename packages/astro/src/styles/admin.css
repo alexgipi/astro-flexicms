@@ -397,7 +397,8 @@
         width: 100%;
     }
 
-    .preview-btn {
+    .preview-btn,
+    .live-preview-toggler {
         border: 1px solid;
         border-color: var(--theme-elevation-100);
         border-radius: var(--style-radius-s);
@@ -419,6 +420,18 @@
         }
     }
 
+    /* live-preview: estado activo del toggler (panel abierto). */
+    .live-preview-toggler--active {
+        border-color: var(--theme-elevation-300);
+        background-color: var(--theme-elevation-100);
+    }
+
+    /* Es un <button> (no un <a>): normaliza el texto heredado del contexto. */
+    .live-preview-toggler {
+        color: inherit;
+        font-family: inherit;
+    }
+
     .preview-btn .icon {
         position: absolute;
         top: 50%;
@@ -430,6 +443,33 @@
         transition-property: stroke;
         transition-duration: .1s;
         transition-timing-function: cubic-bezier(0, .2, .2, 1);
+    }
+
+    /* live-preview: icono del toggler (ojo / ojo tachado). */
+    .live-preview-toggler .icon {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+
+    .icon--eye {
+        shape-rendering: auto;
+        vector-effect: non-scaling-stroke;
+        width: 1.53846rem;
+        height: 1.53846rem;
+    }
+
+    .live-preview-toggler .icon .stroke {
+        transition-property: stroke;
+        transition-duration: .1s;
+        transition-timing-function: cubic-bezier(0, .2, .2, 1);
+    }
+
+    .icon--eye .stroke {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1px;
     }
 
     .icon--externalLink {
@@ -528,15 +568,27 @@ h4 {
     line-height: 20px;
 }
 
+h5 {
+    margin: 0;
+    font-size: 13px;
+    line-height: 16px;
+}
+
+h6 {
+    margin: 0;
+    font-size: 12px;
+    line-height: 16px;
+}
+
 ul, ol {
     margin: 0;
     padding-left: 1.53846rem;
 }
 
-
 .admin-page :is(input, textarea, select) {
 	font-family: inherit;
 }
+
 
 .gutter--left {
 	padding-left: var(--gutter-h);

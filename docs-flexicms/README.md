@@ -11,6 +11,12 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 
 - [Preview](admin/preview.md) — direct link to the front-end from the Edit View, URL resolution and Draft Preview (co-located / separate app)
 
+## Live Preview
+
+- [Overview](live-preview/overview.md) — configuration, root→entity merge, toolbar, breakpoints and popup mode
+- [Server-side](live-preview/server-side.md) — document events after save/autosave/publish and route refresh
+- [Client-side](live-preview/client-side.md) — `@flexicms/live-preview` package, Svelte hook and form-state merge
+
 ## TypeScript
 
 - [Generating Types](typescript/generating-types.md) — `flexicms generate:types`, config, plugins, `$ref`s and typed Local API

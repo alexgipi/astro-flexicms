@@ -14,6 +14,7 @@
   "dependencies": {
     "@flexicms/astro": "workspace:*",
     "@flexicms/core": "workspace:*",
+    "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/translations": "workspace:*"
   },

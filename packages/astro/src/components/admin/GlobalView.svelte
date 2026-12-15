@@ -23,12 +23,16 @@
 	import type { FormDrawerOpenRequest, OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 	import { AUTOSAVE_REVISION_HEADER } from '@flexicms/core/versions/rest';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
-import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
+import type { ConfiguredLabel, LivePreviewBreakpoint } from '@flexicms/core/flexi/types';
 import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from '@flexicms/core/versions/admin-state';
 	import type { DocumentLockState } from '@flexicms/core/locks';
 	import DocumentLockBanner from './DocumentLockBanner.svelte';
 	import { isLockConflict, startLockSession } from '../../locks-client';
 	import { fetchPreviewUrl } from '../../lib/preview-client';
+	import { createLivePreviewEmitter, type LivePreviewEmitter } from '../../lib/live-preview-emitter';
+	import { livePreviewKey } from '@flexicms/core/preferences';
+	import LivePreview from './LivePreview/LivePreview.svelte';
+	import LivePreviewToggler from './LivePreview/LivePreviewToggler.svelte';
 
 	let {
 		i18n,
@@ -40,6 +44,10 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		initial = null,
 		previewEnabled = false,
 		previewURL = null,
+		livePreviewEnabled = false,
+		livePreviewInitiallyOpen = false,
+		livePreviewURL = null,
+		livePreviewBreakpoints = [],
 		versionsHref = null,
 		versionsCount = 0,
 		draftsEnabled = false,
@@ -63,6 +71,14 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		previewEnabled?: boolean;
 		/** URL inicial resuelta en SSR con el global guardado (null la oculta). */
 		previewURL?: string | null;
+		/** live-preview: el global tiene `admin.livePreview` habilitado. */
+		livePreviewEnabled?: boolean;
+		/** Preferencia persistida por global (cookie), resuelta en SSR. */
+		livePreviewInitiallyOpen?: boolean;
+		/** URL inicial del iframe resuelta en SSR. */
+		livePreviewURL?: string | null;
+		/** Breakpoints efectivos (merge root→entity). */
+		livePreviewBreakpoints?: LivePreviewBreakpoint[];
 		versionsHref?: string | null;
 		versionsCount?: number;
 		draftsEnabled?: boolean;
@@ -501,6 +517,12 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 				lastPersistedFingerprints[saveLocale] = fingerprint;
 			}
 			await refreshVersionsCount();
+			if (
+				livePreviewEnabled &&
+				(saveAction === 'draft' || saveAction === 'autosave' || saveAction === 'publish' || saveAction === 'unpublish')
+			) {
+				void livePreviewEmitter.sendDocumentEvent(saveAction);
+			}
 			if (saveAction === 'autosave') {
 				delete lastFailedAutosaveFingerprints[saveLocale];
 				autosaveStatus = 'saved';
@@ -684,9 +706,91 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		}, autosaveOptions.interval);
 		return () => window.clearTimeout(timer);
 	});
+
+	// live-preview Fase 4: mismo estado de popup y emisor que DocForm, para globals.
+	let livePreviewOpen = $state(livePreviewInitiallyOpen);
+	let livePreviewPopupWindow: Window | null = null;
+	let livePreviewPopupOpen = $state(false);
+	let livePreviewFrame: HTMLIFrameElement | null = null;
+	let livePreviewUrl = $state<string | null>(livePreviewURL);
+	const livePreviewPanelOpen = $derived(
+		livePreviewOpen && !livePreviewPopupOpen && Boolean(livePreviewUrl),
+	);
+
+	const livePreviewEmitter: LivePreviewEmitter = createLivePreviewEmitter({
+		getDocument: () => doc,
+		getTarget: () =>
+			livePreviewPopupOpen ? livePreviewPopupWindow : livePreviewFrame?.contentWindow ?? null,
+		getURL: () => livePreviewUrl,
+		isActive: () => livePreviewOpen && Boolean(livePreviewUrl),
+		payload: () => ({
+			global: slug,
+			id: (doc.id ?? initial?.id) as string | number | undefined,
+			doc,
+			...(activeLocale ? { locale: activeLocale } : {}),
+		}),
+		setURL: (url) => { livePreviewUrl = url; },
+	});
+
+	$effect(() => {
+		const onMessage = (event: MessageEvent) => livePreviewEmitter.handleMessage(event);
+		window.addEventListener('message', onMessage);
+		return () => window.removeEventListener('message', onMessage);
+	});
+
+	$effect(() => {
+		if (!livePreviewPopupOpen) return;
+		const timer = window.setInterval(() => {
+			if (!livePreviewPopupWindow || livePreviewPopupWindow.closed) {
+				window.clearInterval(timer);
+				livePreviewPopupWindow = null;
+				livePreviewPopupOpen = false;
+			}
+		}, 500);
+		return () => window.clearInterval(timer);
+	});
+
+	$effect(() => {
+		if (!livePreviewOpen && livePreviewPopupOpen) closeLivePreviewPopup();
+	});
+
+	$effect(() => {
+		const onUnload = () => closeLivePreviewPopup();
+		window.addEventListener('beforeunload', onUnload);
+		return () => window.removeEventListener('beforeunload', onUnload);
+	});
+
+	function closeLivePreviewPopup(): void {
+		const popup = livePreviewPopupWindow;
+		livePreviewPopupWindow = null;
+		livePreviewPopupOpen = false;
+		if (popup && !popup.closed) popup.close();
+	}
+
+	function persistLivePreview(open: boolean): void {
+		fetch('/api/admin/preferences', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ key: livePreviewKey(slug), value: open }),
+		}).catch(() => {});
+	}
+
+	let livePreviewClientInitialized = false;
+	$effect(() => {
+		if (!livePreviewEnabled || lockDisabled) return;
+		toBody();
+		if (!livePreviewClientInitialized) {
+			livePreviewClientInitialized = true;
+			return;
+		}
+		const timer = window.setTimeout(() => {
+			void livePreviewEmitter.sendFormState();
+		}, autosaveOptions.interval);
+		return () => window.clearTimeout(timer);
+	});
 </script>
 
-<section class="admin-global gutter--left gutter--right">
+<section class="admin-global" class:collection-edit--is-live-previewing={livePreviewPanelOpen} gutter--left gutter--right>
 	<Toaster position="bottom-right" richColors />
 	{#if lockState?.enabled}
 		<DocumentLockBanner
@@ -708,6 +812,7 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 		{#if versionsHref}<a href={versionsHref}>{t('form.versions', { count: currentVersionsCount })}</a>{/if}
 	</div>
 
+	<div class="admin-global-layout">
 	<form
 		novalidate
 		class="admin-global-form"
@@ -756,6 +861,9 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 				<button type="button" onclick={() => scheduleStatus('published')} disabled={scheduleBusy || lockDisabled || !scheduleDate}>{t('form.schedulePublish')}</button>
 				<button type="button" onclick={() => scheduleStatus('draft')} disabled={scheduleBusy || lockDisabled || !scheduleDate}>{t('form.scheduleUnpublish')}</button>
 			{/if}
+			{#if livePreviewEnabled && livePreviewUrl}
+				<LivePreviewToggler bind:open={livePreviewOpen} onToggle={persistLivePreview} label={t('form.livePreview')} exitLabel={t('form.exitLivePreview')} />
+			{/if}
 			{#if previewEnabled && previewUrl}
 				<a
 					aria-label={t('form.preview')}
@@ -774,6 +882,20 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 			<button type="submit" disabled={!canUpdate || activeSave || lockDisabled || publishUnchanged}>{draftsEnabled ? t('form.publish') : t('general.save')}</button>
 		</div>
 	</form>
+	{#if livePreviewPanelOpen}
+		<LivePreview
+			open={livePreviewPanelOpen}
+			url={livePreviewUrl}
+			breakpoints={livePreviewBreakpoints}
+			onPopupOpen={(popup) => {
+				if (!popup) return;
+				livePreviewPopupWindow = popup;
+				livePreviewPopupOpen = true;
+			}}
+			onFrameLoad={(frame) => { livePreviewFrame = frame; }}
+		/>
+	{/if}
+	</div>
 
 	{#if error}<p class="admin-global-error">{error}</p>{/if}
 	{#if message}<p class="admin-global-ok">{message}</p>{/if}
@@ -783,6 +905,20 @@ import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldS
 <style>
 	.admin-global {
 		padding-block: var(--admin-space-4);
+	}
+
+	.admin-global-layout {
+		display: flex;
+		align-items: flex-start;
+	}
+
+	.admin-global-layout > .admin-global-form {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.admin-global.collection-edit--is-live-previewing .admin-global-form {
+		width: 40%;
 	}
 
 	.admin-global-form {

@@ -67,6 +67,12 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             resolve: {
               alias,
             },
+            // live-preview: paquete workspace con fuente .ts (runes de Svelte en
+            // el subpath /svelte). En dev SSR debe procesarlo Vite; si se
+            // externalizara, Node cargaría el .ts en crudo y fallaría.
+            ssr: {
+              noExternal: ['@flexicms/live-preview'],
+            },
           },
         });
 

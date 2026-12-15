@@ -12,6 +12,7 @@ import { en } from "@flexicms/translations/languages/en";
 import { es } from "@flexicms/translations/languages/es";
 import { ca } from "@flexicms/translations/languages/ca";
 import posts from "./src/collections/posts";
+import { generatePreviewPath } from "./src/utilities/generatePreviewPath";
 import users from "./src/collections/Users/users";
 import media from "./src/collections/media";
 import pages from "./src/collections/pages";
@@ -39,6 +40,20 @@ export default defineConfig({
     i18n: {
       fallbackLanguage: "en",
       supportedLanguages: { en, es, ca },
+    },
+    // live-preview (spec `specs/live-preview/`): habilita el botón/panel en la
+    // vista de edición de las colecciones listadas. Misma ruta funnel que
+    // `admin.preview` de `pages` (estilo Payload): `/preview` valida la sesión
+    // y redirige a la ruta real con `?draft=true` (modo server-side); devolver
+    // `null` (p. ej. sin slug) oculta el panel.
+    livePreview: {
+      url: ({ data, locale }) =>
+        generatePreviewPath({
+          collection: "pages",
+          slug: typeof data.slug === "string" ? data.slug : null,
+          locale,
+        }),
+      collections: ["pages"],
     },
     components: {
       header: "/src/admin-custom-components/CustomHeader.svelte",

@@ -25,6 +25,7 @@
     "@flexicms/db": "workspace:*",
     "@flexicms/email-nodemailer": "workspace:*",
     "@flexicms/email-resend": "workspace:*",
+    "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/richtext": "workspace:*",

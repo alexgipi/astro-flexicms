@@ -34,6 +34,8 @@ export function injectApiRoutes(injectRoute: InjectRoute) {
   injectRoute({ pattern: '/api/admin/preferences', entrypoint: new URL('../pages/api/admin/preferences.ts', import.meta.url), prerender: false });
   // admin/preview (R4.5): re-evaluación de la URL con cambios sin guardar.
   injectRoute({ pattern: '/api/admin/preview', entrypoint: new URL('../pages/api/admin/preview.ts', import.meta.url), prerender: false });
+  // live-preview (R2.5): resolución de la URL del iframe con cambios sin guardar.
+  injectRoute({ pattern: '/api/admin/live-preview/url', entrypoint: new URL('../pages/api/admin/live-preview/url.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/related-form', entrypoint: new URL('../pages/api/admin/related-form.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/relationship-field/options', entrypoint: new URL('../pages/api/admin/relationship-field/options.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/reorder', entrypoint: new URL('../pages/api/admin/reorder.ts', import.meta.url), prerender: false });

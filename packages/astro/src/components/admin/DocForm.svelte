@@ -38,13 +38,17 @@
     import FormDrawer from "./FormDrawer.svelte";
     import type { FormDrawerOpenRequest, OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
     import { AUTOSAVE_REVISION_HEADER } from "@flexicms/core/versions/rest";
+    import { livePreviewKey } from "@flexicms/core/preferences";
     import { adminDocumentStatus, autosaveFingerprint, isUnchangedPublished, shouldScheduleAutosave } from "@flexicms/core/versions/admin-state";
     import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
-    import type { ConfiguredLabel } from "@flexicms/core/flexi/types";
+    import type { ConfiguredLabel, LivePreviewBreakpoint } from "@flexicms/core/flexi/types";
     import type { DocumentLockState } from "@flexicms/core/locks";
     import DocumentLockBanner from "./DocumentLockBanner.svelte";
     import { isLockConflict, startLockSession } from "../../locks-client";
     import { fetchPreviewUrl } from "../../lib/preview-client";
+    import { createLivePreviewEmitter, type LivePreviewEmitter } from "../../lib/live-preview-emitter";
+    import LivePreview from "./LivePreview/LivePreview.svelte";
+    import LivePreviewToggler from "./LivePreview/LivePreviewToggler.svelte";
 
     let {
         i18n,
@@ -60,6 +64,10 @@
         initial = null,
         previewEnabled = false,
         previewURL = null,
+        livePreviewEnabled = false,
+        livePreviewInitiallyOpen = false,
+        livePreviewURL = null,
+        livePreviewBreakpoints = [],
         isAuth = false,
         verifyEnabled = false,
         canSave = true,
@@ -102,6 +110,14 @@
         previewEnabled?: boolean;
         /** URL inicial resuelta en SSR con el doc guardado (null la oculta). */
         previewURL?: string | null;
+        /** live-preview Fase 0: config declara `admin.livePreview` (raíz u override). */
+        livePreviewEnabled?: boolean;
+        /** Preferencia persistida por colección (cookie), resuelta en SSR. */
+        livePreviewInitiallyOpen?: boolean;
+        /** URL inicial del iframe resuelta en SSR (null oculta el panel). */
+        livePreviewURL?: string | null;
+        /** Breakpoints efectivos (merge root→entity) para la toolbar. */
+        livePreviewBreakpoints?: LivePreviewBreakpoint[];
         isAuth?: boolean;
         verifyEnabled?: boolean;
         canSave?: boolean;
@@ -441,6 +457,99 @@
     // autosave. Se conserva la última URL válida hasta que llega la respuesta
     // (sin flicker) y se ignoran respuestas obsoletas.
     let previewUrl = $state<string | null>(previewURL);
+    // live-preview Fase 0: estado del panel; el toggler de la barra de acciones
+    // lo alterna y la clase `collection-edit--is-live-previewing` reajusta el
+    // layout de campos (una sola columna + sidebar sin gutter propio).
+    let livePreviewOpen = $state(livePreviewInitiallyOpen);
+    /**
+     * live-preview: el popup cuenta como preview activo para el toggle, pero
+     * sustituye al panel inline. La referencia a la ventana no es reactiva: se
+     * vigila con `.closed` porque el popup navega a otro origin.
+     */
+    let livePreviewPopupWindow: Window | null = null;
+    let livePreviewPopupOpen = $state(false);
+    let livePreviewFrame: HTMLIFrameElement | null = null;
+    let livePreviewUrl = $state<string | null>(livePreviewURL);
+    const livePreviewPanelOpen = $derived(
+        livePreviewOpen && !livePreviewPopupOpen && Boolean(livePreviewUrl),
+    );
+
+    /**
+     * R4/R5/R7: emisor compartido con GlobalView. El handshake del frontend
+     * habilita el postMessage; el origin se deriva de la URL del iframe/popup.
+     */
+    const livePreviewEmitter: LivePreviewEmitter = createLivePreviewEmitter({
+        getDocument: () => current ?? toBody(),
+        getFormState: () => toBody(),
+        getTarget: () =>
+            livePreviewPopupOpen
+                ? livePreviewPopupWindow
+                : livePreviewFrame?.contentWindow ?? null,
+        getURL: () => livePreviewUrl,
+        isActive: () => livePreviewOpen && Boolean(livePreviewUrl),
+        payload: () => ({
+            collection: slug,
+            ...(initial?.id !== undefined ? { id: initial.id as string | number } : {}),
+            doc: current ?? toBody(),
+            ...(activeLocale ? { locale: activeLocale } : {}),
+        }),
+        setURL: (url) => { livePreviewUrl = url; },
+    });
+
+    $effect(() => {
+        const onMessage = (event: MessageEvent) => livePreviewEmitter.handleMessage(event);
+        window.addEventListener("message", onMessage);
+        return () => window.removeEventListener("message", onMessage);
+    });
+
+    function closeLivePreviewPopup(): void {
+        const popup = livePreviewPopupWindow;
+        livePreviewPopupWindow = null;
+        livePreviewPopupOpen = false;
+        if (popup && !popup.closed) popup.close();
+    }
+
+    function handleLivePreviewPopup(popup: Window | null): void {
+        if (!popup) return;
+        livePreviewPopupWindow = popup;
+        livePreviewPopupOpen = true;
+    }
+
+    $effect(() => {
+        if (!livePreviewPopupOpen) return;
+        const timer = window.setInterval(() => {
+            if (!livePreviewPopupWindow || livePreviewPopupWindow.closed) {
+                window.clearInterval(timer);
+                livePreviewPopupWindow = null;
+                // El usuario cerró el popup: vuelven el panel inline y su clase.
+                livePreviewPopupOpen = false;
+            }
+        }, 500);
+        return () => window.clearInterval(timer);
+    });
+
+    $effect(() => {
+        // Apagar el toggle desde la barra de acciones cierra también el popup.
+        if (!livePreviewOpen && livePreviewPopupOpen) closeLivePreviewPopup();
+    });
+
+    $effect(() => {
+        // Mejora sobre Payload: ningún popup huérfano al navegar o cerrar el Admin.
+        const onUnload = () => closeLivePreviewPopup();
+        window.addEventListener("beforeunload", onUnload);
+        return () => window.removeEventListener("beforeunload", onUnload);
+    });
+
+    /** live-preview: persiste el toggle por colección igual que NAV_OPEN_KEY. */
+    function persistLivePreview(open: boolean): void {
+        fetch("/api/admin/preferences", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key: livePreviewKey(slug), value: open }),
+        }).catch(() => {
+            // sin persistencia si la petición falla
+        });
+    }
     let previewRequestID = 0;
     let previewInitialized = false;
     $effect(() => {
@@ -462,6 +571,22 @@
                 // La petición más reciente gana: un debounce lento no sobrescribe.
                 if (requestID === previewRequestID) previewUrl = url;
             });
+        }, autosaveOptions.interval);
+        return () => window.clearTimeout(timer);
+    });
+
+    // live-preview R5.1: form state sin guardar, con el mismo ritmo de debounce.
+    // `toBody()` se lee aquí para que el efecto se re-ejecute con cada cambio.
+    let livePreviewClientInitialized = false;
+    $effect(() => {
+        if (!livePreviewEnabled || mode !== "edit" || trashed || embedded) return;
+        toBody();
+        if (!livePreviewClientInitialized) {
+            livePreviewClientInitialized = true;
+            return;
+        }
+        const timer = window.setTimeout(() => {
+            void livePreviewEmitter.sendFormState();
         }, autosaveOptions.interval);
         return () => window.clearTimeout(timer);
     });
@@ -1179,6 +1304,13 @@
                 lastPersistedFingerprints[saveLocale] = fingerprint;
             }
             await refreshVersionsCount();
+            // live-preview R4.1: evento document-level tras save/autosave/publish.
+            if (
+                livePreviewEnabled && !embedded &&
+                (saveAction === "draft" || saveAction === "autosave" || saveAction === "publish" || saveAction === "unpublish")
+            ) {
+                void livePreviewEmitter.sendDocumentEvent(saveAction);
+            }
             if (saveAction === "autosave") {
                 delete lastFailedAutosaveFingerprints[saveLocale];
                 autosaveStatus = "saved";
@@ -1550,7 +1682,7 @@
     });
 </script>
 
-<section class="admin-docform" class:embedded={embedded}>
+<section class="admin-docform" class:embedded={embedded} class:collection-edit--is-live-previewing={livePreviewPanelOpen}>
     {#if !embedded}<Toaster position="bottom-right" richColors />{/if}
 
     <div class="doc-header" class:gutter--left={!embedded} class:gutter--right={!embedded}>
@@ -1691,6 +1823,9 @@
                             {t('form.saveAsDraft')}
                         </button>
                     {/if}
+                    {#if livePreviewEnabled && livePreviewUrl}
+                        <LivePreviewToggler bind:open={livePreviewOpen} onToggle={persistLivePreview} label={t('form.livePreview')} exitLabel={t('form.exitLivePreview')} />
+                    {/if}
                     {#if previewEnabled && previewUrl}
                         <a
                             aria-label={t('form.preview')}
@@ -1727,6 +1862,9 @@
                         </div>
                     {/if}
                 {:else}
+                    {#if livePreviewEnabled && livePreviewUrl}
+                        <LivePreviewToggler bind:open={livePreviewOpen} onToggle={persistLivePreview} label={t('form.livePreview')} exitLabel={t('form.exitLivePreview')} />
+                    {/if}
                     {#if previewEnabled && previewUrl}
                         <a
                             aria-label={t('form.preview')}
@@ -1913,43 +2051,60 @@
         {/snippet}
 
         <fieldset class="admin-docform-readonly" disabled={trashed || lockDisabled}>
-        <div
-            class="admin-docform-fields-layout"
-            class:has-sidebar={hasRenderableSidebarFields}
-        >
-            <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
-                {#if trashed}
-                    <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {collectionLabel} is trashed and is read-only. Restore it to edit it again.</p></div>
-                {/if}
+            <div
+                class="admin-docform-fields-layout"
+                class:has-sidebar={hasRenderableSidebarFields}
+            >
+                <div class="admin-docform-main-fields" class:gutter--left={!embedded} class:gutter--right={!embedded}>
+                    {#if trashed}
+                        <div class="trash-banner"><svg class="icon icon--trash" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M4.1499 6.1H15.8499M14.5499 6.1V15.2C14.5499 15.85 13.8999 16.5 13.2499 16.5H6.7499C6.0999 16.5 5.4499 15.85 5.4499 15.2V6.1M7.3999 6.1V4.8C7.3999 4.15 8.0499 3.5 8.6999 3.5H11.2999C11.9499 3.5 12.5999 4.15 12.5999 4.8V6.1M8.6999 9.35V13.25M11.2999 9.35V13.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg><p>This {collectionLabel} is trashed and is read-only. Restore it to edit it again.</p></div>
+                    {/if}
 
-                {#if isAuth}
-                    <div class="auth-fields collection-edit__auth">
-                        {#if authEmailField && renderedAuthEmailField && renderable(authEmailField)}
-                            <FieldRenderer
-                                field={renderedAuthEmailField}
-                                path={authEmailField.name}
-                                value={draft[authEmailField.name]}
-                                initialValue={current?.[authEmailField.name]}
-                                data={draft}
-                                sibling={draft}
-                                errors={fieldErrors}
-                                {mode}
-                                id={initial?.id}
-                                disabled={disabledField(authEmailField) || creatingInitialDraft}
-                                hideUniqueHint={true}
-                                oninput={(path, value) => {
-                                    draft[path] = value;
-                                }}
-                                {liveValidate}
-                            />
-                        {/if}
-
-                        {#if mode === "create" || changePassword}
-                            {#if renderedAuthPasswordField}
+                    {#if isAuth}
+                        <div class="auth-fields collection-edit__auth">
+                            {#if authEmailField && renderedAuthEmailField && renderable(authEmailField)}
                                 <FieldRenderer
-                                    field={renderedAuthPasswordField}
-                                    path={renderedAuthPasswordField.name}
-                                    value={authPassword}
+                                    field={renderedAuthEmailField}
+                                    path={authEmailField.name}
+                                    value={draft[authEmailField.name]}
+                                    initialValue={current?.[authEmailField.name]}
+                                    data={draft}
+                                    sibling={draft}
+                                    errors={fieldErrors}
+                                    {mode}
+                                    id={initial?.id}
+                                    disabled={disabledField(authEmailField) || creatingInitialDraft}
+                                    hideUniqueHint={true}
+                                    oninput={(path, value) => {
+                                        draft[path] = value;
+                                    }}
+                                    {liveValidate}
+                                />
+                            {/if}
+
+                            {#if mode === "create" || changePassword}
+                                {#if renderedAuthPasswordField}
+                                    <FieldRenderer
+                                        field={renderedAuthPasswordField}
+                                        path={renderedAuthPasswordField.name}
+                                        value={authPassword}
+                                        data={draft}
+                                        sibling={draft}
+                                        errors={fieldErrors}
+                                        {mode}
+                                        id={initial?.id}
+                                        disabled={activeSave || creatingInitialDraft}
+                                        passwordPlaceholder=""
+                                        oninput={(path, value) => {
+                                            authPassword = String(value ?? "");
+                                            fieldErrors[path] = "";
+                                        }}
+                                    />
+                                {/if}
+                                <FieldRenderer
+                                    field={{ ...authConfirmPasswordField, label: t("auth.confirmPassword") }}
+                                    path={authConfirmPasswordField.name}
+                                    value={authConfirmPassword}
                                     data={draft}
                                     sibling={draft}
                                     errors={fieldErrors}
@@ -1958,74 +2113,67 @@
                                     disabled={activeSave || creatingInitialDraft}
                                     passwordPlaceholder=""
                                     oninput={(path, value) => {
-                                        authPassword = String(value ?? "");
+                                        authConfirmPassword = String(value ?? "");
                                         fieldErrors[path] = "";
                                     }}
                                 />
+                            {:else}
+                                <div class="auth-fields__actions">
+                                    <button
+                                        type="button"
+                                        class="admin-docform-secondary"
+                                        disabled={activeSave || lockDisabled}
+                                        onclick={() => (changePassword = true)}
+                                    >{t("auth.changePassword")}</button>
+                                    <button
+                                        type="button"
+                                        class="admin-docform-secondary"
+                                        disabled={unlocking || activeSave}
+                                        onclick={forceUnlock}
+                                    >{t("auth.forceUnlock")}</button>
+                                </div>
                             {/if}
-                            <FieldRenderer
-                                field={{ ...authConfirmPasswordField, label: t("auth.confirmPassword") }}
-                                path={authConfirmPasswordField.name}
-                                value={authConfirmPassword}
-                                data={draft}
-                                sibling={draft}
-                                errors={fieldErrors}
-                                {mode}
-                                id={initial?.id}
-                                disabled={activeSave || creatingInitialDraft}
-                                passwordPlaceholder=""
-                                oninput={(path, value) => {
-                                    authConfirmPassword = String(value ?? "");
-                                    fieldErrors[path] = "";
-                                }}
-                            />
-                        {:else}
-                            <div class="auth-fields__actions">
-                                <button
-                                    type="button"
-                                    class="admin-docform-secondary"
-                                    disabled={activeSave || lockDisabled}
-                                    onclick={() => (changePassword = true)}
-                                >{t("auth.changePassword")}</button>
-                                <button
-                                    type="button"
-                                    class="admin-docform-secondary"
-                                    disabled={unlocking || activeSave}
-                                    onclick={forceUnlock}
-                                >{t("auth.forceUnlock")}</button>
-                            </div>
-                        {/if}
 
-                        {#if mode === "edit" && changePassword}
-                            <div class="auth-fields__actions">
-                                <button
-                                    type="button"
-                                    class="admin-docform-secondary"
-                                    disabled={activeSave || lockDisabled}
-                                    onclick={cancelPasswordChange}
-                                >{t("general.cancel")}</button>
-                            </div>
-                        {/if}
+                            {#if mode === "edit" && changePassword}
+                                <div class="auth-fields__actions">
+                                    <button
+                                        type="button"
+                                        class="admin-docform-secondary"
+                                        disabled={activeSave || lockDisabled}
+                                        onclick={cancelPasswordChange}
+                                    >{t("general.cancel")}</button>
+                                </div>
+                            {/if}
+                        </div>
+                    {/if}
+
+                    <div class="render-fields">
+                        {#each visibleMainFields as f, i (f.name || `main-layout-frame-${i}`)}
+                            {@render renderField(f)}
+                        {/each}
                     </div>
-                {/if}
-
-                <div class="render-fields">
-                    {#each visibleMainFields as f, i (f.name || `main-layout-frame-${i}`)}
-                        {@render renderField(f)}
-                    {/each}
                 </div>
+                {#if hasRenderableSidebarFields}
+                    <aside
+                        class="admin-docform-sidebar"
+                        aria-label={t('fields.sidebarFields')}
+                    >
+                        {#each visibleSidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
+                            {@render renderField(f)}
+                        {/each}
+                    </aside>
+                {/if}
             </div>
-            {#if hasRenderableSidebarFields}
-                <aside
-                    class="admin-docform-sidebar"
-                    aria-label={t('fields.sidebarFields')}
-                >
-                    {#each visibleSidebarFields as f, i (f.name || `sidebar-layout-frame-${i}`)}
-                        {@render renderField(f)}
-                    {/each}
-                </aside>
+
+            {#if livePreviewPanelOpen}
+                <LivePreview
+                    open={livePreviewPanelOpen}
+                    url={livePreviewUrl}
+                    breakpoints={livePreviewBreakpoints}
+                    onPopupOpen={handleLivePreviewPopup}
+                    onFrameLoad={(frame) => { livePreviewFrame = frame; }}
+                />
             {/if}
-        </div>
         </fieldset>
         {@render children?.()}
 </form>
@@ -2058,12 +2206,16 @@
 />
 <style>
     /* El fieldset solo aporta el `disabled` sobre los campos cuando el documento
-       está en papelera: no debe cambiar el layout ni dibujar borde propio. */
+       está en papelera: no debe cambiar el layout ni dibujar borde propio.
+       live-preview: fila flex para que el panel (sticky, 60%) quede a la derecha
+       de la columna de campos cuando está abierto. */
     .admin-docform-readonly {
+        display: flex;
         min-inline-size: 0;
         margin: 0;
         padding: 0;
         border: 0;
+        flex: auto;
     }
 
     .admin-docform {
@@ -2196,14 +2348,15 @@
     }
 
     .admin-docform-fields-layout {
+        --main-border: 1px solid var(--theme-elevation-100);
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         flex: auto;
+        height: 100%;
     }
 
     .admin-docform-fields-layout.has-sidebar {
         --main-width: 66.66%;
-        --main-border: 1px solid var(--theme-elevation-100);
         --main-field-margin: calc(var(--base) * -2);
         grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
         max-width: none;
@@ -2212,6 +2365,31 @@
     .admin-docform-fields-layout.has-sidebar .admin-docform-main-fields {
         padding-left: var(--main-gutter-h-left);
         padding-right: var(--main-gutter-h-right);
+        border-right: var(--main-border);
+    }
+
+    /* live-preview Fase 0: con el panel abierto los campos ocupan una sola
+       columna (main + sidebar apilados) y el sidebar pierde su gutter/borde
+       propio para alinearse con admin-docform-main-fields. La columna reparte
+       el ancho restante frente al panel (60%, sticky). */
+    .admin-docform.collection-edit--is-live-previewing .admin-docform-fields-layout {
+        grid-template-columns: minmax(0, 1fr);
+        flex: 1;
+        min-width: 0;
+    }
+
+    .admin-docform.collection-edit--is-live-previewing .admin-docform-sidebar {
+        padding-right: var(--main-gutter-h-right);
+        padding-left: var(--main-gutter-h-left);
+        padding-top: 0;
+    }
+
+    /* Con el panel abierto los campos y el sidebar se apilan en una sola
+       columna: ambos llevan el borde derecho para que el separador con el
+       iframe llegue hasta el final de la página, haya o no sidebar. */
+    .admin-docform.collection-edit--is-live-previewing .admin-docform-main-fields,
+    .admin-docform.collection-edit--is-live-previewing .admin-docform-sidebar {
+        border-right: var(--main-border);
     }
 
     .admin-docform-main-fields,
@@ -2230,7 +2408,6 @@
     }
 
     .admin-docform-sidebar {
-        border-inline-start: var(--main-border);
         padding-left: var(--sidebar-gutter-h-left);
         padding-right: var(--sidebar-gutter-h-right);
     }

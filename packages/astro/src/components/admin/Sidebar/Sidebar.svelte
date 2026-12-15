@@ -235,7 +235,6 @@
 {:else}
     <nav
         class="admin-sidebar"
-        class:collapsed={!navOpen}
         id="admin-sidebar-nav"
     >
         <div class="admin-sidebar-body">
@@ -438,14 +437,6 @@
         }
     }
 
-    .admin-sidebar.collapsed {
-        transform: translateX(-105%);
-        visibility: hidden;
-        transition:
-            transform 0.2s ease,
-            visibility 0s 0.2s;
-    }
-
     .admin-sidebar-section {
         margin-bottom: 10px;
         display: flex;
@@ -529,13 +520,6 @@
             height: auto;
             border-right: 0;
             border-bottom: 1px solid var(--admin-border);
-        }
-
-        .admin-sidebar.collapsed {
-            display: none;
-            transform: none;
-            visibility: visible;
-            transition: none;
         }
     }
 </style>

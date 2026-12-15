@@ -9,6 +9,8 @@ export const LOCALE_KEY = 'flexicms-admin-locale';
 export const ADMIN_THEME_KEY = 'flexicms-admin-theme';
 export const COLUMNS_KEY_PREFIX = 'flexicms-admin-columns-';
 export const COLLECTION_VIEW_KEY_PREFIX = 'flexicms-admin-view-';
+/** live-preview: panel abierto por colección (cookie booleana, como NAV_OPEN_KEY). */
+export const LIVE_PREVIEW_KEY_PREFIX = 'flexicms-admin-live-preview-';
 
 export type CollectionViewMode = 'list' | 'grid';
 
@@ -26,6 +28,20 @@ export function collectionViewKey(slug: string): string {
 
 export function isCollectionViewKey(key: string): boolean {
 	return key.startsWith(COLLECTION_VIEW_KEY_PREFIX);
+}
+
+/** live-preview: clave de cookie por slug de colección. */
+export function livePreviewKey(slug: string): string {
+	return `${LIVE_PREVIEW_KEY_PREFIX}${slug}`;
+}
+
+export function isLivePreviewKey(key: string): boolean {
+	return key.startsWith(LIVE_PREVIEW_KEY_PREFIX);
+}
+
+/** live-preview: solo `true` persiste como abierto; todo lo demás es cerrado. */
+export function sanitizeLivePreview(value: unknown): boolean {
+	return value === true;
 }
 
 export function sanitizeCollectionView(value: unknown): CollectionViewMode {

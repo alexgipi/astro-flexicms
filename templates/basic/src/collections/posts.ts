@@ -1,5 +1,6 @@
 import { addDataAndFileToRequest } from "@flexicms/core/api/custom-endpoints";
 import type { Collection, CollectionHooks } from "@flexicms/core/flexi/types";
+import { generatePreviewPath } from "../utilities/generatePreviewPath";
 
 const postsHooks: CollectionHooks = {
   beforeOperation: [
@@ -92,6 +93,22 @@ const posts: Collection = {
     },
   ],
   admin: {
+    // live-preview Fase 4: override por entidad (merge root→entity) con el modo
+    // client-side del ejemplo; `pages` usa el modo server-side de la raíz.
+    // Misma ruta funnel que `admin.preview` (estilo Payload): `/preview` valida
+    // la sesión y redirige a `/posts/<slug>?draft=true`, donde vive el hook.
+    livePreview: {
+      url: ({ data, locale }) =>
+        generatePreviewPath({
+          collection: "posts",
+          slug: typeof data.slug === "string" ? data.slug : null,
+          locale,
+        }),
+      breakpoints: [
+        { label: "Mobile", name: "mobile", width: 375, height: 812 },
+        { label: "Tablet", name: "tablet", width: 768, height: 1024 },
+      ],
+    },
     useAsTitle: "title",
     defaultColumns: ["id", "title", "published", "author"],
     group: {

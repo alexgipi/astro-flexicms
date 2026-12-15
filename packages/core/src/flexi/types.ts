@@ -813,6 +813,54 @@ export type PreviewFunction = (
 	options: PreviewOptions,
 ) => string | null | undefined | Promise<string | null | undefined>;
 
+/**
+ * Breakpoint de la toolbar del panel de Live Preview (spec `live-preview/`
+ * R1.5). La opción "Responsive" (100%×100%) siempre está disponible y es el
+ * default inicial, sin configuración.
+ */
+export interface LivePreviewBreakpoint {
+	label: string;
+	name: string;
+	width: number;
+	height: number;
+}
+
+/**
+ * Resuelve la URL del iframe de Live Preview. Se evalúa en servidor vía el
+ * endpoint interno `POST /api/admin/live-preview/url` (nunca se serializa al
+ * cliente); `null` oculta el botón/panel (spec `live-preview/` R1.4).
+ */
+export interface LivePreviewUrlOptions extends Omit<PreviewOptions, 'req'> {
+	data: Record<string, unknown>;
+	req: FlexiCmsRequest;
+	collectionConfig?: Collection;
+	globalConfig?: Global;
+}
+
+export type LivePreviewUrlFunction = (
+	options: LivePreviewUrlOptions,
+) => string | null | Promise<string | null>;
+
+/**
+ * Override de Live Preview por colección/global (spec `live-preview/` R1.3):
+ * mismo shape que la config raíz sin `collections`/`globals`, fusionado
+ * root→entity con prevalencia del entity. `boolean` es el atajo de Payload.
+ */
+export interface LivePreviewEntityConfig {
+	url?: string | LivePreviewUrlFunction;
+	breakpoints?: LivePreviewBreakpoint[];
+}
+
+/** Config raíz de Live Preview (spec `live-preview/` R1.1–R1.2). */
+export interface LivePreviewConfig extends LivePreviewEntityConfig {
+	/** URL (o resolvedor) del frontend; la raíz siempre la declara (R1.2). */
+	url: string | LivePreviewUrlFunction;
+	/** Slugs de colecciones que muestran el botón (R1.6). */
+	collections?: string[];
+	/** Slugs de globals que muestran el botón (R1.6). */
+	globals?: string[];
+}
+
 /** Shared navigation options accepted by Collection and Global Admin config. */
 export interface AdminNavigationOptions {
 	group?: string | Record<string, string> | false;
@@ -820,6 +868,11 @@ export interface AdminNavigationOptions {
 	description?: ConfiguredLabel;
 	/** Enlace directo de vista previa al frontend (spec `admin/preview/`). */
 	preview?: PreviewFunction;
+	/**
+	 * Panel de vista previa en vivo dentro del Admin (spec `live-preview/`
+	 * R1.3): override por entidad fusionado con el raíz `admin.livePreview`.
+	 */
+	livePreview?: boolean | LivePreviewEntityConfig;
 }
 
 export interface CookieAuthConfig {
@@ -1120,6 +1173,8 @@ export interface AdminConfig {
 	i18n?: AdminI18nConfig;
 	/** Componentes custom a nivel raíz del Admin Panel. */
 	components?: AdminRootComponents;
+	/** Live Preview raíz (spec `live-preview/` R1.1): `url` + listas por slug. */
+	livePreview?: LivePreviewConfig;
 }
 
 /**
