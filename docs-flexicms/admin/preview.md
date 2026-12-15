@@ -25,10 +25,11 @@ const pages: Collection = {
   admin: {
     preview: (doc, { locale, req, token }) => {
       // Absolute URLs are used as-is; relative ones resolve against the
-      // incoming request origin.
+      // incoming request origin. The same funnel serves the Live Preview
+      // iframe (admin.livePreview.url), like Payload's /next/preview.
       void token; // JWT of the current session (null when signed out)
       void req.flexicms.find; // Local API is available on the request
-      return `/preview/pages/${encodeURIComponent(String(doc.id))}${locale ? `?locale=${locale}` : ''}`;
+      return generatePreviewPath({ collection: 'pages', slug: String(doc.slug ?? ''), locale });
     },
   },
   fields: [
@@ -93,37 +94,79 @@ supported; both are **consumer code**, not runtime added by the CMS.
 
 When the front-end lives in the same Astro project as FlexiCMS (as in
 `templates/basic`), the session cookie travels with the navigation and the
-Local API resolves `req.user` from it. No secret is needed:
+Local API resolves `req.user` from it. No secret is needed. Use a **single
+funnel route** for both the Preview link and the Live Preview iframe (the same
+pattern as Payload's `/next/preview`): it validates the session and redirects
+to the real route with `?draft=true`.
+
+```ts
+// src/utilities/generatePreviewPath.ts
+const collectionPrefixMap = { posts: '/posts', pages: '' } as const;
+
+export const generatePreviewPath = ({ collection, slug, locale }) => {
+  if (!slug) return null; // hides the button until there is a slug
+  const params = new URLSearchParams({
+    path: `${collectionPrefixMap[collection]}/${encodeURIComponent(slug)}`,
+  });
+  if (locale) params.set('locale', locale);
+  return `/preview?${params.toString()}`;
+};
+```
 
 ```astro
 ---
-// src/pages/website/preview/[id].astro
-import { getFlexicms } from '@flexicms/core/flexi';
+// src/pages/website/preview.astro — the funnel: session check + redirect
+export const prerender = false;
 
 const user = Astro.locals.user ?? null;
 if (!user) return Astro.redirect('/auth/login');
 
+const path = Astro.url.searchParams.get('path');
+if (!path || !path.startsWith('/') || path.startsWith('//')) {
+  return new Response('Bad request', { status: 400 });
+}
+
+const locale = Astro.url.searchParams.get('locale');
+const target = new URL(path, Astro.url.origin);
+target.searchParams.set('draft', 'true');
+if (locale) target.searchParams.set('locale', locale);
+return Astro.redirect(`${target.pathname}${target.search}`);
+---
+```
+
+The real route is draft-aware: when `?draft=true` arrives with a session, it
+reads with `draft: true`; otherwise it is a normal public read (only
+published docs, per the collection's `access.read`).
+
+```astro
+---
+// src/pages/website/[slug].astro — the real route, draft-aware
+import { getFlexicms } from '@flexicms/core/flexi';
+
+const draftMode = Astro.url.searchParams.get('draft') === 'true';
 const locale = Astro.url.searchParams.get('locale') ?? undefined;
-const doc = await getFlexicms().findByID({
+const user = Astro.locals.user ?? null;
+
+const result = await getFlexicms().find({
   collection: 'pages',
-  id: Astro.params.id!,
-  draft: true,
+  where: { slug: { equals: Astro.params.slug } },
+  limit: 1,
+  ...(draftMode && user ? { draft: true, user, overrideAccess: false } : {}),
   ...(locale ? { locale } : {}),
-  user,
-  overrideAccess: false,
-  depth: 0,
 });
+const doc = result.docs[0];
 if (!doc) return new Response('Not found', { status: 404 });
 ---
 
-<h1>{String((doc as { title?: string }).title ?? 'Untitled')}</h1>
+<h1>{String(doc.title ?? 'Untitled')}</h1>
 ```
 
-`admin.preview` points at this route, for example
-`/preview/pages/${doc.id}?locale=${locale}`. In the template the route is
-mounted under `/website/preview/[id]` because its middleware rewrites public
-paths to `/website/*`; the middleware also resolves the session user for
-`/preview/*` so `Astro.locals.user` is available.
+`admin.preview` and `admin.livePreview.url` both call `generatePreviewPath`, so
+the direct link and the Live Preview iframe share the same funnel. In the
+template the funnel is mounted under `/website/preview` because its middleware
+rewrites public paths to `/website/*`; the middleware also resolves the
+session user for `/preview/*` (and for any route reaching it with
+`?draft=true`) so `Astro.locals.user` is available.
 
 ### Separately deployed front-end
 

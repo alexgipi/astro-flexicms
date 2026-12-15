@@ -1,0 +1,24 @@
+---
+// Único funnel de preview (estilo Payload `/next/preview`): tanto el enlace
+// "Preview" (`admin.preview`) como el iframe de Live Preview
+// (`admin.livePreview.url`) cargan esta ruta a través de
+// `generatePreviewPath`. Valida la sesión (la cookie fluye en el caso
+// co-ubicado; sin `previewSecret`) y redirige a la ruta real con
+// `?draft=true` para que la página resuelva el borrador y el locale.
+export const prerender = false;
+
+const user = Astro.locals.user ?? null;
+if (!user) return Astro.redirect('/auth/login');
+
+const path = Astro.url.searchParams.get('path');
+if (!path || !path.startsWith('/') || path.startsWith('//')) {
+	return new Response('Bad request', { status: 400 });
+}
+
+const locale = Astro.url.searchParams.get('locale');
+const target = new URL(path, Astro.url.origin);
+target.searchParams.set('draft', 'true');
+if (locale) target.searchParams.set('locale', locale);
+
+return Astro.redirect(`${target.pathname}${target.search}`);
+---

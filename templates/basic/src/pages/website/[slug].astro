@@ -5,6 +5,7 @@ import AnnouncementBar from "../../components/website/AnnouncementBar.svelte";
 import ProductCard from "../../components/website/ProductCard.svelte";
 import Footer from "../../components/website/Footer.svelte";
 import flexicmsConfig from "../../../flexicms.config";
+import { getFlexicms } from "@flexicms/core/flexi";
 import {
     categories,
     products,
@@ -28,7 +29,29 @@ const getProductHref = (product: StoreProduct) => {
     return productCategory ? `/${productCategory.slug}/${product.slug}` : undefined;
 };
 
+// Ruta real de la colección `pages`, draft-aware: el funnel `/preview`
+// redirige aquí con `?draft=true` (modo server-side de Live Preview y enlace
+// "Preview"); sin sesión es la vista pública (solo publicados, por
+// `access.read` de la colección).
+const draftMode = Astro.url.searchParams.get("draft") === "true";
+const locale = Astro.url.searchParams.get("locale") ?? undefined;
+const user = Astro.locals.user ?? null;
+
+type CmsPage = { title?: unknown; slug?: unknown; body?: unknown; _status?: unknown };
+let cmsPage: CmsPage | null = null;
 if (!category && !tagPage) {
+    const result = await getFlexicms().find({
+        collection: "pages",
+        where: { slug: { equals: slug } },
+        limit: 1,
+        depth: 0,
+        ...(draftMode && user ? { draft: true, user, overrideAccess: false } : {}),
+        ...(locale ? { locale } : {}),
+    });
+    cmsPage = (result.docs[0] as CmsPage | undefined) ?? null;
+}
+
+if (!category && !tagPage && !cmsPage) {
     Astro.response.status = 404;
     Astro.response.statusText = "Collection not found";
 }
@@ -40,7 +63,20 @@ if (!category && !tagPage) {
 
     <main class="category-page">
         <div class="container category-page__container">
-            {pageTitle ? (
+            {cmsPage ? (
+                <>
+                    <header class="category-intro">
+                        {draftMode && (
+                            <p class="draft-badge">
+                                {String(cmsPage._status) === "draft" ? "Draft preview" : "Preview"}
+                                {locale ? ` · ${locale}` : ""}
+                            </p>
+                        )}
+                        <h1>{String(cmsPage.title ?? "Untitled")}</h1>
+                        {typeof cmsPage.body === "string" && <p>{cmsPage.body}</p>}
+                    </header>
+                </>
+            ) : pageTitle ? (
                 <>
                     <header class="category-intro">
                         <h1>{pageTitle}</h1>
@@ -85,8 +121,8 @@ if (!category && !tagPage) {
                 </>
             ) : (
                 <section class="not-found" aria-labelledby="not-found-title">
-                    <h1 id="not-found-title">Categoría no encontrada</h1>
-                    <p>No encontramos una categoría con ese nombre.</p>
+                    <h1 id="not-found-title">Página no encontrada</h1>
+                    <p>No encontramos ninguna categoría ni página con ese nombre.</p>
                     <a href="/">Volver a la tienda</a>
                 </section>
             )}
@@ -95,6 +131,29 @@ if (!category && !tagPage) {
 
     <Footer />
 </Layout>
+
+<script>
+    // live-preview modo server-side (spec `live-preview/` R4): handshake + refresh
+    // tras save/autosave/publish. Solo activo en draft mode (iframe del Admin);
+    // `location.reload()` conserva la query (`?draft=true&locale=…`).
+    import { ready, isDocumentEvent } from "@flexicms/live-preview";
+
+    if (new URLSearchParams(window.location.search).get("draft") === "true") {
+        const serverURL = window.location.origin;
+        ready({ serverURL });
+        window.addEventListener("message", (event) => {
+            if (isDocumentEvent(event, serverURL)) window.location.reload();
+        });
+    }
+</script>
+
+<style>
+    .draft-badge {
+        margin: 0 0 0.75rem;
+        font-size: 0.875rem;
+        color: #9a3412;
+    }
+</style>
 
 <style>
     .category-page {

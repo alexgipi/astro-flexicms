@@ -156,9 +156,6 @@ describe('Botón Preview en la vista de edición (R3/R5)', () => {
 			'icon icon--externalLink',
 			'M16 10.6667V14.6667',
 			'stroke-linecap="square"',
-			'.preview-btn .icon--externalLink .stroke',
-			'fill: none;',
-			'stroke: currentColor;',
 			'fetchPreviewUrl',
 			'collection: slug',
 			'...(locale ? { locale } : {})',
@@ -168,6 +165,10 @@ describe('Botón Preview en la vista de edición (R3/R5)', () => {
 			expect(src, `DocForm debe incluir ${fragment}`).toContain(fragment);
 		}
 		expect(src).not.toContain('<button id="preview-button"');
+		// Fase 0.5 movió los estilos compartidos del botón a admin.css.
+		expect(read('styles/admin.css')).toContain('.preview-btn .icon .stroke');
+		expect(read('styles/admin.css')).toContain('fill: none;');
+		expect(read('styles/admin.css')).toContain('stroke: currentColor;');
 	});
 
 	it('GlobalView: mismo botón en el área de acciones del global', () => {
@@ -181,7 +182,6 @@ describe('Botón Preview en la vista de edición (R3/R5)', () => {
 			'class="preview-btn"',
 			'target="_blank"',
 			'icon icon--externalLink',
-			'.preview-btn .icon--externalLink .stroke',
 			'global: slug',
 			'fetchPreviewUrl',
 		]) {
@@ -242,13 +242,19 @@ describe('Documentación, ejemplo y script (R6/R7)', () => {
 		}
 	});
 
-	it('templates/basic: colección con preview y página que consume drafts', () => {
+	it('templates/basic: colección con preview, funnel único y ruta real draft-aware', () => {
 		const collection = readFileSync('../templates/basic/src/collections/pages.ts', 'utf8');
 		expect(collection).toContain('preview: (doc, { locale })');
-		const page = readFileSync('../templates/basic/src/pages/website/preview/[id].astro', 'utf8');
-		expect(page).toContain('draft: true');
-		expect(page).toContain('getFlexicms()');
-		expect(page).toContain('Astro.locals.user');
+		expect(collection).toContain('generatePreviewPath');
+		const util = readFileSync('../templates/basic/src/utilities/generatePreviewPath.ts', 'utf8');
+		expect(util).toContain('collectionPrefixMap');
+		const funnel = readFileSync('../templates/basic/src/pages/website/preview.astro', 'utf8');
+		expect(funnel).toContain('Astro.locals.user');
+		expect(funnel).toContain("searchParams.set('draft', 'true')");
+		const slugPage = readFileSync('../templates/basic/src/pages/website/[slug].astro', 'utf8');
+		expect(slugPage).toContain('draft: true');
+		expect(slugPage).toContain('getFlexicms()');
+		expect(slugPage).toContain('Astro.locals.user');
 		const middleware = readFileSync('../templates/basic/src/middleware.ts', 'utf8');
 		expect(middleware).toContain('isPreviewRoute');
 	});

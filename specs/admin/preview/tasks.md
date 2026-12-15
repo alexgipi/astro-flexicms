@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-13
-- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7).
+- **Última actualización:** 2026-12-15
+- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7; corrección del ejemplo 2026-12-15: funnel único compartido con Live Preview).
 
 ## Fase 0 — Contrato
 
@@ -40,3 +40,16 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] `test/astro/ssr/admin-preview.spec.ts`: botón renderizado/oculto, re-evaluación, auth del endpoint y rutas inyectadas.
 - [x] Script `pnpm test:preview` en verde; typecheck de core/astro y build de `templates/basic`.
 - [x] Actualizado en el mismo commit: `spec.md` (DoD), `plan.md`/`tasks.md` (Estado) y tabla de `specs/README.md`.
+
+## Corrección 2026-12-15 — Funnel único compartido con Live Preview
+
+El ejemplo original (`preview/[id].astro` + `/preview/pages/<slug>`) estaba roto: la URL generaba dos segmentos que ninguna ruta matcheaba (404) y existía una ruta paralela `live-preview/posts/[id].astro` duplicando la lógica. Réplica del patrón `/next/preview` de Payload:
+
+- [x] `templates/basic/src/utilities/generatePreviewPath.ts`: `collectionPrefixMap` (`posts: '/posts'`, `pages: ''`) + `/preview?path=…&locale=…`; `null` sin slug.
+- [x] `templates/basic/src/pages/website/preview.astro`: funnel único — valida sesión (cookie co-ubicada, sin `previewSecret`) y redirige a la ruta real con `?draft=true`.
+- [x] `templates/basic/src/pages/website/[slug].astro`: ruta real draft-aware (fallback a la colección `pages` tras categorías/tags) con la receta server-side de reload (`ready`/`isDocumentEvent`).
+- [x] `templates/basic/src/pages/website/posts/[slug].astro`: ruta real de posts que alimenta el hook client-side (`LivePreviewPost.svelte`, `depth` coincidente).
+- [x] `pages.admin.preview`, `posts.admin.livePreview.url` y el `livePreview` raíz llaman todos a `generatePreviewPath` (misma URL para enlace e iframe).
+- [x] Middleware: sesión resuelta también para `?draft=true` (rutas reales en draft mode); rama `/live-preview` retirada.
+- [x] Eliminadas `preview/[id].astro` y `live-preview/posts/[id].astro`; tests de docs/ejemplo actualizados; `docs-flexicms/admin/preview.md` y `docs-flexicms/live-preview/*` reescritos con el patrón de funnel.
+- [x] Verificación: `pnpm test:preview` (22/22), `pnpm test:live-preview` (7 + 28), `pnpm --dir templates/basic typecheck` y build en verde.

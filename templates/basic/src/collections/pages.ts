@@ -1,4 +1,5 @@
 import type { Collection } from "@flexicms/core/flexi/types";
+import { generatePreviewPath } from "../utilities/generatePreviewPath";
 
 const pages: Collection = {
   slug: "pages",
@@ -10,16 +11,21 @@ const pages: Collection = {
       : { or: [{ _status: { equals: "published" } }, { _status: { exists: false } }] },
   },
   admin: {
+    useAsTitle: "title",
     group: {
       en: "Content",
       es: "Contenido",
       ca: "Contingut",
     },
-    // admin/preview: enlace directo a la vista de borrador del frontend.
-    preview: (doc, { locale }) => {
-      const query = locale ? `?locale=${encodeURIComponent(locale)}` : "";
-      return `/preview/pages/${doc.slug}${query}`;
-    },
+    // admin/preview: el enlace y el iframe de Live Preview comparten el mismo
+    // funnel `/preview` (estilo Payload); el funnel redirige a la ruta real
+    // (`/<slug>?draft=true`), que resuelve el borrador con la sesión.
+    preview: (doc, { locale }) =>
+      generatePreviewPath({
+        collection: "pages",
+        slug: typeof doc.slug === "string" ? doc.slug : null,
+        locale,
+      }),
   },
   fields: [
     { name: "title", type: "text", label: "Title", required: true, localized: true },

@@ -30,11 +30,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		websitePath === '/account/orders';
 	const isStoreAuthPage =
 		websitePath === '/auth/login' || websitePath === '/auth/register';
-	// admin/preview: la página de borrador necesita la sesión para leer con
-	// `draft: true` y `overrideAccess: false`.
+	// admin/preview + live-preview: el funnel `/preview` necesita la sesión
+	// para validar el borrador antes de redirigir a la ruta real.
 	const isPreviewRoute = websitePath === '/preview' || websitePath.startsWith('/preview/');
+	// Las rutas reales del storefront leen borradores cuando llegan con
+	// `?draft=true` desde el funnel; también necesitan la sesión resuelta.
+	const wantsDraftMode = context.url.searchParams.get('draft') === 'true';
 
-	if (isAccountRoute || isStoreAuthPage || isPreviewRoute) {
+	if (isAccountRoute || isStoreAuthPage || isPreviewRoute || wantsDraftMode) {
 		const userCollection = getCollection('users');
 		if (userCollection?.auth) {
 			const resolution = await resolveRequestUser(

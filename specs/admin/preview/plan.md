@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-13
-- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7, paridad total con Payload confirmada: re-evaluación con cambios sin guardar vía endpoint interno).
+- **Última actualización:** 2026-12-15
+- **Estado:** ✅ Implementado y verificado (Fases 0–4; R1–R7; corrección del ejemplo 2026-12-15: funnel único compartido con Live Preview).
 
 ## Estado actual
 
@@ -12,6 +12,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 - Piezas que la spec consume y ya están implementadas: lecturas `draft: true` (versions V4.6; ya usadas por `CollectionView.svelte:329`), JWT de sesión con cookie `flexicms-token` (`packages/core/src/auth/cookies.ts:3`, `signToken` en `auth/operations.ts`), `locale` de edición en la isla (`DocForm` localeContext), middleware auth de `/api/admin/*` y patrón de endpoint interno + `injectRoute` de locked-documents (`packages/astro/src/injector/api.ts`).
 - Documentación de referencia copiada: `docs/admin/preview.mdx` y `docs/live-preview/` (2026-12-13); esta spec cubre solo la primera.
 - F4 cerrada: `docs-flexicms/admin/preview.md` (config, opciones, SSR + endpoint, variantes co-ubicada y separada) enlazada desde `docs-flexicms/README.md`; ejemplo runnable en `templates/basic` (`pages.admin.preview`, pane `website/preview/[id].astro` con `draft: true`, middleware con `isPreviewRoute` para resolver la sesión); script `pnpm test:preview`. Evidencia: `pnpm test:preview` 22/22, `pnpm test` 699/699 (41 skipped), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck`, `pnpm --dir templates/basic build`, `pnpm --filter @flexicms/translations test` 10/10.
+- **Corrección 2026-12-15:** el ejemplo pasó a un **funnel único compartido con Live Preview** (patrón `/next/preview` de Payload): `generatePreviewPath` (`src/utilities/`) apunta `admin.preview` y `admin.livePreview.url` al mismo `/preview`, que valida la sesión y redirige a la ruta real con `?draft=true` (`preview.astro`); el borrador lo resuelve la página real draft-aware (`[slug].astro`, `posts/[slug].astro`), no una ruta dedicada — el par anterior (`preview/[id].astro` + `/preview/pages/<slug>`) 404-eaba (dos segmentos sin matching). Evidencia: `pnpm test:preview` 22/22, `pnpm test:live-preview` 7 + 28, typecheck y build del template en verde.
 
 ## Brechas frente al contrato
 
