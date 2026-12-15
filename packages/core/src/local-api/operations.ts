@@ -819,6 +819,19 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 		...(localization ? { locale: localization.activeLocale } : {}),
 	};
 
+	/**
+	 * Con drafts, un `where` sobre campos editables (p. ej. el slug) debe
+	 * evaluarse sobre el snapshot de versión, no sobre la fila base: la fila
+	 * conserva los valores publicados y un slug cambiado en borrador no
+	 * coincide nunca en BD. Igual criterio que la búsqueda `search` en drafts.
+	 * Se desactiva con `near` (el orden espacial lo decide el adaptador).
+	 */
+	const draftWhereInMemory =
+		draftMode && !geoResolved.near && Object.keys(resolved).length > 0;
+	const draftAllRowsOptions: ListOptions = { ...listOptions, limit: 0, offset: 0 };
+	delete draftAllRowsOptions.select;
+	delete draftAllRowsOptions.where;
+
 	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
@@ -883,8 +896,12 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	};
 
 	if (!pagination) {
-		const rows = await config.db.list(collection.slug, listOptions);
+		const rows = await config.db.list(
+			collection.slug,
+			draftWhereInMemory ? draftAllRowsOptions : listOptions,
+		);
 		let visibleRows = await prepareReadRows(rows);
+		if (draftWhereInMemory) visibleRows = visibleRows.filter((r) => matchesAccessWhere(r, resolved));
 		if (draftSearchTerm) visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
 		const docs = await readDocs(visibleRows);
 		await runCollectionEffect(
@@ -896,11 +913,12 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	let totalDocs: number;
 	let rows: Record<string, unknown>[];
-	if (applyDraftReadAccess) {
-		const allRowsOptions: ListOptions = { ...listOptions, limit: 0, offset: 0 };
-		delete allRowsOptions.select;
-		const allRows = await config.db.list(collection.slug, allRowsOptions);
+	if (draftWhereInMemory || applyDraftReadAccess) {
+		// Un único escaneo: se preparan los snapshots y se aplican tanto el
+		// where del usuario como el filtro de access y el search de drafts.
+		const allRows = await config.db.list(collection.slug, draftAllRowsOptions);
 		let visibleRows = await prepareReadRows(allRows);
+		if (draftWhereInMemory) visibleRows = visibleRows.filter((r) => matchesAccessWhere(r, resolved));
 		if (draftSearchTerm) visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
 		totalDocs = visibleRows.length;
 		rows = visibleRows.slice(offset, offset + limit);

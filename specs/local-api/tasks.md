@@ -2,8 +2,12 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-13
+- **Última actualización:** 2026-12-15
 - **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13) y generación de tipos (L36) implementados. Pendiente: `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+
+## Corrección de `where` en lecturas draft (2026-12-15)
+
+- [x] `findOperation` evalúa el `where` sobre el snapshot de versión (no sobre la fila base) cuando `draft: true`: un slug cambiado en borrador resuelve en `/<slug>?draft=true` sin publicar. Evidencia: `test/core/integration/draft-slug-query.int.spec.ts`.
 
 ## Corrección de globals (2026-12-13, L29)
 

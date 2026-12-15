@@ -2,10 +2,12 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-13
+- **Última actualización:** 2026-12-15
 - **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13, 2026-12-12) y generación de tipos (L36) implementados. Pendiente: `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
 
 > **Corrección (2026-12-13):** los globals usan la identidad de Payload: tabla/colección por global con `id` normal generado por el adapter y un campo `globalType` (el slug) que identifica el singleton. Antes el `id` era el propio slug, lo que bajo `postgresAdapter({ idType: 'uuid' })` lanzaba `invalid input syntax for type uuid` en L29 y mostraba un falso 404 en el Admin. `findGlobal` localiza la fila por `globalType`, el bootstrap aplica `defaultValue` (R6.2) y la capacidad opcional `normalizeGlobalTable` migra tablas legacy conservando los datos (id regenerado). `globalType` entra en `knownColumns` y en los tipos generados (`GlobalDocument`). Evidencia: `test/core/unit/global-schema-identity.unit.spec.ts`, `test/local-api/globals-uuid-postgres.int.spec.ts` (live) y `GET /api/globals/site_settings` en `templates/basic` → `{ id: <uuid>, globalType: 'site_settings', ... }`.
+
+> **Corrección (2026-12-15):** en lecturas `draft: true`, `findOperation` aplica el `where` **después** de sustituir la fila base por el snapshot de versión. Antes un slug editado solo en el borrador no coincidía nunca en BD y el preview del frontend daba 404 hasta publicar. Evidencia: `test/core/integration/draft-slug-query.int.spec.ts`.
 
 ## Estado actual (implementado salvo pendientes)
 
