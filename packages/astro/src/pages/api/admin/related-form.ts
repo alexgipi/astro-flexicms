@@ -19,9 +19,10 @@ import { populate } from '@flexicms/core/populate';
 import { slugAutogenDefaults } from '@flexicms/core/slug';
 import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from '@flexicms/core/commerce/variant-option-groups';
 import { relationshipID, relationshipIDs } from '@flexicms/core/commerce/product-variations';
-import { injectDraftStatusField } from '@flexicms/core/versions/status';
+import { injectDraftStatusField, isPublishedForLocale } from '@flexicms/core/versions/status';
 import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
 import type { RelatedFormResponse, FormDrawerRequest } from '@flexicms/core/admin/form-drawer';
+import { statusFromCookie } from '../../../lib/admin-status-locale';
 
 export const prerender = false;
 
@@ -203,7 +204,7 @@ async function joinPermissions(body: RecordValue, user: RecordValue | null): Pro
 	return json({ editableIds, canCreate: createAccess === true });
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cookies }) => {
 	let rawBody: unknown;
 	try {
 		rawBody = await request.json();
@@ -468,8 +469,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 					overrideAccess: false,
 				});
 				versionsCount = history.totalDocs;
-				if (draftsEnabled && persistedDoc._status === 'published') {
-					revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === 'published')?.id ?? null;
+				const statusLocale = statusFromCookie(cookies, flexicmsConfig);
+				if (draftsEnabled && isPublishedForLocale(persistedDoc._status, statusLocale)) {
+					revertVersionId = history.docs.find((version) => !version.autosave && isPublishedForLocale(version.version._status, statusLocale))?.id ?? null;
 				}
 			} catch {
 				// Mantener el editor disponible aunque falle la consulta del historial.

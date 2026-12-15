@@ -6,8 +6,10 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { adminVersionStatusLabels, currentDraftVersionID } from '@flexicms/core/versions/admin-state';
+import { isPublishedForLocale } from '@flexicms/core/versions/status';
 import { getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminI18nAttributeAttributes } from '../../../../i18n';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
+import { statusFromCookie } from '../../../../lib/admin-status-locale';
 
 const { global: slug = '' } = Astro.params;
 const global = getGlobal(slug);
@@ -16,6 +18,7 @@ const requestedPage = Number(Astro.url.searchParams.get('page') ?? 1);
 const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 const sortDirection = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
 const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 let versions: VersionDocument[] = [];
 let totalDocs = 0;
 let allowed = false;
@@ -67,7 +70,7 @@ if (global && global.versions !== undefined) {
 			currentDoc = doc;
 			latestNonAutosave = nonAutosaveHistory.docs[0] ?? null;
 			latestAutosave = autosaveHistory.docs[0] ?? null;
-			latestPublished = nonAutosaveHistory.docs.find((version) => version.version._status === 'published') ?? null;
+			latestPublished = nonAutosaveHistory.docs.find((version) => isPublishedForLocale(version.version._status, statusLocale)) ?? null;
 		} catch {
 			allowed = false;
 		}
@@ -75,12 +78,20 @@ if (global && global.versions !== undefined) {
 }
 
 const currentDraftId = currentDraftVersionID(latestNonAutosave, latestAutosave);
-const currentlyPublishedId = currentDoc?._status === 'published' ? latestPublished?.id ?? null : null;
-const documentState = currentDoc?._status === 'published' ? currentDraftId ? 'Changed' : 'Published' : 'Draft';
+// R6.1: `_status` puede ser un mapa por locale; el locale activo del Admin es
+// el mismo que usa el formulario para su badge (Published/Changed/Draft).
+const isCurrentlyPublished = isPublishedForLocale(currentDoc?._status, statusLocale);
+const currentlyPublishedId = isCurrentlyPublished ? latestPublished?.id ?? null : null;
+const documentState = isCurrentlyPublished ? currentDraftId ? 'Changed' : 'Published' : 'Draft';
 const totalPages = Math.ceil(totalDocs / 10);
 const title = global ? `${global.label} · ${t('version.versions')}` : t('version.versions');
 function statusFor(version: VersionDocument): string[] {
-	return adminVersionStatusLabels(version, currentDraftId, currentlyPublishedId);
+	return adminVersionStatusLabels(
+		version,
+		currentDraftId,
+		currentlyPublishedId,
+		(status) => isPublishedForLocale(status, statusLocale),
+	);
 }
 function statusTranslationKey(status: string) {
 	switch (status) {

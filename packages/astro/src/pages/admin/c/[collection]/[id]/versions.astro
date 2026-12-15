@@ -8,10 +8,12 @@ import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { adminVersionStatusLabels, currentDraftVersionID } from '@flexicms/core/versions/admin-state';
+import { isPublishedForLocale } from '@flexicms/core/versions/status';
 import { documentTitle } from '@flexicms/core/admin/document-title';
 import { getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminI18nAttributeAttributes, getAdminCollectionLabels } from '../../../../../i18n';
 import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
+import { statusFromCookie } from '../../../../../lib/admin-status-locale';
 
 const { collection: slug = '', id = '' } = Astro.params;
 const collection = getCollection(slug);
@@ -20,6 +22,7 @@ const requestedPage = Number(Astro.url.searchParams.get('page') ?? 1);
 const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 const sortDirection = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
 const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 const collectionLabels = collection ? getAdminCollectionLabels(collection, language, flexicmsConfig) : undefined;
 const defaultCollectionLabels = collection ? resolveCollectionLabels(collection.slug, undefined, language, language) : undefined;
 let versions: VersionDocument[] = [];
@@ -74,7 +77,7 @@ if (collection && id && collection.versions !== undefined) {
 			currentDoc = doc;
 			latestNonAutosave = nonAutosaveHistory.docs[0] ?? null;
 			latestAutosave = autosaveHistory.docs[0] ?? null;
-			latestPublished = nonAutosaveHistory.docs.find((version) => version.version._status === 'published') ?? null;
+			latestPublished = nonAutosaveHistory.docs.find((version) => isPublishedForLocale(version.version._status, statusLocale)) ?? null;
 		} catch {
 			allowed = false;
 		}
@@ -82,16 +85,24 @@ if (collection && id && collection.versions !== undefined) {
 }
 
 const currentDraftId = currentDraftVersionID(latestNonAutosave, latestAutosave);
-const currentlyPublishedId = currentDoc?._status === 'published' ? latestPublished?.id ?? null : null;
-const documentState = currentDoc?._status === 'published'
+// R6.1: con `localization` el `_status` es un mapa por locale; resolverlo con
+// el locale activo del Admin evita perder "Currently Published" y "Published".
+const isCurrentlyPublished = isPublishedForLocale(currentDoc?._status, statusLocale);
+const currentlyPublishedId = isCurrentlyPublished ? latestPublished?.id ?? null : null;
+const documentState = isCurrentlyPublished
 	? currentDraftId ? 'Changed' : 'Published'
-	: currentDraftId ? 'Draft' : 'Draft';
+	: 'Draft';
 const totalPages = Math.ceil(totalDocs / 10);
 const title = collection ? `${collectionLabels?.singular ?? collection.slug} · ${t('version.versions')}` : t('version.versions');
 const docTitle = collection ? documentTitle(collection.admin?.useAsTitle, currentDoc, id) : (id ?? "");
 
 function statusFor(version: VersionDocument): string[] {
-	return adminVersionStatusLabels(version, currentDraftId, currentlyPublishedId);
+	return adminVersionStatusLabels(
+		version,
+		currentDraftId,
+		currentlyPublishedId,
+		(status) => isPublishedForLocale(status, statusLocale),
+	);
 }
 
 function statusTranslationKey(status: string) {

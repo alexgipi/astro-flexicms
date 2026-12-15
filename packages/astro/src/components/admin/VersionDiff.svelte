@@ -20,6 +20,7 @@
 		sortAdminVersions,
 		type AdminVersionComparisonRecord,
 	} from '@flexicms/core/versions/admin-state';
+	import { isPublishedForLocale, type StatusLocale } from '@flexicms/core/versions/status';
 
 	type VersionItem = {
 		id: string;
@@ -38,6 +39,7 @@
 		selectedId,
 		initialAgainstId,
 		currentlyPublishedId = null,
+		statusLocale = null,
 		recordTitle,
 		editURL,
 		versionsURL,
@@ -50,6 +52,8 @@
 		selectedId: string;
 		initialAgainstId: string;
 		currentlyPublishedId?: string | null;
+		/** Locale activo del Admin para resolver `_status` localizado (R6.1). */
+		statusLocale?: StatusLocale | null;
 		recordTitle: string;
 		editURL: string;
 		versionsURL: string;
@@ -95,6 +99,7 @@
 		orderedStatusRecords,
 		selectedId,
 		currentlyPublishedId,
+		(status) => isPublishedForLocale(status, statusLocale),
 	));
 	const versionById = $derived(new Map(versions.map((version) => [version.id, version])));
 	const quickChoices = $derived(comparisonOptions.quick.flatMap((choice) => {
@@ -134,7 +139,12 @@
 	}
 
 	function statusLabelsFor(version: VersionItem): string[] {
-		return adminVersionStatusLabels(statusRecord(version), currentDraftId, currentlyPublishedId).map(translateVersionLabel);
+		return adminVersionStatusLabels(
+			statusRecord(version),
+			currentDraftId,
+			currentlyPublishedId,
+			(status) => isPublishedForLocale(status, statusLocale),
+		).map(translateVersionLabel);
 	}
 
 	function choiceLabels(version: VersionItem, roles: string[] = []): string[] {

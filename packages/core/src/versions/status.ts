@@ -52,11 +52,27 @@ export function isStatusLocalized(
 }
 
 /**
+ * Parte de la resolución de locale necesaria para evaluar `_status`. Acepta
+ * solo `activeLocale`/`fallbackChain` para compartirla entre vistas SSR y
+ * componentes cliente (que no tienen la config completa).
+ */
+export type StatusLocale = Pick<LocaleResolution, 'activeLocale' | 'fallbackChain'>;
+
+/**
+ * `_status === 'published'` resistente al `_status` localizado (R6.1): con
+ * `localization`, la fila y los snapshots de versión guardan un mapa por locale,
+ * así que la comparación directa contra un string siempre falla.
+ */
+export function isPublishedForLocale(status: unknown, locale: StatusLocale | null): boolean {
+	return statusForLocale(status, locale) === 'published';
+}
+
+/**
  * Valor de `_status` para el locale activo de una resolución (R3.2): si es un
  * mapa por locale, devuelve el del locale activo (o fallback); si es string,
  * lo devuelve tal cual. Usado por el ciclo drafts y el listado Admin.
  */
-export function statusForLocale(value: unknown, resolution: LocaleResolution | null): unknown {
+export function statusForLocale(value: unknown, resolution: StatusLocale | null): unknown {
 	if (value && typeof value === 'object' && !Array.isArray(value) && resolution) {
 		const direct = (value as Record<string, unknown>)[resolution.activeLocale];
 		if (direct !== undefined && direct !== null) return direct;

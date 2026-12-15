@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progreso se mantiene en `specs/README.md`.
 
-- **Última actualización:** 2026-12-12 (reconciliación de dependencias ya cerradas: jobs, localización, tipos)
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
+- **Última actualización:** 2026-12-15 (corrección del status localizado en el Admin: Changed / Currently Published / Document status)
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` en verde (154 passed, 3 skipped). Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. Corrección 2026-12-15: `isPublishedForLocale`/`statusFromCookie` resuelven el `_status` localizado (fila + snapshots) en las vistas Admin, restaurando `Changed`, `Currently Published` y `Document status` (`test/core/integration/localization-status.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts`). GraphQL queda diferido.
 
 ## Estado actual
 
@@ -21,9 +21,9 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 | G1 | Config/version schema y snapshots | V1–V2 | ✅ Implementado en Mongo/PostgreSQL; verificación live pendiente en Mongo |
 | G2 | `readVersions` y operaciones de Local API | V3 | ✅ Implementado y cubierto por `test/core/integration/versions-api-test.int.spec.ts` |
 | G3 | Rutas REST y query params `draft`/`autosave` | V3/V5 | ✅ Rutas delegan en Local API; falta suite HTTP específica de Versions |
-| G4 | Drafts, `_status`, publish/unpublish/revert | V4 | ✅ Implementado en collection/global; Changed y revert reaccionan al primer autosave posterior a publicar; `_status` registrado en `fields/default-fields` |
+| G4 | Drafts, `_status`, publish/unpublish/revert | V4 | ✅ Implementado en collection/global; Changed y revert reaccionan al primer autosave posterior a publicar, también con `_status` localizado (locale activo del Admin); `_status` registrado en `fields/default-fields` |
 | G5 | Autosave y reutilización de versión | V5–V6 | ✅ Debounce/UI, reuso por ciclo, nuevo ciclo tras publicar y contención de reintentos idénticos tras error; falta test de carreras cross-tab/multiwriter |
-| G6 | Tabla, JSON diff, selector y restore en Admin | V7–V8 | ✅ SSR + Svelte, badges combinables; falta QA visual/teclado en navegador |
+| G6 | Tabla, JSON diff, selector y restore en Admin | V7–V8 | ✅ SSR + Svelte, badges combinables y `Currently Published`/`Document status` correctos con `_status` localizado; falta QA visual/teclado en navegador |
 | G7 | Publicación programada | V1.7/V4.11 | ✅ Cableado: job con `waitUntil`, task interno ejecutado por el worker, UI y endpoint; `test/versions/schedule-publish.int.spec.ts` |
 | G8 | ~~Status localizado~~ (opción retirada) | V1.6 | ✅ Sustituido por `../configuration/localization/` F4 (localización automática del `_status`); no depende de i18n de interfaz |
 | G9 | GraphQL | V9 | Diferido fuera del alcance del proyecto |

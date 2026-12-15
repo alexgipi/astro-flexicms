@@ -25,7 +25,7 @@ import {
     addUploadURL,
     adminThumbnailURL,
 } from "@flexicms/core/uploads/runtime";
-import { injectDraftStatusField } from "@flexicms/core/versions/status";
+import { injectDraftStatusField, isPublishedForLocale } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import {
     getAdminI18nPageContext,
@@ -37,9 +37,11 @@ import {
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
 import { ADMIN_THEME_KEY } from "@flexicms/core/preferences";
+import { statusFromCookie } from "../../lib/admin-status-locale";
 
 const collection = getAdminUserCollection(flexicmsConfig);
 const user = Astro.locals.user ?? null;
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 const userID =
     user?.id === undefined || user?.id === null ? null : String(user.id);
 const initialTheme = Astro.cookies.get(ADMIN_THEME_KEY)?.value ?? "light";
@@ -224,13 +226,13 @@ if (collection && user && userID) {
                     if (
                         canUpdate &&
                         draftsEnabled &&
-                        persistedDocForAccess._status === "published"
+                        isPublishedForLocale(persistedDocForAccess._status, statusLocale)
                     ) {
                         revertVersionId =
                             history.docs.find(
                                 (version) =>
                                     !version.autosave &&
-                                    version.version._status === "published",
+                                    isPublishedForLocale(version.version._status, statusLocale),
                             )?.id ?? null;
                     }
                 } catch {

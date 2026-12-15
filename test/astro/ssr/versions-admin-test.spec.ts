@@ -180,3 +180,35 @@ assert(globalCompare.includes('<VersionDiff'));
 assert(collectionCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
 assert(globalCompare.includes('currentlyPublishedId={currentlyPublishedId}'));
 });
+
+it('Versions Admin: `_status` localizado se resuelve por locale activo (R6.1, V7.3)', async () => {
+const files = [
+	'../packages/astro/src/pages/admin/c/[collection]/[id].astro',
+	'../packages/astro/src/pages/admin/c/[collection]/[id]/versions.astro',
+	'../packages/astro/src/pages/admin/c/[collection]/[id]/versions/[versionId].astro',
+	'../packages/astro/src/pages/admin/g/[global].astro',
+	'../packages/astro/src/pages/admin/g/[global]/versions.astro',
+	'../packages/astro/src/pages/admin/g/[global]/versions/[versionId].astro',
+	'../packages/astro/src/pages/admin/c/[collection]/trash/[id].astro',
+	'../packages/astro/src/pages/admin/account.astro',
+	'../packages/astro/src/pages/api/admin/related-form.ts',
+];
+for (const file of files) {
+	const source = readFileSync(file, 'utf8');
+	assert(source.includes('isPublishedForLocale('), `${file} resuelve el status con el locale activo`);
+	assert(!source.includes("_status === 'published'"), `${file} no compara el status localizado contra un string`);
+	assert(!source.includes('_status === "published"'), `${file} no compara el status localizado contra un string`);
+}
+for (const file of files.filter((name) => name.endsWith('/versions.astro'))) {
+	const source = readFileSync(file, 'utf8');
+	assert(source.includes('statusFromCookie(Astro.cookies, flexicmsConfig)'), `${file} toma el locale del cookie del Admin`);
+	assert(source.includes('isCurrentlyPublished ? latestPublished?.id ?? null : null'), `${file} mantiene Currently Published con drafts posteriores`);
+	assert(source.includes('(status) => isPublishedForLocale(status, statusLocale)'), `${file} resuelve los badges por locale`);
+}
+for (const file of files.filter((name) => name.includes('/versions/[versionId].astro'))) {
+	assert(readFileSync(file, 'utf8').includes('{statusLocale}'), `${file} pasa el locale al diff`);
+}
+const diff = readFileSync('../packages/astro/src/components/admin/VersionDiff.svelte', 'utf8');
+assert(diff.includes('statusLocale?: StatusLocale | null'), 'VersionDiff acepta el locale activo');
+assert(compile(diff, { filename: 'VersionDiff.svelte', generate: 'server' }).js.code.length > 0);
+});

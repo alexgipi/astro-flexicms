@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-12 (reconciliación de dependencias ya cerradas: jobs, localización, tipos)
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` tiene 1 fallo preexistente ajeno en `access-denied-admin.spec.ts`. Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. GraphQL queda diferido.
+- **Última actualización:** 2026-12-15 (corrección del status localizado en el Admin: Changed / Currently Published / Document status)
+- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` en verde (154 passed, 3 skipped). Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. Corrección 2026-12-15: `isPublishedForLocale`/`statusFromCookie` resuelven el `_status` localizado (fila + snapshots) en las vistas Admin, restaurando `Changed`, `Currently Published` y `Document status` (`test/core/integration/localization-status.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts`). GraphQL queda diferido.
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
@@ -35,6 +35,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Implementar revert-to-published conservando snapshots anteriores (restore de la publicación vigente).
 - [x] El badge Draft/Changed/Published y la acción Revert reflejan el estado activo tras Publish, sin quedarse con los props SSR iniciales (`test/astro/ssr/versions-admin-test.spec.ts`).
 - [x] Actualizar `specs/fields/default-fields/` y `specs/access-control/` para el contrato implementado.
+- [x] Con `_status` localizado (R6.1), `revertVersionId` se resuelve en el locale activo del Admin para que "Changed" y "Revert to published" aparezcan tras el primer autosave post-publicación (`isPublishedForLocale`, `test/core/integration/localization-status.int.spec.ts`).
 
 ## Fase 4 — REST (V3/V5)
 
@@ -76,6 +77,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [ ] QA browser de a11y/teclado y paneles responsive pendiente; algoritmos de claves ausentes/`null`, arrays y filas DMP tienen unit tests.
 - [x] Unit tests cubren equal/delete/insert, replacement, line ranges y `Modified only` (`test/core/unit/versions-line-diff.unit.spec.ts`).
 - [x] Integrar la experiencia en colecciones y globals.
+- [x] `Currently Published` y `Document status` se resuelven con el locale activo del cookie (`statusFromCookie`), tanto para la fila principal como para los snapshots de versión; aplica a listado/compare de colecciones y globals, trash, account y related-form (`test/astro/ssr/versions-admin-test.spec.ts`).
 
 ## Fase 7 — Programación y dependencias externas
 

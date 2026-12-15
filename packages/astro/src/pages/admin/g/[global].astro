@@ -2,7 +2,11 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import GlobalView from '../../../components/admin/GlobalView.svelte';
 import flexicmsConfig from '@flexicms/config';
-import { getGlobal as getRawGlobal } from "@flexicms/core/flexi/config-helpers";
+import {
+    getGlobal as getRawGlobal,
+    isLivePreviewEnabled,
+    resolveLivePreviewConfig,
+} from "@flexicms/core/flexi/config-helpers";
 import { sanitizeFields } from "@flexicms/core/flexi/client-field";
 import { toNestedFieldMeta } from "@flexicms/core/admin/form-meta";
 import { buildAccessRequest } from "@flexicms/core/access";
@@ -11,7 +15,7 @@ import { resolveJoins } from "@flexicms/core/local-api/operations";
 import { createHookContext } from "@flexicms/core/hooks/context";
 import { ensureSchema } from "@flexicms/core/collections";
 import type { FormFieldMeta } from "@flexicms/core/admin/form-meta";
-import { injectDraftStatusField } from "@flexicms/core/versions/status";
+import { injectDraftStatusField, isPublishedForLocale } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { generateFieldName, slugAutogenDefaults, slugFields } from "@flexicms/core/slug";
 import { resolveAccess } from "@flexicms/core/access";
@@ -19,6 +23,9 @@ import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttr
 import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../localization";
 import { lockDurationFor, resolveLockState } from "@flexicms/core/locks";
 import { resolveServerPreview } from "../../../lib/preview-server";
+import { resolveServerLivePreview } from "../../../lib/live-preview-server";
+import { statusFromCookie } from "../../../lib/admin-status-locale";
+import { livePreviewKey } from "@flexicms/core/preferences";
 
 const { global } = Astro.params as { global?: string };
 const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
@@ -32,6 +39,7 @@ const adminLocaleClientConfig = await getAdminLocaleClientConfig(
 	Astro.locals,
 	{ user },
 );
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 const title = g?.label ?? global;
 
 let doc: Record<string, unknown> | null = null;
@@ -104,8 +112,8 @@ if (g) {
 					});
 					versionsHref = `/admin/g/${g.slug}/versions`;
 					versionsCount = history.totalDocs;
-					if (canUpdate && draftsEnabled && mainDoc?._status === "published") {
-						revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === "published")?.id ?? null;
+					if (canUpdate && draftsEnabled && isPublishedForLocale(mainDoc?._status, statusLocale)) {
+						revertVersionId = history.docs.find((version) => !version.autosave && isPublishedForLocale(version.version._status, statusLocale))?.id ?? null;
 					}
 				} catch {
 					// No exponer el enlace ni el contador si readVersions lo deniega.
@@ -167,6 +175,22 @@ const previewURL = previewEnabled && g && doc && !notFound
         user,
     })
     : null;
+// live-preview Fase 4: mismo cableo SSR que en colecciones, para globals.
+const livePreviewEnabled = g ? isLivePreviewEnabled(flexicmsConfig, g.slug) : false;
+const livePreviewInitiallyOpen = Boolean(
+    g && Astro.cookies.get(livePreviewKey(g.slug))?.value === "true",
+);
+const livePreviewConfig = g ? resolveLivePreviewConfig(flexicmsConfig, g.slug) : null;
+const livePreviewURL = livePreviewEnabled && livePreviewConfig && g && doc && !notFound
+    ? await resolveServerLivePreview({
+        global: g.slug,
+        doc,
+        locale: adminLocaleClientConfig?.activeLocale,
+        request: Astro.request,
+        user,
+    })
+    : null;
+const livePreviewBreakpoints = livePreviewConfig?.breakpoints ?? [];
 ---
 
 <AdminLayout
@@ -185,6 +209,10 @@ const previewURL = previewEnabled && g && doc && !notFound
 			initial={doc}
 			previewEnabled={previewEnabled}
 			previewURL={previewURL}
+			livePreviewEnabled={livePreviewEnabled}
+			livePreviewInitiallyOpen={livePreviewInitiallyOpen}
+			livePreviewURL={livePreviewURL}
+			livePreviewBreakpoints={livePreviewBreakpoints}
 			slugLocks={slugLocks}
 			versionsHref={versionsHref}
 			versionsCount={versionsCount}

@@ -2,7 +2,13 @@ import { it } from 'vitest';
 import assert from 'node:assert/strict';
 import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import { createFlexicms } from '@flexicms/core/local-api/instance';
-import { isStatusLocalized } from '@flexicms/core/versions/status';
+import { isPublishedForLocale, isStatusLocalized } from '@flexicms/core/versions/status';
+import { resolveLocaleContext } from '@flexicms/core/localization/resolve';
+import {
+	adminDocumentStatus,
+	adminVersionStatusLabels,
+	currentDraftVersionID,
+} from '@flexicms/core/versions/admin-state';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 
 /**
@@ -337,4 +343,65 @@ it('localization F4: publishAllLocales con locale all promociona el contenido (R
 	assert.equal((rawGlobal?.tagline as Record<string, unknown>).es, 'Tag es', 'el global promociona el contenido de es');
 	assert.equal((rawGlobal?._status as Record<string, unknown>).en, 'published', 'el global publica en');
 	assert.equal((rawGlobal?._status as Record<string, unknown>).es, 'published', 'el global publica es');
+});
+
+it('Admin con localization: publish → autosave conserva Currently Published y muestra Changed', async () => {
+	const doc = await flexicms.create({ collection: 'pages', data: { title: 'Home' } });
+	const id = doc.id as string;
+	await flexicms.update({
+		collection: 'pages', id, locale: 'all', draft: true, publishAllLocales: true,
+		data: { _status: 'published' },
+	});
+	await flexicms.update({
+		collection: 'pages', id, locale: 'en', draft: true, autosave: true,
+		data: { title: 'Home (editado)', _status: 'draft' },
+	});
+
+	const raw = await adapter.get('pages', id);
+	const history = await flexicms.findVersions({
+		collection: 'pages', where: { parent: { equals: id } }, locale: 'all',
+		sort: [{ field: 'createdAt', direction: 'desc' }],
+	});
+	const enResolution = resolveLocaleContext(config, { locale: 'en' });
+	const published = history.docs.find((version) =>
+		!version.autosave && isPublishedForLocale(version.version._status, enResolution));
+	const autosave = history.docs.find((version) => version.autosave === true);
+	assert.ok(published && autosave, 'setup: versión publicada + autosave posterior');
+	assert.ok(published.version._status && typeof published.version._status === 'object',
+		'el snapshot publicado conserva el mapa de status por locale');
+	// findVersions sin `locale` presenta el status del locale por defecto como
+	// string: el helper debe reconocer ambas formas.
+	const presented = await flexicms.findVersions({
+		collection: 'pages', where: { parent: { equals: id } },
+		sort: [{ field: 'createdAt', direction: 'desc' }],
+	});
+	assert.equal(presented.docs.find((version) => version.id === published.id)?.version._status, 'published');
+
+	// Las vistas Admin resuelven `_status` con el locale activo del cookie, no
+	// comparando el mapa contra el string 'published'.
+	for (const locale of ['en', 'es']) {
+		const resolution = resolveLocaleContext(config, { locale });
+		const publishedInLocale = (status: unknown) => isPublishedForLocale(status, resolution);
+		assert.equal(publishedInLocale(raw?._status), true, `la fila publicada se reconoce en ${locale}`);
+		assert.equal(publishedInLocale(published.version._status), true, `la versión vigente se reconoce en ${locale}`);
+
+		const currentDraftID = currentDraftVersionID(published, autosave);
+		assert.equal(currentDraftID, autosave.id, 'el autosave posterior es el draft activo');
+		assert.deepEqual(
+			adminVersionStatusLabels(published, currentDraftID, published.id, publishedInLocale),
+			['Currently Published'],
+			'una publicación vigente con cambios draft posteriores sigue siendo Currently Published',
+		);
+		assert.deepEqual(
+			adminVersionStatusLabels(autosave, currentDraftID, published.id, publishedInLocale),
+			['Autosave', 'Current Draft'],
+		);
+		assert.equal(adminDocumentStatus('draft', true), 'Changed', 'el badge del form pasa a Changed');
+	}
+
+	// Un locale sin publicar no debe heredar falsamente la publicación de otro.
+	const mixed = { en: 'published', es: 'draft' };
+	assert.equal(isPublishedForLocale(mixed, resolveLocaleContext(config, { locale: 'en' })), true);
+	assert.equal(isPublishedForLocale(mixed, resolveLocaleContext(config, { locale: 'es' })), false);
+	assert.equal(isPublishedForLocale('published', null), true, 'sin localization el status sigue siendo un string');
 });

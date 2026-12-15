@@ -46,7 +46,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [trash](trash/) | 1 | ✅ Soft delete, restore, access y Admin verificados con `pnpm test:trash` |
 | [upload](upload/) | 3 | ⚠️ Core local + `@flexicms/storage-s3` implementados; quedan otros adapters cloud y `put` con streams |
 | [typescript](typescript/) | 2 | ✅ `generating-types` F1–F6 implementadas (CLI `flexicms generate:types`, `GeneratedTypes` en la Local API, plugins/`$ref`, interfaces de jobs; cierra Local API L36, common R9 y el `.d.ts` de jobs); `ts-plugin` diferida con desviación documentada |
-| [versions](versions/) | 1 | ⚠️ Runtime/UI base V1–V8 implementados; cierre de verificación parcial; GraphQL diferido |
+| [versions](versions/) | 1 | ⚠️ Runtime/UI base V1–V8 implementados (incluido el status localizado en el Admin: Changed / Currently Published / Document status, 2026-12-15); cierre de verificación parcial; GraphQL diferido |
 
 ## Detalle
 
@@ -246,7 +246,7 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; `schedulePublish` cableado (V4.11: job con `waitUntil`, task interno ejecutado por el worker, UI y endpoint del Admin); listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; `localizeStatus` retirado (V1.6 sustituida por `configuration/localization/` F4); GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore | `pnpm test:versions` 15/15 (`test/versions/schedule-publish.int.spec.ts`), `pnpm test:versions:adapter` (PostgreSQL), `pnpm test:jobs` 136/136 (124 memory + 12 live; `test/jobs-queue/rest.int.spec.ts`), `test/astro/ssr/schedule-publish-admin.spec.ts`, typecheck/build |
+| [versions](versions/) | ⚠️ V1–V8 runtime/UI base y ciclo Autosave→Publish→Autosave implementados; `schedulePublish` cableado (V4.11: job con `waitUntil`, task interno ejecutado por el worker, UI y endpoint del Admin); listado Admin muestra snapshot Draft/Autosave activo; badges combinables, errores inline y autosave fallido sin reintentos repetidos; corrección 2026-12-15: con `_status` localizado se resuelve el locale activo del Admin (`isPublishedForLocale`/`statusFromCookie`) y se restauran `Changed`, `Currently Published` y `Document status`; `localizeStatus` retirado (V1.6 sustituida por `configuration/localization/` F4); GraphQL diferido | Mongo live/conformance, REST HTTP E2E, QA Admin visual/teclado, cross-tab/multiwriter autosave, uploads draft/restore | `pnpm test:versions` 15/15 (`test/versions/schedule-publish.int.spec.ts`), `pnpm test:versions:adapter` (PostgreSQL), `test/core/integration/localization-status.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts`, `pnpm test:jobs` 136/136 (124 memory + 12 live; `test/jobs-queue/rest.int.spec.ts`), `test/astro/ssr/schedule-publish-admin.spec.ts`, typecheck/build |
 
 ### upload
 

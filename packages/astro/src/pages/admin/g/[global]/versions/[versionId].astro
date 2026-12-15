@@ -7,10 +7,13 @@ import { getFlexicms } from '@flexicms/core/local-api';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { defaultVersionComparisonID } from '@flexicms/core/versions/admin-state';
+import { isPublishedForLocale } from '@flexicms/core/versions/status';
 import { getAdminI18nClientConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, LANGUAGE_KEY } from '../../../../../i18n';
+import { statusFromCookie } from '../../../../../lib/admin-status-locale';
 
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 
 const { global: slug = '', versionId = '' } = Astro.params;
 const global = getGlobal(slug);
@@ -45,8 +48,8 @@ if (global && versionId && global.versions !== undefined) {
 		versions = history.docs;
 		versionsCount = history.totalDocs;
 		if (selected && !versions.some((version) => version.id === selected!.id)) versions = [selected, ...versions];
-		const latestPublished = history.docs.find((version) => !version.autosave && version.version._status === 'published');
-		currentlyPublishedId = targetDoc?._status === 'published' ? latestPublished?.id ?? null : null;
+		const latestPublished = history.docs.find((version) => !version.autosave && isPublishedForLocale(version.version._status, statusLocale));
+		currentlyPublishedId = isPublishedForLocale(targetDoc?._status, statusLocale) ? latestPublished?.id ?? null : null;
 		againstId = Astro.url.searchParams.get('against') ?? defaultVersionComparisonID(versions, versionId) ?? '';
 	} catch {
 		selected = null;
@@ -69,6 +72,7 @@ const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? sel
 			selectedId={versionId}
 			initialAgainstId={againstId}
 			currentlyPublishedId={currentlyPublishedId}
+			{statusLocale}
 			recordTitle={global.label}
 			editURL={`/admin/g/${global.slug}`}
 			versionsURL={`/admin/g/${global.slug}/versions`}

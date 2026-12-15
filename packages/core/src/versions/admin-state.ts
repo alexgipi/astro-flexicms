@@ -116,6 +116,7 @@ export function buildVersionComparisonOptions(
 	versions: readonly AdminVersionComparisonRecord[],
 	selectedID: string,
 	currentlyPublishedID: string | null,
+	isPublished: (status: unknown) => boolean = isPublishedStatus,
 ): { quick: AdminVersionComparisonChoice[]; more: string[] } {
 	const ordered = sortAdminVersions(versions);
 	const selectedIndex = ordered.findIndex((version) => version.id === selectedID);
@@ -133,7 +134,7 @@ export function buildVersionComparisonOptions(
 		version.id !== selectedID &&
 		version.id !== currentlyPublishedID &&
 		!version.autosave &&
-		isPublishedStatus(version.version._status)
+		isPublished(version.version._status)
 	);
 	addRole(previouslyPublished?.id, 'Previously Published');
 
@@ -166,12 +167,13 @@ export function adminVersionStatusLabels(
 	version: AdminVersionStatusRecord,
 	currentDraftID: string | null,
 	currentlyPublishedID: string | null,
+	isPublished: (status: unknown) => boolean = isPublishedStatus,
 ): string[] {
 	if (version.autosave) {
 		return ['Autosave', version.id === currentDraftID ? 'Current Draft' : 'Draft'];
 	}
 	if (version.id === currentDraftID) return ['Current Draft'];
-	if (isPublishedStatus(version.version._status)) {
+	if (isPublished(version.version._status)) {
 		return [version.id === currentlyPublishedID ? 'Currently Published' : 'Previously Published'];
 	}
 	return ['Draft'];

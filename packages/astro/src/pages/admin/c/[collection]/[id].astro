@@ -14,7 +14,11 @@ import {
     resolveAccess,
     mergeWhere,
 } from "@flexicms/core/access";
-import { getCollection as getRawCollection } from "@flexicms/core/flexi/config-helpers";
+import {
+    getCollection as getRawCollection,
+    isLivePreviewEnabled,
+    resolveLivePreviewConfig,
+} from "@flexicms/core/flexi/config-helpers";
 import { stripHiddenFields } from "@flexicms/core/auth/fields";
 import { slugAutogenDefaults } from "@flexicms/core/slug";
 import type { FormMeta } from "@flexicms/core/admin/form-meta";
@@ -28,15 +32,18 @@ import {
 } from "@flexicms/core/uploads/runtime";
 import { relationshipID, relationshipIDs } from "@flexicms/core/commerce/product-variations";
 import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
-import { injectDraftStatusField } from "@flexicms/core/versions/status";
+import { injectDraftStatusField, isPublishedForLocale } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../i18n";
 import { getAdminLocaleClientConfig, LOCALE_KEY } from "../../../../localization";
+import { statusFromCookie } from "../../../../lib/admin-status-locale";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
 import { parseDocumentID } from "@flexicms/core/custom-id";
 import { lockDurationFor, resolveLockState } from "@flexicms/core/locks";
+import { livePreviewKey } from "@flexicms/core/preferences";
 import { resolveServerPreview } from "../../../../lib/preview-server";
+import { resolveServerLivePreview } from "../../../../lib/live-preview-server";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -53,6 +60,9 @@ const adminLocaleClientConfig = await getAdminLocaleClientConfig(
     Astro.locals,
     { user },
 );
+// R6.1: el `_status` persistido puede ser un mapa por locale; el badge del form
+// y la acción Revert se evalúan en el mismo locale activo que el formulario.
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 
 let doc: Record<string, unknown> | null = null;
 let meta: FormMeta | null = null;
@@ -248,8 +258,8 @@ if (coll && id) {
                     });
                     versionsHref = `/admin/c/${coll.slug}/${id}/versions`;
                     versionsCount = history.totalDocs;
-                    if (canUpdate && draftsEnabled && persistedDocForAccess._status === "published") {
-                        revertVersionId = history.docs.find((version) => !version.autosave && version.version._status === "published")?.id ?? null;
+                    if (canUpdate && draftsEnabled && isPublishedForLocale(persistedDocForAccess._status, statusLocale)) {
+                        revertVersionId = history.docs.find((version) => !version.autosave && isPublishedForLocale(version.version._status, statusLocale))?.id ?? null;
                     }
                 } catch {
                     // No exponer enlace ni contador cuando readVersions deniega.
@@ -301,6 +311,14 @@ if (coll && doc) {
 // admin/preview R3.2: URL inicial resuelta en SSR con el doc guardado; la
 // función de config no viaja a la isla, solo el resultado (null la oculta).
 const previewEnabled = typeof coll?.admin?.preview === "function";
+// live-preview Fase 0 (R1.6 mínima): el botón aparece cuando la colección
+// tiene override `admin.livePreview` o está listada en la config raíz.
+const livePreviewEnabled = coll ? isLivePreviewEnabled(flexicmsConfig, coll.slug) : false;
+// live-preview: preferencia persistida por colección (cookie booleana), leída
+// en SSR para que el panel ya nazca abierto al entrar a otro documento.
+const livePreviewInitiallyOpen = Boolean(
+    coll && Astro.cookies.get(livePreviewKey(coll.slug))?.value === "true",
+);
 const previewURL = previewEnabled && coll && doc && !notFound
     ? await resolveServerPreview({
         collection: coll.slug,
@@ -310,6 +328,19 @@ const previewURL = previewEnabled && coll && doc && !notFound
         user,
     })
     : null;
+// live-preview R2/R3.2: la URL del iframe y los breakpoints efectivos se
+// resuelven en SSR; la función de config nunca viaja a la isla.
+const livePreviewConfig = coll ? resolveLivePreviewConfig(flexicmsConfig, coll.slug) : null;
+const livePreviewURL = livePreviewEnabled && livePreviewConfig && coll && doc && !notFound
+    ? await resolveServerLivePreview({
+        collection: coll.slug,
+        doc: safeDoc,
+        locale: adminLocaleClientConfig?.activeLocale,
+        request: Astro.request,
+        user,
+    })
+    : null;
+const livePreviewBreakpoints = livePreviewConfig?.breakpoints ?? [];
 
 ---
 
@@ -329,6 +360,10 @@ const previewURL = previewEnabled && coll && doc && !notFound
             initial={safeDoc}
             previewEnabled={previewEnabled}
             previewURL={previewURL}
+            livePreviewEnabled={livePreviewEnabled}
+            livePreviewInitiallyOpen={livePreviewInitiallyOpen}
+            livePreviewURL={livePreviewURL}
+            livePreviewBreakpoints={livePreviewBreakpoints}
             variantOptionsInitial={variantOptionsInitial}
             isAuth={meta.isAuth}
             verifyEnabled={meta.verifyEnabled}

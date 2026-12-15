@@ -32,11 +32,12 @@ import {
     loadVariantOptionGroups,
     type VariantOptionGroupsBootstrap,
 } from "@flexicms/core/commerce/variant-option-groups";
-import { injectDraftStatusField } from "@flexicms/core/versions/status";
+import { injectDraftStatusField, isPublishedForLocale } from "@flexicms/core/versions/status";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../../i18n";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed } from "@flexicms/core/admin/trash";
+import { statusFromCookie } from "../../../../lib/admin-status-locale";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -45,6 +46,7 @@ const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAG
 const collectionLabels = coll ? getAdminCollectionLabels(coll, language, flexicmsConfig) : undefined;
 const defaultCollectionLabels = coll ? resolveCollectionLabels(coll.slug, undefined, language, language) : undefined;
 const user = Astro.locals.user ?? null;
+const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 
 // La vista de papelera solo existe para colecciones con trash:true (S4).
 if (coll && !coll.trash) {
@@ -261,13 +263,13 @@ if (coll && id) {
                     if (
                         canUpdate &&
                         draftsEnabled &&
-                        persistedDocForAccess._status === "published"
+                        isPublishedForLocale(persistedDocForAccess._status, statusLocale)
                     ) {
                         revertVersionId =
                             history.docs.find(
                                 (version) =>
                                     !version.autosave &&
-                                    version.version._status === "published",
+                                    isPublishedForLocale(version.version._status, statusLocale),
                             )?.id ?? null;
                     }
                 } catch {
