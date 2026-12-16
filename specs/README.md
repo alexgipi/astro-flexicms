@@ -212,7 +212,7 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [trash](trash/) | ✅ R1–R8 implementados y verificados, incluido el override `date` de `deletedAt` | — | `pnpm test:trash`, `pnpm --filter flexicms-test-suite exec vitest run core/integration/default-fields-custom-id.int.spec.ts`, `pnpm typecheck`, `pnpm test:versions`, `pnpm test:ssr` |
+| [trash](trash/) | ✅ R1–R8 implementados y verificados, incluido el override `date` de `deletedAt` y el filtro con Drafts activos sobre la fila base (corrección 2026-12-16) | — | `pnpm test:trash`, `pnpm --filter flexicms-test-suite exec vitest run core/integration/trash-drafts-find.int.spec.ts`, `pnpm typecheck`, `pnpm test:versions`, `pnpm test:ssr` |
 
 ### plugins
 

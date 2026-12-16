@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/trash/overview.mdx` (Payload; guía conceptual adaptada a FlexiCMS, no contrato literal).
 - **Ámbito:** `Collection.trash`, campo `deletedAt`, borrado soft/permanente, `restore`, soporte en Local API/REST, access control y vistas del Admin (listado + vista Trash).
-- **Última actualización:** 2026-12-12
-- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts` y `test/astro/ssr/trash-admin-check.spec.ts`.
+- **Última actualización:** 2026-12-16
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/trash-drafts-find.int.spec.ts` (corrección 2026-12-16: con Drafts activos el filtro de papelera se aplica sobre el snapshot de versión, que puede ser anterior al trash/restore; `deletedAt` se toma ahora siempre de la fila base en `find`/`findByID`).
 - **Relacionado:** [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../versions/spec.md`](../versions/spec.md), [`../access-control/spec.md`](../access-control/spec.md).
 
 ## Contexto y decisiones
@@ -26,7 +26,7 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 
 ### R2 — Visibilidad por defecto
 
-- **R2.1** `find` y el listado del Admin excluyen documentos con `deletedAt` salvo `trash: true`.
+- **R2.1** `find` y el listado del Admin excluyen documentos con `deletedAt` salvo `trash: true`. Con `draft: true` el estado de papelera se lee de la fila base, no del snapshot de versión (el snapshot puede ser anterior al trash/restore); evidencia: `test/core/integration/trash-drafts-find.int.spec.ts`.
 - **R2.2** `trash: true` **incluye** los soft-deleted; para ver **solo** trashed hay que combinarlo con `where: { deletedAt: { exists: true } }`.
 - **R2.3** `findByID` devuelve 404 si el documento está en papelera y no se pidió `trash: true`.
 - **R2.4** `update`/`update by where` no alcanzan documentos en papelera sin `trash: true`.

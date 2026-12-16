@@ -840,9 +840,17 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	const prepareReadRows = async (rows: Record<string, unknown>[]) => {
 		if (options.draft === true) {
-			rows = await Promise.all(rows.map(async (row) =>
-				await latestVersionSnapshot(config.db, collection, 'collection', row.id as string | number) ?? row,
-			));
+			rows = await Promise.all(rows.map(async (row) => {
+				const snapshot = await latestVersionSnapshot(config.db, collection, 'collection', row.id as string | number);
+				if (!snapshot) return row;
+				// El estado de papelera no es versionable: el snapshot puede ser anterior
+				// al trash/restore. Sin esto, `where: deletedAt exists:false` se evalúa
+				// sobre un snapshot obsoleto y el listado muestra documentos trasheados
+				// que luego no se pueden abrir (S15).
+				return Object.prototype.hasOwnProperty.call(row, 'deletedAt')
+					? { ...snapshot, deletedAt: row.deletedAt }
+					: snapshot;
+			}));
 		}
 		// localization/spec R7: los raw de BD (o el snapshot de versión) traen
 		// objetos por locale; se resuelven antes de access/search/proyección.
@@ -989,7 +997,12 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		if (!matches[0]) throw notFoundError();
 	}
 	if (options.draft === true) {
+		const baseDeletedAt = doc.deletedAt;
+		const hasDeletedAt = Object.prototype.hasOwnProperty.call(doc, 'deletedAt');
 		doc = await latestVersionSnapshot(config.db, collection, 'collection', id) ?? doc;
+		// Igual que en `find`: `deletedAt` es estado de ciclo de vida, no contenido
+		// versionable; el snapshot puede ser anterior al trash/restore.
+		if (hasDeletedAt) doc = { ...doc, deletedAt: baseDeletedAt };
 	}
 	if (localization) doc = resolveLocalizedDoc(collection, doc, localization, config);
 	if (applyDraftReadAccess && !matchesAccessWhere(doc, readResolution as Where)) throw notFoundError();

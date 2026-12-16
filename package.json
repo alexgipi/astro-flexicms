@@ -53,7 +53,7 @@
     "test:admin-field-sidebar": "pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-field-sidebar-test.spec.ts",
     "test:field-components": "pnpm --filter flexicms-test-suite exec vitest run core/unit/field-components-discover.unit.spec.ts astro/ssr/field-components.spec.ts",
     "test:admin-list-options": "pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-list-options.unit.spec.ts astro/ssr/admin-list-options.spec.ts astro/ssr/ssr-check-collection-view.spec.ts",
-    "test:trash": "pnpm --filter flexicms-test-suite exec vitest run core/integration/trash.int.spec.ts astro/ssr/trash-admin-check.spec.ts",
+    "test:trash": "pnpm --filter flexicms-test-suite exec vitest run core/integration/trash.int.spec.ts core/integration/trash-drafts-find.int.spec.ts astro/ssr/trash-admin-check.spec.ts",
     "test:locked-documents": "pnpm --filter flexicms-test-suite exec vitest run core/unit/locked-documents.unit.spec.ts core/integration/locked-documents.int.spec.ts astro/ssr/locked-documents-admin.spec.ts",
     "test:preview": "pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-preview.unit.spec.ts astro/ssr/admin-preview.spec.ts",
     "test:live-preview": "pnpm --filter @flexicms/live-preview test && pnpm --filter flexicms-test-suite exec vitest run core/unit/live-preview-enabled.unit.spec.ts core/unit/live-preview-config.unit.spec.ts astro/ssr/live-preview-preferences.spec.ts astro/ssr/live-preview-admin.spec.ts",
