@@ -15,6 +15,12 @@
 		link?: string;
 		columnIndex?: number;
 	} = $props();
+	const cents = $derived(typeof cellData === 'number' ? cellData : Number(cellData ?? 0));
+	const formatted = $derived(
+		cellData === null || cellData === undefined || cellData === '' || Number.isNaN(cents)
+			? '—'
+			: new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(cents / 100),
+	);
 </script>
 
 <span
@@ -22,19 +28,15 @@
 	data-id={String(rowData?.id ?? '')}
 	data-slug={collectionSlug}
 	data-link={link}
+	data-field={field?.name}
+	data-column-index={columnIndex}
+	title={link}
 >
-	<span class="price-cell__index">#{columnIndex ?? 0}</span>
-	{cellData === null || cellData === undefined || cellData === '' ? '—' : `${cellData} ¢`}
+	{formatted}
 </span>
 
 <style>
 	.price-cell {
 		font-variant-numeric: tabular-nums;
-	}
-
-	.price-cell__index {
-		margin-right: 0.35rem;
-		opacity: 0.55;
-		font-size: 0.75rem;
 	}
 </style>
