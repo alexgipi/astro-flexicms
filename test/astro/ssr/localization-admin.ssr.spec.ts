@@ -170,7 +170,10 @@ it('shows the active locale in the label of localized fields only (R8.6)', () =>
 	const wrapper = readFileSync('../packages/astro/src/components/admin/FieldWrapper.svelte', 'utf8');
 	compile(wrapper, { filename: 'FieldWrapper.svelte', generate: 'server' });
 	const indicators = wrapper.match(/<span class="localized">— \{adminLocale\.locale\.activeLocale\}<\/span>/g) ?? [];
-	assert.equal(indicators.length, 2, 'Both inline and block label variants must show the locale indicator');
+	assert.ok(indicators.length >= 1, 'The label snippet must show the locale indicator');
+	// El label se compartió en un snippet (Svelte 5): se renderiza en las dos variantes.
+	const labelRenders = wrapper.match(/\{@render labelContent\(\)\}/g) ?? [];
+	assert.equal(labelRenders.length, 2, 'Both inline and block label variants must show the locale indicator');
 	const requiredIndex = wrapper.indexOf('<span class="fw-required">*</span>');
 	const localizedIndex = wrapper.indexOf('<span class="localized">');
 	assert.ok(requiredIndex !== -1 && localizedIndex !== -1 && localizedIndex > requiredIndex, 'The indicator goes right after the required marker');

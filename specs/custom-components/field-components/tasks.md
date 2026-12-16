@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-14
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6). ⏳ Fase 4 (test SSR + QA visual) y Fases 5–6 (`Cell`, `Label`, `Error`, `Description`; R8–R11) pendientes.
+- **Última actualización:** 2026-12-16
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` en el List View (R8) y `Label`/`Error`/`Description` en `FieldWrapper` (R9–R11, Opción A). ⏳ Queda solo el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
 
 ## Fase 0 — Contrato y reconciliación
 
@@ -45,27 +45,27 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 - [x] Evidencia de generación real: `templates/basic/importMap.js` versionado con las refs de campo.
 - [x] Cobertura unitaria de descubrimiento del import map en `packages/core/src/import-map/discover.test.ts` (slots raíz, dedup y caso vacío).
-- [ ] Unit/SSR spec específica de campo: `Field` sustituye al input estándar y `beforeInput`/`afterInput` renderizan en orden, con un config de prueba que use los tres slots.
-- [ ] QA visual en navegador del formulario de `products` en `templates/basic` (campo `priceInEUREnabled` y botón `CreateAllVariants`).
-- [ ] Al cerrar la fase: actualizar en el mismo commit `spec.md` (DoD), `plan.md`/`tasks.md` (`Estado`) y `specs/README.md`.
+- [x] Unit/SSR spec específica de campo: `Field` sustituye al input estándar y `beforeInput`/`afterInput` renderizan en orden, con un config de prueba que use los tres slots. Evidencia: `test/astro/ssr/field-components.spec.ts` y `test/core/unit/field-components-discover.unit.spec.ts` (11 tests).
+- [ ] QA visual en navegador del formulario de `products` en `templates/basic` (campo `priceInEUREnabled` y botón `CreateAllVariants`; ampliado con celda de listado y label/error/description del campo `priceInEUR`).
+- [x] Al cerrar la fase: actualizar en el mismo commit `spec.md` (DoD), `plan.md`/`tasks.md` (`Estado`) y `specs/README.md`.
 
 ## Fase 5 — `Cell` en el List View (R8)
 
-- [ ] `components.Cell?: string` en `AdminField.components` + propagación a `ClientAdminField` y a la meta de columnas del listado.
-- [ ] Descubrimiento del slot en `discover.ts` (mismo recorrido/dedup que los slots existentes).
-- [ ] Render en `CollectionView.svelte`: resolución desde `importMap`, fallback a la celda estándar sin configurar y compatibilidad con SSR-first, orden, filtrado y paginación.
-- [ ] Props de celda: `cellData`, `rowData`, `field`, `collectionSlug`, `link`, `columnIndex`.
-- [ ] Ejemplo en `templates/basic` (columna custom de `products`) e `importMap.js` regenerado.
-- [ ] Test SSR: celda custom renderizada y fallback estándar.
+- [x] `components.Cell?: string` en `AdminField.components` + propagación a `ClientAdminField`, `FormFieldMeta` y a la meta de columnas del listado (`c/[collection].astro` y `c/[collection]/trash/index.astro`).
+- [x] Descubrimiento del slot en `discover.ts` (mismo recorrido/dedup que los slots existentes). Evidencia: `test/core/unit/field-components-discover.unit.spec.ts`.
+- [x] Render en `CollectionView.svelte`: resolución desde `importMap`, fallback a la celda estándar sin configurar y compatibilidad con SSR-first, orden, filtrado y paginación.
+- [x] Props de celda: `cellData`, `rowData`, `field`, `collectionSlug`, `link`, `columnIndex`.
+- [x] Ejemplo en `templates/basic` (columna custom `priceInEUR` de `products`) e `importMap.js` regenerado.
+- [x] Test SSR: celda custom renderizada y fallback estándar (`test/astro/ssr/field-components.spec.ts`).
 
 ## Fase 6 — `Label`/`Error`/`Description` en el form (R9–R11)
 
-- [ ] `components.Label`/`Error`/`Description` (referencias singulares) tipados y serializados como los slots existentes.
-- [ ] Descubrimiento de los tres slots en `discover.ts`.
-- [ ] Render en `FieldWrapper.svelte` con Opción A: solo en la rama estándar; `Field` custom los deja sin efecto.
-- [ ] `Label`: props `label` (resuelto con idioma/fallback), `required`, `htmlFor`.
-- [ ] `Error`: props `error`, `path`, `field`; solo con error activo; presentación sin mutar el estado del form.
-- [ ] `Description`: precedencia sobre `admin.description`; props de solo lectura (`field`, `path`, `value`, `data`, `sibling`, `mode`).
-- [ ] Ejemplo en `templates/basic` e `importMap.js` regenerado.
-- [ ] Tests SSR: reemplazos activos, fallbacks estándar y sin efecto cuando `Field` está configurado.
-- [ ] Al cerrar las Fases 5–6: actualizar en el mismo commit `spec.md` (DoD), `plan.md`/`tasks.md` (`Estado`) y `specs/README.md`.
+- [x] `components.Label`/`Error`/`Description` (referencias singulares) tipados y serializados como los slots existentes (`types.ts`, `client-field.ts`, `form-meta.ts`).
+- [x] Descubrimiento de los tres slots en `discover.ts`. Evidencia: `test/core/unit/field-components-discover.unit.spec.ts`.
+- [x] Render en `FieldWrapper.svelte` con Opción A: solo en la rama estándar; `Field` custom los deja sin efecto (rama `{#if CustomComponent}` de `FieldRenderer.svelte`). `FieldWrapper` migra su `<slot>` a `{@render children?.()}` (Svelte 5 no permite mezclar ambos).
+- [x] `Label`: props `label` (resuelto con idioma/fallback), `required`, `htmlFor`.
+- [x] `Error`: props `error`, `path`, `field`; solo con error activo; presentación sin mutar el estado del form.
+- [x] `Description`: precedencia sobre `admin.description`; props de solo lectura (`field`, `path`, `value`, `data`, `sibling`, `mode`).
+- [x] Ejemplo en `templates/basic` (`priceInEUR`) e `importMap.js` regenerado.
+- [x] Tests SSR: reemplazos activos, fallbacks estándar y sin efecto cuando `Field` está configurado (`test/astro/ssr/field-components.spec.ts`).
+- [x] Al cerrar las Fases 5–6: actualizar en el mismo commit `spec.md` (DoD), `plan.md`/`tasks.md` (`Estado`) y `specs/README.md`.

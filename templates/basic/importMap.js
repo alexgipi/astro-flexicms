@@ -13,6 +13,10 @@ import AfterInput_11 from './src/custom-fields/AfterInput.svelte';
 import BeforeInput_12 from './src/custom-fields/BeforeInput.svelte';
 import CreateAllVariants_13 from './src/custom-fields/CreateAllVariants.svelte';
 import CustomCheckbox_14 from './src/custom-fields/CustomCheckbox.svelte';
+import PriceCell_15 from './src/custom-fields/PriceCell.svelte';
+import PriceDescription_16 from './src/custom-fields/PriceDescription.svelte';
+import PriceError_17 from './src/custom-fields/PriceError.svelte';
+import PriceLabel_18 from './src/custom-fields/PriceLabel.svelte';
 
 export const importMap = {
 	'/src/admin-custom-components/AfterDashboard.svelte': AfterDashboard_0,
@@ -30,4 +34,8 @@ export const importMap = {
 	'/src/custom-fields/BeforeInput.svelte': BeforeInput_12,
 	'/src/custom-fields/CreateAllVariants.svelte': CreateAllVariants_13,
 	'/src/custom-fields/CustomCheckbox.svelte': CustomCheckbox_14,
+	'/src/custom-fields/PriceCell.svelte': PriceCell_15,
+	'/src/custom-fields/PriceDescription.svelte': PriceDescription_16,
+	'/src/custom-fields/PriceError.svelte': PriceError_17,
+	'/src/custom-fields/PriceLabel.svelte': PriceLabel_18,
 };

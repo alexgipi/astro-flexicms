@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-14
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6). ⏳ Fase 4 (test SSR + QA visual) y Fases 5–6 (`Cell`, `Label`, `Error`, `Description`; R8–R11) pendientes.
+- **Última actualización:** 2026-12-16
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` (R8) y `Label`/`Error`/`Description` (R9–R11). ⏳ Solo queda el QA visual en navegador del ejemplo. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
 
 ## Estado actual
 
@@ -11,8 +11,8 @@ Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuent
 - Fase 1 cerrada: `AdminField.components`, `ClientAdminField.components` y `FormFieldMeta.components` con los tres slots; `toClientField` incluye `components` en la whitelist. Evidencia: `packages/core/src/flexi/types.ts:151`, `client-field.ts:62`/`:163`, `admin/form-meta.ts:54`.
 - Fase 2 cerrada: `normalizeRef`/`aliasFor`, `discoverComponents` (colecciones, globals y campos anidados, dedup y orden), `generateImportMapContent`, script write-if-changed y plugin de Vite (`buildStart`; en dev `change` inmediato y `add`/`unlink` con debounce de 200 ms). Evidencia: `packages/core/src/import-map/{normalize,discover,generate,vite-plugin}.ts`, `packages/core/scripts/generate-import-map.ts`, `templates/basic/importMap.js`.
 - Fase 3 cerrada: `FieldRenderer.svelte` resuelve `Field` desde `importMap` y renderiza `beforeInput`/`afterInput` alrededor del input (custom o estándar) con props compartidos y `handleCustomInput`. No queda `fieldComponentRegistry.ts`. Evidencia: `packages/astro/src/components/admin/FieldRenderer.svelte:161`, `:340`, `:360`, `:812`.
-- Fase 4 abierta: no hay test SSR que verifique el orden y el reemplazo de los tres slots en un formulario, ni QA visual registrada en navegador. La cobertura actual es de descubrimiento (`packages/core/src/import-map/discover.test.ts`, centrado en slots raíz) y de settings menu (`test/astro/ssr/admin-settings-menu.spec.ts`).
-- Ejemplo consumidor vivo: `templates/basic/src/collections/products.ts` (campo `priceInEUREnabled` dentro de un `row` con los tres slots; campo `variants` con `beforeInput`), componentes en `templates/basic/src/custom-fields/`.
+- Fase 4 cerrada salvo QA visual: `test/astro/ssr/field-components.spec.ts` verifica compilación SSR de los tres componentes implicados, el orden `beforeInput → Field/FieldWrapper → afterInput`, el reemplazo por `Field` y los fallbacks. La cobertura de descubrimiento ejecutable vive en `test/core/unit/field-components-discover.unit.spec.ts` (el test dentro de `packages/core/src/import-map/discover.test.ts` no lo corre ningún script de la suite).
+- Ejemplo consumidor vivo: `templates/basic/src/collections/products.ts` (campo `priceInEUREnabled` dentro de un `row` con los tres slots; campo `variants` con `beforeInput`; campo `priceInEUR` con `Cell`/`Label`/`Error`/`Description` y columna añadida a `defaultColumns`), componentes en `templates/basic/src/custom-fields/` e `importMap.js` regenerado con 19 refs.
 
 ## Brechas frente al contrato
 
@@ -25,11 +25,11 @@ Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuent
 | G5 | Reemplazo por `Field` e inserción antes/después sin render duplicado | R5 | ✅ Fase 3 (ODD T4/T7). |
 | G6 | Props compartidos y escritura en el draft por path | R6 | ✅ Fase 3. |
 | G7 | Delimitación frente a otros componentes y a React/Payload | R7 | ✅ Fase 3 (documental; `Filter`/`Diff` diferidos). |
-| G8 | Verificación SSR de los tres slots y QA visual del ejemplo | DoD | ⏳ Fase 4 (ODD T8 parcial). |
-| G9 | `Cell` tipado, descubierto y renderizado en la tabla del List View con props de celda | R8 | ⏳ Fase 5 (sin implementar). |
-| G10 | `Label` en `FieldWrapper` (solo rama estándar, Opción A) | R9 | ⏳ Fase 6 (sin implementar). |
-| G11 | `Error` en `FieldWrapper` para el error de validación del campo | R10 | ⏳ Fase 6 (sin implementar). |
-| G12 | `Description` en `FieldWrapper` con precedencia sobre `admin.description` | R11 | ⏳ Fase 6 (sin implementar). |
+| G8 | Verificación SSR de los tres slots y QA visual del ejemplo | DoD | ✅ SSR (`test/astro/ssr/field-components.spec.ts`); ⏳ QA visual en navegador. |
+| G9 | `Cell` tipado, descubierto y renderizado en la tabla del List View con props de celda | R8 | ✅ Fase 5 (`CollectionView.svelte` + meta de columnas en las dos páginas del listado). |
+| G10 | `Label` en `FieldWrapper` (solo rama estándar, Opción A) | R9 | ✅ Fase 6. |
+| G11 | `Error` en `FieldWrapper` para el error de validación del campo | R10 | ✅ Fase 6. |
+| G12 | `Description` en `FieldWrapper` con precedencia sobre `admin.description` | R11 | ✅ Fase 6. |
 
 ## Enfoque y límites
 
@@ -40,7 +40,8 @@ Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuent
 - **Qué no se reabre:** `Filter`/`Diff` (diferidos), componentes de blocks/Lexical, slots raíz, providers y views. `typescript/ts-plugin/` sigue diferida: las refs son `string | string[]` y la validación es en generación, no en IDE.
 - **`Cell`/`Label`/`Error`/`Description` entran en esta spec (no una por slot):** comparten namespace (`field.admin.components`), refs, descubrimiento e import map con los ya implementados; la referencia los agrupa en una sola sección y `root-components` sienta el precedente de varios slots por spec. Se separan por fases porque las superficies difieren: `Cell` en el List View (SSR-first) y `Label`/`Error`/`Description` en `FieldWrapper` (Edit View).
 - **Opción A (decidida 2026-12-14):** `Field` sigue siendo reemplazo total; `Label`/`Error`/`Description` solo actúan en la rama estándar. Configurar `Field` + esos slots los deja sin efecto, sin reestructurar el renderer ni romper el contrato implementado. La Opción B (custom `Field` dentro de `FieldWrapper`) queda descartada y registrada como fuera de alcance.
-- **Props de `Cell`:** la referencia ya le da props de tabla distintos de los de Field; la adaptación FlexiCMS mantiene el SSR-first del listado (sin fetch inicial) y pasa `cellData`/`rowData`/`link`/`columnIndex` ya serializados.
+- **Props de `Cell`:** la referencia ya le da props de tabla distintos de los de Field; la adaptación FlexiCMS mantiene el SSR-first del listado (sin fetch inicial) y pasa `cellData`/`rowData`/`link`/`columnIndex` ya serializados. La primera columna conserva su `<a>` del listado y el componente custom sustituye solo el contenido, para no anidar enlaces.
+- **`FieldWrapper` con Svelte 5:** al añadir `{@render}` para los snippets de label se migró el `<slot />` original a `children?: Snippet` + `{@render children?.()}` (Svelte prohíbe mezclar ambas sintaxis). Lo hace `FieldRenderer.svelte` pasando el input como children implícito, sin cambios en sus call sites.
 - **Evidencia y upkeep:** toda casilla marcada cita una ruta de código, un test o una fase de `tasks.md`; al cerrar cada fase se actualizan `spec.md`, `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit.
 
 ## Fases
@@ -48,6 +49,6 @@ Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuent
 1. **Contrato (Fase 0):** crear `spec.md`/`plan.md`/`tasks.md`, enlazar desde `fields/common`, `root-components` y `specs/README.md`. ✅
 2. **Tipos + import map (Fases 1–2):** ✅ ya ejecutado en ODD T1–T3/T5–T7; documentado con rutas de código.
 3. **Render del Admin (Fase 3):** ✅ ya ejecutado en ODD T4; `FieldRenderer.svelte` con props y `handleCustomInput`.
-4. **Verificación (Fase 4):** ⏳ test SSR de reemplazo/orden, QA visual y cierre del upkeep en `specs/README.md`.
-5. **`Cell` en el List View (Fase 5):** ⏳ tipos + descubrimiento + render en `CollectionView.svelte` con props de celda y fallback estándar.
-6. **`Label`/`Error`/`Description` en el form (Fase 6):** ⏳ render en `FieldWrapper.svelte` (Opción A), precedencia de `Description` sobre `admin.description`, ejemplo ampliado y tests.
+4. **Verificación (Fase 4):** ✅ test SSR de reemplazo/orden (`test/astro/ssr/field-components.spec.ts`); ⏳ QA visual en navegador y cierre del upkeep en `specs/README.md`.
+5. **`Cell` en el List View (Fase 5):** ✅ tipos + descubrimiento + render en `CollectionView.svelte` con props de celda y fallback estándar.
+6. **`Label`/`Error`/`Description` en el form (Fase 6):** ✅ render en `FieldWrapper.svelte` (Opción A), precedencia de `Description` sobre `admin.description`, ejemplo ampliado y tests.

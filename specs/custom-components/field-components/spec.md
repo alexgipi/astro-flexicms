@@ -3,8 +3,8 @@
 - **Referencia:** `docs/custom-components/overview.mdx` y `docs/fields/overview.md` → sección "Custom Components" (Payload como inspiración; implementación FlexiCMS con Astro + Svelte 5 e import map).
 - **Origen:** `odd/tasks/custom-components-importmap.md` (S1–S13, T1–T8): contrato ejecutado que esta spec formaliza dentro de `specs/`.
 - **Ámbito:** `field.admin.components.*` en campos de colecciones y globals: `Field`, `beforeInput`/`afterInput` (implementados), `Cell`, `Label`, `Error`, `Description` (contratados, pendientes) y el generador de `importMap.js` compartido. `Filter` y `Diff` quedan diferidos.
-- **Última actualización:** 2026-12-14
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6). ⏳ `Cell`, `Label`, `Error` y `Description` contratados en R8–R11 (Fases 5–6, sin implementar). Pendiente además la verificación específica de render SSR (Fase 4) y el QA visual del ejemplo. `Filter`/`Diff` y blocks/Lexical siguen fuera de alcance.
+- **Última actualización:** 2026-12-16
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` (R1–R6), verificación SSR (Fase 4) y `Cell`/`Label`/`Error`/`Description` (R8–R11, Fases 5–6) implementados y verificados. ⏳ Queda el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks de core/astro/template y build del template en verde. `Filter`/`Diff` y blocks/Lexical siguen fuera de alcance.
 - **Dependencias:** [`../root-components/`](../root-components/) (convención de refs e import map compartido), [`../../fields/common/`](../../fields/common/) (contrato de `admin` por campo), [`../../typescript/ts-plugin/`](../../typescript/ts-plugin/) (diferida: las refs siguen siendo `string` sin tipo branded).
 
 ## Contexto
@@ -70,7 +70,7 @@ Los slots raíz (`config.admin.components.*`) y los providers tienen specs propi
 
 ### R8 — `Cell` (List View)
 
-Pendiente de implementación. La referencia documenta `Cell` con props propios de tabla (no los de Field); la adaptación FlexiCMS es SSR-first, como el listado existente.
+Implementado en la Fase 5. La referencia documenta `Cell` con props propios de tabla (no los de Field); la adaptación FlexiCMS es SSR-first, como el listado existente.
 
 - **R8.1** `components.Cell?: string` (referencia singular) en `AdminField.components`, propagado a `ClientAdminField` y a la meta de columnas del listado.
 - **R8.2** El descubrimiento del import map lo lee en el mismo recorrido que los demás slots de campo; una misma ref dedup con el resto.
@@ -81,7 +81,7 @@ Pendiente de implementación. La referencia documenta `Cell` con props propios d
 
 ### R9 — `Label` (Edit View)
 
-Pendiente de implementación. **Decisión (Opción A):** `Field` sigue siendo reemplazo total; `Label`/`Error`/`Description` solo actúan en la rama estándar. Configurar `Field` + `Label` deja el `Label` sin efecto (el custom `Field` renderiza su propio entorno).
+Implementado en la Fase 6. **Decisión (Opción A):** `Field` sigue siendo reemplazo total; `Label`/`Error`/`Description` solo actúan en la rama estándar. Configurar `Field` + `Label` deja el `Label` sin efecto (el custom `Field` renderiza su propio entorno).
 
 - **R9.1** `components.Label?: string` (singular), tipado y serializado como los demás slots.
 - **R9.2** `FieldWrapper.svelte` lo resuelve desde `importMap` en lugar del label estándar cuando no hay `Field` custom.
@@ -90,7 +90,7 @@ Pendiente de implementación. **Decisión (Opción A):** `Field` sigue siendo re
 
 ### R10 — `Error` (Edit View)
 
-Pendiente de implementación. Misma decisión (Opción A): solo rama estándar.
+Implementado en la Fase 6. Misma decisión (Opción A): solo rama estándar.
 
 - **R10.1** `components.Error?: string` (singular), tipado y serializado como los demás slots.
 - **R10.2** `FieldWrapper.svelte` lo resuelve desde `importMap` cuando el campo tiene error de validación (`errors[path]` no vacío); sin `Error` se conserva el mensaje estándar.
@@ -99,7 +99,7 @@ Pendiente de implementación. Misma decisión (Opción A): solo rama estándar.
 
 ### R11 — `Description` (Edit View)
 
-Pendiente de implementación. Misma decisión (Opción A): solo rama estándar.
+Implementado en la Fase 6. Misma decisión (Opción A): solo rama estándar.
 
 - **R11.1** `components.Description?: string` (singular), tipado y serializado como los demás slots.
 - **R11.2** `FieldWrapper.svelte` lo resuelve desde `importMap` en lugar del texto de `admin.description`; si ambos están configurados, el componente tiene precedencia (la referencia lo define como alternativa a la propiedad).
@@ -125,14 +125,14 @@ Pendiente de implementación. Misma decisión (Opción A): solo rama estándar.
 - [x] R7: alcance delimitado: `Filter`/`Diff` diferidos; blocks/Lexical, root-components y providers fuera; refs sin tipo branded.
 - [x] Ejemplo consumidor real: `templates/basic/src/collections/products.ts` (`row` con los tres slots) y `templates/basic/src/custom-fields/`; `templates/basic/importMap.js` generado.
 - [x] Convivencia con el registry eliminado: no queda `fieldComponentRegistry.ts` ni fallback manual (ODD T7).
-- [ ] R8: `Cell` tipado, descubierto y renderizado en la tabla del List View con props de tabla (`cellData`/`rowData`/`link`), conservando la celda estándar sin configurar y el SSR-first (Fase 5).
-- [ ] R9: `Label` resuelto en `FieldWrapper` con `label`/`required`/`htmlFor`, solo en la rama estándar (Opción A; Fase 6).
-- [ ] R10: `Error` resuelto en `FieldWrapper` con `error`/`path`, solo con error activo y sin mutar el estado del form (Fase 6).
-- [ ] R11: `Description` resuelto en `FieldWrapper` con precedencia sobre `admin.description`, props de solo lectura (Fase 6).
-- [ ] Ejemplo consumidor ampliado en `templates/basic` con `Cell` (columna del listado) y `Label`/`Error`/`Description` (form), e `importMap.js` regenerado.
-- [ ] Tests SSR de los cuatro slots nuevos: celda custom en el listado y reemplazos en `FieldWrapper` con fallback estándar.
-- [ ] Test SSR específico que asserts que `Field` sustituye al input y que `beforeInput`/`afterInput` renderizan en orden (ODD T8; hoy solo hay cobertura de descubrimiento de slots raíz en `packages/core/src/import-map/discover.test.ts` y de settings menu en `test/astro/ssr/admin-settings-menu.spec.ts`).
-- [ ] QA visual en navegador del ejemplo de `templates/basic` (checkout de `Field` + `beforeInput` + `afterInput` en `priceInEUREnabled`, celda custom del listado y reemplazos del form).
+- [x] R8: `Cell` tipado, descubierto y renderizado en la tabla del List View con props de tabla (`cellData`/`rowData`/`field`/`collectionSlug`/`link`/`columnIndex`), conservando la celda estándar sin configurar y el SSR-first. Evidencia: `packages/astro/src/components/admin/CollectionView.svelte`, meta de columnas en `packages/astro/src/pages/admin/c/[collection].astro` y `.../trash/index.astro` (Fase 5).
+- [x] R9: `Label` resuelto en `FieldWrapper` con `label`/`required`/`htmlFor`, solo en la rama estándar (Opción A). Evidencia: `packages/astro/src/components/admin/FieldWrapper.svelte` (Fase 6).
+- [x] R10: `Error` resuelto en `FieldWrapper` con `error`/`path`/`field`, solo con error activo y sin mutar el estado del form (Fase 6).
+- [x] R11: `Description` resuelto en `FieldWrapper` con precedencia sobre `admin.description`, props de solo lectura (`field`/`path`/`value`/`data`/`sibling`/`mode`; Fase 6).
+- [x] Ejemplo consumidor ampliado en `templates/basic` con `Cell` (columna `priceInEUR` del listado) y `Label`/`Error`/`Description` (form), cuatro componentes en `src/custom-fields/` e `importMap.js` regenerado (19 refs).
+- [x] Tests SSR de los cuatro slots nuevos: celda custom en el listado y reemplazos en `FieldWrapper` con fallback estándar. Evidencia: `test/astro/ssr/field-components.spec.ts`.
+- [x] Test SSR específico que asserts que `Field` sustituye al input y que `beforeInput`/`afterInput` renderizan en orden (ODD T8). Evidencia: `test/astro/ssr/field-components.spec.ts` y `test/core/unit/field-components-discover.unit.spec.ts` (descubrimiento ejecutable; el test bajo `packages/core/src/import-map/discover.test.ts` no lo corre ningún script).
+- [ ] QA visual en navegador del ejemplo de `templates/basic` (checkout de `Field` + `beforeInput` + `afterInput` en `priceInEUREnabled`, celda custom del listado y reemplazos del form en `priceInEUR`).
 
 ## Decisiones
 
@@ -141,5 +141,6 @@ Pendiente de implementación. Misma decisión (Opción A): solo rama estándar.
 - **Opción A (decidida 2026-12-14):** `Label`/`Error`/`Description` solo actúan en la rama estándar (dentro de `FieldWrapper`). Configurar `Field` deja esos tres slots sin efecto, sin warnings ni reestructura del renderer. La Opción B (envolver el `Field` custom con `FieldWrapper`) se descarta para no romper el contrato ya implementado; es la misma orientación que sugiere la referencia ("instead of replacing the entire Field, replace only specific parts").
 - `Cell` tiene props de tabla, no los de Field: la referencia ya los separa, y el listado de FlexiCMS es SSR-first, así que el componente se renderiza en servidor sin fetch inicial.
 - Los paths se resuelven desde el import map generado, no desde un registro global mutable: dedup y alias deterministas hacen el artefacto versionable.
+- `FieldWrapper` usa snippets de Svelte 5 para el contenido del campo (`children?: Snippet` + `{@render children?.()}`) porque Svelte prohíbe mezclar `<slot>` con `{@render}`; el orden de los slots y el contrato de `Field` no cambian.
 - La compatibilidad con Svelte 5 es por construcción (componentes Svelte con runes); no se portan las APIs de React de Payload.
 - `templates/basic` mantiene un campo `join` con `beforeInput` (`CreateAllVariants.svelte`) como segundo ejemplo de inserción sin reemplazo de `Field`.

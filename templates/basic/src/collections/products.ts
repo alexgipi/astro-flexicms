@@ -35,7 +35,7 @@ const products: Collection = {
   },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug"],
+    defaultColumns: ["title", "slug", "priceInEUR"],
     group: "Ecommerce",
     description: "Products are the items you sell in your store. They can have multiple variants, each with its own options, inventory, and pricing.",
     pagination: {
@@ -151,6 +151,14 @@ const products: Collection = {
 					admin: {
 						description: "Importe en céntimos; 1890 representa 18,90 €.",
 						condition: (_data, siblingData) => Boolean(siblingData.priceInEUREnabled),
+						// field-components F5–F6: celda custom en el listado y
+						// label/error/description custom en el form (solo rama estándar).
+						components: {
+							Cell: "/src/custom-fields/PriceCell.svelte",
+							Label: "/src/custom-fields/PriceLabel.svelte",
+							Error: "/src/custom-fields/PriceError.svelte",
+							Description: "/src/custom-fields/PriceDescription.svelte",
+						},
 					},
 				},
 			],

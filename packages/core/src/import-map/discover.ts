@@ -10,7 +10,19 @@ export interface DiscoveredComponent {
 }
 
 function collectFromField(field: CollectionField, out: Map<string, string>, path: string) {
-	const admin = (field as { admin?: { components?: { Field?: string; beforeInput?: string | string[]; afterInput?: string | string[] } } }).admin;
+	const admin = (field as {
+		admin?: {
+			components?: {
+				Field?: string;
+				beforeInput?: string | string[];
+				afterInput?: string | string[];
+				Cell?: string;
+				Label?: string;
+				Error?: string;
+				Description?: string;
+			};
+		};
+	}).admin;
 	const comps = admin?.components;
 	if (!comps) return;
 	const add = (v: string | string[] | undefined, slot: string) => {
@@ -21,6 +33,10 @@ function collectFromField(field: CollectionField, out: Map<string, string>, path
 	add(comps.Field, 'Field');
 	add(comps.beforeInput, 'beforeInput');
 	add(comps.afterInput, 'afterInput');
+	add(comps.Cell, 'Cell');
+	add(comps.Label, 'Label');
+	add(comps.Error, 'Error');
+	add(comps.Description, 'Description');
 }
 
 function collectFromRootComponents(components: any, out: Map<string, string>) {

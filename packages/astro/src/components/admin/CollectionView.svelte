@@ -13,6 +13,7 @@
 	import { DEFAULT_LIMIT, PER_PAGE_OPTIONS } from '@flexicms/core/pagination';
 	import type { CollectionLabels, ConfiguredLabel, FieldType } from '@flexicms/core/flexi/types';
 	import { resolveCollectionLabels, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { importMap } from '@flexicms/import-map';
 
 	interface FieldMeta {
 		name: string;
@@ -20,6 +21,8 @@
 		type: FieldType;
 		relationTo?: string | string[];
 		hasMany?: boolean;
+		/** Componente custom de celda resuelto desde `admin.components.Cell` (field-components R8). */
+		components?: { Cell?: string };
 	}
 
 	interface ColumnDef {
@@ -692,6 +695,12 @@
 		return fields.find((f) => f.name === name);
 	}
 
+	/** Resuelve `admin.components.Cell` desde el import map; sin ref devuelve undefined (field-components R8.3). */
+	function customCell(name: string): any {
+		const ref = cellField(name)?.components?.Cell;
+		return ref ? (importMap as Record<string, any>)[ref] : undefined;
+	}
+
 	function formatDate(value: unknown): string {
 		const d = value instanceof Date ? value : new Date(String(value));
 		if (Number.isNaN(d.getTime())) return '';
@@ -927,6 +936,18 @@
 		</div>
 	{/if}
 
+	{#snippet customCellContent(cellComponent: any, name: string, item: Record<string, unknown>, idx: number, editLink: string)}
+		<svelte:component
+			this={cellComponent}
+			cellData={item[name]}
+			rowData={item}
+			field={cellField(name)}
+			collectionSlug={slug}
+			link={editLink}
+			columnIndex={idx}
+		/>
+	{/snippet}
+
 	{#if !uploadEnabled || viewMode === 'list'}
 	<div class="admin-collection-table-wrap">
 		<table class="admin-collection-table">
@@ -1016,9 +1037,19 @@
 							</td>
 						{/if}
 						{#each visibleColumns as col, idx (col.name)}
+							{@const cellComponent = customCell(col.name)}
+							{@const editLink = `/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}
 							<td class="admin-collection-td">
-								{#if idx === 0}
-									<a class="admin-collection-cell-link" href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}>
+								{#if cellComponent}
+									{#if idx === 0}
+										<a class="admin-collection-cell-link" href={editLink}>
+											{@render customCellContent(cellComponent, col.name, item, idx, editLink)}
+										</a>
+									{:else}
+										{@render customCellContent(cellComponent, col.name, item, idx, editLink)}
+									{/if}
+								{:else if idx === 0}
+									<a class="admin-collection-cell-link" href={editLink}>
 										{renderCell(col.name, item)}
 									</a>
 								{:else}

@@ -3,6 +3,9 @@
 	import { getAdminLocale } from '../../svelte-locale.svelte';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
+	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { importMap } from '@flexicms/import-map';
+	import type { Snippet } from 'svelte';
 	const translation = getTranslation();
 	const { t } = translation;
 	interface Props {
@@ -20,6 +23,17 @@
 		hideLabel?: boolean;
 		/** Campo `localized: true` (localization/spec R8.6): pinta el locale activo en el label. */
 		localized?: boolean;
+		/** Slots de campo resueltos en el import map (field-components R9–R11). */
+		components?: { Label?: string; Error?: string; Description?: string };
+		/** Contenido del campo (input estándar); Svelte 5 usa snippets en lugar de `<slot>`. */
+		children?: Snippet;
+		/** Contexto del campo para los componentes custom de label/error/description. */
+		field?: FormFieldMeta;
+		path?: string;
+		value?: unknown;
+		data?: Record<string, unknown>;
+		sibling?: Record<string, unknown>;
+		mode?: string;
 	}
 	let {
 		label,
@@ -32,26 +46,28 @@
 		htmlFor = undefined,
 		hideLabel = false,
 		localized = false,
+		children = undefined,
+		components = undefined,
+		field = undefined,
+		path = undefined,
+		value = undefined,
+		data = undefined,
+		sibling = undefined,
+		mode = undefined,
 	}: Props = $props();
 	const adminLocale = getAdminLocale();
 	const visibleLabel = $derived(resolveConfiguredLabel(label, translation.i18n.language, translation.i18n.fallbackLanguage, ''));
 	const visibleDescription = $derived(description ? resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, '') : '');
+	/** Opción A: estos slots solo se resuelven en la rama estándar (sin `Field` custom). */
+	const CustomLabel = $derived(components?.Label ? (importMap as Record<string, any>)[components.Label] : undefined);
+	const CustomError = $derived(components?.Error ? (importMap as Record<string, any>)[components.Error] : undefined);
+	const CustomDescription = $derived(components?.Description ? (importMap as Record<string, any>)[components.Description] : undefined);
 </script>
 
-{#if inline}
-	<div class="fw-row">
-		<slot />
-		{#if !hideLabel}
-			<label class="field-label" for={htmlFor}>
-				{visibleLabel}
-				{#if required}<span class="fw-required">*</span>{/if}
-				{#if localized && adminLocale}<span class="localized">— {adminLocale.locale.activeLocale}</span>{/if}
-				{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
-			</label>
-		{/if}
-	</div>
-{:else}
-	{#if !hideLabel}
+{#snippet labelContent()}
+	{#if CustomLabel}
+		<svelte:component this={CustomLabel} label={visibleLabel} {required} {htmlFor} />
+	{:else}
 		<label class="field-label" for={htmlFor}>
 			{visibleLabel}
 			{#if required}<span class="fw-required">*</span>{/if}
@@ -59,20 +75,39 @@
 			{#if readOnlyHint}<span class="fw-hint">{t('fields.readOnly')}</span>{/if}
 		</label>
 	{/if}
+{/snippet}
+
+{#if inline}
+	<div class="fw-row">
+		{@render children?.()}
+		{#if !hideLabel}
+			{@render labelContent()}
+		{/if}
+	</div>
+{:else}
+	{#if !hideLabel}
+		{@render labelContent()}
+	{/if}
 {/if}
 
 <div class="fw">
 
 	{#if !inline}
-	    <slot />
+	    {@render children?.()}
 	{/if}
 
-	{#if visibleDescription}
+	{#if CustomDescription}
+	    <svelte:component this={CustomDescription} {field} {path} {value} {data} {sibling} {mode} />
+	{:else if visibleDescription}
 	    <span class="fw-description">{visibleDescription}</span>
 	{/if}
 
 	{#if error}
-	    <span class="fw-error">{error}</span>
+	    {#if CustomError}
+	        <svelte:component this={CustomError} {error} {path} {field} />
+	    {:else}
+	        <span class="fw-error">{error}</span>
+	    {/if}
 	{/if}
 
 	{#if uniqueHint}

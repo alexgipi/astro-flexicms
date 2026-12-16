@@ -170,6 +170,8 @@ const fields = flattenContainerFields(coll?.fields ?? [])
         label: f.label ?? f.name,
         relationTo: f.relationTo,
         hasMany: f.hasMany ?? false,
+        // field-components R8: la celda custom se resuelve desde admin.components.Cell.
+        components: f.admin?.components,
     }));
 
 const relatedUseAsTitle: Record<string, string> = {};

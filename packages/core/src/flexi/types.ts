@@ -152,6 +152,14 @@ export interface AdminField {
 		Field?: string;
 		beforeInput?: string | string[];
 		afterInput?: string | string[];
+		/** Celda custom del List View (field-components R8). */
+		Cell?: string;
+		/** Reemplazo del label en el form (field-components R9, solo rama estándar). */
+		Label?: string;
+		/** Reemplazo del error de validación (field-components R10, solo rama estándar). */
+		Error?: string;
+		/** Reemplazo de `admin.description` (field-components R11, solo rama estándar). */
+		Description?: string;
 	};
 	/** Deshabilitado en el Admin (R2). */
 	disabled?: boolean;

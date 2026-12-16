@@ -399,6 +399,13 @@
                     field.type === "upload"
                         ? undefined
                         : controlId}
+                    components={field.components}
+                    {field}
+                    {path}
+                    {value}
+                    {data}
+                    {sibling}
+                    {mode}
                 >
                     {#if field.type === "array"}
                         <ArrayEditor
