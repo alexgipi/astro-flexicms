@@ -47,6 +47,27 @@ describe('@flexicms/translations', () => {
 		}
 	});
 
+	it('translates the slug field actions in every built-in language', () => {
+		for (const language of ['en', 'es', 'ca', 'fr'] as const) {
+			const t = createTranslator({
+				language,
+				fallbackLanguage: 'en',
+				translations: allTranslations,
+			});
+
+			expect(t('fields.generate')).not.toBe('fields.generate');
+			expect(t('fields.lock')).not.toBe('fields.lock');
+			expect(t('fields.unlock')).not.toBe('fields.unlock');
+		}
+
+		const english = createTranslator({
+			language: 'en',
+			fallbackLanguage: 'en',
+			translations: allTranslations,
+		});
+		expect(english('fields.generate')).toBe('Generate');
+	});
+
 	it('resolves the active language and falls back for missing keys', () => {
 		const t = createTranslator({
 			language: 'es',

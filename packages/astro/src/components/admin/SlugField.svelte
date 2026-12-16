@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	const { t } = getTranslation();
 	interface Props {
@@ -8,7 +9,7 @@
 		disabled?: boolean;
 		required?: boolean;
 		maxLength?: number;
-		autoComplete?: string;
+		autoComplete?: HTMLInputAttributes['autocomplete'];
 		autogenActive?: boolean;
 		hasAutogen?: boolean;
 		oninput: (value: string) => void;
@@ -34,17 +35,16 @@
 </script>
 
 <div class="slug-control">
-	<div class="slug-input-wrapper">
+	<div class="slug-input-wrapper" class:slug-readonly={locked} class:slug-disabled={disabled}>
 		<input
 			type="text"
 			{id}
 			class="slug-input"
-			class:slug-readonly={locked}
 			value={value}
 			{placeholder}
 			{required}
-			{maxLength}
-			{autoComplete}
+			maxlength={maxLength}
+			autocomplete={autoComplete}
 			{disabled}
 			readonly={locked}
 			oninput={(e) => oninput((e.currentTarget as HTMLInputElement).value)}
@@ -53,43 +53,32 @@
 			{#if locked}
 				<button
 					type="button"
-					class="slug-lock-btn"
+					class="slug-action-btn"
 					title={t('fields.unlock')}
 					{disabled}
 					onclick={() => onAutogenToggle?.(true)}
 				>
-					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-						<rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-						<path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
-					</svg>
 					<span>{t('fields.unlock')}</span>
 				</button>
 			{:else}
 				{#if onRegenerate}
 					<button
 						type="button"
-						class="slug-regen-btn"
-						title={t('fields.regenerate')}
+						class="slug-action-btn"
+						title={t('fields.generate')}
 						{disabled}
 						onclick={onRegenerate}
 					>
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-							<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-						</svg>
-						<span>{t('fields.regenerate')}</span>
+						<span>{t('fields.generate')}</span>
 					</button>
 				{/if}
 				<button
 					type="button"
-					class="slug-lock-btn"
+					class="slug-action-btn"
 					title={t('fields.lock')}
 					{disabled}
 					onclick={() => onAutogenToggle?.(false)}
 				>
-					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-						<rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-						<path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-					</svg>
 					<span>{t('fields.lock')}</span>
 				</button>
 			{/if}
@@ -104,55 +93,80 @@
 		gap: 6px;
 		width: 100%;
 	}
+
+	/* La caja es el wrapper: los botones quedan visualmente dentro del input. */
 	.slug-input-wrapper {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		width: 100%;
+		height: 40px;
+		padding: 0 12px;
+		background: #fff;
+		border: 1px solid #ddd;
+		border-radius: 3px;
+		box-shadow: 0 2px 2px -1px #0000001a;
+		transition-property: border, box-shadow, background-color;
+		transition-duration: .1s, .1s, .5s;
+		transition-timing-function: cubic-bezier(0, .2, .2, 1);
 	}
-	.slug-input {
-		flex: 1;
-		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-		font-size: 0.875rem;
-		padding: 7px 10px;
-		background: #ffffff;
-		border: 1px solid #d1d5db;
-		border-radius: 6px;
-		color: #111827;
-		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+	.slug-input-wrapper:hover:not(.slug-readonly):not(.slug-disabled) {
+		border-color: #c3c3c3;
+		box-shadow: 0 2px 2px -1px #0003;
 	}
-	.slug-input:focus {
-		outline: none;
-		border-color: #3b82f6;
-		box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+
+	.slug-input-wrapper:focus-within {
+		border-color: #9a9a9a;
 	}
-	.slug-input.slug-readonly {
+
+	.slug-input-wrapper.slug-readonly,
+	.slug-input-wrapper.slug-disabled {
 		background: #f3f4f6;
+	}
+
+	/* Solo se atenúa el valor: los botones conservan su color y opacidad. */
+	.slug-input-wrapper.slug-readonly .slug-input,
+	.slug-input-wrapper.slug-disabled .slug-input {
 		color: #6b7280;
 		cursor: not-allowed;
 	}
-	.slug-regen-btn, .slug-lock-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 7px 12px;
-		font-size: 0.8125rem;
-		font-weight: 500;
-		color: #374151;
-		background: #ffffff;
-		border: 1px solid #d1d5db;
-		border-radius: 6px;
+
+	.slug-input {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		padding: 0;
+		background: transparent;
+		border: 0;
+		outline: none;
+		color: #2f2f2f;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+		font-size: 13px;
+		line-height: 20px;
+	}
+
+	.slug-action-btn {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: #2563eb;
+		font-size: 13px;
 		cursor: pointer;
 		white-space: nowrap;
-		transition: all 0.15s ease;
 	}
-	.slug-regen-btn:hover:not(:disabled), .slug-lock-btn:hover:not(:disabled) {
-		background: #f9fafb;
-		border-color: #9ca3af;
-		color: #111827;
+
+	.slug-action-btn:hover:not(:disabled) {
+		text-decoration: underline;
 	}
-	.slug-regen-btn:disabled, .slug-lock-btn:disabled {
-		opacity: 0.5;
+
+	.slug-action-btn:focus-visible {
+		outline: 2px solid #2563eb;
+		outline-offset: 2px;
+	}
+
+	.slug-action-btn:disabled {
+		opacity: .5;
 		cursor: not-allowed;
 	}
 </style>

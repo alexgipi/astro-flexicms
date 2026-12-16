@@ -151,7 +151,7 @@ const es = {
 		longitude: 'Longitud',
 		exampleLongitude: 'p. ej. 2.1734',
 		exampleLatitude: 'p. ej. 41.3851',
-		regenerate: 'Regenerar',
+		generate: 'Generar',
 		lock: 'Bloquear',
 		unlock: 'Desbloquear',
 		autogenerateFromSource: 'Autogenerar desde el campo fuente',

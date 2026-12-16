@@ -108,6 +108,11 @@
 		}
 	}
 
+	.tf-textarea {
+	    resize: vertical;
+		min-height: 58px;
+	}
+
 	.tf-mono {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 		font-size: 0.9rem;
