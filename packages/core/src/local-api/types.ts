@@ -14,6 +14,9 @@ import type {
 } from '../jobs/types';
 import type { DatabaseAdapter, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { PaginationMeta } from '../pagination';
+import type { Permissions } from '../access/permissions';
+
+export type { Permissions, OperationPermission, CollectionPermissions, GlobalPermissions } from '../access/permissions';
 
 /** Documento plano devuelto por la Local API (id + campos persistidos). */
 export type Document = Record<string, unknown>;
@@ -418,6 +421,8 @@ export interface AuthOptions {
 
 export interface AuthResult {
 	user: Document | null;
+	/** L23: reflexión de permisos del usuario resuelto; `null` sin sesión. */
+	permissions: Permissions | null;
 	strategy?: string | null;
 	sid?: string | null;
 	/** Cabeceras de respuesta que aportan las estrategias custom (L23). */

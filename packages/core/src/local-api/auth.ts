@@ -14,6 +14,7 @@ import { signResetToken, signToken, verifyResetToken } from '../auth/jwt';
 import { createSession, deleteSessionsForUser } from '../auth/sessions';
 import { sendForgotPasswordEmail } from '../auth/email';
 import { resolveRequestUser } from '../auth/strategies';
+import { computePermissions } from '../access/permissions';
 import { APIError, notFoundError, forbiddenError } from './errors';
 import type {
 	AuthOptions,
@@ -293,11 +294,18 @@ export async function localAuth(flexicms: FlexiCms, options: AuthOptions): Promi
 	const strategy = resolution.strategy ?? 'local-jwt';
 	const result: AuthResult = {
 		user: null,
+		// L23: sin sesión no hay permisos que reflejar.
+		permissions: null,
 		strategy,
 		sid: resolution.sid ?? null,
 		...(resolution.responseHeaders ? { responseHeaders: resolution.responseHeaders } : {}),
 	};
 	if (!user) return result;
+
+	// L23: el Access Operation se calcula siempre (parity con `payload.auth`),
+	// reutilizando el mismo `resolveAccess` que el enforcement. El usuario
+	// resuelto y la instancia se pasan a las access fns como `req.user`/`req.flexicms`.
+	result.permissions = await computePermissions({ config, user, flexicms });
 
 	const [visible] = stripHiddenFields([{ ...user, _strategy: strategy }], collection);
 	result.user = visible;

@@ -151,6 +151,11 @@
       "import": "./src/access/index.ts",
       "default": "./src/access/index.ts"
     },
+    "./access/permissions": {
+      "types": "./src/access/permissions.ts",
+      "import": "./src/access/permissions.ts",
+      "default": "./src/access/permissions.ts"
+    },
     "./access/resolve-access": {
       "types": "./src/access/resolve-access.ts",
       "import": "./src/access/resolve-access.ts",
@@ -235,6 +240,11 @@
       "types": "./src/admin/upload-required-fields.ts",
       "import": "./src/admin/upload-required-fields.ts",
       "default": "./src/admin/upload-required-fields.ts"
+    },
+    "./api/access": {
+      "types": "./src/api/access.ts",
+      "import": "./src/api/access.ts",
+      "default": "./src/api/access.ts"
     },
     "./api/after-error": {
       "types": "./src/api/after-error.ts",

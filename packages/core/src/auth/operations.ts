@@ -10,6 +10,7 @@ import { createSession, deleteSession, deleteSessionsForUser, extendSession } fr
 import { buildHookRequest, createHookContext, runHooks } from '../hooks/context';
 import { handleRestError } from '../api/after-error';
 import { jsonError } from '../api/errors';
+import { computePermissions } from '../access/permissions';
 import type { DatabaseAdapter } from '@flexicms/db';
 import { getFlexicms } from '../local-api';
 
@@ -260,10 +261,17 @@ export async function meOperation(ctx: APIContext, collection: Collection): Prom
 			}
 		}
 
-		if (!user) return json({ user: null });
+		if (!user) return json({ user: null, permissions: null });
 
+		// Access Operation (spec local-api L23): el mismo mapa que `flexicms.auth`.
+		const permissions = await computePermissions({
+			config: getFlexicmsConfig(),
+			user,
+			context,
+			flexicms: getFlexicms(),
+		});
 		const [visible] = stripHiddenFields([{ ...user, _strategy: strategy }], collection);
-		const data: Record<string, unknown> = { user: visible, collection: collection.slug };
+		const data: Record<string, unknown> = { user: visible, collection: collection.slug, permissions };
 
 		let res: Response;
 		if (strategy === 'local-jwt') {

@@ -6,6 +6,8 @@ type InjectRoute = Parameters<
 
 export function injectApiRoutes(injectRoute: InjectRoute) {
   injectRoute({ pattern: '/api/flexicms/health', entrypoint: new URL('../pages/health.ts', import.meta.url), prerender: false });
+  // Access Operation (local-api L23): reflexión de permisos del usuario actual.
+  injectRoute({ pattern: '/api/access', entrypoint: new URL('../pages/api/access.ts', import.meta.url), prerender: false });
   // jobs-queue (queues/spec R2 vía 3 + R5): runner desde cron externo.
   // `jobs.access.run` SIEMPRE se evalúa en este endpoint.
   injectRoute({ pattern: '/api/flexicms-jobs/run', entrypoint: new URL('../pages/api/flexicms-jobs/run.ts', import.meta.url), prerender: false });

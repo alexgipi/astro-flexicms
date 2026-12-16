@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-15
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13) y generación de tipos (L36) implementados. Pendiente: `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+- **Última actualización:** 2026-12-16
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23, 2026-12-16) y generación de tipos (L36) implementados. Único pendiente: la parity HTTP específica de Versions (verificación). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`; permisos en `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions`, 14/14).
 
 ## Corrección de `where` en lecturas draft (2026-12-15)
 
@@ -130,8 +130,17 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] L12 `locale`/`fallbackLocale` — implementado el 2026-11-27 por `../../configuration/localization/` F1–F3 (resolución única en `packages/core/src/localization/resolve.ts`, opciones en `packages/core/src/local-api/types.ts`); evidencia: `test/core/integration/localization-persistence.int.spec.ts`.
 - [x] L13 `overrideLock` — cerrado el 2026-12-12 con `../admin/locked-documents/` (`test/core/integration/locked-documents.int.spec.ts`).
-- [ ] L23 `permissions` en `auth` — acceso/permissions (falta fijar el shape del mapa).
+- [x] L23 `permissions` en `auth` (2026-12-16) — shape fijado: `{ canAccessAdmin, collections, globals }` con entradas `{ permission, where? }` vía `computePermissions`/`resolveAccess`; `AuthResult.permissions`, `GET /api/{col}/me` y `POST /api/access`. Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts`, `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions` 14/14).
 - [x] L36 generación de tipos por documento — cerrado el 2026-12-12 por `../../typescript/generating-types/` (`flexicms generate:types` + `GeneratedTypes` en la Local API); evidencia `test/typescript/typed-local-api.check.ts` y `test/typescript/generate-types.unit.spec.ts`.
+
+## Fase 13 — `permissions` en `auth` (L23, 2026-12-16)
+
+- [x] `computePermissions` (`packages/core/src/access/permissions.ts`) evalúa cada access fn con `id`/`data`/`doc`/`siblingData` indefinidos, reutilizando `resolveAccess`; `Where` se refleja como `{ permission: true, where }`.
+- [x] `canAccessAdmin` desde el access `admin` de la colección auth; `admin`/`unlock`/`readVersions` incluidos cuando aplica; colecciones/globals internos excluidos.
+- [x] `AuthResult.permissions` (mapa con sesión, `null` sin sesión) y `GET /api/{col}/me` con el mismo mapa (`meOperation`).
+- [x] Endpoint `POST /api/access` (y `GET`, parity doc): `packages/astro/src/pages/api/access.ts`, `accessOperation`, ruta inyectada y `access` añadido a `RESERVED_API_PREFIXES`.
+- [x] Tests: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts`, `test/astro/integration/access-operation.int.spec.ts`; `pnpm test:permissions` 14/14, `pnpm test` 763 passed, typechecks `@flexicms/core`/`@flexicms/astro`.
+- [ ] Seguimiento (fuera de esta fase): reflejo de field access en el mapa y consumo client-side del mapa en el Admin.
 
 ## Fase 13 — Versions, Drafts y Autosave (L37–L41)
 

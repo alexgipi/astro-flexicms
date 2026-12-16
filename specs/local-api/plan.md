@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-15
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13, 2026-12-12) y generación de tipos (L36) implementados. Pendiente: `permissions` en `auth`; la parity HTTP específica de Versions es verificación pendiente. Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`.
+- **Última actualización:** 2026-12-16
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23, 2026-12-16) y generación de tipos (L36) implementados. Único pendiente: la parity HTTP específica de Versions (verificación). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`; permisos en `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions`, 14/14).
 
 > **Corrección (2026-12-13):** los globals usan la identidad de Payload: tabla/colección por global con `id` normal generado por el adapter y un campo `globalType` (el slug) que identifica el singleton. Antes el `id` era el propio slug, lo que bajo `postgresAdapter({ idType: 'uuid' })` lanzaba `invalid input syntax for type uuid` en L29 y mostraba un falso 404 en el Admin. `findGlobal` localiza la fila por `globalType`, el bootstrap aplica `defaultValue` (R6.2) y la capacidad opcional `normalizeGlobalTable` migra tablas legacy conservando los datos (id regenerado). `globalType` entra en `knownColumns` y en los tipos generados (`GlobalDocument`). Evidencia: `test/core/unit/global-schema-identity.unit.spec.ts`, `test/local-api/globals-uuid-postgres.int.spec.ts` (live) y `GET /api/globals/site_settings` en `templates/basic` → `{ id: <uuid>, globalType: 'site_settings', ... }`.
 
@@ -28,7 +28,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | G5 | `findDistinct` no soportado por adapter | L18 | **Resuelto** (Fase 12): `DatabaseAdapter.distinct` en postgres y mongo |
 | G6 | `locale`/`fallbackLocale` | L12 | ✔ resuelto (2026-11-27, `../../configuration/localization/` F1–F3; `test/core/integration/localization-persistence.int.spec.ts`) |
 | G7 | `overrideLock` (document locks) | L13 | **Resuelto** (2026-12-12) por `../../admin/locked-documents/` (Fases 1–5) |
-| G8 | `duplicateFromID` / `permissions` en `auth` | L14, L23 | `duplicate` ✔ resuelto (F11); `permissions` pendiente (falta fijar el shape). Uploads ya resueltas |
+| G8 | `duplicateFromID` / `permissions` en `auth` | L14, L23 | ✔ resuelto: `duplicate` (F11) y `permissions` (F13, 2026-12-16, shape fijado + `/api/access`). Uploads ya resueltos |
 | G9 | Generación de tipos por documento | L36 | Cerrada (2026-12-12) por `../../typescript/generating-types/`; `GeneratedTypes` en `flexi/types.ts` + overloads en `local-api/types.ts` |
 | G10 | `logout`/`refresh` no expuestos como ops locales | §4 decisión | ✔ cerrado por decisión (son capa HTTP) |
 | G11 | `draft`/`autosave`, version store, operaciones de versiones y access `readVersions` | L37–L41, `../versions/spec.md` | ✅ Implementado; REST HTTP de Versions aún sin suite E2E |
@@ -58,8 +58,9 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 10. **F10 — Uploads**: `file`/`filePath` en create/update + `removeUploadFile` (contrato en `../upload/spec.md`).
 11. **F11 — `duplicate`**: la operación vive en la Local API y `POST /api/{col}/{id}/duplicate` delega; `create` acepta `duplicateFromID`.
 12. **F12 — `findDistinct`**: capacidad `distinct` en `DatabaseAdapter` (postgres + mongo) y la operación con el access control de lectura.
+13. **F13 — `permissions` (2026-12-16)**: `computePermissions` en `packages/core/src/access/permissions.ts` reutiliza `resolveAccess` sin documentos; `AuthResult.permissions` y `GET /api/{col}/me` incluyen el mapa; endpoint `POST /api/access` (`packages/astro/src/pages/api/access.ts` + `injector/api.ts` + prefijo reservado en el middleware). Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts`, `test/astro/integration/access-operation.int.spec.ts`, `pnpm test:permissions` (14/14) y `pnpm test` (763 passed).
 
-Pendiente solo la parte de `permissions` de G8; G7 (`overrideLock`) quedó cerrado el 2026-12-12 por `../../admin/locked-documents/`. G6 (L12) y G9 (L36) quedaron cerrados por `../../configuration/localization/` y `../../typescript/generating-types/`; `duplicate` (G8) está resuelto y Versions/Drafts/Autosave (G11) implementado.
+G8 quedó cerrado el 2026-12-16 con la F13 (`permissions` en `auth` + `/api/access`). G7 (`overrideLock`) quedó cerrado el 2026-12-12 por `../../admin/locked-documents/`; G6 (L12) y G9 (L36) por `../../configuration/localization/` y `../../typescript/generating-types/`; Versions/Drafts/Autosave (G11) implementado. Resta solo verificación HTTP de Versions.
 
 ## Resultado (2026-09-27)
 

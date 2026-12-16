@@ -38,11 +38,11 @@ function isApiPath(pathname: string): boolean {
 
 /**
  * Prefijos propios del framework bajo `/api`: no son colecciones, pero tienen
- * rutas inyectadas (`/api/globals/*`, `/api/flexicms/health`,
+ * rutas inyectadas (`/api/globals/*`, `/api/flexicms/health`, `/api/access`,
  * `/api/flexicms-jobs/*`). Tratarlos como slug de colección los-devuelve un
  * 404 `Unknown collection` antes de que lleguen a su handler.
  */
-export const RESERVED_API_PREFIXES = new Set(['admin', 'globals', 'flexicms', 'flexicms-jobs']);
+export const RESERVED_API_PREFIXES = new Set(['access', 'admin', 'globals', 'flexicms', 'flexicms-jobs']);
 
 export const onRequest = defineMiddleware(async (context, next) => {
 	const config = getRuntimeFlexicmsConfig();

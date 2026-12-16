@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
-- **Última actualización:** 2026-12-12
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave y `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3) implementados; suites `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts` y `test/core/integration/localization-persistence.int.spec.ts`. Pendientes: locks y `permissions` en `auth`; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`).
+- **Última actualización:** 2026-12-16
+- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3), `overrideLock` (L13) y `permissions` en `auth` (L23) implementados; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Suites: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/core/integration/localization-persistence.int.spec.ts` y `test/core/integration/auth-permissions.int.spec.ts`. Único pendiente de verificación: parity HTTP específica de Versions.
 - **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../versions/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
@@ -47,7 +47,7 @@
 
 ### 4. Operaciones de auth (colecciones con `auth: true`, ver `../authentication/spec.md`)
 
-- **L23** `auth` — equivalente a `/me`: a partir de `headers`, devuelve `{ user, responseHeaders }` y deja constancia del token/sesión vigentes. (`permissions` de Payload queda **Pendiente**.)
+- **L23** `auth` — equivalente a `/me`: a partir de `headers`, devuelve `{ user, permissions, responseHeaders }` y deja constancia del token/sesión vigentes. **`permissions` implementado (2026-12-16):** mapa completo calculado siempre con `resolveAccess` sobre todas las colecciones/globals de la config (excluidas las internas), con `canAccessAdmin`, `collections[slug].{create,read,update,delete}` (+ `admin`/`unlock`/`readVersions` cuando aplica) y `globals[slug].{read,update}` (+ `readVersions`). Cada entrada es `{ permission: boolean, where?: Where }`; los `Where` se reflejan como política, sin ejecutarlos contra documentos (`id`/`data`/`doc`/`siblingData` indefinidos, parity Access Operation de Payload). Sin sesión, `permissions: null`. Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/astro/integration/access-operation.int.spec.ts` (`/api/{col}/me` y `POST /api/access`).
 - **L24** `login` — devuelve `{ token, user, exp }`, sin manipular cookies (eso es responsabilidad de la capa HTTP).
 - **L25** `forgotPassword` — devuelve el token de reset generado (y envía el email si hay adapter).
 - **L26** `resetPassword` — devuelve `{ token, user }` con la nueva sesión.
@@ -89,7 +89,7 @@
 - [x] L14–L22: operaciones CRUD de colección completas para datos sin archivo.
 - [x] L14.1/L19.1/L14.2: entrada, reemplazo y eliminación independiente del binario en colecciones upload, cubiertos por `../upload/tasks.md`.
 - [x] L14.3/L14.4: `duplicate` + `duplicateFromID` en la Local API, con la ruta REST delegando y los hooks con `operation: 'duplicate'`.
-- [x] L23–L28: operaciones de auth.
+- [x] L23–L28: operaciones de auth. L23 incluye el mapa `permissions` (shape fijado, reflexión de `Where` y `canAccessAdmin`), con `GET /api/{col}/me` y `POST /api/access` sirviendo el mismo mapa.
 - [x] L29–L30: globals.
 - [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).
 - [x] L35: semántica de errores lanzados.
@@ -107,7 +107,8 @@
 - **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
 - **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
 - **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
-- **Pendiente de esta capa:** `permissions` en `auth` (`overrideLock` ya está implementado, 2026-12-12, `../admin/locked-documents/`). La generación de tipos de documentos ya está cerrada (2026-12-12, `../../typescript/generating-types/`; `L36`). `locale`/`fallbackLocale` **ya están implementados** (L12, `configuration/localization/`), igual que la entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` (L14.1–L14.4, L18).
+- **`permissions` en `auth` (L23, 2026-12-16):** calculado siempre, como en el snippet de `docs/local-api/overview.md`. Las access fns se ejecutan sin documento; un `Where` se refleja en `where` con `permission: true` (es una política, no un check por doc). Se omiten las tablas/globales internos (`flexicms_sessions`, `flexicms_jobs`, `flexicms_jobs_stats`, `flexicms_locks`). No se refleja el mapa de **campos** (parte de la doc de Payload): los formularios del Admin ya evalúan field access por separado (`../../access-control/spec.md` E8); queda como seguimiento si se quiere paridad total. Sin sesión, la Local API devuelve `permissions: null` y el endpoint REST `/api/access` devuelve el mapa con todo denegado.
+- **Generación de tipos** de documentos cerrada (2026-12-12, `../../typescript/generating-types/`; `L36`). `locale`/`fallbackLocale` **implementados** (L12), igual que `overrideLock` (L13), la entrada de archivos `file`/`filePath`, `removeUploadFile`, `duplicate`/`duplicateFromID` y `findDistinct` (L14.1–L14.4, L18).
 - **`findDistinct` (L18)**: `perPage` se devuelve como alias de `limit` porque es el nombre que usa Payload en esta operación; el resto de la Local API expone `limit`. `sort` acepta tanto `SortKey[]` como un string con el nombre del campo (Payload). Se excluyen los valores `null` (`SELECT DISTINCT` los traería y `COUNT(DISTINCT)` no los cuenta, así que sin el filtro `values` y `totalDocs` serían incoherentes). Solo se admiten columnas reales (`knownColumns`), no rutas dentro de `group`/`array`/`blocks` (una sola columna JSONB): un `field` compuesto o inexistente es 400. En mongo, orden y paginación se resuelven en memoria replicando el `ORDER BY` de postgres, incluidos los nulos.
 - **`docs/local-api/server-functions.md`** describe React Server Functions (Next.js). En Astro no aplica esa forma concreta; se considera cubierto el concepto por `getFlexicms()` importable desde prerender/middleware/server.
 - **`disableErrors` (L10) extendido a `count` y `findGlobal`** (además de `find`/`findByID` del texto): `count`→`{totalDocs: 0}`, `findGlobal`→`null`. No rompe el contrato; amplía el comportamiento seguro de lecturas.

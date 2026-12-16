@@ -30,6 +30,7 @@
     "test:geo": "pnpm --filter flexicms-test-suite exec vitest run fields/geo-operators-test.int.spec.ts",
     "test:oleada": "pnpm --filter flexicms-test-suite exec vitest run fields/oleada-a-check.int.spec.ts fields/oleada-array-check.int.spec.ts fields/oleada-blocks-check.int.spec.ts fields/oleada-group-check.int.spec.ts fields/oleada-point-check.int.spec.ts",
     "test:local-api": "pnpm --filter flexicms-test-suite exec vitest run local-api/local-api-test.int.spec.ts",
+    "test:permissions": "pnpm --filter flexicms-test-suite exec vitest run core/unit/auth-permissions.unit.spec.ts core/integration/auth-permissions.int.spec.ts astro/integration/access-operation.int.spec.ts",
     "test:fields:int": "pnpm --filter flexicms-test-suite exec vitest run fields/int.spec.ts",
     "test:versions:config": "pnpm --filter flexicms-test-suite exec vitest run versions/versions-config-test.int.spec.ts",
     "test:versions:adapter": "pnpm --filter flexicms-test-suite exec vitest run versions/versions-adapter.int.spec.ts",

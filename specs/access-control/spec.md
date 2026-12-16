@@ -2,10 +2,10 @@
 
 - **Referencia:** `docs/acess-control/` (Payload): `overview.md`, `collections.md`, `globals.md`, `fields.md`.
 - **Nomenclatura:** los docs de `docs/acess-control` son referencia de Payload, no implementación literal. En FlexiCMS **no existe** una instancia llamada `payload`: la instancia/contexto global se llama `flexicms` (`req.flexicms` desde hooks/access, `getFlexicms()` para importarla en cualquier lugar, `flexicms.find/sendEmail/…`). `overrideAccess` sí se conserva como nombre de opción (parity con Payload). Este spec no la implementa (ver Local API), pero fija el nombre para el futuro.
-- **Ámbito:** Capa de Access Control completa: contrato `access` en `Collection`/`Global`/`CollectionField`, default access fiel a Payload (`Boolean(user)`), enforcement en el CRUD REST (`/api/*`), globals, field access **recursivo** (`group`/`array`/`blocks`/layouts) y los privilegios auth-only (`admin`, `unlock`). **Enforcement server-side y reflejo en los formularios del Admin**; la reflexión de permisos para el listado y el Access Operation endpoint quedan fuera (seguimiento).
+- **Ámbito:** Capa de Access Control completa: contrato `access` en `Collection`/`Global`/`CollectionField`, default access fiel a Payload (`Boolean(user)`), enforcement en el CRUD REST (`/api/*`), globals, field access **recursivo** (`group`/`array`/`blocks`/layouts) y los privilegios auth-only (`admin`, `unlock`). **Enforcement server-side y reflejo en los formularios del Admin**. La reflexión global de permisos (Access Operation, `GET/POST /api/access`) quedó cerrada el 2026-12-16 por `../local-api/spec.md` L23; el consumo client-side del mapa en el Admin sigue como seguimiento.
 - **Depende de:** `specs/authentication` (auth ya plumb-ea `locals.user`/`locals.strategy`) y `specs/queries/*` (`Where`, `resolveNestedWhere`, `buildSearchWhere`).
 - **Desbloquea:** `specs/local-api` (próximo: `req.flexicms`-like, `getFlexicms`-like y `flexicms.sendEmail` reutilizarán este access).
-- **Última actualización:** 2026-10-14
+- **Última actualización:** 2026-12-16
 
 ## Requisitos
 
@@ -73,7 +73,8 @@
 
 - **F1** `unlock` (`POST /api/{col}/unlock`): `unlockOperation` consulta `access.unlock` con `{ req }` del usuario actual; deny → `403`. (Cumple lo diferido en `specs/authentication/spec.md` D3.)
 - **F2** `admin`: `access.admin` de la colección admin (`admin.user` o la primera con auth) decide el acceso a `/admin/*`. Evaluado en `src/middleware.ts` tras el login gate. Default `Boolean(user)` → sin cambio para configs sin `access`.
-- **F3** El Admin aplica field access a los formularios (E8) y al listado. El gate CRUD de la colección: las páginas SSR del Admin consultan `access.read` vía la Local API con `overrideAccess: false`; las colecciones con `read === false` se ocultan del sidebar y del Dashboard, y su listado muestra la pantalla localizada de "Not found" (sin datos). La reflexión de permisos (`/api/access`) sigue como seguimiento.
+- **F3** El Admin aplica field access a los formularios (E8) y al listado. El gate CRUD de la colección: las páginas SSR del Admin consultan `access.read` vía la Local API con `overrideAccess: false`; las colecciones con `read === false` se ocultan del sidebar y del Dashboard, y su listado muestra la pantalla localizada de "Not found" (sin datos).
+- **F4** Access Operation (`GET`/`POST /api/access`, cerrado 2026-12-16): ejecuta las mismas access fns sin documento y devuelve `{ canAccessAdmin, collections, globals }` con `{ permission, where? }` por operación. Se apoya en `computePermissions` (`../local-api/spec.md` L23); `Where` se refleja como política y no se ejecuta contra documentos. Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/astro/integration/access-operation.int.spec.ts`.
 
 ### 7. Infraestructura común (G)
 
@@ -105,6 +106,7 @@
 - [x] E1–E4: campos omitidos en read; descartados en create/update.
 - [x] E5–E8: field access recursivo en `group`/`array`/`blocks`/layouts, decisión por fila, prune no mutante, exclusión de `afterRead` anidado y reflejo en los formularios y el listado del Admin.
 - [x] F1–F3: `unlock` con access; `admin` gate en middleware; field access aplicado en el Admin (el gate CRUD de la colección sigue fuera).
+- [x] F4: Access Operation `GET`/`POST /api/access` con el mapa de permisos del usuario (`../local-api/` L23, 2026-12-16; `test/core/unit/auth-permissions.unit.spec.ts`, `test/astro/integration/access-operation.int.spec.ts`).
 - [x] G1–G5: módulo `src/lib/access/`; `req` unificado; where resuelto una vez; user resuelto en colecciones sin auth; field access con fast-path estático y recorrido estructural.
 - [x] H1–H3: errores REST con envoltura `{ errors: [{ message }] }`; mensajes canónicos de `403`/`404`; clientes adaptados.
 - [x] `pnpm typecheck` y `pnpm build` en verde; smoke tests de los escenarios del DoD.
@@ -112,7 +114,7 @@
 
 ## Fuera de alcance
 
-- Access Operation endpoint (`POST /api/access` / reflexión de permisos para el Admin) — seguimiento (admin spec).
+- ~~Access Operation endpoint (`POST /api/access` / reflexión de permisos para el Admin) — seguimiento (admin spec).~~ Cerrado el 2026-12-16 por F4 y `../local-api/` L23 (`GET`/`POST /api/access`). Queda como seguimiento solo el consumo client-side del mapa en el Admin.
 - Aplicar el `access.update`/`delete` de la **colección** a las filas/acciones del listado del Admin (solo `read` se evalúa ahora vía Local API; `update`/`delete` siguen controlando las acciones del formulario).
 - Local API (`flexicms`/`getFlexicms`, `flexicms.sendEmail`) — próximo spec; este access será su puerta por defecto (`overrideAccess`).
 - Flags de field access **por fila** en la meta del Admin: en `array`/`blocks` la meta es un esquema único, así que se evalúa sin `siblingData` (caso estático). El access real por fila lo aplica el servidor en cada petición (E5).
