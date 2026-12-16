@@ -1,6 +1,6 @@
 # Spec Local API — FlexiCMS
 
-- **Referencia:** `docs/local-api/overview.md`, `docs/local-api/acess-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
+- **Referencia:** `docs/local-api/overview.md`, `docs/local-api/access-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
 - **Última actualización:** 2026-12-16
 - **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3), `overrideLock` (L13) y `permissions` en `auth` (L23) implementados; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Suites: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/core/integration/localization-persistence.int.spec.ts` y `test/core/integration/auth-permissions.int.spec.ts`. Único pendiente de verificación: parity HTTP específica de Versions.
@@ -18,7 +18,7 @@
 
 ### 2. Opciones comunes (tabla de `docs/local-api/overview.md`)
 
-- **L5** `overrideAccess` — **default `true`**: las operaciones de Local API **saltan access control** por defecto. Con `overrideAccess: false` + `user` se respeta (ver `../access-control/spec.md` y `docs/local-api/acess-control.md`).
+- **L5** `overrideAccess` — **default `true`**: las operaciones de Local API **saltan access control** por defecto. Con `overrideAccess: false` + `user` se respeta (ver `../access-control/spec.md` y `docs/local-api/access-control.md`).
 - **L6** `user` — documento de usuario contra el que se evalúa access cuando `overrideAccess: false`.
 - **L7** `context` — contexto compartido que reciben los hooks como `args.context`/`req.context` (misma referencia que `../hooks/context/spec.md`).
 - **L8** `showHiddenFields` — default `false`. `true` incluye los campos ocultos en el resultado (hoy `stripHiddenFields` en `src/lib/auth/fields.ts`).
