@@ -1,5 +1,9 @@
 <script lang="ts">
-    import { SIDEBAR_KEY, NAV_OPEN_KEY } from "@flexicms/core/preferences";
+    import { SIDEBAR_KEY } from "@flexicms/core/preferences";
+    import {
+        NAV_OPEN_CHANGE_EVENT,
+        syncAdminNavShell,
+    } from "../../../lib/admin-nav-shell";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
     import type { AdminI18nClientConfig } from "../../../i18n";
     import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
@@ -153,21 +157,11 @@
             const open = (event as CustomEvent<{ open: boolean }>).detail?.open;
             if (typeof open !== "boolean") return;
             navOpen = open;
-            const adminShell =
-                document.querySelector<HTMLElement>(".admin-shell");
-            adminShell?.style.setProperty(
-                "--admin-sidebar-current-width",
-                open ? "var(--admin-sidebar-width)" : "0px",
-            );
-            if (open) {
-                adminShell?.classList.add("template-default--nav-open");
-            } else {
-                adminShell?.classList.remove("template-default--nav-open");
-            }
+            syncAdminNavShell(open);
         };
-        document.addEventListener("flexicms:nav-open-change", handler);
+        document.addEventListener(NAV_OPEN_CHANGE_EVENT, handler);
         return () =>
-            document.removeEventListener("flexicms:nav-open-change", handler);
+            document.removeEventListener(NAV_OPEN_CHANGE_EVENT, handler);
     });
 
     function persist() {
@@ -517,9 +511,9 @@
     @media (max-width: 720px) {
         .admin-sidebar {
             width: 100%;
-            height: auto;
+            height: 100%;
             border-right: 0;
-            border-bottom: 1px solid var(--admin-border);
+            border-bottom: 0;
         }
     }
 </style>

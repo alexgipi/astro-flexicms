@@ -2,17 +2,36 @@
     import { NAV_OPEN_KEY } from "@flexicms/core/preferences";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
     import type { AdminI18nClientConfig } from "../../../i18n";
+    import {
+        NAV_OPEN_CHANGE_EVENT,
+        syncAdminNavShell,
+    } from "../../../lib/admin-nav-shell";
 
     let {
         navOpen = $bindable(true),
         i18n,
+        variant = "wrapper",
     }: {
         navOpen?: boolean;
         i18n: AdminI18nClientConfig;
+        variant?: "wrapper" | "header";
     } = $props();
 
     const translation = provideTranslation(i18n);
     const { t } = translation;
+
+    // El drawer también puede cerrarse desde el backdrop; mantenemos el icono
+    // del toggle sincronizado con el estado del shell.
+    $effect(() => {
+        const handler = (event: Event) => {
+            const open = (event as CustomEvent<{ open: boolean }>).detail?.open;
+            if (typeof open !== "boolean" || open === navOpen) return;
+            navOpen = open;
+        };
+        document.addEventListener(NAV_OPEN_CHANGE_EVENT, handler);
+        return () =>
+            document.removeEventListener(NAV_OPEN_CHANGE_EVENT, handler);
+    });
 
     function persist() {
         fetch("/api/admin/preferences", {
@@ -29,27 +48,20 @@
 
     function toggleNav() {
         navOpen = !navOpen;
-
-        const adminShell = document.querySelector<HTMLElement>(".admin-shell");
-        const sidebarNav = document.querySelector<HTMLElement>(".sidebar-nav");
-        adminShell?.style.setProperty(
-            "--admin-sidebar-current-width",
-            navOpen ? "var(--admin-sidebar-width)" : "0px",
+        syncAdminNavShell(navOpen);
+        document.dispatchEvent(
+            new CustomEvent(NAV_OPEN_CHANGE_EVENT, {
+                detail: { open: navOpen },
+            }),
         );
-
-        if(navOpen){
-          adminShell?.classList.add("template-default--nav-open")
-          sidebarNav?.classList.add("sidebar-nav--open")
-        } else {
-          adminShell?.classList.remove("template-default--nav-open");
-          sidebarNav?.classList.remove("sidebar-nav--open");
-        }
-
         persist();
     }
 </script>
 
-<div class="nav-toggler-wrapper">
+<div
+    class:nav-toggler-wrapper={variant === "wrapper"}
+    class:admin-header-nav-toggler={variant === "header"}
+>
     <div class="nav-toggler-container">
         <button
             class="nav-toggler"
@@ -101,6 +113,15 @@
     </div>
 </div>
 
+{#if variant === "wrapper" && navOpen}
+    <button
+        class="admin-sidebar-backdrop"
+        type="button"
+        aria-label={t("general.collapseNavigation")}
+        onclick={toggleNav}
+    ></button>
+{/if}
+
 <style>
     .nav-toggler-wrapper {
         z-index: var(--z-modal);
@@ -111,6 +132,13 @@
         position: sticky;
         top: 0;
         left: 0;
+    }
+
+    /* En escritorio manda el wrapper; el del header solo aparece en móvil. */
+    .admin-header-nav-toggler {
+        display: none;
+        flex: 0 0 auto;
+        align-items: center;
     }
 
     .nav-toggler-container {
@@ -143,10 +171,49 @@
         height: 16px;
     }
 
+    /* El backdrop solo existe en móvil: en desktop la columna se colapsa
+       con el grid y no debe oscurecerse el contenido. */
+    .admin-sidebar-backdrop {
+        display: none;
+    }
+
+    @media (max-width: 768px) {
+        .nav-toggler-wrapper {
+            display: none;
+        }
+
+        .admin-header-nav-toggler {
+            display: flex;
+            margin-right: calc(var(--base) / 2);
+        }
+    }
+
     @media (max-width: 720px) {
+        .nav-toggler-wrapper {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 44px;
+            height: var(--app-header-height);
+            z-index: 320;
+        }
+
         .nav-toggler {
             position: static;
-            margin: var(--admin-space-2);
+        }
+
+        .admin-sidebar-backdrop {
+            display: block;
+            position: fixed;
+            inset: 0;
+            /* Detrás del drawer (310) pero oscureciendo el contenido (breadcrumb 200). */
+            z-index: 300;
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            border: 0;
+            background: rgb(0 0 0 / 40%);
+            cursor: default;
         }
     }
 </style>

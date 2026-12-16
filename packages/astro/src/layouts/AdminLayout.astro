@@ -11,7 +11,10 @@ import {
 } from "../i18n";
 import type { TranslationKey } from "@flexicms/translations";
 import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
-import type { ConfiguredLabel, FlexiCmsRequest } from "@flexicms/core/flexi/types";
+import type {
+    ConfiguredLabel,
+    FlexiCmsRequest,
+} from "@flexicms/core/flexi/types";
 import flexicmsConfig from "@flexicms/config";
 import Sidebar from "../components/admin/Sidebar/Sidebar.svelte";
 import SideBarToggle from "../components/admin/Sidebar/SideBarToggle.svelte";
@@ -238,6 +241,12 @@ const pageTitle = visibleTitle
 
             <div class="admin-shell-content">
                 <header class="admin-header gutter--left gutter--right">
+                    <SideBarToggle
+                        client:load
+                        i18n={adminI18nClientConfig}
+                        navOpen={initialNavOpen}
+                        variant="header"
+                    />
                     <nav
                         class="admin-breadcrumb"
                         aria-label={t("admin.breadcrumb")}
@@ -372,8 +381,9 @@ const pageTitle = visibleTitle
     .admin-header {
         display: flex;
         align-items: center;
-        height: 56px;
-        background: var(--admin-bg);
+        width: 100%;
+        height: var(--app-header-height);
+        position: relative;
     }
 
     .admin-header-brand {
@@ -474,6 +484,28 @@ const pageTitle = visibleTitle
     @media (max-width: 720px) {
         .admin-shell {
             display: block;
+        }
+
+        /* En móvil la sidebar sale del flujo: si no, sus 100dvh empujan
+           todo el contenido por debajo del primer pantallazo. */
+        .admin-shell-sidebar {
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            width: min(85vw, 320px);
+            height: 100dvh;
+            /* Por encima del breadcrumb (200) y por debajo de los modales (1000). */
+            z-index: 310;
+            transform: translateX(-100%);
+            transition:
+                transform 0.2s ease,
+                opacity 0.2s ease;
+            box-shadow: 4px 0 16px rgb(0 0 0 / 12%);
+        }
+
+        .admin-shell-sidebar.sidebar-nav--open {
+            transform: translateX(0);
         }
     }
 </style>

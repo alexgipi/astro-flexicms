@@ -32,6 +32,25 @@ it('Admin navigation: shares localized groups and preserves default sections', (
 	assert.ok(layout.includes('accessibleCollections('));
 });
 
+it('Admin navigation: the mobile sidebar is an off-canvas drawer with a dismiss backdrop', () => {
+	const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
+	const toggle = readFileSync('../packages/astro/src/components/admin/Sidebar/SideBarToggle.svelte', 'utf8');
+	const sidebar = readFileSync('../packages/astro/src/components/admin/Sidebar/Sidebar.svelte', 'utf8');
+	const shell = readFileSync('../packages/astro/src/lib/admin-nav-shell.ts', 'utf8');
+
+	compile(toggle, { filename: 'SideBarToggle.svelte', generate: 'server' });
+
+	assert.ok(shell.includes('syncAdminNavShell'), 'one helper keeps shell classes in sync');
+	assert.ok(toggle.includes('syncAdminNavShell(navOpen)'));
+	assert.ok(layout.includes('position: fixed'), 'the sidebar leaves the flow on mobile');
+	assert.ok(layout.includes('translateX(-100%)'), 'the closed drawer is off-canvas');
+	assert.ok(layout.includes('.admin-shell-sidebar.sidebar-nav--open'));
+	assert.ok(layout.includes('transform: translateX(0)'));
+	assert.ok(toggle.includes('admin-sidebar-backdrop'), 'tap outside dismisses the drawer');
+	assert.ok(sidebar.includes('height: 100%;'), 'the drawer fills its fixed wrapper');
+	assert.ok(!sidebar.includes('border-bottom: 1px solid var(--admin-border)'), 'no full-width stacked bar on mobile');
+});
+
 it('Admin navigation: persists per-group collapse state alongside existing preferences', async () => {
 	const saved: Array<[string, string]> = [];
 	const response = await savePreference({
@@ -69,4 +88,23 @@ it('Admin hidden: guards direct nested routes on the server and does not seriali
 	assert.ok(helper.includes('hidden = true;'));
 	assert.ok(collections.includes('isAdminResourceHidden(collection, user, requestLocals)'));
 	assert.ok(!readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8').includes('admin.hidden'));
+});
+
+it('Admin navigation: the header toggle replaces the sticky wrapper on narrow screens', () => {
+	const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
+	const toggle = readFileSync('../packages/astro/src/components/admin/Sidebar/SideBarToggle.svelte', 'utf8');
+
+	compile(toggle, { filename: 'SideBarToggle.svelte', generate: 'server' });
+
+	const header = layout.indexOf('<header class="admin-header');
+	const headerToggle = layout.indexOf('variant="header"');
+	const breadcrumb = layout.indexOf('class="admin-breadcrumb"');
+	assert.ok(header < headerToggle && headerToggle < breadcrumb, 'header toggle must sit inside .admin-header before .admin-breadcrumb');
+	assert.ok(toggle.includes('class:admin-header-nav-toggler={variant === "header"}'));
+	assert.ok(toggle.includes('.admin-header-nav-toggler {\n        display: none;'), 'header toggle is hidden by default');
+	assert.ok(toggle.includes('@media (max-width: 768px)'));
+	assert.ok(toggle.includes('.nav-toggler-wrapper {\n            display: none;'), 'the sticky wrapper hides on narrow screens');
+	assert.ok(!toggle.includes('.admin-header-nav-toggler {\n        position:'), 'header toggle has no sticky positioning');
+	assert.ok(!toggle.includes('margin-right: var(--admin-space-2)'), 'header toggle has no right margin');
+	assert.ok(!toggle.includes('margin: var(--admin-space-2)'), 'the toggle button has no margin');
 });

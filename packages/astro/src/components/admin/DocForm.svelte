@@ -2224,28 +2224,11 @@
         flex-direction: column;
     }
 
-    .doc-header {
-        width: 100%;
-        margin-top: calc(var(--base) * .4);
-        padding-bottom: calc(var(--base) * 1.2);
-        position: relative;
-
-        &:after {
-            content: "";
-            background: var(--theme-elevation-100);
-            width: 100%;
-            height: 1px;
-            display: block;
-            position: absolute;
-            top: calc(100% - 1px);
-            left: 0;
-        }
-    }
-
     .doc-header__header {
         align-items: center;
         gap: calc(var(--base) / 2);
         display: flex;
+        flex-wrap: wrap;
     }
 
     .render-title {
@@ -2550,11 +2533,36 @@
         align-items: center;
         justify-content: space-between;
         gap: var(--admin-space-2);
-        padding-block: var(--admin-space-2);
         min-height: 56px;
         position: sticky;
         top: 0;
-        z-index: 1000;
+        z-index: 5;
+
+        @media (max-width: 1024px) {
+            height: unset;
+            flex-direction: column;
+            gap: 0;
+            padding-inline: 0;
+            align-items: flex-start;
+            top: -56px;
+
+            .admin-docform-actions__left {
+                height: 56px;
+                align-items: center;
+                overflow: auto;
+            }
+
+            .admin-docform-actions__right {
+                background-color: var(--theme-bg);
+                height: var(--app-header-height);
+                border-top: 1px solid var(--theme-elevation-100);
+            }
+
+            .admin-docform-actions__left, .admin-docform-actions__right {
+                padding-inline: var(--gutter-h);
+                width: 100%;
+            }
+        }
 
         &::before, &::after {
             content: " ";
@@ -2590,6 +2598,7 @@
         line-height: 20px;
         position: relative;
         z-index: 4;
+        white-space: nowrap;
 
         .status-label {
             color: #808080;

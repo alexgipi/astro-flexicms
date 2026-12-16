@@ -76,7 +76,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [admin-panel/dashboard](admin-panel/dashboard/) | ✅ Shell, cards por tipo y secciones de cards por grupo localizado | — | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-dashboard-groups.spec.ts core/unit/admin-navigation.unit.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build` |
+| [admin-panel/dashboard](admin-panel/dashboard/) | ✅ Shell, cards por tipo y secciones de cards por grupo localizado; sidebar móvil como drawer off-canvas con backdrop (F6, 2026-12-16) | QA adicional de modales abiertos sobre el drawer en viewport estrecho | `pnpm test:ssr`, `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-navigation.spec.ts`, `pnpm --dir templates/basic build` |
 | [admin-panel/breadcrumb](admin-panel/breadcrumb/) | ✅ Breadcrumb en header del Admin | — | `pnpm test:breadcrumb`, `pnpm test:ssr` |
 | [admin-panel/auth](admin-panel/auth/) | ✅ Login/logout/forgot/reset/verify + guard; acceso denegado redirige a `/admin/unauthorized` con página HTML localizada en `en`/`es`/`ca`/`fr` | — | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/access-denied-admin.spec.ts`, `pnpm --filter @flexicms/translations test`, `pnpm --filter @flexicms/astro typecheck` |
 | [admin-panel/account](admin-panel/account/) | ✅ Perfil del usuario autenticado en `/admin/account`; idioma y radio de tema en Configuración de FlexiCMS | Tema visual/persistencia diferidos | `pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-account.spec.ts`, `pnpm --filter @flexicms/astro typecheck` |

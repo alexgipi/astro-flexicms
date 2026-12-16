@@ -2,7 +2,7 @@
 
 - **Referencia:** Admin Panel de Payload (concepto; layout sidebar + cards de entidades).
 - **Ámbito:** shell del Admin: layout con sidebar, página de inicio con cards y rutas funcionales mínimas para colecciones y globals.
-- **Última actualización:** 2026-11-14
+- **Última actualización:** 2026-12-16
 - **Dependencias:** rutas colgadas del documento del Admin; las vistas de listado/edición se refactorizan aquí solo para mantener el comportamiento actual (su espec completa vive en specs posteriores).
 
 ## Contexto
@@ -52,6 +52,7 @@ Esta spec define el **shell** sobre el que crecerá el admin: un layout con side
 
 - **R6.1** En pantallas estrechas el sidebar se colapsa a un botón que abre/cierra la navegación.
 - **R6.2** Las cards se apilan verticalmente.
+- **R6.3** Con `max-width: 720px` la navegación es un drawer off-canvas: `position: fixed`, fuera del flujo (`translateX(-100%)` cerrado, `translateX(0)` abierto), con backdrop que cierra al pulsar fuera. El contenido no queda desplazado por la altura de la sidebar y el toggle permanece visible y accesible.
 
 ## Criterios de aceptación (Definition of Done)
 
@@ -60,7 +61,7 @@ Esta spec define el **shell** sobre el que crecerá el admin: un layout con side
 - [x] R3: home con cards de collections/globals y secciones adicionales por grupo localizado, con "+" funcional y layout responsive.
 - [x] R4: `/admin/c/[collection]` y `/admin/g/[global]` funcionales (comportamiento actual conservado) y manejo de slugs inexistentes.
 - [x] R5: `admin.css` con variables del tema aplicadas.
-- [x] R6: comportamiento responsive mínimo.
+- [x] R6: comportamiento responsive mínimo; en móvil la sidebar es un drawer off-canvas con backdrop y el contenido arranca arriba (evidencia: `test/astro/ssr/admin-navigation.spec.ts` y QA en navegador a 390×844 / 720px).
 - [x] La edición de globals y el create/listado de colecciones siguen funcionando tras el refactor (sin regresión).
 
 ## Desviaciones del contrato

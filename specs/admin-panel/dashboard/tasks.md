@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-11-14
-- **Estado:** Fases 1–5 completas; Dashboard con secciones predeterminadas y agrupadas.
+- **Última actualización:** 2026-12-16
+- **Estado:** Fases 1–6 completas; Dashboard con secciones predeterminadas y agrupadas, sidebar móvil como drawer off-canvas.
 
 ## Fase 1 — Layout y estilos (R1, R5)
 
@@ -44,6 +44,15 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] El "+" de una colección llega a crear un doc; el de un global abre su edición
 - [x] El guardado de globals funciona igual que antes (sin regresión)
 - [x] El estado de colapso persiste tras recargar
+
+## Fase 6 — Drawer móvil (R6.3)
+
+- [x] `AdminLayout.astro`: en `≤720px` `.admin-shell-sidebar` pasa a `position: fixed`, `width: min(85vw, 320px)`, `translateX(-100%)` y `.sidebar-nav--open` → `translateX(0)`; el contenido deja de desplazarse 100dvh
+- [x] `Sidebar.svelte`: en móvil la nav ocupa el 100% del drawer (sin `border-bottom` de barra apilada), conserva scroll interno y footer abajo
+- [x] `SideBarToggle.svelte`: toggle visible y dentro de pantalla en móvil + backdrop que cierra al pulsar fuera; desktop sin backdrop
+- [x] `packages/astro/src/lib/admin-nav-shell.ts` unifica el cambio de clases/variables entre toggle y sidebar
+- [x] `test/astro/ssr/admin-navigation.spec.ts` cubre drawer, backdrop y sincronización; `pnpm test:ssr` (36 archivos) y `pnpm --dir templates/basic build` en verde
+- [x] QA en navegador: 390×844 abierto/cerrado y cierre por backdrop; 720px y 721px sin solapamientos; desktop 1905px sin regresión
 
 ## Notas de verificación
 
