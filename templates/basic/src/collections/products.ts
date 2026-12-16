@@ -135,11 +135,11 @@ const products: Collection = {
   				label: "Enable EUR price",
   				defaultValue: false,
   				admin: {
-    			  components: {
-              beforeInput: ["/src/custom-fields/BeforeInput.svelte"],
-              Field: "/src/custom-fields/CustomCheckbox.svelte",
-              afterInput: ["/src/custom-fields/AfterInput.svelte"]
-    				},
+    			 //  components: {
+        //       beforeInput: ["/src/custom-fields/BeforeInput.svelte"],
+        //       Field: "/src/custom-fields/CustomCheckbox.svelte",
+        //       afterInput: ["/src/custom-fields/AfterInput.svelte"]
+    				// },
     			},
 				},
 				{
