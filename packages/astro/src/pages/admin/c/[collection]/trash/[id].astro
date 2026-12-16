@@ -37,7 +37,7 @@ import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
 import { getAdminI18nPageContext, getAdminI18nClientConfig, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from "../../../../../i18n";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed } from "@flexicms/core/admin/trash";
-import { statusFromCookie } from "../../../../lib/admin-status-locale";
+import { statusFromCookie } from "../../../../../lib/admin-status-locale";
 
 const { collection, id } = Astro.params as { collection?: string; id?: string };
 const coll = collection ? getCollection(collection) : undefined;
