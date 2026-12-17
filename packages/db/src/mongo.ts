@@ -469,7 +469,7 @@ function createMongoAdapter(
 					}
 					: null;
 				properties[field.name] =
-					field.type === 'json' || field.type === 'array' || field.type === 'blocks' || field.type === 'group'
+					field.type === 'json' || field.type === 'array' || field.type === 'blocks' || field.type === 'group' || field.type === 'richText'
 						? {}
 						: field.type === 'point'
 							? pointValidatorSpec()
