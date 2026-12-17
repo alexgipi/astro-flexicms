@@ -41,10 +41,6 @@ function uploadRefs(value: unknown): UploadReference[] {
 	});
 }
 
-function normalizedPath(value: string): string[] {
-	return value.split('.').filter((part) => part !== '' && !/^\d+$/.test(part));
-}
-
 async function withAdminPreview(slug: string, doc: Record<string, unknown>): Promise<Record<string, unknown>> {
 	const collection = getCollection(slug);
 	if (!collection?.upload) return doc;
@@ -68,7 +64,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
 	const rawOwner = getRawCollection(flexicmsConfig, ownerSlug);
 	if (!rawOwner) return jsonError(`Unknown collection: ${ownerSlug}`, 404);
-	const field = findFieldByPath(rawOwner.fields, normalizedPath(fieldPath));
+	const field = findFieldByPath(rawOwner.fields, fieldPath.split('.'));
 	if (!field || field.type !== 'upload' || !field.relationTo) return jsonError('El path no corresponde a un field upload', 400);
 
 	const targetSlugs = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];

@@ -159,6 +159,50 @@ describe.skipIf(!LIVE)('endpoints de la app consumidora (live)', () => {
 		).toBe(true);
 	});
 
+	it('resuelve relationship y upload dentro de bloques embebidos de richText', async () => {
+		const siblingData = { blockType: 'imageBlock', blockName: 'img', content: null, style: null };
+		const relationshipPicker = await http(
+			'/api/admin/relationship-field/options',
+			auth({
+				method: 'POST',
+				body: JSON.stringify({
+					ownerCollection: 'pages',
+					fieldPath: 'rich_body.block.22.media_file_relationship',
+					data: {},
+					siblingData,
+					includeDocs: false,
+					operation: 'update',
+					relationTo: 'media',
+					selected: [],
+				}),
+			}),
+		);
+		expect(relationshipPicker.status).toBe(200);
+		expect(
+			(relationshipPicker.body?.targets as Array<{ slug: string }> | undefined)?.some((target) => target.slug === 'media'),
+		).toBe(true);
+
+		const uploadPicker = await http(
+			'/api/admin/upload-field/options',
+			auth({
+				method: 'POST',
+				body: JSON.stringify({
+					ownerCollection: 'pages',
+					fieldPath: 'rich_body.block.22.media_file_upload',
+					data: {},
+					siblingData,
+					operation: 'update',
+					relationTo: 'media',
+					selected: [],
+				}),
+			}),
+		);
+		expect(uploadPicker.status).toBe(200);
+		expect(
+			(uploadPicker.body?.targets as Array<{ slug: string }> | undefined)?.some((target) => target.slug === 'media'),
+		).toBe(true);
+	});
+
 	it('actualiza un global por POST (método del formulario Admin)', async () => {
 		const current = await http('/api/globals/site_settings');
 		const tagline = current.body?.tagline;

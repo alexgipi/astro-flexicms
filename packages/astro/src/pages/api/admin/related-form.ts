@@ -37,10 +37,6 @@ function record(value: unknown): RecordValue | undefined {
 	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : undefined;
 }
 
-function normalizedPath(value: string): string[] {
-	return value.split('.').filter((part) => part !== '' && !/^\d+$/.test(part));
-}
-
 function atPath(value: unknown, path: string): unknown {
 	return path.split('.').filter(Boolean).reduce<unknown>((current, part) => {
 		if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
@@ -172,7 +168,7 @@ async function joinPermissions(body: RecordValue, user: RecordValue | null): Pro
 	const owner = getRawCollection(flexicmsConfig, ownerSlug);
 	const target = getRawCollection(flexicmsConfig, targetSlug);
 	if (!owner || !target) return jsonError('No se encontró la colección del Join', 404);
-	const field = findFieldByPath(owner.fields, normalizedPath(fieldPath));
+	const field = findFieldByPath(owner.fields, fieldPath.split('.'));
 	if (!field || field.type !== 'join' || field.collection !== targetSlug) return jsonError('El campo no apunta a esta colección', 400);
 	const join = field as CollectionField & { collection?: string; on?: string; where?: RecordValue; admin?: { allowCreate?: boolean } };
 	const context = createHookContext();
@@ -220,7 +216,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
 		? getRawCollection(flexicmsConfig, input.ownerCollection)
 		: getGlobal(flexicmsConfig, input.ownerGlobal ?? '');
 	if (!owner) return jsonError('No se encontró el formulario de origen', 404);
-	const ownerField = findFieldByPath(owner.fields, normalizedPath(input.fieldPath));
+	const ownerField = findFieldByPath(owner.fields, input.fieldPath.split('.'));
 	if (!ownerField || ownerField.type !== input.fieldType) {
 		return jsonError('El campo de origen no permite abrir este formulario relacionado', 400);
 	}

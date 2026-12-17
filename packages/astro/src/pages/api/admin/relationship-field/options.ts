@@ -39,10 +39,6 @@ function record(value: unknown): Record<string, unknown> | undefined {
 		: undefined;
 }
 
-function normalizedPath(value: string): string[] {
-	return value.split('.').filter((part) => part !== '' && !/^\d+$/.test(part));
-}
-
 function refs(value: unknown): RelationshipRef[] {
 	if (!Array.isArray(value)) return [];
 	return value.flatMap((item) => {
@@ -96,7 +92,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			? jsonError(`Unknown collection: ${ownerCollectionSlug}`, 404)
 			: jsonError(`Unknown global: ${ownerGlobalSlug}`, 404);
 	}
-	const field = findFieldByPath(owner.fields, normalizedPath(fieldPath));
+	const field = findFieldByPath(owner.fields, fieldPath.split('.'));
 	if (!field || field.type !== 'relationship' || !field.relationTo) {
 		return jsonError('El path no corresponde a un field relationship', 400);
 	}
