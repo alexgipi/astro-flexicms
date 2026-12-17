@@ -408,14 +408,14 @@ export async function toNestedFieldMeta(
 			withScalars.sortOptions = relationship.sortOptions as SortKey[];
 		}
 	}
+	// Sin `siblingData`: el access de item lo resuelve el servidor por item.
+	const itemAccess = access ? { req: access.req, doc: access.doc, id: access.id } : undefined;
 	if (field.type === 'blocks') {
 		const blocksField = field as {
 			labels?: { singular?: string; plural?: string };
 			minRows?: number;
 			maxRows?: number;
 		};
-		// Sin `siblingData`: el access de item lo resuelve el servidor por item.
-		const itemAccess = access ? { req: access.req, doc: access.doc, id: access.id } : undefined;
 		withScalars.blocks = await Promise.all(resolveBlocks(field).map((b) => blockMeta(b, config, itemAccess)));
 		withScalars.labels = blocksField.labels;
 		withScalars.minRows = blocksField.minRows;
@@ -429,6 +429,17 @@ export async function toNestedFieldMeta(
 				(field as { filterOptions: (args: { siblingData: Record<string, unknown> }) => string[] | true })
 					.filterOptions,
 			);
+		}
+	}
+	if (field.type === 'richText') {
+		// R6: los bloques embebibles del documento viajan con la misma meta que
+		// usa el campo `blocks` (mismo blockMeta, misma resolución de refs).
+		// Sin bloques declarados no se envía nada: el editor no registra el nodo.
+		const resolved = resolveBlocks(field);
+		if (resolved.length > 0) {
+			withScalars.blocks = await Promise.all(resolved.map((b) => blockMeta(b, config, itemAccess)));
+			const refs = (field as { blockReferences?: string[] }).blockReferences;
+			if (Array.isArray(refs) && refs.length > 0) withScalars.blockReferences = refs;
 		}
 	}
 	if (field.type === 'join' && config) {

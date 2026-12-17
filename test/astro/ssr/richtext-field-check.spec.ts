@@ -10,10 +10,11 @@ import { it } from 'vitest';
  * de vacío— sí se prueba de verdad, importando los módulos puros.
  */
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { compile } from 'svelte/compiler';
-import { isEmptyDoc, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
+import { isEmptyDoc, isRichTextDoc, RICH_TEXT_NODES, type RichTextDoc } from '@flexicms/richtext/server';
 import { formatDraftValue, serializeDraftValue } from '@flexicms/core/admin/field-form';
 import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 import type { CollectionField } from '@flexicms/core/flexi';
@@ -45,6 +46,153 @@ async function compileComponent(path: string, name: string) {
 const field = await compileComponent(fieldPath, 'RichTextField');
 const editor = await compileComponent(editorPath, 'RichTextEditor');
 const renderer = await readFile(rendererPath, 'utf8');
+
+// ── R6: bloques embebidos ──────────────────────────────────────────────────────
+const nodeViewPath = resolve(adminDir, 'RichText/editor/components/BlockNodeView.svelte');
+const extensionPath = resolve(adminDir, 'RichText/editor/extensions/Block.ts');
+const nodeView = await compileComponent(nodeViewPath, 'BlockNodeView');
+const extension = await readFile(extensionPath, 'utf8');
+
+// ── Imports relativos existen de verdad ────────────────────────────────────────
+// El `compile()` de arriba no resuelve imports (solo parsea), y un path relativo
+// mal contado explota en el dev server de Vite, no en el test. Se comprueba aquí
+// para cada componente: cada import relativo debe apuntar a un archivo real.
+for (const [source, dir] of [
+	[field, resolve(adminDir, 'RichText/field')],
+	[editor, resolve(adminDir, 'RichText/editor')],
+	[nodeView, resolve(adminDir, 'RichText/editor/components')],
+	[extension, resolve(adminDir, 'RichText/editor/extensions')],
+] as const) {
+	const specifiers = [...source.matchAll(/from\s+'(\.[^']+)'/g)];
+	for (const [, spec] of specifiers) {
+		const candidates = [
+			resolve(dir, spec),
+			resolve(dir, `${spec}.ts`),
+			resolve(dir, `${spec}.js`),
+		];
+		assert.ok(
+			candidates.some((p) => existsSync(p)),
+			`El import relativo '${spec}' no existe (en ${dir})`,
+		);
+	}
+}
+
+// La extensión registra el nodo `flexiBlock`: atom (sin content), arrastrable y
+// con NodeView de Svelte. Solo existe si el campo declara bloques. El nombre no
+// puede ser `block` (el grupo del doc de Tiptap): un tipo llamado igual que un
+// grupo reescribe `content: 'block+'` y rompe el schema — ver regression abajo.
+assert.match(extension, /name:\s*'flexiBlock'/);
+assert.doesNotMatch(extension, /name:\s*'block',/);
+assert.match(extension, /atom:\s*true/);
+assert.match(extension, /draggable:\s*true/);
+assert.match(extension, /SvelteNodeViewRenderer\(BlockNodeView,\s*adminContext \? \{ context: adminContext \} : undefined\)/);
+assert.match(extension, /addOptions\(\)\s*\{\s*return\s*\{\s*blocks,\s*mode,\s*path\s*\}/);
+
+// El NodeView reutiliza el editor de bloques del Admin (R6.1): los campos del
+// bloque se montan con el mismo FieldRenderer que usa BlockEditor, y escribir
+// va por `updateAttributes` — el camino `getJSON()` de siempre, no un draft.
+assert.match(nodeView, /<FieldRenderer/);
+assert.match(nodeView, /updateAttributes\(\{\s*\[fieldName\]:\s*value\s*\}\)/);
+assert.match(nodeView, /deleteNode\(\)/);
+assert.match(nodeView, /data-drag-handle/);
+// Plegado por nodo (paridad con `BlockEditor`): toggle en el header y body
+// condicional. Es estado de vista — no va en attrs ni dispara el PATCH. El
+// estado vive en una WeakMap por Node de ProseMirror en un módulo aparte: al
+// mover un bloque, ProseMirror recrea el NodeView, y en Svelte 5 el `<script>`
+// del componente se ejecuta por instancia (un WeakMap allí no se comparte).
+assert.match(nodeView, /import \{ isBlockCollapsed, setBlockCollapsed \} from '\.\/block-collapsed'/);
+assert.doesNotMatch(nodeView, /new WeakMap/);
+assert.match(nodeView, /let collapsed = \$state\(untrack\(\(\) => isBlockCollapsed\(node\)\)\)/);
+// El `$effect` mantiene el mapa compartido sincronizado con el nodo actual; si el
+// nodo prop cambia (editar un campo o el blockName crea un Node nuevo) conserva el
+// plegado y re-registra la clave nueva.
+const collapsedState = await readFile(resolve(adminDir, 'RichText/editor/components/block-collapsed.ts'), 'utf8');
+assert.match(collapsedState, /const collapsedNodes = new WeakMap<object, boolean>\(\)/);
+assert.match(collapsedState, /export function isBlockCollapsed\(node: object\): boolean/);
+assert.match(collapsedState, /export function setBlockCollapsed\(node: object, collapsed: boolean\): void/);
+assert.match(nodeView, /if \(node !== currentNode\) \{[\s\S]*?setBlockCollapsed\(previous, false\);/);
+assert.match(nodeView, /setBlockCollapsed\(node, collapsed\)/);
+assert.match(nodeView, /class="rtf-block-btn rtf-block-toggle"/);
+assert.match(nodeView, /aria-label=\{collapsed \? t\('fields\.expand'\) : t\('fields\.collapse'\)\}/);
+assert.match(nodeView, /aria-expanded=\{!collapsed\}/);
+assert.match(nodeView, /\{#if !collapsed\}[\s\S]*?class="rtf-block-body"/);
+assert.doesNotMatch(nodeView, /updateAttributes\(\{\s*collapsed/);
+// La extensión llega al NodeView por `options`, no por context: dentro de un
+// NodeView no hay context del DocForm.
+assert.match(nodeView, /extension\.options/);
+// El path de los campos del bloque se deriva del path real del campo richText
+// (no de un `richText` hardcodeado), para que relationship/upload resuelvan el
+// field aunque el campo se llame distinto o esté anidado.
+assert.match(nodeView, /\(extension\.options as \{ path\?: string \}\)\.path/);
+assert.match(nodeView, /path=\{`\$\{fieldPath \? `\$\{fieldPath\}\.` : ''\}block\.\$\{pos\}\.\$\{nested\.name \?\? ''\}`\}/);
+assert.doesNotMatch(nodeView, /path=\{`richText\.block\./);
+
+// El editor registra la extensión solo con bloques declarados e inserta con el
+// shape de una fila de blocks (blockType + blockName? + campos). El nodo del
+// editor es `flexiBlock`: llamarlo `block` colisiona con el grupo homónimo del
+// doc de Tiptap y rompe el schema (regression de `embedded-node.test.ts`).
+assert.match(editor, /createBlockExtension\(blocks,\s*mode,\s*adminContext,\s*path\)/);
+assert.match(editor, /const adminContext = getAllContexts\(\)/);
+assert.match(editor, /insertContent\(\{\s*type:\s*'flexiBlock',\s*attrs:\s*blankBlock\(block\)\s*\}\)/);
+// Los documentos guardados con el nombre original se renombran al montar.
+assert.match(editor, /normalizeLegacyBlocks/);
+assert.match(editor, /next\.type === 'block'/);
+
+// El campo reenvía los bloques, el mode y el path desde el renderer.
+assert.match(field, /<RichTextEditor[\s\S]*?\{blocks\}/);
+assert.match(field, /<RichTextEditor[\s\S]*?\{mode\}/);
+assert.match(field, /<RichTextEditor[\s\S]*?\{path\}/);
+assert.match(renderer, /<RichTextField[\s\S]*?\{path\}[\s\S]*?blocks=\{field\.blocks \?\? \[\]\}/);
+
+// El vocabulario persistido lleva `flexiBlock` (y no `block`): el nombre del
+// nodo es contrato (R2.3/R2.4) y no puede coincidir con el grupo del doc.
+const VOCABULARIO = RICH_TEXT_NODES as readonly string[];
+assert.ok(VOCABULARIO.includes('flexiBlock'), 'el vocabulario declara flexiBlock');
+assert.ok(!VOCABULARIO.includes('block'), 'el vocabulario ya no declara block (colisión con el grupo)');
+
+// ── Ejecutable: la meta serializa los bloques del richText como la del blocks ──
+const { toNestedFieldMeta } = await import('@flexicms/core/admin/form-meta');
+const { registerGlobalBlocks } = await import('@flexicms/core/flexi/blocks-registry');
+
+const RICH_FIELD = {
+	name: 'rich_body',
+	type: 'richText',
+	blocks: [
+		{
+			slug: 'quote',
+			labels: { singular: 'Cita' },
+			fields: [
+				{ name: 'quoteText', type: 'text', required: true },
+				{ name: 'author', type: 'text' },
+			],
+		},
+	],
+} as never;
+
+const meta = await toNestedFieldMeta(RICH_FIELD);
+assert.ok(Array.isArray(meta.blocks), 'la meta lleva los bloques declarados');
+assert.equal(meta.blocks?.length, 1);
+assert.equal(meta.blocks?.[0]?.slug, 'quote');
+assert.equal(meta.blocks?.[0]?.label, 'Cita');
+assert.equal((meta.blocks?.[0]?.fields as Array<{ name: string }>)?.[1]?.name, 'author');
+
+// Sin bloques declarados, la meta no lleva la lista vacía.
+const metaSin = await toNestedFieldMeta({ name: 'rich_body', type: 'richText' } as never);
+assert.equal((metaSin as { blocks?: unknown }).blocks, undefined, 'sin bloques declarados no viaja `blocks`');
+
+// Y con blockReferences, la meta los resuelve desde el registro global.
+registerGlobalBlocks([
+	{ slug: 'cta', fields: [{ name: 'label', type: 'text' }] },
+] as never);
+try {
+	const metaRefs = await toNestedFieldMeta(
+		{ name: 'rich_body', type: 'richText', blocks: [], blockReferences: ['cta'] } as never,
+	);
+	assert.equal(metaRefs.blocks?.[0]?.slug, 'cta', 'blockReferences se serializa como blocks resueltos');
+	assert.deepEqual(metaRefs.blockReferences, ['cta']);
+} finally {
+	registerGlobalBlocks([]);
+}
 
 // El editor emite el documento y recibe el valor inicial.
 assert.match(editor, /onUpdate:\s*\(\{\s*editor\s*\}\)\s*=>\s*onupdate\?\.\(editor\.getJSON\(\)/);
@@ -102,6 +250,82 @@ assert.equal(JSON.stringify(serializeDraftValue(META, DOC)), JSON.stringify(DOC)
 
 // Y el body es serializable, que es lo que necesita el `JSON.stringify` de DocForm.
 assert.doesNotThrow(() => JSON.parse(JSON.stringify(serializeDraftValue(META, DOC))));
+
+// ── Bloques embebidos: relationship/upload populados → IDs en draft y body ──
+const MEDIA_REF = { id: 'media-1', alt: 'Uno', filename: 'uno.png' };
+const RICH_BLOCKS_FIELD = {
+	name: 'rich_body',
+	type: 'richText',
+	blocks: [
+		{
+			slug: 'imageBlock',
+			fields: [
+				{ name: 'media_file_relationship', type: 'relationship', relationTo: 'media' },
+				{ name: 'media_file_upload', type: 'upload', relationTo: 'media' },
+				{ name: 'caption', type: 'text' },
+			],
+		},
+	],
+} as never;
+const POPULATED_RICH_DOC = {
+	type: 'doc',
+	content: [
+		{
+			type: 'flexiBlock',
+			attrs: {
+				blockType: 'imageBlock',
+				media_file_relationship: MEDIA_REF,
+				media_file_upload: MEDIA_REF,
+				caption: 'Imagen',
+			},
+		},
+		{
+			type: 'blockquote',
+			content: [
+				{
+					type: 'flexiBlock',
+					attrs: {
+						blockType: 'imageBlock',
+						media_file_relationship: MEDIA_REF,
+						media_file_upload: MEDIA_REF,
+						caption: 'Anidada',
+					},
+				},
+			],
+		},
+	],
+};
+const DRAFT_RICH_DOC = {
+	type: 'doc',
+	content: [
+		{
+			type: 'flexiBlock',
+			attrs: {
+				blockType: 'imageBlock',
+				media_file_relationship: 'media-1',
+				media_file_upload: 'media-1',
+				caption: 'Imagen',
+			},
+		},
+		{
+			type: 'blockquote',
+			content: [
+				{
+					type: 'flexiBlock',
+					attrs: {
+						blockType: 'imageBlock',
+						media_file_relationship: 'media-1',
+						media_file_upload: 'media-1',
+						caption: 'Anidada',
+					},
+				},
+			],
+		},
+	],
+};
+assert.deepEqual(formatDraftValue(RICH_BLOCKS_FIELD, POPULATED_RICH_DOC, 'edit', FMT, false), DRAFT_RICH_DOC);
+assert.deepEqual(serializeDraftValue(RICH_BLOCKS_FIELD, DRAFT_RICH_DOC), DRAFT_RICH_DOC);
+assert.deepEqual(serializeDraftValue(RICH_BLOCKS_FIELD, POPULATED_RICH_DOC), DRAFT_RICH_DOC);
 
 // ── Normalización: vacío es null, ausente es null ────────────────────────────────
 

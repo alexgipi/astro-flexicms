@@ -685,8 +685,11 @@
                     {:else if field.type === "richText"}
                         <RichTextField
                             id={controlId}
+                            {path}
                             {value}
                             {disabled}
+                            blocks={field.blocks ?? []}
+                            {mode}
                             placeholder={resolveConfiguredLabel(
                                 field.placeholder,
                                 translation.i18n.language,

@@ -1,16 +1,31 @@
-<script>
+<script lang="ts">
   import "./styles.css";
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, getAllContexts } from 'svelte';
   import { EditorContent, createEditor, EditorToolbar, DragHandle, BubbleMenu, runCommand } from '@flexicms/richtext';
   import StarterKit from '@tiptap/starter-kit';
   import Placeholder from '@tiptap/extension-placeholder';
   import { isTextSelection } from '@tiptap/core';
+  import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
+  import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+  import type { FormBlocksMeta } from '@flexicms/core/admin/form-meta';
   import { getTranslation } from '../../../../svelte-i18n.svelte';
 
   const { t } = getTranslation();
+  const translation = getTranslation();
+
+  /** Label visible de un bloque del drawer: el configurado o su slug. */
+  function blockLabel(block: FormBlocksMeta) {
+    return resolveConfiguredLabel(
+      block.label,
+      translation.i18n.language,
+      translation.i18n.fallbackLanguage,
+      block.slug,
+    );
+  }
 
   import { SvelteCounterExtension, SvelteEditableExtension } from './components/SvelteExtension';
   import { H1, H2, H3, H4, H5, H6 } from "./extensions/Headings";
+  import { createBlockExtension } from './extensions/Block';
 
   // interface Props {
   //   /** Documento inicial. `null` arranca con un doc vacío (un `paragraph`). */
@@ -37,10 +52,77 @@
     placeholder = 'Escribe aquí…',
     toolbar = 'default',
     customExtensions = [],
+    blocks = [],
+    mode = 'edit',
+    path = '',
     onupdate = undefined,
   } = $props();
 
+  /**
+   * Context del Admin capturado en la inicialización (getAllContexts solo ve el
+   * context durante el init del componente): el NodeView del bloque se monta como
+   * raíz Svelte propia y sin esto `getTranslation()` no encuentra la i18n.
+   */
+  const adminContext = getAllContexts();
+
+  /**
+   * R6: el nodo `flexiBlock` solo se registra cuando el campo declara bloques. Sin
+   * bloques, un `flexiBlock` en un documento guardado se descarta al reabrir, igual
+   * que cualquier otro nodo fuera del schema (R2.4).
+   */
+  const blockExtension = $derived(
+    blocks.length > 0 ? createBlockExtension(blocks, mode, adminContext, path) : null,
+  );
+
+  /** Drawer de inserción de bloques, con los mismos grupos que `BlockEditor`. */
+  let drawerOpen = $state(false);
+
+  const fmt = {
+    stringify: (v: unknown) => String(v ?? ''),
+    resolveDefault: (v: unknown) => String(v ?? ''),
+  };
+
+  /**
+   * Attrs iniciales de un bloque recién insertado: el shape de una fila de
+   * `blocks` sin `_key` (el bloque vive en los attrs del nodo, no en una fila).
+   */
+  function blankBlock(block: FormBlocksMeta) {
+    const attrs: Record<string, unknown> = { blockType: block.slug };
+    if (!block.disableBlockName) attrs.blockName = '';
+    for (const nested of effectiveFields(block.fields)) {
+      attrs[nested.name] = formatDraftValue(nested, undefined, mode, fmt, false);
+    }
+    return attrs;
+  }
+
+  function insertBlock(slug: string) {
+    if (!editorState.editor) return;
+    const block = blocks.find((b) => b.slug === slug);
+    if (!block) return;
+    editorState.editor
+      .chain()
+      .focus()
+      .insertContent({ type: 'flexiBlock', attrs: blankBlock(block) })
+      .run();
+    drawerOpen = false;
+  }
+
   let editorState = $state({editor: null})
+
+  /**
+   * Compat con el nombre original del nodo embebido: documentos guardados con
+   * `type: 'block'` (escrito antes del rename a `flexiBlock`, R2.4) se renombran
+   * al montar, para que un doc viejo no pierda sus bloques al reabrir. El editor
+   * solo produce `flexiBlock`, así que esto solo afecta a la lectura inicial.
+   */
+  function normalizeLegacyBlocks(node) {
+    if (Array.isArray(node)) return node.map(normalizeLegacyBlocks);
+    if (!node || typeof node !== 'object') return node;
+    const next = { ...node };
+    if (next.type === 'block') next.type = 'flexiBlock';
+    if (Array.isArray(next.content)) next.content = next.content.map(normalizeLegacyBlocks);
+    return next;
+  }
 
   /**
    * `RichTextDoc` declara la forma mínima del JSON de ProseMirror (`content` sin
@@ -49,7 +131,7 @@
    * puede saberlo. Sin valor, `''` es lo que deja a Tiptap crear el `paragraph` vacío.
    */
   function toContent(doc) {
-    return (doc ?? '');
+    return doc ? normalizeLegacyBlocks(doc) : '';
   }
 
   /**
@@ -95,6 +177,7 @@
       {
         extensions: [
           ...extensions,
+          ...(blockExtension ? [blockExtension] : []),
           ...customExtensions
         ],
         // Solo en el montaje: `editable` y el contenido no se resincronizan luego
@@ -150,6 +233,30 @@
               </button>
         </div>
     </BubbleMenu>
+
+    {#if blocks.length > 0}
+      <div class="rte-blocks-footer">
+        <button
+          type="button"
+          class="rte-add-block"
+          disabled={!editable}
+          onclick={() => (drawerOpen = !drawerOpen)}
+        >
+          + {t('fields.insertBlock')}
+        </button>
+        {#if drawerOpen}
+          <div class="rte-block-drawer">
+            {#each blocks as block (block.slug)}
+              <button
+                type="button"
+                class="rte-block-item"
+                onclick={() => insertBlock(block.slug)}
+              >{blockLabel(block)}</button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 
 
@@ -158,6 +265,54 @@
 <style>
   .rte {
       position: relative;
+  }
+
+  .rte-blocks-footer {
+      display: flex;
+      align-items: flex-start;
+      flex-direction: column;
+      gap: var(--admin-space-2, 0.5rem);
+      padding: var(--admin-space-2, 0.5rem);
+  }
+
+  .rte-add-block {
+      padding: var(--admin-space-2, 0.5rem) var(--admin-space-3, 0.75rem);
+      border: none;
+      border-radius: var(--admin-radius-sm, 4px);
+      background: var(--admin-accent);
+      color: var(--admin-accent-fg);
+      font-weight: 600;
+      cursor: pointer;
+  }
+
+  .rte-add-block:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+  }
+
+  .rte-block-drawer {
+      display: grid;
+      gap: var(--admin-space-1, 0.25rem);
+      background: var(--admin-bg);
+      border: 1px solid var(--admin-border);
+      border-radius: var(--admin-radius-sm, 4px);
+      padding: var(--admin-space-2, 0.5rem);
+      min-width: 14rem;
+      box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  }
+
+  .rte-block-item {
+      border: 1px solid var(--admin-border);
+      border-radius: var(--admin-radius-sm, 4px);
+      background: var(--admin-bg);
+      color: var(--admin-fg);
+      padding: var(--admin-space-2, 0.5rem);
+      text-align: start;
+      cursor: pointer;
+  }
+
+  .rte-block-item:hover {
+      border-color: var(--admin-accent);
   }
 
   :global(.flexitext) {

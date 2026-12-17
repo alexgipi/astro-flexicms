@@ -136,6 +136,7 @@ const en = {
 		dragBlock: 'Drag block',
 		blockName: 'Block name',
 		addRow: 'Add {{label}}',
+		insertBlock: 'Insert block',
 		minimum: 'Minimum {{count}}',
 		maximum: 'Maximum {{count}}',
 		searchDocuments: 'Search documents',

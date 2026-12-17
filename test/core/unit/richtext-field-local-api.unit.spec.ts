@@ -33,7 +33,8 @@ const DOC: RichTextDoc = {
 			type: 'bulletList',
 			content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'punto' }] }] }],
 		},
-		{ type: 'SvelteCounterComponent', attrs: { count: 3 } },
+		{ type: 'codeBlock', content: [{ type: 'text', text: 'const x = 1;' }] },
+		{ type: 'horizontalRule' },
 	],
 };
 
@@ -110,12 +111,66 @@ async function main(): Promise<void> {
 	const stored2 = await config.db.get('posts', String(sinCuerpo.id));
 	assert.equal('richBody' in (stored2 ?? {}), false, 'no se persiste el richBody que no se envio');
 
-	console.log('[local-api] el campo no adivina un formato: una string sigue siendo una string');
-	const asText = await flexicms.create({
-		collection: 'posts',
-		data: { title: 'Texto plano', richBody: 'solo texto' },
-	});
-	assert.equal(asText.richBody, 'solo texto');
+	console.log('[local-api] un valor que no es un documento rico se rechaza en la puerta');
+	// R4.1: sin validación de forma, una string (o cualquier cliente arbitrario)
+	// colaba y se persistía tal cual.
+	await assert.rejects(
+		flexicms.create({ collection: 'posts', data: { title: 'Texto plano', richBody: 'solo texto' } }),
+		(error: unknown) => {
+			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
+			return (
+				(error as { name?: string }).name === 'ValidationError' &&
+				errors.some((e) => e.field === 'richBody' && /documento richText/.test(e.message))
+			);
+		},
+	);
+
+	console.log('[local-api] un documento con un nodo fuera del vocabulario se rechaza');
+	await assert.rejects(
+		flexicms.create({
+			collection: 'posts',
+			data: {
+				title: 'Nodo desconocido',
+				richBody: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] },
+			},
+		}),
+		(error: unknown) => {
+			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
+			return (
+				(error as { name?: string }).name === 'ValidationError' &&
+				errors.some((e) => e.field === 'richBody' && /nodo desconocido/.test(e.message))
+			);
+		},
+	);
+
+	console.log('[local-api] el doc vacío de Tiptap cuenta como vacío para required');
+	const requerido = createFlexicms({
+		...config,
+		collections: [
+			{
+				slug: 'rt-requerido',
+				labels: { singular: 'RT Req', plural: 'RT Reqs' },
+				access: { read: () => true },
+				fields: [
+					{ name: 'title', type: 'text', required: true },
+					{ name: 'richBody', type: 'richText', required: true },
+				],
+			},
+		],
+	} as unknown as FlexiCmsConfig);
+	await assert.rejects(
+		requerido.create({
+			collection: 'rt-requerido',
+			data: { title: 'Sin cuerpo', richBody: { type: 'doc', content: [{ type: 'paragraph' }] } },
+		}),
+		(error: unknown) => {
+			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
+			return (
+				(error as { name?: string }).name === 'ValidationError' &&
+				errors.some((e) => e.field === 'richBody' && /obligatorio/.test(e.message))
+			);
+		},
+	);
 
 	console.log('[local-api] el documento sobrevive a la lista y a un filtro por otro campo');
 	const listado = await flexicms.create({
@@ -126,6 +181,111 @@ async function main(): Promise<void> {
 	assert.equal(list.docs.length, 1);
 	assert.deepEqual(list.docs[0].richBody, DOC);
 	assert.equal(String(list.docs[0].id), String(listado.id));
+
+	// ── R6: bloques embebidos ─────────────────────────────────────────────────
+	const DOC_CON_BLOQUE: RichTextDoc = {
+		type: 'doc',
+		content: [
+			{ type: 'paragraph', content: [{ type: 'text', text: 'intro' }] },
+			{
+				type: 'flexiBlock',
+				attrs: { blockType: 'quote', blockName: 'destacado', quoteText: 'Hola', author: 'Ana' },
+			},
+			{ type: 'paragraph', content: [{ type: 'text', text: 'outro' }] },
+		],
+	};
+
+	console.log('[local-api] un bloque embebido persiste con su blockType y sus campos');
+	const conBloques = createFlexicms({
+		...config,
+		collections: [
+			{
+				slug: 'rt-bloques',
+				labels: { singular: 'RT Bloques', plural: 'RT Bloques' },
+				access: { read: () => true },
+				fields: [
+					{ name: 'title', type: 'text', required: true },
+					{
+						name: 'richBody',
+						type: 'richText',
+						blocks: [
+							{
+								slug: 'quote',
+								labels: { singular: 'Cita' },
+								fields: [
+									{ name: 'quoteText', type: 'text', required: true },
+									{ name: 'author', type: 'text' },
+								],
+							},
+						],
+					},
+				],
+			},
+		],
+	} as unknown as FlexiCmsConfig);
+	const createdBlock = await conBloques.create({
+		collection: 'rt-bloques',
+		data: { title: 'Con bloque', richBody: DOC_CON_BLOQUE },
+	});
+	assert.deepEqual(createdBlock.richBody, DOC_CON_BLOQUE, 'create devuelve el bloque embebido intacto');
+	assert.deepEqual(
+		(await conBloques.findByID({ collection: 'rt-bloques', id: String(createdBlock.id) }))?.richBody,
+		DOC_CON_BLOQUE,
+	);
+
+	console.log('[local-api] un blockType no declarado se rechaza en la puerta');
+	await assert.rejects(
+		conBloques.create({
+			collection: 'rt-bloques',
+			data: {
+				title: 'Bloque intruso',
+				richBody: {
+					type: 'doc',
+					content: [{ type: 'flexiBlock', attrs: { blockType: 'intruso', quoteText: 'x' } }],
+				},
+			},
+		}),
+		(error: unknown) => {
+			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
+			return (
+				(error as { name?: string }).name === 'ValidationError' &&
+				errors.some((e) => e.field === 'richBody' && /no permitido/.test(e.message))
+			);
+		},
+	);
+
+	console.log('[local-api] los campos del bloque embebido se validan igual que los de blocks');
+	await assert.rejects(
+		conBloques.create({
+			collection: 'rt-bloques',
+			data: {
+				title: 'Cita vacía',
+				richBody: {
+					type: 'doc',
+					content: [{ type: 'flexiBlock', attrs: { blockType: 'quote', blockName: '', author: '' } }],
+				},
+			},
+		}),
+		(error: unknown) => {
+			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
+			return (
+				(error as { name?: string }).name === 'ValidationError' &&
+				errors.some((e) => e.field === 'richBody.content[0].quoteText' && /obligatorio/.test(e.message))
+			);
+		},
+	);
+
+	console.log('[local-api] un bloque en un campo sin bloques declarados se rechaza');
+	await assert.rejects(
+		flexicms.create({ collection: 'posts', data: { title: 'Sin bloques', richBody: DOC_CON_BLOQUE } }),
+		(error: unknown) => {
+			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
+			return (
+				(error as { name?: string }).name === 'ValidationError' &&
+				errors.some((e) => e.field === 'richBody' && /no declara bloques/.test(e.message))
+			);
+		},
+	);
 
 	console.log('RichText field local API tests passed');
 }

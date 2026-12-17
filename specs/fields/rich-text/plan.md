@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-09-30
-- **Estado:** editor y persistencia implementados de punta a punta (Admin → Local API → JSONB) y formato de documento fijado en R2. Quedan la validación del documento, MongoDB, la integración con `blocks` y el render fuera del Admin.
+- **Última actualización:** 2026-12-17
+- **Estado:** editor, persistencia, validación e integración con `blocks` implementados de punta a punta (Admin → Local API → JSONB/Mongo, con validación estricta, `required` y nodo `flexiBlock` embebido). Corregido (2026-12-17) el nombre del nodo embebido: `block` colisionaba con el grupo homónimo del doc de Tiptap y rompía el schema (ver "Correcciones"). Quedan `editor.features` y el render fuera del Admin (G7).
 - **Prerrequisito:** infraestructura común ✅ + `blocks` ✅ — `blocks` es el ⭐ priorizado del usuario y es la dependencia que abre R6.
 
 ## Estado actual (implementado)
@@ -21,23 +21,31 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 | ~~G1~~ | ~~No existe `RichTextField` en la unión~~ | R1 | **Cerrada** (2026-09-27) |
 | ~~G2~~ | ~~Sin formato de documento JSON definido~~ | R2 | **Cerrada** (2026-09-30) |
 | ~~G3~~ | ~~Sin editor en el Admin~~ | R5 | **Cerrada** (2026-09-30) |
-| G4 | Sin validación del documento: `validation.ts` devuelve `true` y `required` no se aplica | R4 | Datos |
-| G5 | MongoDB sin caso `richText` en su adapter | R3.4 | Adaptadores |
-| G6 | Sin integración con bloques (`blocks` ya está implementado: es la única dependencia que queda por aprovechar) | R6 | Feature core |
+| ~~G4~~ | ~~Sin validación del documento: `validation.ts` devuelve `true` y `required` no se aplica~~ | R4 | **Cerrada** (2026-12-16) |
+| ~~G5~~ | ~~MongoDB sin caso `richText` en su adapter~~ | R3.4 | **Cerrada** (2026-12-16) |
+| ~~G6~~ | ~~Sin integración con bloques (`blocks` ya está implementado: es la única dependencia que queda por aprovechar)~~ | R6 | **Cerrada** (2026-12-16) |
 | G7 | Sin `editor.features` ni render del documento fuera del Admin | R5.6 | UX |
 
 ## Enfoque de implementación
 
-- **G4**: validar en servidor la forma mínima del documento (`type: 'doc'` y nodos conocidos) antes de persistir, y aplicar `required` sobre el `null` normalizado de R2.2. El cliente ya normaliza; la validación evita que un cliente arbitrario (API, import) cuele una string.
-- **G5**: replicar el caso de `array`/`blocks` en `packages/db/src/mongo.ts` (objeto nativo, sin transformación) y cubrirlo con el mismo script de la Local API.
-- **G6**: nodo de bloque embebido que reutiliza el shape y el editor de `blocks` del Admin, en lugar de duplicar el render.
+- **G4** ✅: `validateRichTextDoc()` vive en `packages/richtext/src/doc.ts` (con el vocabulario `RICH_TEXT_NODES`/`RICH_TEXT_MARKS` exportado por `@flexicms/richtext/server`) y `defaultValidateType` la consume desde `@flexicms/core`: forma estricta del documento y `required` sobre el `null`/`isEmptyDoc` de R2.2. La lista de nodos no se duplica: el paquete del formato es la fuente única.
+- **G5** ✅: `richText` entra al grupo de objetos libres del validator de `packages/db/src/mongo.ts` (como `array`/`blocks`), sin transformación. Cubierto con `packages/db/tests/mongo-richtext.test.ts` (driver falsificado, patrón de `mongo-document-options.test.ts`).
+- **G6** ✅: nodo `flexiBlock` embebido (renombrado desde `block`, ver Correcciones) que reutiliza el editor de bloques del Admin en lugar de duplicar el render. El campo declara `blocks`/`blockReferences` (paridad con `blocks`); la forma del nodo vive en `packages/richtext/src/doc.ts` (que exporta `collectRichTextBlocks` para que core valide cada bloque con las mismas reglas que una fila de `blocks`); la extensión atom/draggable y su NodeView (`FieldRenderer` por campo, escritura vía `updateAttributes`) viven en `packages/astro`, y la meta se serializa con el mismo `blockMeta` del campo `blocks`. Cubierto por `packages/richtext/src/doc.test.ts`, `test/core/unit/richtext-validation.unit.spec.ts`, `test/core/unit/richtext-field-local-api.unit.spec.ts`, `test/astro/ssr/richtext-field-check.spec.ts` y `packages/richtext/src/embedded-node.test.ts` (regresión del nombre).
 - **G7**: `editor.features` decide qué extensiones entran en el schema; como el schema *es* el formato (R2.4), solo puede añadir nodos, nunca renombrar los de R2.3 sin migración.
+
+## Correcciones
+
+- **2026-12-17 — Colisión nombre/grupo del nodo embebido.** El nodo se registraba como `block`, el mismo nombre que el **grupo** `block` que referencia `content: 'block+'` del doc de Tiptap: ProseMirror resuelve el término hacia el *tipo*, el doc deja de aceptar párrafos y todo reemplazo a nivel de doc (el `trailingNode` del StarterKit, el `insertContent` del drawer) lanza `Called contentMatchAt on a node with invalid content` — insertar un bloque era imposible. Fix: el nodo se llama `flexiBlock` (`Block.ts`, vocabulario R2.3, validación y tests); los docs guardados con el nombre viejo se renombran al montar (`normalizeLegacyBlocks` en `RichTextEditor`); y el NodeView recibe el context de i18n del Admin (`getAllContexts()` → `SvelteNodeViewRenderer`), que sin este fix no montaba (`getTranslation()` fuera de la raíz del Admin). Invariante fijado por `packages/richtext/src/embedded-node.test.ts` (Editor real: el doc acepta párrafos y el nodo; con `block` documenta el bug).
+- **2026-12-17 — Guardar bloques `richText` con referencias populadas.** El Admin cargaba el documento con `relationship`/`upload` populados dentro de `flexiBlock.attrs` y `formatDraftValue`/`serializeDraftValue` devolvían el `richText` tal cual: al hacer PATCH, el objeto populado llegaba a validación (`La referencia de upload debe ser un ID string`). Fix: `mapRichTextBlocks` (`packages/core/src/admin/field-form.ts`) recorre también nodos anidados y aplica format/serialize de cada campo del bloque con la meta resuelta; cubierto por `test/astro/ssr/richtext-field-check.spec.ts`.
+- **2026-12-17 — Populate en contenedores y bloques embebidos.** `populate()` (`packages/core/src/populate.ts`) solo consideraba fields `relationship`/`upload` del nivel superior (layout transparente), así que las referencias dentro de `blocks`, `richText`, `array` o `group` conservaban el ID aunque `defaultDepth: 2` estuviera configurado. Fix: recorrido recursivo del árbol de fields para recoger referencias por field, resolución con las mismas reglas `depth`/`maxDepth`/`select`/`access` y escritura clonando contenedores (incluidos nodos `flexiBlock` anidados), sin mutar la entrada. Cubierto por `test/core/unit/nested-populate.unit.spec.ts`.
+- **2026-12-17 — Path de campos dentro de bloques embebidos.** Los endpoints `relationship-field/options`, `upload-field/options` y `related-form` daban 400/ignoraban el field porque `findFieldByPath` no descendía en `richText` y el path quedaba como `richText.block.<n>.<campo>`. Fix: `findFieldByPath` (`packages/core/src/flexi/config-helpers.ts`) ignora índices numéricos y resuelve bloques de `richText` (`resolveBlocks`, `blockReferences`, contenedores anidados y marcador `block`/`content`); los endpoints usan `fieldPath.split('.')` sin duplicar `normalizedPath`; `FieldRenderer` → `RichTextField` → `RichTextEditor` → extensión → `BlockNodeView` propagan el `path` real del campo en lugar de hardcodear `richText`. Cubierto por `test/core/unit/rich-text-field-path.unit.spec.ts`, `test/astro/ssr/richtext-field-check.spec.ts` y el caso live de `test/rest-api/endpoints-test.int.spec.ts`.
+- **2026-12-17 — Plegado del bloque embebido.** Faltaba la paridad con `BlockEditor`: `BlockNodeView` renderizaba siempre el `.rtf-block-body` y su header no tenía toggle. Añadido `collapsed` + botón `rtf-block-toggle` (▸/▾, `aria-expanded`) y body condicional, mismo comportamiento que el bloque suelto (estado de vista, no persiste). El estado vive en una `WeakMap<object, boolean>` por `Node` de ProseMirror en un módulo aparte (`block-collapsed.ts`): en Svelte 5 el `<script>` del componente se ejecuta por instancia, así que un mapa local no se compartía y mover un bloque (que recrea el NodeView) desplegaba el plegado; el `Node` sí sobrevive al movimiento (el slice reutiliza la instancia) y al editar campos se re-registra la clave nueva conservando el estado. Cubierto por `test/astro/ssr/richtext-field-check.spec.ts`.
 
 ## Orden sugerido
 
 1. Validación del documento + `required` (G4) — cierra el hueco de datos más barato.
 2. MongoDB (G5) — paridad de adaptadores.
-3. Integración con `blocks` (G6).
+3. ~~Integración con `blocks` (G6).~~ ✅
 4. `editor.features` y render público (G7).
 
 ## Verificación

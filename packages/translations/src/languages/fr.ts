@@ -109,7 +109,7 @@ const fr = {
 		missingOptions: 'Configurez `options` pour ce champ.',
 		keepCurrentPassword: 'Laissez vide pour conserver le mot de passe actuel',
 		collapse: 'Réduire', expand: 'Développer', moveUp: 'Monter', moveDown: 'Descendre', duplicate: 'Dupliquer', delete: 'Supprimer',
-		dragRow: 'Faire glisser la ligne', dragBlock: 'Faire glisser le bloc', blockName: 'Nom du bloc', addRow: 'Ajouter {{label}}', minimum: 'Minimum {{count}}', maximum: 'Maximum {{count}}',
+		dragRow: 'Faire glisser la ligne', dragBlock: 'Faire glisser le bloc', blockName: 'Nom du bloc', addRow: 'Ajouter {{label}}', insertBlock: 'Insérer un bloc', minimum: 'Minimum {{count}}', maximum: 'Maximum {{count}}',
 		searchDocuments: 'Rechercher des documents', availableDocuments: 'Documents disponibles', selectedDocuments: 'Documents sélectionnés', closeRelatedForm: 'Fermer le formulaire associé', relatedForm: 'Formulaire associé', editDocument: 'Modifier le document', removeDocument: 'Retirer le document',
 		createRelatedDocument: 'Créer un document associé', noResults: 'Aucun résultat', viewAll: 'Tout afficher', loading: 'Chargement…', manualOrder: 'Ordre manuel', sidebarFields: 'Champs de la barre latérale', latitude: 'Latitude', longitude: 'Longitude', exampleLongitude: 'ex. 2,1734', exampleLatitude: 'ex. 41,3851', generate: 'Générer', lock: 'Verrouiller', unlock: 'Déverrouiller', autogenerateFromSource: 'Générer depuis le champ source', bold: 'Gras',
 		noMoreDocuments: 'Aucun autre document disponible.', noDocumentsFound: 'Aucun document trouvé.', selectDocument: 'Sélectionner un document…', searchOrSelectRelated: 'Rechercher ou sélectionner un document associé', openSelector: 'Ouvrir le sélecteur', closeSelector: 'Fermer le sélecteur',

@@ -5,6 +5,7 @@ import { formatFieldLabel, resolveConfiguredLabel } from '../flexi/labels';
 import { defaultValidateType } from '../validation';
 import type { FormFieldMeta, FormTabsMeta } from './form-meta';
 import { rowKey } from './path';
+import { resolveBlocks } from '../flexi/blocks';
 
 /** Divide el árbol raíz en columnas visuales sin aplanar ni reordenar contenedores. */
 export function partitionFormFieldsByPosition(fields: readonly FormFieldMeta[]): {
@@ -176,6 +177,57 @@ function serializeUploadDraft(field: CollectionField | FormFieldMeta, value: unk
 	return normalize(value);
 }
 
+interface RichTextBlockMeta {
+	slug: string;
+	fields?: (CollectionField | FormFieldMeta)[];
+	disableBlockName?: boolean;
+}
+
+/**
+ * Recorre el documento richText (también nodos anidados en `content`) y
+ * transforma los `attrs` de cada `flexiBlock` según la meta de su bloque.
+ * El editor persiste el bloque como atributos con el shape de una fila de
+ * `blocks`; sus campos relationship/upload deben normalizarse igual que los de
+ * una fila suelta (draft → IDs; save → IDs/refs, nunca el doc populado).
+ */
+function mapRichTextBlocks(
+	field: CollectionField | FormFieldMeta,
+	value: unknown,
+	transformAttrs: (block: RichTextBlockMeta, attrs: Record<string, unknown>) => Record<string, unknown>,
+): unknown {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+	const blocks = resolveBlocks(field as CollectionField) as unknown as RichTextBlockMeta[];
+	if (blocks.length === 0) return value;
+	const bySlug = new Map(blocks.map((block) => [block.slug, block] as const));
+	const visit = (node: unknown): unknown => {
+		if (!node || typeof node !== 'object' || Array.isArray(node)) return node;
+		const record = node as Record<string, unknown>;
+		let next = record;
+		let changed = false;
+		if (Array.isArray(record.content)) {
+			const original = record.content;
+			const content = original.map(visit);
+			if (content.some((item, index) => item !== original[index])) {
+				next = { ...next, content };
+				changed = true;
+			}
+		}
+		if (record.type === 'flexiBlock' && record.attrs && typeof record.attrs === 'object' && !Array.isArray(record.attrs)) {
+			const attrs = record.attrs as Record<string, unknown>;
+			const block = bySlug.get(String(attrs.blockType ?? ''));
+			if (block) {
+				const nextAttrs = transformAttrs(block, attrs);
+				if (nextAttrs !== attrs) {
+					next = { ...next, attrs: nextAttrs };
+					changed = true;
+				}
+			}
+		}
+		return changed ? next : record;
+	};
+	return visit(value);
+}
+
 export function jsonDraftValue(value: unknown): string {
 	if (value === null || value === undefined || value === '') return '';
 	if (typeof value === 'string') return value;
@@ -284,7 +336,17 @@ export function formatDraftValue(
 			return jsonDraftValue(value);
 		}
 		case 'richText':
-			return raw ?? null;
+			return raw === null || raw === undefined
+				? raw ?? null
+				: mapRichTextBlocks(field, raw, (block, attrs) => {
+						const out: Record<string, unknown> = { ...attrs };
+						for (const nested of effectiveFields(block.fields ?? [])) {
+							const name = fieldName(nested);
+							if (name === '_key' || name === 'blockType' || name === 'blockName') continue;
+							out[name] = formatDraftValue(nested, attrs[name], mode, fmt, applyDefaults);
+						}
+						return out;
+					});
 		default:
 			if (raw === null || raw === undefined || raw === '') {
 				return applyDefaults && field.defaultValue !== undefined
@@ -492,7 +554,17 @@ const out: Record<string, unknown> = {};
 			}
 		}
 		case 'richText':
-			return raw ?? null;
+			if (raw === null || raw === undefined) return null;
+			return mapRichTextBlocks(field, raw, (block, attrs) => {
+				const out: Record<string, unknown> = { ...attrs };
+				for (const nested of effectiveFields(block.fields ?? [])) {
+					const name = fieldName(nested);
+					if (name === '_key' || name === 'blockType' || name === 'blockName') continue;
+					if (attrs[name] === undefined) continue;
+					out[name] = serializeDraftValue(nested, attrs[name]);
+				}
+				return out;
+			});
 		default:
 			return String(raw ?? '');
 	}

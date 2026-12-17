@@ -51,7 +51,7 @@ const pages: Collection = {
       unique: true,
     },
     { name: "body", type: "textarea", label: "Body" },
-    { name: "rich_body", type: "richText", label: "Rich body" },
+    { name: "rich_body", type: "richText", label: "Rich body", blockReferences: ["richContent", "imageBlock"] },
     { name: "compact", type: "checkbox", label: "Diseño compacto" },
     {
       name: "sections",

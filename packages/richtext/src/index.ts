@@ -27,5 +27,5 @@ export {
   canRunCommand, hasCommand, resolveToolbar, runCommand
 } from './toolbar';
 export type { Toolbar, ToolbarItem, ToolbarMode } from './toolbar';
-export { docToPlainText, isEmptyDoc, isRichTextDoc, plainTextToDoc } from './doc';
+export { docToPlainText, isEmptyDoc, isRichTextDoc, plainTextToDoc, validateRichTextDoc, RICH_TEXT_NODES, RICH_TEXT_MARKS } from './doc';
 export type { RichTextDoc } from './doc';

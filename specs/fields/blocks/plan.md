@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-10-16
-- **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos); pendientes: Fase 6 y validación manual de la UI.
+- **Última actualización:** 2026-12-16
+- **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos) y Fase 6 resuelta desde `../rich-text/` (G6: nodo `block` embebido, 2026-12-16). Pendiente: validación manual de la UI.
 - **Prioridad:** campo prioritario (decisión usuario 2026-09-18).
 - **Prerrequisitos satisfechos:** infraestructura común (`common/` Fases 1–3) y `../array/` (motor de filas reutilizado).
 
@@ -35,7 +35,7 @@ Pendientes actuales:
 | G4 | Validación de filas, `blockType`, campos anidados y `filterOptions` | Resuelta | — |
 | G5 | Editor Admin: drawer, collapsibles, sort, `blockName` | Implementada | Validación manual; drag & drop y búsqueda son mejoras opcionales |
 | G6 | `blockReferences` y `filterOptions` | Resuelta | — |
-| G7 | Integración con `richText` | Pendiente | Nodo `block` embebido y render reutilizado |
+| G7 | Integración con `richText` | Resuelta (2026-12-16, desde `../rich-text/` G6/R6) | Nodo `block` embebido y render reutilizado |
 
 ## Enfoque de implementación
 

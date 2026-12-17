@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { isEmptyDoc, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
+	import type { FormBlocksMeta } from '@flexicms/core/admin/form-meta';
 	import RichTextEditor from '../editor/RichTextEditor.svelte';
 
 	interface Props {
@@ -7,6 +8,11 @@
 		disabled?: boolean;
 		id?: string;
 		placeholder?: string;
+		/** Path del campo en el documento (los bloques derivan su path de aquí). */
+		path?: string;
+		/** R6: bloques embebibles del campo (meta serializada del `blocks`). */
+		blocks?: FormBlocksMeta[];
+		mode?: 'create' | 'edit';
 		oninput?: (raw: unknown) => void;
 	}
 
@@ -15,6 +21,9 @@
 		disabled = false,
 		id = undefined,
 		placeholder = undefined,
+		path = '',
+		blocks = [],
+		mode = 'edit',
 		oninput = undefined,
 	}: Props = $props();
 
@@ -41,6 +50,9 @@
 		editable={!disabled}
 		{id}
 		{placeholder}
+		{path}
+		{blocks}
+		{mode}
 		onupdate={handleUpdate}
 	/>
 </div>

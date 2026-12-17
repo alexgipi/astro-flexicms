@@ -2,7 +2,8 @@ import type { BlockConfig, CollectionField, FlexiCmsConfig } from './types';
 import { getRegisteredGlobalBlocks } from './blocks-registry';
 
 /**
- * Resolución de bloques de un campo `blocks` (blocks/spec R2/R5):
+ * Resolución de bloques de un campo `blocks` o `richText` (blocks/spec R2/R5,
+ * rich-text/spec R6):
  * - sin `blockReferences` → los `blocks` locales del field;
  * - con `blockReferences` → se resuelven desde `FlexiCmsConfig.blocks` (registro global,
  *   mismo contrato singleton que Payload: el bloque se define una vez y se referencia).
@@ -13,7 +14,7 @@ export function resolveBlocks(
 	field: CollectionField,
 	config?: FlexiCmsConfig,
 ): BlockConfig[] {
-	if (field.type !== 'blocks') return [];
+	if (field.type !== 'blocks' && field.type !== 'richText') return [];
 	const f = field as CollectionField & {
 		blocks?: BlockConfig[];
 		blockReferences?: string[];

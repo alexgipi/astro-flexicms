@@ -1,5 +1,12 @@
 import type { CollectionField, ValidateContext } from './flexi/types';
 import type { OperationRequest } from './local-api/types';
+import {
+	collectRichTextBlocks,
+	isEmptyDoc,
+	isRichTextDoc,
+	validateRichTextDoc,
+	type RichTextDoc,
+} from '@flexicms/richtext/server';
 import { resolveBlocks } from './flexi/blocks';
 import { flattenContainerFields } from './layout';
 import { formatFieldLabel, resolveConfiguredLabel } from './flexi/labels';
@@ -205,9 +212,40 @@ export function defaultValidateType(
 			}
 			return true;
 		}
+		case 'richText': {
+			// R4.2: el vacío normalizado (null) o el doc sin contenido que emite
+			// Tiptap al montar ({ type: 'doc', content: [{ type: 'paragraph' }] })
+			// no cuentan como valor para `required`.
+			if (isRequired && (value === null || value === undefined || (isRichTextDoc(value) && isEmptyDoc(value)))) {
+				return requiredMsg(field);
+			}
+			if (value === null || value === undefined) return true;
+			// R4.1: forma estricta del documento (raíz, vocabulario R2.3, marks,
+			// forma del nodo flexiBlock). Sin esto, un cliente arbitrario (API, import)
+			// cuela una string.
+			const reason = validateRichTextDoc(value);
+			if (reason !== true) return `El campo ${label(field)} ${reason}`;
+			// R6: el nodo `flexiBlock` solo puede contener blockType declarados en el
+			// campo (blocks/blockReferences), igual que el campo `blocks` juzga
+			// sus filas. Los campos de cada bloque los valida validateFieldsData.
+			// (`validateRichTextDoc` ya garantizó que es un doc con esa forma.)
+			const found = collectRichTextBlocks(value as RichTextDoc);
+			if (found.length > 0) {
+				const resolved = resolveBlocks(field);
+				if (resolved.length === 0) {
+					return `El campo ${label(field)} no declara bloques pero el documento contiene uno`;
+				}
+				for (const item of found) {
+					const slug = String(item.attrs.blockType ?? '');
+					if (!resolved.some((b) => b.slug === slug)) {
+						return `El campo ${label(field)} contiene un bloque con blockType '${slug}' no permitido`;
+					}
+				}
+			}
+			return true;
+		}
 		case 'join':
 		case 'ui':
-		case 'richText':
 			return true;
 		default:
 			break;
@@ -409,8 +447,7 @@ export function validateFieldsData(
 				errors.push({ field: `${field.name}.${err.field}`, message: err.message });
 			}
 		}
-		if (field.type === 'blocks' && Array.isArray(value)) {
-			const blocksField = field as CollectionField & {
+		if (field.type === 'blocks' && Array.isArray(value)) {			const blocksField = field as CollectionField & {
 				filterOptions?: (args: { siblingData: Record<string, unknown> }) => string[] | true;
 			};
 			if (typeof blocksField.filterOptions === 'function') {
@@ -452,6 +489,26 @@ export function validateFieldsData(
 				});
 				for (const err of blockErrors) {
 					errors.push({ field: `${field.name}.${i}.${err.field}`, message: err.message });
+				}
+			}
+		}
+		if (field.type === 'richText' && value && typeof value === 'object' && !Array.isArray(value)) {
+			// R6: cada bloque embebido se valida con las mismas reglas que una fila
+			// del campo `blocks` (mismo resolved, mismos block.fields). El shape del
+			// nodo y el blockType permitido ya los rechazó defaultValidateType.
+			const resolved = resolveBlocks(field);
+			if (resolved.length === 0) continue;
+			for (const found of collectRichTextBlocks(value as { type: 'doc'; content?: unknown[] })) {
+				const block = resolved.find((b) => b.slug === String(found.attrs.blockType ?? ''));
+				if (!block) continue;
+				const blockErrors = validateFieldsData(block.fields, found.attrs, {
+					...args,
+					data: args.data,
+					siblingData: found.attrs,
+					path: `${field.name}.${found.path}`,
+				});
+				for (const err of blockErrors) {
+					errors.push({ field: `${field.name}.${found.path}.${err.field}`, message: err.message });
 				}
 			}
 		}

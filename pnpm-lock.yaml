@@ -176,6 +176,9 @@ importers:
       '@flexicms/db':
         specifier: workspace:*
         version: link:../db
+      '@flexicms/richtext':
+        specifier: workspace:*
+        version: link:../richtext
       croner:
         specifier: ^11.1.0
         version: 11.1.0

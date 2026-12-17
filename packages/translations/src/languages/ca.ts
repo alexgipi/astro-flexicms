@@ -109,7 +109,7 @@ const ca = {
 		missingOptions: 'Configura `options` per a aquest camp.',
 		keepCurrentPassword: 'Deixa-ho en blanc per mantenir la contrasenya actual',
 		collapse: 'Replega', expand: 'Desplega', moveUp: 'Puja', moveDown: 'Baixa', duplicate: 'Duplica', delete: 'Suprimeix',
-		dragRow: 'Arrossega la fila', dragBlock: 'Arrossega el bloc', blockName: 'Nom del bloc', addRow: 'Afegeix {{label}}',
+		dragRow: 'Arrossega la fila', dragBlock: 'Arrossega el bloc', blockName: 'Nom del bloc', addRow: 'Afegeix {{label}}', insertBlock: 'Insereix un bloc',
 		minimum: 'Mínim {{count}}', maximum: 'Màxim {{count}}', searchDocuments: 'Cerca documents', availableDocuments: 'Documents disponibles',
 		selectedDocuments: 'Documents seleccionats', editDocument: 'Edita el document', removeDocument: 'Treu el document', createRelatedDocument: 'Crea un document relacionat',
 		closeRelatedForm: 'Tanca el formulari relacionat', relatedForm: 'Formulari relacionat',

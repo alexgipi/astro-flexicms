@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-16
-- **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos); pendientes: Fase 6 y validación manual de la UI.
+- **Última actualización:** 2026-12-16
+- **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos) y Fase 6 resuelta desde `../rich-text/` (G6: nodo `block` embebido, 2026-12-16). Pendiente: validación manual de la UI.
 
 ## Fase 1 — Tipos y config (requiere common Fase 1)
 
@@ -40,7 +40,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 ## Fase 6 — richText (con `../rich-text/`)
 
-- [ ] Nodo `block` embebido en el editor reutilizando el render de bloques
+- [x] Nodo `block` embebido en el editor reutilizando el render de bloques ✅ (2026-12-16, cerrado desde `../rich-text/` Fase 4/G6)
 
 ## Fase 7 — Verificación
 

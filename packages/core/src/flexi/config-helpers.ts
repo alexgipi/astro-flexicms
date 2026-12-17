@@ -1168,6 +1168,50 @@ export function validateFieldConfig(
 			errors.push(`${owner}.${field.name}: 'filterOptions' debe ser una función`);
 		}
 	}
+	if (field.type === 'richText') {
+		// R6 (rich-text/spec): los bloques embebidos son opcionales, pero si se
+		// declaran siguen las mismas reglas que el campo `blocks`.
+		const rf = field as CollectionField & {
+			blocks?: BlockConfig[];
+			blockReferences?: string[];
+		};
+		const local = Array.isArray(rf.blocks) ? rf.blocks : [];
+		const refs = Array.isArray(rf.blockReferences) ? rf.blockReferences : [];
+		const hasLocal = local.length > 0;
+		const hasRefs = refs.length > 0;
+		if (hasLocal && hasRefs) {
+			errors.push(
+				`${owner}.${field.name}: 'blocks' no puede combinarse con 'blockReferences' (deja 'blocks' vacío, paridad Payload)`,
+			);
+		}
+		if (hasLocal) {
+			const seen = new Set<string>();
+			for (const block of local) {
+				if (block === null || typeof block !== 'object' || typeof block.slug !== 'string' || block.slug.trim() === '') {
+					errors.push(`${owner}.${field.name}.blocks: cada bloque requiere un 'slug' string`);
+					continue;
+				}
+				if (seen.has(block.slug)) {
+					errors.push(`${owner}.${field.name}.blocks: slug de bloque duplicado '${block.slug}'`);
+				}
+				seen.add(block.slug);
+				const blockFields = Array.isArray(block.fields) ? block.fields : [];
+				for (const blockField of blockFields) {
+					validateFieldConfig(
+						`${owner}.${field.name}.${block.slug}`,
+						blockField,
+						errors,
+						blockFields,
+						relationTargets,
+						checkRelationExistence,
+					);
+				}
+			}
+		}
+		if (hasRefs && !refs.every((r) => typeof r === 'string' && r.trim() !== '')) {
+			errors.push(`${owner}.${field.name}: 'blockReferences' debe contener strings no vacíos`);
+		}
+	}
 	if (field.type === 'group') {
 		const groupField = field as CollectionField & { fields?: CollectionField[]; name?: string; label?: unknown };
 		if (!Array.isArray(groupField.fields) || groupField.fields.length === 0) {
@@ -1410,10 +1454,18 @@ export function isPlainWhere(value: unknown, depth = 0): boolean {
 	return true;
 }
 
-/** Busca un campo por path (soporta `on: 'group.subfield'`) dentro de los fields. */
+/**
+ * Busca un campo por path (soporta `on: 'group.subfield'`) dentro de los fields.
+ *
+ * Los segmentos numéricos (índices de `array`, filas de `blocks` o posiciones de
+ * nodo en `richText`) se ignoran: no son nombres de campo. En un `richText` los
+ * campos de sus bloques embebidos viven tras el marcador `block` (o `content`
+ * en errores de validación), que se omite antes de resolver el campo del bloque.
+ */
 export function findFieldByPath(fields: readonly CollectionField[], path: string[]): CollectionField | undefined {
-	if (path.length === 0) return undefined;
-	const [head, ...rest] = path;
+	const segments = path.filter((part) => part !== '' && !/^\d+$/.test(part));
+	if (segments.length === 0) return undefined;
+	const [head, ...rest] = segments;
 	const field = flattenContainerFields(fields).find((f) => f.name === head);
 	if (!field || rest.length === 0) return field;
 	if (
@@ -1424,9 +1476,12 @@ export function findFieldByPath(fields: readonly CollectionField[], path: string
 	) {
 		return findFieldByPath((field as CollectionField & { fields?: CollectionField[] }).fields ?? [], rest);
 	}
-	if (field.type === 'blocks') {
+	if (field.type === 'blocks' || field.type === 'richText') {
+		const blockPath = field.type === 'richText' && (rest[0] === 'block' || rest[0] === 'content')
+			? rest.slice(1)
+			: rest;
 		const blockFields = resolveBlocks(field as CollectionField).flatMap((b) => b.fields);
-		return findFieldByPath(blockFields, rest);
+		return findFieldByPath(blockFields, blockPath);
 	}
 	if (field.type === 'tabs') {
 		const tabs = (field as CollectionField & { tabs?: { name?: string; fields?: CollectionField[] }[] }).tabs ?? [];
@@ -1573,7 +1628,7 @@ function validateGlobalBlocks(config: FlexiCmsConfig, errors: string[]): void {
 
 	const visit = (owner: string, fields: readonly CollectionField[]): void => {
 		for (const field of fields) {
-			if (field.type !== 'blocks') {
+			if (field.type !== 'blocks' && field.type !== 'richText') {
 				if (field.type === 'array' || field.type === 'group' || field.type === 'row' || field.type === 'collapsible') {
 					visit(owner, flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []));
 				} else if (field.type === 'tabs') {
@@ -1583,6 +1638,14 @@ function validateGlobalBlocks(config: FlexiCmsConfig, errors: string[]): void {
 					}
 				}
 				continue;
+			}
+			// richText sin bloques declarados no tiene blockReferences que revisar.
+			if (field.type === 'richText') {
+				const rf = field as CollectionField & { blocks?: unknown; blockReferences?: unknown };
+				const hasDecl =
+					(Array.isArray(rf.blocks) && rf.blocks.length > 0) ||
+					(Array.isArray(rf.blockReferences) && rf.blockReferences.length > 0);
+				if (!hasDecl) continue;
 			}
 			const bf = field as CollectionField & { blockReferences?: string[] };
 			for (const slug of bf.blockReferences ?? []) {

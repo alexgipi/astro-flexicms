@@ -567,9 +567,13 @@ export interface PointFieldType extends FieldBase {
 	type: 'point';
 }
 
-/** `type: 'richText'` (R10, `../rich-text/`). Editor pendiente; integra bloques. */
+/** `type: 'richText'` (R10, `../rich-text/`). Integra bloques embebidos (R6). */
 export interface RichTextFieldType extends FieldBase {
 	type: 'richText';
+	/** Bloques embebibles como nodo `block` del documento (R6); vacío si se usan `blockReferences`. */
+	blocks?: BlockConfig[];
+	/** Slugs de bloques globales (`FlexiCmsConfig.blocks`) embebibles (R6); exige `blocks: []`. */
+	blockReferences?: string[];
 }
 
 /** Opciones admin de un bloque (blocks/spec R3). `images`/custom components fuera de scope. */

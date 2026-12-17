@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/blocks.md` (Payload)
 - **Ámbito:** campo `blocks`: array ordenado de "bloques" (objetos con su propio esquema) para construir layouts flexibles. **Campo prioritario (decisión usuario 2026-09-18).**
-- **Última actualización:** 2026-10-16
+- **Última actualización:** 2026-12-16
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/array/spec.md` (patrón array-row), y la Fase UI de campos (renderizador anidado `FieldWrapper`).
 
 ## Contexto
@@ -140,7 +140,7 @@ const CtaBlock: Block = {
 - [x] Editor de bloques en el Admin: drawer de añadir, collapsibles por bloque (+ `blockName` editable en el header respetando `disableBlockName`), reordenar (`isSortable`).
 - [x] `blockReferences` evaluados con sus implicaciones (singleton, access única).
 - [ ] Validación manual del flujo completo en el Admin.
-- [ ] Integración con `richText` (bloques embebidos): el editor de `richText` ya está implementado (`../rich-text/` R5); falta el nodo `block` y su render.
+- [x] Integración con `richText` (bloques embebidos) ✅ (2026-12-16, `../rich-text/` R6): nodo `block` atom con el shape de una fila de `blocks` en `attrs`, NodeView que reusa `FieldRenderer`, validación de `blockType` y campos delegados por el mismo camino que las filas sueltas.
 
 ## Decisiones de UI
 

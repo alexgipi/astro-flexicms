@@ -73,7 +73,7 @@
     "test:fields:option2": "pnpm --filter flexicms-test-suite exec vitest run core/unit/fields-option2.unit.spec.ts fields/fields-option2-consumer-config-check.int.spec.ts",
     "test:richtext": "pnpm run test:rich-text && pnpm --filter @flexicms/richtext test",
     "test:select": "pnpm --filter flexicms-test-suite exec vitest run core/unit/select-nested.unit.spec.ts",
-    "test:rich-text": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts astro/ssr/richtext-field-check.spec.ts",
+    "test:rich-text": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts core/unit/richtext-validation.unit.spec.ts astro/ssr/richtext-field-check.spec.ts",
     "test:rich-text:local-api": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts",
     "db:migrate-point-geojson": "pnpm --filter @flexicms/db run migrate:point-geojson"
   },

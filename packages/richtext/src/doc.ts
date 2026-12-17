@@ -31,6 +31,7 @@ interface DocNode {
 	type?: unknown;
 	text?: unknown;
 	content?: unknown;
+	attrs?: unknown;
 }
 
 function isNode(value: unknown): value is DocNode {
@@ -47,7 +48,7 @@ function nodeText(node: unknown): string {
 
 /**
  * Documento → texto plano, un párrafo por línea. Es la lectura *degradada*: un
- * documento con `heading`, `bold` o `block` devuelve solo su texto, porque aquí no
+ * documento con `heading`, `bold` o `flexiBlock` devuelve solo su texto, porque aquí no
  * hay schema de nodos que sepa qué etiqueta lleva cada cosa.
  */
 export function docToPlainText(doc: RichTextDoc | null | undefined): string {
@@ -77,7 +78,7 @@ export function isRichTextDoc(value: unknown): value is RichTextDoc {
 
 /**
  * Los únicos nodos que no aportan contenido por sí mismos. Cualquier otro tipo
- * (una imagen, un `block`, un separador) cuenta como contenido aunque no tenga texto.
+ * (una imagen, un `flexiBlock`, un separador) cuenta como contenido aunque no tenga texto.
  */
 const NODOS_SIN_CONTENIDO = new Set(['doc', 'paragraph', 'text', 'hardBreak']);
 
@@ -87,6 +88,190 @@ function esVacio(node: unknown): boolean {
 	if (typeof node.type !== 'string' || !NODOS_SIN_CONTENIDO.has(node.type)) return false;
 	if (!Array.isArray(node.content)) return true;
 	return node.content.every(esVacio);
+}
+
+/**
+ * Vocabulario del schema del editor (R2.3): los nombres de nodo y mark que el
+ * editor produce y, por tanto, los únicos que un documento persistido puede
+ * contener. Son contrato de persistencia (R2.4): añadir es compatible, renombrar
+ * o eliminar obliga a migrar los documentos ya guardados.
+ *
+ * El nodo `flexiBlock` (integración con `blocks`, R6): un bloque embebido del
+ * campo `blocks`, atom y sin `content`. Sus datos van en `attrs` con el mismo
+ * shape que una fila del campo `blocks` (`blockType`, `blockName?` y los campos
+ * del bloque). Qué `blockType` están permitidos y qué campos válidos tienen es
+ * cosa de la config del campo: aquí solo se juzga la forma (`attrs` objeto con
+ * `blockType: string`).
+ *
+ * El nombre es `flexiBlock` y no `block` porque `block` ya es el nombre del
+ * *grupo* de nodos de nivel bloque del schema de Tiptap: un tipo llamado igual
+ * que un grupo reescribe la expresión `content: 'block+'` del doc (ProseMirror
+ * resuelve el término hacia el tipo) y rompe todo el editor. Los documentos
+ * guardados con el nombre original se renombran al montar el editor
+ * (`normalizeLegacyBlocks` en `RichTextEditor`).
+ */
+export const RICH_TEXT_NODES = [
+	'doc',
+	'paragraph',
+	'text',
+	'flexiBlock',
+	'h1',
+	'h2',
+	'h3',
+	'h4',
+	'h5',
+	'h6',
+	'blockquote',
+	'bulletList',
+	'orderedList',
+	'listItem',
+	'codeBlock',
+	'horizontalRule',
+	'hardBreak',
+] as const;
+
+export const RICH_TEXT_MARKS = ['bold', 'italic', 'strike', 'code', 'link', 'underline'] as const;
+
+const NODE_TYPES = new Set<string>(RICH_TEXT_NODES);
+const MARK_TYPES = new Set<string>(RICH_TEXT_MARKS);
+
+/** Los nodos permitidos dentro de `doc.content`: todo menos la propia raíz. */
+const CHILD_TYPES = new Set<string>(RICH_TEXT_NODES.filter((t) => t !== 'doc'));
+
+/**
+ * Valida la forma de un documento richText de forma estricta (R4.1).
+ *
+ * Devuelve `true` cuando el valor es ausente (`null`/`undefined` — el `required`
+ * lo juzga el llamador) o un documento válido: raíz `doc` con `content` no
+ * vacío, nodos y marks del vocabulario, `text: string` en los nodos `text`,
+ * marks solo sobre nodos `text` y `link` con `attrs.href: string`.
+ *
+ * Un nodo desconocido (p. ej. `heading` con `attrs.level`, o una imagen que el
+ * schema no registra) es un documento que el editor descartaría al reabrir:
+ * mejor rechazarlo en la puerta que persistir algo que no se puede volver a
+ * editar. Devuelve un motivo corto, sin nombre de campo, para que el llamador
+ * componga el mensaje completo.
+ */
+export function validateRichTextDoc(value: unknown): true | string {
+	if (value === null || value === undefined) return true;
+	if (!isRichTextDoc(value)) return 'debe ser un documento richText (JSON de ProseMirror)';
+	if (!Array.isArray(value.content) || value.content.length === 0) {
+		return 'debe ser un documento con contenido: el vacío se persiste como null';
+	}
+	for (let i = 0; i < value.content.length; i += 1) {
+		const reason = validateNode(value.content[i], `content[${i}]`);
+		if (reason !== true) return reason;
+	}
+	return true;
+}
+
+function validateNode(value: unknown, path: string): true | string {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return `contiene un nodo mal formado en ${path}`;
+	}
+	const node = value as Record<string, unknown>;
+	const type = node.type;
+	if (typeof type !== 'string' || !CHILD_TYPES.has(type)) {
+		return `contiene un nodo desconocido '${String(type)}' en ${path}`;
+	}
+	if (type === 'text') {
+		if (typeof node.text !== 'string') {
+			return `contiene un nodo text sin texto en ${path}`;
+		}
+		const marks = node.marks === undefined ? [] : node.marks;
+		if (!Array.isArray(marks)) return `contiene marks mal formadas en ${path}`;
+		for (const mark of marks) {
+			const reason = validateMark(mark, path);
+			if (reason !== true) return reason;
+		}
+		return true;
+	}
+	if (type === 'flexiBlock') {
+		return validateBlockNode(node, path);
+	}
+	// Los nodos que no son `text` no llevan marks en el JSON de ProseMirror.
+	if (node.marks !== undefined) {
+		return `contiene marks fuera de un nodo text en ${path}`;
+	}
+	if (node.content === undefined) return true;
+	if (!Array.isArray(node.content)) {
+		return `contiene un content mal formado en ${path}`;
+	}
+	for (let i = 0; i < node.content.length; i += 1) {
+		const reason = validateNode(node.content[i], `${path}.content[${i}]`);
+		if (reason !== true) return reason;
+	}
+	return true;
+}
+
+/**
+ * Forma del nodo `flexiBlock` (R6): atom, sin `content`, con los datos del bloque
+ * en `attrs` usando el shape de una fila del campo `blocks` — `blockType: string`,
+ * `blockName` string si aparece y el resto de claves los campos del bloque, cuyo
+ * tipado juzga core (que conoce la config del campo), no este módulo.
+ */
+function validateBlockNode(node: Record<string, unknown>, path: string): true | string {
+	if (node.content !== undefined) {
+		return `contiene un nodo flexiBlock con content en ${path}`;
+	}
+	const attrs = node.attrs;
+	if (typeof attrs !== 'object' || attrs === null || Array.isArray(attrs)) {
+		return `contiene un nodo flexiBlock sin attrs en ${path}`;
+	}
+	const record = attrs as Record<string, unknown>;
+	if (typeof record.blockType !== 'string' || record.blockType === '') {
+		return `contiene un nodo flexiBlock sin attrs.blockType en ${path}`;
+	}
+	if (record.blockName !== undefined && typeof record.blockName !== 'string') {
+		return `contiene un nodo flexiBlock con attrs.blockName que no es string en ${path}`;
+	}
+	return true;
+}
+
+/**
+ * Los bloques embebidos de un documento (R6): los `attrs` de cada nodo
+ * `flexiBlock`, con el path dentro del documento (`content[3]`,
+ * `content[1].content[0]`), para que core valide cada bloque con las reglas del
+ * campo `blocks` — mismo `blockType` permitido y mismos campos. El documento ya
+ * validó su forma (`validateRichTextDoc`), así que aquí no se re-comprueba nada.
+ */
+export function collectRichTextBlocks(
+	doc: RichTextDoc | null | undefined,
+): Array<{ attrs: Record<string, unknown>; path: string }> {
+	const found: Array<{ attrs: Record<string, unknown>; path: string }> = [];
+	const visit = (nodes: unknown[], prefix: string): void => {
+		for (let i = 0; i < nodes.length; i += 1) {
+			const node = nodes[i];
+			if (typeof node !== 'object' || node === null || Array.isArray(node)) continue;
+			const record = node as Record<string, unknown>;
+			const nodePath = `${prefix}[${i}]`;
+			if (record.type === 'flexiBlock' && typeof record.attrs === 'object' && record.attrs !== null && !Array.isArray(record.attrs)) {
+				found.push({ attrs: record.attrs as Record<string, unknown>, path: nodePath });
+			}
+			if (Array.isArray(record.content)) visit(record.content, `${nodePath}.content`);
+		}
+	};
+	if (doc && Array.isArray(doc.content)) visit(doc.content, 'content');
+	return found;
+}
+
+function validateMark(value: unknown, path: string): true | string {	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return `contiene una mark mal formada en ${path}`;
+	}
+	const mark = value as Record<string, unknown>;
+	if (typeof mark.type !== 'string' || !MARK_TYPES.has(mark.type)) {
+		return `contiene una mark desconocida '${String(mark.type)}' en ${path}`;
+	}
+	if (mark.type === 'link') {
+		const attrs = mark.attrs;
+		if (typeof attrs !== 'object' || attrs === null || Array.isArray(attrs)) {
+			return `contiene una mark link sin attrs en ${path}`;
+		}
+		if (typeof (attrs as Record<string, unknown>).href !== 'string') {
+			return `contiene una mark link sin attrs.href en ${path}`;
+		}
+	}
+	return true;
 }
 
 /**

@@ -139,6 +139,19 @@ export default defineConfig({
       slug: "imageBlock",
       labels: { singular: "Imagen", plural: "Imágenes" },
       fields: [
+        {
+          name: "media_file_upload",
+          type: "upload",
+          label: "Archivo multimedia",
+          relationTo: "media",
+          maxDepth: 2,
+        },
+        {
+          name: "media_file_relationship",
+          type: "relationship",
+          label: "Archivo multimedia (relación)",
+          relationTo: "media",
+        },
         { name: "url", type: "text", label: "URL", required: true },
         { name: "alt", type: "text", label: "Alt" },
         { name: "caption", type: "text", label: "Caption" },

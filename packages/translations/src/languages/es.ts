@@ -132,6 +132,7 @@ const es = {
 		dragBlock: 'Arrastrar bloque',
 		blockName: 'Nombre del bloque',
 		addRow: 'Añadir {{label}}',
+		insertBlock: 'Insertar bloque',
 		minimum: 'Mínimo {{count}}',
 		maximum: 'Máximo {{count}}',
 		searchDocuments: 'Buscar documentos',
