@@ -149,6 +149,7 @@ if (collection && user && userID) {
                 },
             },
             getDb(),
+            flexicmsConfig,
         );
         doc = populatedDoc ?? doc;
         const [resolvedDoc] = await resolveJoins(flexicms, collection, [doc], {

@@ -9,7 +9,7 @@
 
 ### REST API — `depth`
 
-- **R1** `?depth=N` controla cuántos niveles de documentos relacionados se pueblan. Aplica a list (`/api/{col}`), find-by-id (`/api/{col}/{id}`) y globals (`/api/globals/{slug}`).
+- **R1** `?depth=N` controla cuántos niveles de documentos relacionados se pueblan. Aplica a list (`/api/{col}`), find-by-id (`/api/{col}/{id}`) y globals (`/api/globals/{slug}`). El populate recorre también relaciones anidadas en `group`, `array`, `blocks` y bloques embebidos de `richText`; entrar en un contenedor no consume depth (`test/core/unit/nested-populate.unit.spec.ts`).
 - **R2** `depth=0` devuelve las relaciones como solo IDs (sin poblar).
 - **R3** Validación: `depth` debe ser entero `>= 0`; en otro caso responde **400**.
 - **R4** Límite duro `HARD_MAX_DEPTH = 8`: cualquier valor mayor se capa a 8 (protección interna; Payload no documenta tope).

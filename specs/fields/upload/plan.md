@@ -17,7 +17,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - Existen `test/core/unit/upload-field-config.unit.spec.ts`, `test/core/unit/upload-field-runtime.unit.spec.ts` y `test/astro/ssr/upload-field-component-check.spec.ts` para config/serialización, runtime y contrato estático del admin.
 - `test/core/integration/upload-field-local-api.int.spec.ts` cubre el pipeline Local API con una `MemoryDatabase` y storage temporal: formas single/polimórfica/`hasMany`, `minRows`/`maxRows`, `filterOptions` por operación, lectura denegada del destino, `update` por `id` y por `where`, globals y borrado de referencia sin tocar el storage.
 - `test/upload/upload-field-http.int.spec.ts` cubre el endpoint de opciones y el create multipart del destino: `Where` y función por operación, `createFields`, `canCreate`, `displayPreview`, `validateSelected`, búsqueda, previews, hooks, `access.create` denegado y serving con `?size=`.
-- El populate resuelve uploads del nivel superior y de contenedores presentacionales; dentro de `group`/`array`/`blocks` la referencia se persiste pero no se popula (misma limitación que `relationship`).
+- El populate resuelve uploads del nivel superior, de contenedores presentacionales y de `group`/`array`/`blocks`/`richText`; respeta `maxDepth` (default `0`) y `depth` sin consumir niveles por entrar en contenedores (`test/core/unit/nested-populate.unit.spec.ts`).
 - El bloqueo de campos requeridos complejos es definitivo: no se implementarán controles para ellos en este scope.
 
 ## Brechas

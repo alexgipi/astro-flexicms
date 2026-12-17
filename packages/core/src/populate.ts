@@ -1,12 +1,14 @@
 import type { Collection, CollectionField, FlexiCmsConfig, Global } from './flexi';
-import { flexicmsConfig, getCollection, getDb } from './collections';
+import { getCollection, getFlexicmsConfig } from './collections';
 import type { DatabaseAdapter, PopulateType, SelectType, Where } from '@flexicms/db';
+import { collectRichTextBlocks, type RichTextDoc } from '@flexicms/richtext/server';
 import { knownColumns, projectNestedDocs, resolveSelectColumns } from './select';
 import { hiddenFieldNames, stripHiddenFields } from './auth/fields';
-import { flattenContainerFields, type FlattenedField } from './layout';
+import { flattenContainerFields } from './layout';
 import { addUploadURL, isUploadCollection } from './uploads/runtime';
 import { resolveLocalizedDoc } from './localization/fields';
 import type { LocaleResolution } from './localization/resolve';
+import { resolveBlocks } from './flexi/blocks';
 
 function relationshipRefs(value: unknown, field: CollectionField): { relationTo: string; id: string }[] {
 	const values = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
@@ -29,18 +31,6 @@ function relationshipRefs(value: unknown, field: CollectionField): { relationTo:
 }
 
 const HARD_MAX_DEPTH = 8;
-
-function relationFields(collection: Collection | Global): FlattenedField[] {
-	return flattenContainerFields(collection.fields).filter(
-		(f) => f.type === 'relationship' && f.relationTo,
-	);
-}
-
-function uploadFields(collection: Collection | Global): FlattenedField[] {
-	return flattenContainerFields(collection.fields).filter(
-		(f) => f.type === 'upload' && f.relationTo,
-	);
-}
 
 function uploadRefs(value: unknown, field: CollectionField): { relationTo: string; id: string }[] {
 	const values = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
@@ -89,6 +79,25 @@ async function finalizeRelated(
 	return stripHiddenFields(withUrls, target);
 }
 
+function populateFieldDepth(field: CollectionField, remainingDepth: number): number {
+	if (field.type === 'relationship') {
+		if (field.maxDepth === 0) return 0;
+		return Math.min(remainingDepth, field.maxDepth ?? remainingDepth);
+	}
+	if (field.type === 'upload') {
+		return Math.min(remainingDepth, field.maxDepth ?? HARD_DEFAULT_MAX_DEPTH);
+	}
+	return 0;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function childFields(field: CollectionField): CollectionField[] {
+	return (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
+}
+
 async function resolveLevel(
 	collection: Collection | Global,
 	docs: Record<string, unknown>[],
@@ -100,141 +109,271 @@ async function resolveLevel(
 	config: FlexiCmsConfig,
 	localization?: LocaleResolution | null,
 ): Promise<Record<string, unknown>[]> {
-	const relationships = relationFields(collection);
-	const effective = relationships
-		.filter((f) => f.maxDepth === undefined || f.maxDepth > 0)
-		.map((f) => ({ field: f, depth: Math.min(remainingDepth, f.maxDepth ?? remainingDepth) }))
-		.filter((t) => t.depth > 0)
-		.filter((t) => levelSelect === undefined || levelSelect.includes(t.field.name));
+	const resolvedByField = new Map<CollectionField, Record<string, Record<string, unknown>>>();
+	const refsByField = new Map<CollectionField, Map<string, Set<string>>>();
 
-	const relationById: Record<string, Record<string, Record<string, unknown>>> = {};
-	await Promise.all(
-		effective.map(async ({ field, depth }) => {
-			const grouped = new Map<string, Set<string>>();
-			for (const doc of docs) {
-				for (const ref of relationshipRefs(doc[field.name], field)) {
-					if (!grouped.has(ref.relationTo)) grouped.set(ref.relationTo, new Set());
-					grouped.get(ref.relationTo)!.add(ref.id);
-				}
-			}
-			const resolvedByRef: Record<string, Record<string, unknown>> = {};
-			await Promise.all([...grouped].map(async ([relationTo, ids]) => {
-				const relCollection = getCollection(relationTo, config);
-				if (!relCollection) return;
-				const raw = populateOptions?.[relationTo] ?? relCollection.defaultPopulate;
-				const { select, force } = relateSelect(relCollection, raw);
-				let rows: Record<string, unknown>[];
-				if (canRead) {
-					rows = [];
-					for (const id of ids) {
-						const accessWhere = await canRead(relCollection, id);
-						if (accessWhere === false) continue;
-						const found = await db.list(relationTo, {
-							where: { and: [{ id: { equals: id } }, accessWhere] },
-							limit: 1,
-							...(select ? { select } : {}),
-						});
-						rows.push(...found);
+	/**
+	 * Recorre todo el árbol de fields (group, array, blocks y bloques embebidos
+	 * de richText) para recoger las referencias de cada relationship/upload. El
+	 * depth de la operación no se consume por entrar en un contenedor: solo al
+	 * resolver el documento destino (`childDepth = depth - 1`).
+	 */
+	const walkFields = (
+		fields: readonly CollectionField[],
+		objects: Record<string, unknown>[],
+		isRoot: boolean,
+	): void => {
+		for (const field of flattenContainerFields(fields)) {
+			if (isRoot && levelSelect !== undefined && !levelSelect.includes(field.name)) continue;
+			const depth = populateFieldDepth(field, remainingDepth);
+			if (field.type === 'relationship' || field.type === 'upload') {
+				if (depth <= 0 || !field.relationTo) continue;
+				if (!resolvedByField.has(field)) resolvedByField.set(field, {});
+				const fieldRefs = refsByField.get(field) ?? new Map<string, Set<string>>();
+				for (const obj of objects) {
+					const refs = field.type === 'relationship'
+						? relationshipRefs(obj[field.name], field)
+						: uploadRefs(obj[field.name], field);
+					for (const ref of refs) {
+						if (!fieldRefs.has(ref.relationTo)) fieldRefs.set(ref.relationTo, new Set());
+						fieldRefs.get(ref.relationTo)!.add(ref.id);
 					}
-				} else {
-					rows = await db.list(relationTo, { where: { id: [...ids] }, ...(select ? { select } : {}) });
 				}
-				const childDepth = depth - 1;
-				const resolvedRows = childDepth > 0 && rows.length > 0
-					? await resolveLevel(relCollection, rows, childDepth, populateOptions, select, db, canRead, config, localization)
-					: rows;
-				for (const row of await finalizeRelated(resolvedRows, relCollection, raw, force, config, localization)) {
-					resolvedByRef[`${relationTo}:${String(row.id)}`] = row;
-				}
-			}));
-			relationById[field.name] = resolvedByRef;
-		}),
-	);
-
-	const uploadEffective = uploadFields(collection)
-		.map((field) => ({
-			field,
-			depth: Math.min(remainingDepth, field.maxDepth ?? HARD_DEFAULT_MAX_DEPTH),
-		}))
-		.filter(({ depth }) => depth > 0)
-		.filter(({ field }) => levelSelect === undefined || levelSelect.includes(field.name));
-
-	const uploadById: Record<string, Record<string, Record<string, unknown>>> = {};
-	await Promise.all(
-		uploadEffective.map(async ({ field, depth }) => {
-			const refs = docs.flatMap((doc) => uploadRefs(doc[field.name], field));
-			const grouped = new Map<string, Set<string>>();
-			for (const ref of refs) {
-				if (!grouped.has(ref.relationTo)) grouped.set(ref.relationTo, new Set());
-				grouped.get(ref.relationTo)!.add(ref.id);
+				if (fieldRefs.size > 0) refsByField.set(field, fieldRefs);
+				continue;
 			}
-			const byTarget: Record<string, Record<string, Record<string, unknown>>> = {};
-			await Promise.all([...grouped].map(async ([slug, ids]) => {
-				const allowedTargets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
-				if (!allowedTargets.includes(slug)) return;
-				const target = getCollection(slug, config);
-				if (!target?.upload) return;
-				const raw = populateOptions?.[slug] ?? target.defaultPopulate;
-				const { select, force } = relateSelect(target, raw);
+			if (field.type === 'group') {
+				const values: Record<string, unknown>[] = [];
+				for (const obj of objects) {
+					const value = obj[field.name];
+					if (isPlainRecord(value)) values.push(value);
+				}
+				if (values.length > 0) walkFields(childFields(field), values, false);
+				continue;
+			}
+			if (field.type === 'array') {
 				const rows: Record<string, unknown>[] = [];
-				if (canRead) {
-					for (const id of ids) {
-						const accessWhere = await canRead(target, id);
-						if (accessWhere === false) continue;
-						const access: Where = accessWhere;
-						const found = await db.list(slug, {
-							where: { and: [{ id: { equals: id } }, access] },
-							limit: 1,
-							...(select ? { select } : {}),
-						});
-						rows.push(...found);
+				for (const obj of objects) {
+					const value = obj[field.name];
+					if (!Array.isArray(value)) continue;
+					for (const row of value) {
+						if (isPlainRecord(row)) rows.push(row);
 					}
-				} else {
-					rows.push(...await db.list(slug, {
-						where: { id: [...ids] },
-						...(select ? { select } : {}),
-					}));
 				}
-				const childDepth = depth - 1;
-				const resolved = childDepth > 0 && rows.length > 0
-					? await resolveLevel(target, rows, childDepth, populateOptions, select, db, canRead, config, localization)
-					: rows;
-				byTarget[slug] = Object.fromEntries(
-					(await finalizeRelated(resolved, target, raw, force, config, localization)).map((row) => [String(row.id), row]),
-				);
-			}));
-			uploadById[field.name] = Object.fromEntries(
-				Object.entries(byTarget).flatMap(([slug, values]) =>
-					Object.entries(values).map(([id, doc]) => [`${slug}:${id}`, doc])),
-			);
+				if (rows.length > 0) walkFields(childFields(field), rows, false);
+				continue;
+			}
+			if (field.type === 'blocks') {
+				const blocks = resolveBlocks(field, config);
+				const rowsByBlock = new Map<string, Record<string, unknown>[]>();
+				for (const obj of objects) {
+					const value = obj[field.name];
+					if (!Array.isArray(value)) continue;
+					for (const row of value) {
+						if (!isPlainRecord(row)) continue;
+						const slug = String(row.blockType ?? '');
+						if (!blocks.some((block) => block.slug === slug)) continue;
+						if (!rowsByBlock.has(slug)) rowsByBlock.set(slug, []);
+						rowsByBlock.get(slug)!.push(row);
+					}
+				}
+				for (const block of blocks) {
+					const rows = rowsByBlock.get(block.slug);
+					if (rows && rows.length > 0) walkFields(block.fields ?? [], rows, false);
+				}
+				continue;
+			}
+			if (field.type === 'richText') {
+				const blocks = resolveBlocks(field, config);
+				const bySlug = new Map(blocks.map((block) => [block.slug, block] as const));
+				const attrsByBlock = new Map<string, Record<string, unknown>[]>();
+				for (const obj of objects) {
+					const value = obj[field.name];
+					if (!isPlainRecord(value)) continue;
+					for (const found of collectRichTextBlocks(value as unknown as RichTextDoc)) {
+						const slug = String(found.attrs.blockType ?? '');
+						if (!bySlug.has(slug)) continue;
+						if (!attrsByBlock.has(slug)) attrsByBlock.set(slug, []);
+						attrsByBlock.get(slug)!.push(found.attrs);
+					}
+				}
+				for (const block of blocks) {
+					const attrs = attrsByBlock.get(block.slug);
+					if (attrs && attrs.length > 0) walkFields(block.fields ?? [], attrs, false);
+				}
+			}
+		}
+	};
+
+	walkFields(collection.fields, docs, true);
+
+	await Promise.all(
+		[...resolvedByField].map(async ([field, resolvedByRef]) => {
+			const fieldRefs = refsByField.get(field);
+			const depth = populateFieldDepth(field, remainingDepth);
+			if (!fieldRefs || depth <= 0) return;
+			const params = { populateOptions, db, canRead, config, localization };
+
+			if (field.type === 'relationship') {
+				await Promise.all([...fieldRefs].map(async ([relationTo, ids]) => {
+					const relCollection = getCollection(relationTo, config);
+					if (!relCollection) return;
+					const raw = populateOptions?.[relationTo] ?? relCollection.defaultPopulate;
+					const { select, force } = relateSelect(relCollection, raw);
+					let rows: Record<string, unknown>[];
+					if (canRead) {
+						rows = [];
+						for (const id of ids) {
+							const accessWhere = await canRead(relCollection, id);
+							if (accessWhere === false) continue;
+							const found = await db.list(relationTo, {
+								where: { and: [{ id: { equals: id } }, accessWhere] },
+								limit: 1,
+								...(select ? { select } : {}),
+							});
+							rows.push(...found);
+						}
+					} else {
+						rows = await db.list(relationTo, { where: { id: [...ids] }, ...(select ? { select } : {}) });
+					}
+					const childDepth = depth - 1;
+					const resolvedRows = childDepth > 0 && rows.length > 0
+						? await resolveLevel(relCollection, rows, childDepth, params.populateOptions, select, params.db, params.canRead, params.config, params.localization)
+						: rows;
+					for (const row of await finalizeRelated(resolvedRows, relCollection, raw, force, config, localization)) {
+						resolvedByRef[`${relationTo}:${String(row.id)}`] = row;
+					}
+				}));
+				return;
+			}
+
+			if (field.type === 'upload') {
+				await Promise.all([...fieldRefs].map(async ([slug, ids]) => {
+					const allowedTargets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
+					if (!allowedTargets.includes(slug)) return;
+					const target = getCollection(slug, config);
+					if (!target?.upload) return;
+					const raw = populateOptions?.[slug] ?? target.defaultPopulate;
+					const { select, force } = relateSelect(target, raw);
+					const rows: Record<string, unknown>[] = [];
+					if (canRead) {
+						for (const id of ids) {
+							const accessWhere = await canRead(target, id);
+							if (accessWhere === false) continue;
+							const access: Where = accessWhere;
+							const found = await db.list(slug, {
+								where: { and: [{ id: { equals: id } }, access] },
+								limit: 1,
+								...(select ? { select } : {}),
+							});
+							rows.push(...found);
+						}
+					} else {
+						rows.push(...await db.list(slug, {
+							where: { id: [...ids] },
+							...(select ? { select } : {}),
+						}));
+					}
+					const childDepth = depth - 1;
+					const resolved = childDepth > 0 && rows.length > 0
+						? await resolveLevel(target, rows, childDepth, params.populateOptions, select, params.db, params.canRead, params.config, params.localization)
+						: rows;
+					for (const row of await finalizeRelated(resolved, target, raw, force, config, localization)) {
+						resolvedByRef[`${slug}:${String(row.id)}`] = row;
+					}
+				}));
+			}
 		}),
 	);
 
-	if (effective.length === 0 && uploadEffective.length === 0) return docs;
+	if (resolvedByField.size === 0) return docs;
+
+	const transformRichText = (field: CollectionField, doc: Record<string, unknown>): Record<string, unknown> => {
+		const bySlug = new Map(resolveBlocks(field, config).map((block) => [block.slug, block] as const));
+		const visit = (value: unknown): unknown => {
+			if (!isPlainRecord(value)) return value;
+			const record = value;
+			let next = record;
+			let changed = false;
+			if (Array.isArray(record.content)) {
+				const original = record.content;
+				const content = original.map(visit);
+				if (content.some((item, index) => item !== original[index])) {
+					next = { ...next, content };
+					changed = true;
+				}
+			}
+			if (record.type === 'flexiBlock' && isPlainRecord(record.attrs)) {
+				const block = bySlug.get(String(record.attrs.blockType ?? ''));
+				if (block) {
+					next = { ...next, attrs: transformObject(block.fields ?? [], record.attrs, false) };
+					changed = true;
+				}
+			}
+			return changed ? next : record;
+		};
+		return visit(doc) as Record<string, unknown>;
+	};
+
+	const transformObject = (
+		fields: readonly CollectionField[],
+		obj: Record<string, unknown>,
+		isRoot: boolean,
+	): Record<string, unknown> => {
+		const out: Record<string, unknown> = { ...obj };
+		for (const field of flattenContainerFields(fields)) {
+			if (isRoot && levelSelect !== undefined && !levelSelect.includes(field.name)) continue;
+			const value = obj[field.name];
+			if (field.type === 'relationship' || field.type === 'upload') {
+				const map = resolvedByField.get(field);
+				if (!map) continue;
+				const polymorphic = Array.isArray(field.relationTo);
+				const refs = field.type === 'relationship'
+					? relationshipRefs(value, field)
+					: uploadRefs(value, field);
+				const resolved = refs.map(({ relationTo, id }) => {
+					const targetDoc = map[`${relationTo}:${id}`];
+					return targetDoc === undefined ? undefined : polymorphic ? { relationTo, value: targetDoc } : targetDoc;
+				}).filter((ref) => ref !== undefined);
+				if (field.hasMany) out[field.name] = resolved;
+				else out[field.name] = resolved[0] ?? null;
+				continue;
+			}
+			if (field.type === 'group') {
+				if (isPlainRecord(value)) out[field.name] = transformObject(childFields(field), value, false);
+				continue;
+			}
+			if (field.type === 'array') {
+				if (Array.isArray(value)) {
+					out[field.name] = value.map((row) => isPlainRecord(row)
+						? transformObject(childFields(field), row, false)
+						: row);
+				}
+				continue;
+			}
+			if (field.type === 'blocks') {
+				if (Array.isArray(value)) {
+					const bySlug = new Map(resolveBlocks(field, config).map((block) => [block.slug, block] as const));
+					out[field.name] = value.map((row) => {
+						if (!isPlainRecord(row)) return row;
+						const block = bySlug.get(String(row.blockType ?? ''));
+						return block ? transformObject(block.fields ?? [], row, false) : row;
+					});
+				}
+				continue;
+			}
+			if (field.type === 'richText') {
+				if (isPlainRecord(value)) out[field.name] = transformRichText(field, value);
+			}
+		}
+		return out;
+	};
+
+	const hidden = new Set(hiddenFieldNames(collection));
 	return docs.map((doc) => {
-		const hidden = new Set(hiddenFieldNames(collection));
+		const transformed = transformObject(collection.fields, doc, true);
 		const out: Record<string, unknown> = {};
-		for (const [key, value] of Object.entries(doc)) if (!hidden.has(key)) out[key] = value;
-		for (const { field } of effective) {
-			const map = relationById[field.name];
-			const polymorphic = Array.isArray(field.relationTo);
-			const resolved = relationshipRefs(doc[field.name], field).map(({ relationTo, id }) => {
-				const targetDoc = map[`${relationTo}:${id}`];
-				return targetDoc === undefined ? undefined : polymorphic ? { relationTo, value: targetDoc } : targetDoc;
-			}).filter((ref) => ref !== undefined);
-			if (field.hasMany) out[field.name] = resolved;
-			else out[field.name] = resolved[0] ?? null;
-		}
-		for (const { field } of uploadEffective) {
-			const map = uploadById[field.name] ?? {};
-			const polymorphic = Array.isArray(field.relationTo);
-			const resolved = uploadRefs(doc[field.name], field).map(({ relationTo, id }) => {
-				const targetDoc = map[`${relationTo}:${id}`];
-				return targetDoc === undefined ? undefined : polymorphic ? { relationTo, value: targetDoc } : targetDoc;
-			}).filter((ref) => ref !== undefined);
-			if (field.hasMany) out[field.name] = resolved;
-			else out[field.name] = resolved[0] ?? null;
-		}
+		for (const [key, value] of Object.entries(transformed)) if (!hidden.has(key)) out[key] = value;
 		return out;
 	});
 }
@@ -275,7 +414,7 @@ export async function populate(
 	depth: number,
 	options: PopulateOptions,
 	db: DatabaseAdapter | undefined,
-	config: FlexiCmsConfig,
+	config: FlexiCmsConfig = getFlexicmsConfig(),
 ): Promise<Record<string, unknown>[]> {
 	if (depth <= 0 || docs.length === 0) return docs;
 	return resolveLevel(

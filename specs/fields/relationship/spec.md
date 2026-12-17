@@ -62,7 +62,7 @@ El cliente no recibe funciones ejecutables de configuración. El endpoint Admin 
 
 - PostgreSQL: relación simple single `TEXT`, relación simple `hasMany` `TEXT[]`; relación polimórfica `JSONB`.
 - MongoDB: relación simple como string/array de strings; polimórfica como objeto/array de objetos.
-- El casting conserva las formas contractuales; populate admite destinos simples y polimórficos, `hasMany`, `depth`, `maxDepth` y selección de campos del destino.
+- El casting conserva las formas contractuales; populate admite destinos simples y polimórficos, `hasMany`, `depth`, `maxDepth` y selección de campos del destino. El populate atraviesa `group`, `array`, `blocks` y bloques embebidos de `richText` (y contenedores presentacionales); entrar en un contenedor no consume depth, solo resolver el documento destino (`childDepth = depth - 1`). Evidencia: `test/core/unit/nested-populate.unit.spec.ts`.
 - Si la operación solicita `overrideAccess: false`, populate comprueba el `access.read` del documento destino antes de devolverlo. Los destinos denegados/no encontrados se omiten (`null` en single y se excluyen del array). Cuando se omite el populate por profundidad, permanece el valor de referencia persistido.
 - `ensureColumns` agrega columnas ausentes, pero no convierte automáticamente una columna `TEXT` ya existente a `TEXT[]`. Para fields simple `hasMany` que ya tenían columna `TEXT`, `pnpm db:migrate-hasmany-arrays` convierte tanto IDs escalares como literales de array PostgreSQL al array nativo; debe ejecutarse explícitamente con backup de la base.
 - **Migración pendiente:** cambiar un field existente de relación simple a polimórfica cambia el tipo PostgreSQL esperado (`TEXT`/`TEXT[]` a `JSONB`); ese cambio no lo cubre la migración `hasMany`.

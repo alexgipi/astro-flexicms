@@ -43,7 +43,7 @@ interface UploadField extends FieldBase {
 - **F1.4** `minRows`/`maxRows` solo aplican con `hasMany`; limitan la cantidad de uploads cuando el valor está presente.
 - **F1.5** `maxDepth` default `0`; por encima de cero, populate usa el motor común de `relationship`/depth y respeta `access.read` según `overrideAccess` de la operación.
 - **F1.6** `UploadField` y la whitelist del union `ClientField` reflejan únicamente opciones serializables. `filterOptions` se evalúa en servidor; la función no se envía al Admin.
-- **F1.7** El populate resuelve los fields upload del nivel superior del documento. Los contenedores presentacionales (`row`, `collapsible` y `tabs` sin nombre) son transparentes, igual que en `relationship`; los uploads dentro de contenedores de datos (`group`, `array`, `blocks`) se validan y persisten con su forma, pero conservan el ID y no se populan.
+- **F1.7** El populate resuelve los fields upload del nivel superior y los anidados en contenedores de datos (`group`, `array`, `blocks` y bloques embebidos en `richText`), con la misma regla de `maxDepth` por campo. Los contenedores presentacionales (`row`, `collapsible` y `tabs` sin nombre) son transparentes, igual que en `relationship`; entrar en un contenedor no consume depth. Evidencia: `test/core/unit/nested-populate.unit.spec.ts`.
 
 ### F2 — Opciones específicas
 
@@ -156,4 +156,4 @@ El filtro del field se comprueba después del create y antes de añadir la refer
 - Los IDs son strings UUID; no se incorpora otro ID type.
 - La carga binaria y el access a su URL están separados del valor del field.
 - Los tipos requeridos complejos no tienen control en la subida rápida: se bloquean en lugar de editarlos como JSON, y su creación sigue siendo responsibility de la colección destino.
-- El populate de uploads dentro de `group`/`array`/`blocks` no se implementa; se mantiene la misma limitación que en `relationship` para no duplicar el motor.
+- El populate de uploads dentro de `group`/`array`/`blocks`/`richText` reutiliza el mismo motor que `relationship`; `maxDepth` sigue con default `0` (el campo conserva el ID salvo que se configure `maxDepth > 0`).

@@ -164,6 +164,7 @@ if (coll && id) {
                 },
             },
             getDb(),
+            flexicmsConfig,
         );
         doc = populatedDoc ?? doc;
         const [resolvedDoc] = await resolveJoins(flexicms, coll, [doc], {
