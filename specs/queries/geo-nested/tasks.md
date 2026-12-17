@@ -74,7 +74,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
   - [x] REST query-string Payload (`where[address.location][near]...`) — Local API con el mismo `Where`.
 - [x] `tsc --noEmit` + oleadas (point/group/array/blocks) + `astro build`.
   - ⚠️ `oleada-a-check.ts` falla **preexistente** (group `address` de `posts` con `zone`/`zone_2` required, no commiteado) — ajeno a geo-nested.
-- [x] Docs: nota en `docs/querying-documents.md`; referencias cruzadas en `specs/queries/geo-operators/spec.md` y `specs/queries/where-operators/spec.md`.
+- [x] Docs: nota en `docs/queries/overview.mdx`; referencias cruzadas en `specs/queries/geo-operators/spec.md` y `specs/queries/where-operators/spec.md`.
 - [x] Actualizar este tasks.md y el estado de `spec.md`/`plan.md` a **implementado**.
 
 ## Fuera de alcance (MVP)
