@@ -1,6 +1,6 @@
 # Live Preview — modo client-side
 
-El Admin envía el **estado del formulario sin guardar** (debounceado con el mismo intervalo que autosave). El frontend mergea ese estado sobre `initialData` y repopula relationships/uploads vía REST, sin guardar nada.
+El Admin envía el **estado del formulario sin guardar** en tiempo real (coalescido a un `requestAnimationFrame`, sin debounce) cuando el frontend declara modo client-side en el handshake. El frontend mergea ese estado sobre `initialData` y repopula relationships/uploads vía REST (con cache por relación), sin guardar nada.
 
 ## Hook Svelte 5
 
@@ -46,9 +46,9 @@ if (!doc) return new Response('Not found', { status: 404 });
 
 > `initialData` acepta el tipo generado de la colección (`Posts`, etc.) sin necesidad de index signature: el componente de ejemplo es genérico y el hook relaja su constraint a `object`.
 
-El Admin enviará siempre el **estado vivo del formulario** (`toBody()`), no el documento guardado: los cambios sin guardar se reflejan en el iframe sin recargar. `isLoading` arranca en `false` (`initialData` ya viene de SSR) y solo representa merges en curso — no se queda visible esperando un handshake que no llega.
+El Admin enviará siempre el **estado vivo del formulario** (`toBody()`), no el documento guardado: los cambios sin guardar se reflejan en el iframe sin recargar. El envío es por cambio (coalescido a un frame, sin debounce) y no re-resuelve la URL: en client-side la ruta no depende de campos sin guardar; si cambia el slug, la URL se resolverá en el siguiente guardado. `isLoading` arranca en `false` (`initialData` ya viene de SSR) y solo representa merges en curso — no se queda visible esperando un handshake que no llega.
 
-`ready()` reenvía el handshake hasta que el Admin contesta (máx. ~5 s): el iframe puede cargar antes de que la isla del Admin instale su listener, y un `ready` único se perdería sin dejar nunca de enviar eventos. El cache de merges es **por suscripción**: cambiar de documento no arrastra los datos del anterior.
+`ready({ serverURL, mode: 'client' })` (lo hace el hook) declara el modo al Admin y reenvía el handshake hasta que el Admin contesta (máx. ~5 s): el iframe puede cargar antes de que la isla del Admin instale su listener, y un `ready` único se perdería sin dejar nunca de enviar eventos. El cache de merges es **por suscripción**: cambiar de documento no arrastra los datos del anterior.
 
 ## API vanilla
 
@@ -56,7 +56,7 @@ El Admin enviará siempre el **estado vivo del formulario** (`toBody()`), no el 
 
 | Export | Uso |
 | --- | --- |
-| `ready({ serverURL })` | Handshake hacia el Admin. |
+| `ready({ serverURL, mode? })` | Handshake hacia el Admin; `mode: 'client'` para consumir form state (el hook lo pasa). |
 | `isLivePreviewEvent(event, serverURL)` / `isDocumentEvent(event, serverURL)` | Validan `event.origin` y el discriminador. |
 | `subscribe({ callback, serverURL, initialData, depth?, apiRoute?, requestHandler? })` | Registra el listener; devuelve el handler. |
 | `unsubscribe(handler)` | Da de baja el listener. |
@@ -66,7 +66,7 @@ El Admin enviará siempre el **estado vivo del formulario** (`toBody()`), no el 
 ```ts
 import { ready, subscribe, unsubscribe } from '@flexicms/live-preview';
 
-ready({ serverURL: window.location.origin });
+ready({ serverURL: window.location.origin, mode: 'client' });
 const onMessage = subscribe({
   serverURL: window.location.origin,
   initialData: window.__INITIAL_DATA__,

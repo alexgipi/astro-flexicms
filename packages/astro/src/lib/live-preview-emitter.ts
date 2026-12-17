@@ -40,6 +40,9 @@ export interface LivePreviewEmitterArgs {
  */
 export function createLivePreviewEmitter(args: LivePreviewEmitterArgs) {
   let handshakeDone = false;
+  // `client` solo si el frontend lo declara en `ready` (hook useLivePreview).
+  // En server-side el refresco lo dispara el save/autosave, no el form state.
+  let clientMode = false;
   let lastDocument: Record<string, unknown> = {};
 
   function targetOrigin(): string {
@@ -79,14 +82,31 @@ export function createLivePreviewEmitter(args: LivePreviewEmitterArgs) {
     );
   }
 
+  /** ACK mínimo al `ready` en modo server: no transporta form state. */
+  function postAck(): void {
+    if (!handshakeDone || !args.isActive()) return;
+    const target = args.getTarget();
+    if (!target) return;
+    target.postMessage(
+      {
+        type: LIVE_PREVIEW_MESSAGE_TYPE,
+        version: LIVE_PREVIEW_MESSAGE_VERSION,
+        ack: true,
+      },
+      targetOrigin(),
+    );
+  }
+
   /** El frontend avisa de que está listo: se le reenvía el estado actual. */
   function handleMessage(event: MessageEvent): void {
     if (event.origin !== targetOrigin()) return;
-    const data = event.data as { type?: unknown; ready?: unknown } | null;
+    const data = event.data as { type?: unknown; ready?: unknown; mode?: unknown } | null;
     if (!data || typeof data !== 'object') return;
     if (data.type !== LIVE_PREVIEW_MESSAGE_TYPE || data.ready !== true) return;
     handshakeDone = true;
-    post(LIVE_PREVIEW_MESSAGE_TYPE, lastDocument);
+    clientMode = data.mode === 'client';
+    if (clientMode) post(LIVE_PREVIEW_MESSAGE_TYPE, lastDocument);
+    else postAck();
   }
 
   /** Re-resuelve la URL: si cambió, el iframe navega (via `setURL`). */
@@ -101,14 +121,20 @@ export function createLivePreviewEmitter(args: LivePreviewEmitterArgs) {
     await reResolve();
   }
 
-  /** Form state debounceado (client-side): sin recargar el iframe. */
+  /**
+   * Form state sin debounce (client-side): sin recargar el iframe y sin
+   * re-resolver la URL (en client-side la ruta no depende de campos sin
+   * guardar; si cambia el slug se resolverá en el siguiente save).
+   * En modo server no hace nada: el refresco cuelga del autosave/save.
+   */
   async function sendFormState(): Promise<void> {
+    if (handshakeDone && !clientMode) return;
     // El modo client-side necesita los valores que el usuario está editando
     // ahora mismo. `current` solo se actualiza al guardar y enviarlo aquí
-    // deja el preview congelado en el último doc persistido (R5/R6).
+    // dejaría el preview congelado en el último doc persistido (R5/R6).
     lastDocument = (args.getFormState ?? args.getDocument)();
+    if (!handshakeDone) return; // handleMessage lo reenvía al recibir `ready`
     post(LIVE_PREVIEW_MESSAGE_TYPE, lastDocument);
-    await reResolve();
   }
 
   return {

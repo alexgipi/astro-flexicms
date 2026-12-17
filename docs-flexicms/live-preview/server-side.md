@@ -52,9 +52,9 @@ if (!doc) return new Response('Not found', { status: 404 });
 </script>
 ```
 
-`ready()` envía `{ type: 'flexicms-live-preview', version: 1, ready: true }` al `window.parent` del iframe o al `window.opener` del popup. El Admin solo envía eventos después del handshake y al origin de la URL resuelta. Si la isla del Admin aún no ha hidratado cuando el iframe arranca, `ready()` se reenvía automáticamente hasta recibir la respuesta del Admin (máx. ~5 s).
+`ready()` envía `{ type: 'flexicms-live-preview', version: 1, ready: true, mode: 'server' }` (el default) al `window.parent` del iframe o al `window.opener` del popup. El Admin solo envía eventos después del handshake y al origin de la URL resuelta; en modo server responde con un ACK mínimo (`ack: true`) y **no envía form state**: el refresco cuelga del guardado. Si la isla del Admin aún no ha hidratado cuando el iframe arranca, `ready()` se reenvía automáticamente hasta recibir la respuesta del Admin (máx. ~5 s).
 
-> **Cambios de slug en borrador:** la URL del preview se re-resuelve con el estado vivo del formulario, así que un slug nuevo genera una nueva ruta. Las consultas con `draft: true` aplican el `where` al snapshot de versión (no a la fila publicada), por lo que `/<slug>?draft=true` encuentra el documento aunque el cambio de slug solo exista en el draft. Si la etiqueta de la página dice `Draft preview`, el documento está en borrador; tras publicar, la misma ruta muestra `Preview`.
+> **Cambios de slug en borrador:** la URL del preview se re-resuelve tras el guardado (draft/autosave/publish), así que un slug nuevo genera una nueva ruta al guardar, no mientras se escribe. Las consultas con `draft: true` aplican el `where` al snapshot de versión (no a la fila publicada), por lo que `/<slug>?draft=true` encuentra el documento aunque el cambio de slug solo exista en el draft. Si la etiqueta de la página dice `Draft preview`, el documento está en borrador; tras publicar, la misma ruta muestra `Preview`.
 
 `serverURL` es el **origin del Admin** (el destinatario del `postMessage`). En el ejemplo co-ubicado coincide con `window.location.origin`; si el frontend vive en otro dominio, pasa la URL del Admin y `isDocumentEvent` validará que el mensaje viene de ahí.
 

@@ -19,7 +19,9 @@ export function useLivePreview<T extends object>({
   let isLoading = $state(false);
 
   onMount(() => {
-    ready({ serverURL });
+    // Declara modo client-side: el Admin envía el form state sin debounce y
+    // solo a este modo (en server-side el refresco lo dispara el guardado).
+    ready({ serverURL, mode: 'client' });
     // `initialData` ya viene renderizado desde SSR: no hay ninguna petición
     // pendiente en el mount. Marcar isLoading aquí mostraba "Loading…" sobre
     // contenido válido y, si el handshake no llegaba a completarse, lo dejaba

@@ -575,7 +575,9 @@
         return () => window.clearTimeout(timer);
     });
 
-    // live-preview R5.1: form state sin guardar, con el mismo ritmo de debounce.
+    // live-preview R5.1: form state sin guardar, inmediato (coalescido a un
+    // envío por frame). Solo aplica en modo client-side: el emisor ignora los
+    // envíos en modo server (allí el refresco lo dispara save/autosave).
     // `toBody()` se lee aquí para que el efecto se re-ejecute con cada cambio.
     let livePreviewClientInitialized = false;
     $effect(() => {
@@ -585,10 +587,14 @@
             livePreviewClientInitialized = true;
             return;
         }
-        const timer = window.setTimeout(() => {
+        if (typeof window.requestAnimationFrame !== "function") {
             void livePreviewEmitter.sendFormState();
-        }, autosaveOptions.interval);
-        return () => window.clearTimeout(timer);
+            return;
+        }
+        const frame = window.requestAnimationFrame(() => {
+            void livePreviewEmitter.sendFormState();
+        });
+        return () => window.cancelAnimationFrame(frame);
     });
 
     /** Contenedores transparentes (layout y groups sin `name`) expandidos a nivel de raíz respetando `condition`

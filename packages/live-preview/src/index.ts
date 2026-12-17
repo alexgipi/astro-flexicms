@@ -15,5 +15,6 @@ export type {
   CollectionPopulationRequestHandlerArgs,
   LivePreviewMessageData,
   LivePreviewMessageEvent,
+  LivePreviewMode,
   SubscribeArgs,
 } from './types.ts';

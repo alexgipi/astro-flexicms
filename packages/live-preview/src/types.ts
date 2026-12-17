@@ -3,11 +3,17 @@ import type {
   LIVE_PREVIEW_MESSAGE_TYPE,
 } from './constants.ts';
 
+export type LivePreviewMode = 'client' | 'server';
+
 export interface LivePreviewMessageData<T> {
   type: typeof LIVE_PREVIEW_MESSAGE_TYPE | typeof DOCUMENT_EVENT_TYPE;
   version: number;
   /** Handshake del frontend hacia el Admin. */
   ready?: boolean;
+  /** Modo que declara el frontend en `ready` (default `server` si se omite). */
+  mode?: LivePreviewMode;
+  /** ACK mínimo del Admin al `ready` en modo server (sin form state). */
+  ack?: boolean;
   /** Estado del formulario (client-side) o doc guardado (server-side). */
   data?: T;
   collection?: string;

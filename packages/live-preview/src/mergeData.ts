@@ -9,6 +9,8 @@ export interface MergeDataArgs<T> {
   initialData: T;
   locale?: string;
   requestHandler?: CollectionPopulationRequestHandler;
+  /** Cache por suscripción de relaciones ya pobladas (evita re-fetch por tecla). */
+  relationshipCache?: Map<string, Record<string, unknown>>;
   serverURL: string;
 }
 
@@ -48,6 +50,7 @@ export async function mergeData<T extends object>({
   initialData,
   locale,
   requestHandler = defaultCollectionPopulationRequestHandler,
+  relationshipCache,
   serverURL,
 }: MergeDataArgs<T>): Promise<T> {
   const merged: Record<string, unknown> = {
@@ -60,6 +63,9 @@ export async function mergeData<T extends object>({
     const endpoint = globalSlug && !collectionSlug
       ? `globals/${globalSlug}`
       : `${encodeURI(endpointSlug)}/${encodeURIComponent(String(value.id))}`;
+    const cacheKey = `${endpoint}|${depth}|${locale ?? ''}`;
+    const cached = relationshipCache?.get(cacheKey);
+    if (cached) return cached;
     try {
       const response = await requestHandler({
         apiPath: apiRoute,
@@ -73,7 +79,9 @@ export async function mergeData<T extends object>({
       if (!response.ok) return null;
       const body = await response.json() as Record<string, unknown>;
       const doc = (body?.doc ?? body) as Record<string, unknown>;
-      return doc && typeof doc === 'object' ? doc : null;
+      if (!doc || typeof doc !== 'object') return null;
+      relationshipCache?.set(cacheKey, doc);
+      return doc;
     } catch {
       return null;
     }

@@ -289,14 +289,52 @@ describe('R5 — form state vivo vs documento guardado', () => {
 		});
 		emitter.handleMessage({
 			origin,
-			data: { type: LIVE_PREVIEW_MESSAGE_TYPE, ready: true },
+			data: { type: LIVE_PREVIEW_MESSAGE_TYPE, ready: true, mode: 'client' },
 		} as MessageEvent);
 
 		await emitter.sendFormState();
 		expect(posted.at(-1)?.data).toEqual({ title: 'VIVO' });
+		const fetchesBefore = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+		await emitter.sendFormState();
+		expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(fetchesBefore);
 		await emitter.sendDocumentEvent('draft');
 		expect(posted.at(-1)?.data).toEqual({ title: 'GUARDADO' });
 		expect(posted.at(-1)?.action).toBe('draft');
+	});
+
+	it('en modo server (default) no emite form state y solo hace ACK al ready', async () => {
+		const origin = 'http://localhost:4321';
+		const posted: Array<Record<string, unknown>> = [];
+		const target = {
+			postMessage: (data: Record<string, unknown>) => { posted.push(data); },
+		};
+		vi.stubGlobal('window', { location: { origin } });
+		const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: '/preview' }), { status: 200 }));
+		vi.stubGlobal('fetch', fetchSpy);
+
+		const emitter = createLivePreviewEmitter({
+			getDocument: () => ({ title: 'GUARDADO' }),
+			getFormState: () => ({ title: 'VIVO' }),
+			getTarget: () => target as unknown as Window,
+			getURL: () => `${origin}/preview`,
+			isActive: () => true,
+			payload: () => ({ collection: 'posts', doc: { title: 'VIVO' } }),
+			setURL: () => {},
+		});
+		emitter.handleMessage({
+			origin,
+			data: { type: LIVE_PREVIEW_MESSAGE_TYPE, ready: true, mode: 'server' },
+		} as MessageEvent);
+		// ACK de handshake sin datos de formulario.
+		expect(posted).toHaveLength(1);
+		expect(posted[0]).toMatchObject({ type: LIVE_PREVIEW_MESSAGE_TYPE, ack: true });
+		expect(posted[0]?.data).toBeUndefined();
+
+		const postedBefore = posted.length;
+		await emitter.sendFormState();
+		expect(posted).toHaveLength(postedBefore);
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(emitter.ready).toBe(true);
 	});
 
 	it('DocForm alimenta el emisor con toBody() como estado vivo', () => {

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-15
-- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; `pnpm test:live-preview` 7 + 28 tests, typecheck y build del template en verde).
+- **Última actualización:** 2026-12-17
+- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; enmienda R5.1 del 2026-12-17: form state rAF en client-side y sin emisión en server-side; `pnpm test:live-preview` 10 + 37 tests y typechecks en verde).
 
 ## Fase 0 — Contrato
 
@@ -110,3 +110,14 @@ El preview client-side no reflejaba las ediciones: `sendFormState()` enviaba `cu
 - [x] Tests: handshake con reintento y cache aislado (`packages/live-preview/tests/live-preview.test.ts`), emisor form-state vs guardado (`test/astro/ssr/live-preview-admin.spec.ts`), draft slug (`test/core/integration/draft-slug-query.int.spec.ts`).
 - [x] Verificación en navegador: posts reflejan ediciones sin reload y sin `Loading…`; pages con slug cambiado en draft muestran el contenido (no 404) y el badge pasa a `Preview` tras publicar.
 - [x] Verificación: `pnpm test:live-preview` (8 + 36), `pnpm test` (746 passed, 41 skipped), typecheck de live-preview/astro/template en verde.
+
+## Enmienda 2026-12-17 — Form state en tiempo real (R5.1)
+
+El live preview client-side se percibía lento porque el form state se emitía con el debounce del autosave (800 ms, trailing) y cada envío además llamaba a `reResolve()` (`POST /api/admin/live-preview/url`), también en server mode donde el form state se ignoraba. En server-side el refresco no puede adelantarse al guardado (la página se renderiza en servidor), así que el debounce del autosave es necesario y el form state no debe emitirse.
+
+- [x] `packages/live-preview/src/ready.ts`: `ready({ serverURL, mode = 'server' })` declara `mode` en el handshake; `useLivePreview` pasa `mode: 'client'`.
+- [x] `packages/astro/src/lib/live-preview-emitter.ts`: el emisor recuerda el modo del `ready`; `sendFormState()` solo emite en client-side y ya no llama a `reResolve()`; en server-side el handshake recibe un ACK mínimo (`ack: true`, sin datos) y `sendFormState()` es no-op. `sendDocumentEvent()` conserva `reResolve()` tras guardar.
+- [x] `DocForm.svelte`/`GlobalView.svelte`: el efecto de form state sustituye el `setTimeout(interval)` por `requestAnimationFrame` coalescido (un envío por frame).
+- [x] `packages/live-preview/src/{mergeData,handleMessage,subscribe}.ts`: cache de relaciones por `endpoint|depth|locale` por suscripción (no re-fetch por tecla) y descarte de merges obsoletos por secuencia.
+- [x] Docs `client-side.md`/`server-side.md` actualizadas (modo en `ready`, emisión inmediata, slug se re-resuelve al guardar).
+- [x] Tests: paquete 10/10 (modo en `ready`, cache de relaciones, orden por secuencia) y suite 37/37 (form state client sin fetch, server sin form state + ACK) en `pnpm test:live-preview`; `pnpm --filter @flexicms/astro typecheck` en verde.

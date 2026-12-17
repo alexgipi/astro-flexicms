@@ -9,10 +9,12 @@ import type { SubscribeArgs } from './types.ts';
  */
 export interface MergeCache<T extends object> {
   previousData: T | null;
+  /** Relaciones ya pobladas por endpoint+depth+locale (no se re-piden por tecla). */
+  relationships: Map<string, Record<string, unknown>>;
 }
 
 export function createMergeCache<T extends object>(): MergeCache<T> {
-  return { previousData: null };
+  return { previousData: null, relationships: new Map() };
 }
 
 /** Compatibilidad con la API pública: el cache ya no es global. */
@@ -36,6 +38,7 @@ export async function handleMessage<T extends object>({
     locale: event.data.locale,
     data: incoming as Record<string, unknown>,
     initialData: ((cache?.previousData ?? args.initialData) as T),
+    relationshipCache: cache?.relationships,
   });
   if (cache) cache.previousData = merged;
   return merged;

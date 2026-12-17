@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-15
-- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; correcciones R3.4/R4/R5/R6 del 2026-12-15; `pnpm test:live-preview` 8 + 36 tests, `pnpm test` 746 passed, typecheck y build del template en verde).
+- **Última actualización:** 2026-12-17
+- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; correcciones R3.4/R4/R5/R6 del 2026-12-15; enmienda R5.1 del 2026-12-17: form state rAF en client y silenciado en server; `pnpm test:live-preview` 10 + 37 tests, typechecks en verde; `pnpm test` con 803 passed y 1 fallo ajeno en `upload-field-local-api.int.spec.ts`).
 
 ## Estado actual
 
@@ -29,7 +29,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 | G2 | Endpoint interno `POST /api/admin/live-preview/url` + inyección | R2 | ✅ endpoint + `resolveLivePreviewUrl` (core) + `injectRoute` + tests HTTP/SSR. |
 | G3 | Panel en la isla: botón, iframe, toolbar (Responsive/breakpoints/zoom/ventana nueva) + i18n | R3 | ✅ `LivePreview.svelte`/`LivePreviewPopup.svelte` con floating-ui, URL real compartida, breakpoints/Custom y zoom; `DocForm` + `GlobalView`; popup sin huérfanos. |
 | G4 | Emisor document-level (save/autosave/publish) con handshake `ready` | R4 | ✅ `createLivePreviewEmitter` + `ready`/`isDocumentEvent` del paquete. |
-| G5 | Emisor client-side (form state debounceado) | R5.1 | ✅ mismo emisor, `sendFormState()` con el intervalo de autosave. |
+| G5 | Emisor client-side (form state inmediato; server solo eventos de documento) | R5.1 | ✅ handshake con `mode`; client: rAF por cambio sin `reResolve`; server: ACK sin form state; receptor con cache de relaciones y orden por secuencia. |
 | G6 | Paquete `@flexicms/live-preview`: base vanilla + merge/repopulate + hook Svelte + validación de origin | R5.2–R5.3, R6 | ✅ `packages/live-preview` con subpath `/svelte` y 7 tests. |
 | G7 | Seguridad bidireccional (origin en emisor y helper) + docs CSP/cookies | R7 | ✅ `event.origin` validado en ambos extremos; docs `live-preview/`. |
 | G8 | Docs de usuario + ejemplo `templates/basic` + cobertura ejecutable | R8 | ✅ docs de los dos modos, ejemplo con `pages`/`posts`, `pnpm test:live-preview` en verde. |
@@ -51,12 +51,12 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 2. **Endpoint de resolución (R2):** `POST /api/admin/live-preview/url` + `injectRoute` en `injector/api.ts`; tests HTTP (auth, shapes, `null`, error de la función).
 3. **Paquete base y hook Svelte (R6, R5.2–R5.3):** `packages/live-preview` con base vanilla + subpath Svelte; merge/repopulate con `depth`; tests del paquete (handshake, origin, merge, unsubscribe).
 4. **Isla Admin (R3–R5.1, R7.1):** botón, panel iframe, toolbar con breakpoints y ventana nueva, emisores document-level y form-state debounceado con handshake `ready`; i18n en cuatro idiomas.
-5. **Ejemplo y docs de usuario (R8.1):** `templates/basic` con ambos modos; `docs-flexicms/live-preview/` (overview/server/client, nomenclatura FlexiCMS). Corrección 2026-12-15: funnel único `/preview` compartido con `admin.preview` (patrón `/next/preview` de Payload); los modos viven en las rutas reales draft-aware, no en rutas dedicadas. Corrección 2026-12-15 (bis): `DataCloneError` del `postMessage` con proxies de `$state` — `toCloneableData` (`packages/astro/src/lib/live-preview-clone.ts`) serializa el form state en `post()` del emisor. Enmienda R3.4 (2026-12-15): sin reload forzado del iframe tras eventos de documento (el refresh vive en el frontend, parity `RefreshRouteOnSave`); el reload forzado provocaba doble refresh y flash en cada save/autosave. Enmienda R4/R5/R6 (2026-12-15): `getFormState` separado del doc guardado, `ready()` con reintentos hasta ACK, cache de merges por suscripción, `isLoading` sin falso loading en el mount y props genéricas para tipos generados de colección.
+5. **Ejemplo y docs de usuario (R8.1):** `templates/basic` con ambos modos; `docs-flexicms/live-preview/` (overview/server/client, nomenclatura FlexiCMS). Corrección 2026-12-15: funnel único `/preview` compartido con `admin.preview` (patrón `/next/preview` de Payload); los modos viven en las rutas reales draft-aware, no en rutas dedicadas. Corrección 2026-12-15 (bis): `DataCloneError` del `postMessage` con proxies de `$state` — `toCloneableData` (`packages/astro/src/lib/live-preview-clone.ts`) serializa el form state en `post()` del emisor. Enmienda R3.4 (2026-12-15): sin reload forzado del iframe tras eventos de documento (el refresh vive en el frontend, parity `RefreshRouteOnSave`); el reload forzado provocaba doble refresh y flash en cada save/autosave. Enmienda R4/R5/R6 (2026-12-15): `getFormState` separado del doc guardado, `ready()` con reintentos hasta ACK, cache de merges por suscripción, `isLoading` sin falso loading en el mount y props genéricas para tipos generados de colección. Enmienda R5.1 (2026-12-17): `ready({ mode })`; client-side emite form state por cambio coalescido con `requestAnimationFrame` sin debounce ni `reResolve`; server-side solo ACK (sin form state) porque el refresco cuelga del autosave; `mergeData` cachea relaciones y `subscribe` descarta merges obsoletos.
 6. **Verificación y cierre (R8.2–R8.3):** `test/astro/ssr/live-preview-admin.spec.ts`, script `pnpm test:live-preview`, typecheck core/astro/live-preview, build del template; `spec.md`/`plan.md`/`tasks.md`/`specs/README.md` en el mismo commit.
 
 ## Decisiones abiertas para implementación
 
-- Cadencia del debounce del form state client-side: alinear con los debounces existentes de `DocForm` (slug/autosave) en vez de introducir un valor nuevo.
+- [x] Cadencia del debounce del form state client-side: resuelto 2026-12-17 — sin debounce en client-side (rAF por cambio, R5.1); el debounce del autosave se conserva solo para save/server-side.
 - Shape exacto de los payloads de mensaje (`type`, nombres de campos): mantenerlos estables y versionados desde el día uno porque cruzan el borde Admin→frontend del usuario (no se pueden refactorizar sin romper consumidores); documentarlos en el paquete.
 - Si el panel se renderiza siempre en el DOM (oculto) o se monta al abrir: preferir montar al abrir para no cargar iframes ocultos en cada edición.
 - Coordinación con `admin/preview/` en `AdminNavigationOptions`: ambas specs añaden claves distintas (`preview` vs `livePreview`) a configs hermanas; implementar sin acoplar semánticas (endpoints separados).

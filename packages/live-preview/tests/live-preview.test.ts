@@ -86,7 +86,13 @@ describe('handshake (R4.2/R6.1)', () => {
     vi.stubGlobal('window', win);
     ready({ serverURL: SERVER });
     expect(win.parent.postMessage).toHaveBeenCalledWith(
-      { type: LIVE_PREVIEW_MESSAGE_TYPE, version: 1, ready: true },
+      { type: LIVE_PREVIEW_MESSAGE_TYPE, version: 1, ready: true, mode: 'server' },
+      SERVER,
+    );
+
+    ready({ serverURL: SERVER, mode: 'client' });
+    expect(win.parent.postMessage).toHaveBeenLastCalledWith(
+      { type: LIVE_PREVIEW_MESSAGE_TYPE, version: 1, ready: true, mode: 'client' },
       SERVER,
     );
 
@@ -128,6 +134,49 @@ describe('merge y repopulate (R5.2/R5.3)', () => {
     });
     expect(merged.tags).toEqual([{ id: 1 }, { id: 2 }]);
     expect(requestHandler).toHaveBeenCalledTimes(2);
+  });
+
+  it('cachea relaciones por suscripción: teclas sucesivas no re-piden la misma relación', async () => {
+    const requestHandler = vi.fn(async () => new Response(JSON.stringify({ doc: { id: 7, title: 'Loaded' } })));
+    const cache = createMergeCache<{ title?: string; image?: unknown }>();
+    const args = {
+      callback: vi.fn(),
+      initialData: { title: 'Inicial' },
+      requestHandler,
+      serverURL: SERVER,
+      cache,
+    };
+    await handleMessage({
+      ...args,
+      event: messageEvent({ type: LIVE_PREVIEW_MESSAGE_TYPE, collection: 'pages', data: { title: 'Uno', image: { id: 7 } } }),
+    });
+    const second = await handleMessage({
+      ...args,
+      event: messageEvent({ type: LIVE_PREVIEW_MESSAGE_TYPE, collection: 'pages', data: { title: 'Dos', image: { id: 7 } } }),
+    });
+    expect(second).toEqual({ title: 'Dos', image: { id: 7, title: 'Loaded' } });
+    expect(requestHandler).toHaveBeenCalledOnce();
+  });
+
+  it('subscribe descarta merges obsoletos: la tecla más reciente gana aunque su merge tarde', async () => {
+    const win = fakeWindow();
+    vi.stubGlobal('window', win);
+    const callback = vi.fn();
+    const requestHandler = vi.fn(async ({ endpoint }: { endpoint: string }) => {
+      if (endpoint.endsWith('/1')) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return new Response(JSON.stringify({ doc: { id: 1, name: 'lento' } }));
+      }
+      return new Response(JSON.stringify({ doc: { id: 2, name: 'rápido' } }));
+    });
+    subscribe({ callback, initialData: {}, requestHandler, serverURL: SERVER });
+    expect(win.listeners.size).toBe(1);
+    const [listener] = win.listeners;
+    listener(messageEvent({ type: LIVE_PREVIEW_MESSAGE_TYPE, collection: 'pages', data: { title: 'viejo', author: { id: 1 } } }));
+    listener(messageEvent({ type: LIVE_PREVIEW_MESSAGE_TYPE, collection: 'pages', data: { title: 'nuevo', author: { id: 2 } } }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith({ title: 'nuevo', author: { id: 2, name: 'rápido' } });
   });
 
   it('handleMessage acumula cambios sucesivos y valida origin', async () => {
