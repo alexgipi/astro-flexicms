@@ -586,10 +586,20 @@
       "import": "./src/localization/rest.ts",
       "default": "./src/localization/rest.ts"
     },
+    "./uploads/edits": {
+      "types": "./src/uploads/edits.ts",
+      "import": "./src/uploads/edits.ts",
+      "default": "./src/uploads/edits.ts"
+    },
     "./uploads/endpoint": {
       "types": "./src/uploads/endpoint.ts",
       "import": "./src/uploads/endpoint.ts",
       "default": "./src/uploads/endpoint.ts"
+    },
+    "./uploads/paste-url": {
+      "types": "./src/uploads/paste-url.ts",
+      "import": "./src/uploads/paste-url.ts",
+      "default": "./src/uploads/paste-url.ts"
     },
     "./uploads/image-processing": {
       "types": "./src/uploads/image-processing.ts",

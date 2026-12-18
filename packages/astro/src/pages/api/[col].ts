@@ -16,6 +16,7 @@ import { tryDispatchCustom } from '@flexicms/core/api/custom-endpoints';
 import { isJsonBody, overrideSearchParams, wantsGetOverride } from '@flexicms/core/api/method-override';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { parseUploadMultipart } from '@flexicms/core/uploads/multipart';
+import { parseUploadEditsQuery } from '@flexicms/core/uploads/edits';
 import { parseAutosaveRevision, parseBooleanQueryParam } from '@flexicms/core/versions/rest';
 import { localeParamsFromSearchParams } from '@flexicms/core/localization/rest';
 import { parseOverrideLock } from '@flexicms/core/locks/rest';
@@ -221,6 +222,12 @@ export const POST: APIRoute = async (context) => {
 	}
 	const draft = parseBooleanQueryParam(url.searchParams, 'draft');
 	if ('error' in draft) return jsonError(draft.error, 400);
+	let uploadEdits: import('@flexicms/core/uploads/edits').UploadEdits | undefined;
+	try {
+		uploadEdits = parseUploadEditsQuery(url.searchParams);
+	} catch (error) {
+		return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, flexicms: getFlexicms() });
+	}
 
 	let body: Record<string, unknown>;
 	let file: import('@flexicms/core/flexi/types').UploadFileInput | undefined;
@@ -244,6 +251,7 @@ export const POST: APIRoute = async (context) => {
 			data: body,
 			draft: draft.value,
 			file,
+			...(uploadEdits ? { uploadEdits } : {}),
 			overrideAccess: false,
 			user: locals.user,
 			req: request,
@@ -292,6 +300,12 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 	if ('error' in autosave) return jsonError(autosave.error, 400);
 	const autosaveRevision = parseAutosaveRevision(request.headers, autosave.value);
 	if ('error' in autosaveRevision) return jsonError(autosaveRevision.error, 400);
+	let uploadEdits: import('@flexicms/core/uploads/edits').UploadEdits | undefined;
+	try {
+		uploadEdits = parseUploadEditsQuery(url.searchParams);
+	} catch (error) {
+		return handleLocalError({ error, config: flexicmsConfig, collection, user: locals.user, flexicms: getFlexicms() });
+	}
 	const overrideLock = parseOverrideLock(url.searchParams, body);
 	if ('error' in overrideLock) return jsonError(overrideLock.error, 400);
 	delete body.overrideLock;
@@ -309,6 +323,7 @@ export const PATCH: APIRoute = async ({ request, params, url, locals }) => {
 			autosave: autosave.value,
 			autosaveRevision: autosaveRevision.value,
 			file,
+			...(uploadEdits ? { uploadEdits } : {}),
 			overrideAccess: false,
 			user: locals.user,
 			req: request,

@@ -42,6 +42,8 @@ export function injectApiRoutes(injectRoute: InjectRoute) {
   injectRoute({ pattern: '/api/admin/relationship-field/options', entrypoint: new URL('../pages/api/admin/relationship-field/options.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/reorder', entrypoint: new URL('../pages/api/admin/reorder.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/upload-field/options', entrypoint: new URL('../pages/api/admin/upload-field/options.ts', import.meta.url), prerender: false });
+  // Upload campo: fallback server-side del botón "Paste URL" (allowlist + SSRF-safe fetch).
+  injectRoute({ pattern: '/api/admin/upload/paste-url', entrypoint: new URL('../pages/api/admin/upload/paste-url.ts', import.meta.url), prerender: false });
   injectRoute({ pattern: '/api/admin/variant-options', entrypoint: new URL('../pages/api/admin/variant-options.ts', import.meta.url), prerender: false });
   // locked-documents (R5): ciclo del lock para documentos de colección y globals.
   injectRoute({ pattern: '/api/admin/locks/[slug]/[id]', entrypoint: new URL('../pages/api/admin/locks/[slug]/[id].ts', import.meta.url), prerender: false });

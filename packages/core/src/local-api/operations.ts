@@ -50,8 +50,10 @@ import { flattenContainerFields, flattenFieldPaths } from '../layout';
 import { findCustomIDField, hasCustomID, validateCustomIDValue } from '../custom-id';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
 import { friendlyDbError } from '@flexicms/db/errors';
-import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperationUpload, removeUpload, shouldDeleteUpload, storeUpload, stripManagedUploadInput, uploadMetadata, UPLOAD_MANAGED_FIELDS, type StoredUpload } from '../uploads/runtime';
+import { addUploadURL, injectUploadFields, isUploadCollection, normalizeOperationUpload, readUpload, removeUpload, shouldDeleteUpload, storeUpload, stripManagedUploadInput, uploadMetadata, UPLOAD_MANAGED_FIELDS, type StoredUpload } from '../uploads/runtime';
 import { normalizeUploadFilename, normalizeUploadPrefix, UploadValidationError, type NormalizedUploadFile } from '../uploads/storage';
+import { cropUploadImage } from '../uploads/image-processing';
+import { normalizeUploadEdits, type UploadCrop } from '../uploads/edits';
 import type { DatabaseAdapter, ListOptions, SortKey, Where } from '@flexicms/db';
 import { adapterCapabilities } from '@flexicms/db/capabilities';
 import { parseSortParam } from '../parse-sort';
@@ -1303,6 +1305,19 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		throw new APIError(message, error instanceof UploadValidationError && message.includes('maximum allowed size') ? 413 : 400);
 	}
 	const uploadConfig = collection.upload === true ? {} : collection.upload;
+	const uploadEdits = normalizeUploadEdits(options.uploadEdits);
+	if (uploadEdits?.crop) {
+		if (!isUploadCollection(collection)) {
+			throw new APIError('uploadEdits is only supported on upload collections.', 400);
+		}
+		if (uploadConfig?.crop === false) {
+			throw new APIError('Image cropping is disabled for this collection.', 400);
+		}
+		if (!uploadFile) {
+			throw new APIError('Crop requires an uploaded image file.', 400);
+		}
+		uploadFile = await cropUploadImage(uploadFile, uploadEdits.crop) as NormalizedUploadFile;
+	}
 	if (isUploadCollection(collection) && !uploadFile && uploadConfig?.filesRequiredOnCreate !== false) {
 		throw new APIError('A file is required to create a document in this upload collection.', 400);
 	}
@@ -1627,7 +1642,7 @@ export async function updateOperation(flexicms: FlexiCms, options: UpdateOptions
 		(!Number.isSafeInteger(options.autosaveRevision) || options.autosaveRevision < 0 || options.autosave !== true)) {
 		throw new APIError('autosaveRevision requiere autosave=true y debe ser un entero >= 0', 400);
 	}
-	if (options.where !== undefined && (options.file !== undefined || options.filePath !== undefined)) {
+	if (options.where !== undefined && (options.file !== undefined || options.filePath !== undefined || options.uploadEdits?.crop !== undefined)) {
 		throw new APIError('File replacement is not supported for update operations by where.', 400);
 	}
 	if (options.id !== undefined) {
@@ -1932,11 +1947,19 @@ async function updateByIdOperation(
 	const { config } = flexicms;
 	const collection = resolveCollection(config, options.collection);
 	const draftMode = resolveDraftWriteMode(collection, 'collection', options);
-	if (draftMode.isDraft && (options.file !== undefined || options.filePath !== undefined || removeFile)) {
+	if (draftMode.isDraft && (options.file !== undefined || options.filePath !== undefined || removeFile || options.uploadEdits?.crop !== undefined)) {
 		throw new APIError('Draft uploads are not supported until file snapshot semantics are available.', 400);
 	}
 	if (removeFile && !isUploadCollection(collection)) {
 		throw new APIError(`Collection "${collection.slug}" does not have uploads enabled.`, 400);
+	}
+	const uploadEdits = normalizeUploadEdits(options.uploadEdits);
+	const uploadCrop: UploadCrop | undefined = uploadEdits?.crop;
+	if (uploadCrop && !isUploadCollection(collection)) {
+		throw new APIError('uploadEdits is only supported on upload collections.', 400);
+	}
+	if (uploadCrop && removeFile) {
+		throw new APIError('Cannot crop and remove an upload in the same operation.', 400);
 	}
 	const hasFilenameInput = options.data.filename !== undefined;
 	const hasUploadSource = options.file !== undefined || options.filePath !== undefined;
@@ -2025,6 +2048,15 @@ async function updateByIdOperation(
 		const message = error instanceof Error ? error.message : String(error);
 		throw new APIError(message, error instanceof UploadValidationError && message.includes('maximum allowed size') ? 413 : 400);
 	}
+	if (uploadCrop) {
+		const uploadConfig = collection.upload === true ? {} : collection.upload;
+		if (uploadConfig?.crop === false) {
+			throw new APIError('Image cropping is disabled for this collection.', 400);
+		}
+		if (uploadFile) {
+			uploadFile = await cropUploadImage(uploadFile, uploadCrop) as NormalizedUploadFile;
+		}
+	}
 	if (uploadFile) {
 		ctx.req.uploadFile = uploadFile;
 		ctx.req.file = uploadFile;
@@ -2110,13 +2142,42 @@ async function updateByIdOperation(
 		}
 		if (removeFile) {
 			for (const name of UPLOAD_MANAGED_FIELDS) patchData[name] = null;
-		} else if (uploadFile) {
-			Object.assign(patchData, uploadMetadata(uploadFile));
-		} else if (Object.hasOwn(patchData, 'filename')) {
-			try {
-				patchData.filename = normalizeUploadFilename(patchData.filename);
-			} catch (error) {
-				throw new APIError(error instanceof Error ? error.message : String(error), 400);
+		} else {
+			if (!uploadFile && Object.hasOwn(patchData, 'filename')) {
+				try {
+					patchData.filename = normalizeUploadFilename(patchData.filename);
+				} catch (error) {
+					throw new APIError(error instanceof Error ? error.message : String(error), 400);
+				}
+			}
+			if (uploadFile) {
+				Object.assign(patchData, uploadMetadata(uploadFile));
+			} else if (uploadCrop) {
+				const existingMime = typeof existing.mimeType === 'string' ? existing.mimeType : '';
+				if (!existingMime.startsWith('image/') || typeof existing.storageKey !== 'string' || !existing.storageKey) {
+					throw new APIError('Crop requires an existing image file on the document.', 400);
+				}
+				const stored = await readUpload({
+					collection,
+					storageKey: existing.storageKey,
+					storageAdapter: typeof existing.storageAdapter === 'string' ? existing.storageAdapter : undefined,
+					filename: typeof existing.filename === 'string' ? existing.filename : undefined,
+					mimeType: existingMime,
+				});
+				if (!stored) throw new APIError('The existing upload file could not be read for cropping.', 400);
+				const existingData = new Uint8Array(await new Response(stored.stream).arrayBuffer());
+				const sourceName = typeof patchData.filename === 'string' && patchData.filename
+					? patchData.filename
+					: typeof existing.filename === 'string' && existing.filename
+						? existing.filename
+						: 'upload';
+				uploadFile = await cropUploadImage(
+					{ name: sourceName, size: existingData.byteLength, mimeType: existingMime, data: existingData },
+					uploadCrop,
+				) as NormalizedUploadFile;
+				ctx.req.uploadFile = uploadFile;
+				ctx.req.file = uploadFile;
+				Object.assign(patchData, uploadMetadata(uploadFile));
 			}
 		}
 	}

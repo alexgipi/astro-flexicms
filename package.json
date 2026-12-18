@@ -59,7 +59,8 @@
     "test:live-preview": "pnpm --filter @flexicms/live-preview test && pnpm --filter flexicms-test-suite exec vitest run core/unit/live-preview-enabled.unit.spec.ts core/unit/live-preview-config.unit.spec.ts astro/ssr/live-preview-preferences.spec.ts astro/ssr/live-preview-admin.spec.ts",
     "test:oleada:a": "pnpm --filter flexicms-test-suite exec vitest run fields/oleada-a-check.int.spec.ts",
     "test:http": "pnpm --filter flexicms-test-suite exec vitest run rest-api/ upload/",
-    "test:uploads": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-test.int.spec.ts core/integration/uploads-prefixes-test.int.spec.ts core/integration/uploads-conformance-test.int.spec.ts core/integration/uploads-public-url-test.int.spec.ts",
+    "test:uploads": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-test.int.spec.ts core/integration/uploads-edits-test.int.spec.ts core/integration/uploads-prefixes-test.int.spec.ts core/integration/uploads-conformance-test.int.spec.ts core/integration/uploads-public-url-test.int.spec.ts",
+    "test:uploads:edits": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-edits-test.int.spec.ts",
     "test:uploads:prefixes": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-prefixes-test.int.spec.ts",
     "test:uploads:conformance": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-conformance-test.int.spec.ts",
     "test:uploads:public-url": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-public-url-test.int.spec.ts",
@@ -73,7 +74,7 @@
     "test:fields:option2": "pnpm --filter flexicms-test-suite exec vitest run core/unit/fields-option2.unit.spec.ts fields/fields-option2-consumer-config-check.int.spec.ts",
     "test:richtext": "pnpm run test:rich-text && pnpm --filter @flexicms/richtext test",
     "test:select": "pnpm --filter flexicms-test-suite exec vitest run core/unit/select-nested.unit.spec.ts",
-    "test:rich-text": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts core/unit/richtext-validation.unit.spec.ts astro/ssr/richtext-field-check.spec.ts",
+    "test:rich-text": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts core/unit/richtext-validation.unit.spec.ts core/unit/richtext-editor-config.unit.spec.ts astro/ssr/richtext-field-check.spec.ts",
     "test:rich-text:local-api": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts",
     "db:migrate-point-geojson": "pnpm --filter @flexicms/db run migrate:point-geojson"
   },

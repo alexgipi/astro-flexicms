@@ -1019,6 +1019,10 @@ export interface UploadConfig {
 	hideFileInputOnCreate?: boolean;
 	hideRemoveFile?: boolean;
 	disableAccessControl?: boolean;
+	/** Habilita el recorte de imágenes en el Admin (default `true`). */
+	crop?: boolean;
+	/** Habilita subir desde una URL remota en el Admin (default `true`); `false` lo desactiva. */
+	pasteURL?: boolean | PasteURLConfig;
 }
 
 export interface UploadGlobalLimits {

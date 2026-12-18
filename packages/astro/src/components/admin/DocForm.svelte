@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, setContext, untrack, type Snippet } from "svelte";
+    import { onDestroy, onMount, setContext, tick, untrack, type Snippet } from "svelte";
     import { provideTranslation } from "../../svelte-i18n.svelte";
     import { provideLocale } from "../../svelte-locale.svelte";
     import type { AdminI18nClientConfig } from "../../i18n";
@@ -36,6 +36,9 @@
     import ConfirmModal from "./ConfirmModal.svelte";
     import MoreActionsMenu from "./MoreActionsMenu.svelte";
     import FormDrawer from "./FormDrawer.svelte";
+    import UploadFieldWidget from "./UploadFieldWidget.svelte";
+    import UploadCropDrawer from "./UploadCropDrawer.svelte";
+    import { isFullUploadCrop, type UploadCrop, type UploadEdits } from '@flexicms/core/uploads/edits';
     import type { FormDrawerOpenRequest, OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
     import { AUTOSAVE_REVISION_HEADER } from "@flexicms/core/versions/rest";
     import { livePreviewKey } from "@flexicms/core/preferences";
@@ -180,6 +183,14 @@
     );
     let currentVersionsCount = $state(versionsCount);
     let selectedFiles = $state<File[]>([]);
+    let uploadEdits = $state<UploadEdits | null>(null);
+    let cropDrawer = $state<{
+        target: 'selected' | 'current';
+        fileName: string;
+        fileSrc: string;
+        mimeType?: string;
+    } | null>(null);
+    let cropReturnFocus: HTMLElement | null = null;
     let deleteModalOpen = $state(false);
     let skipTrash = $state(false);
     /** En la vista trash, sin permiso de trash o con el checkbox, el borrado es definitivo. */
@@ -222,11 +233,19 @@
     let restoreModalOpen = $state(false);
     let restoreAsPublished = $state(false);
     let selectedPreviewUrl = $state<string | null>(null);
+    let previewObjectUrl: string | null = null;
     let filenameEdited = $state(false);
-    let fileInput = $state<HTMLInputElement>();
-    const currentFileUrl = $derived(
-        typeof current?.url === "string" ? current.url : null,
+    const hasPendingCrop = $derived(
+        Boolean(uploadEdits?.crop && !isFullUploadCrop(uploadEdits.crop)),
     );
+    const currentFileUrl = $derived.by(() => {
+        if (typeof current?.url === "string" && current.url) return current.url;
+        const filename = typeof current?.filename === "string" ? current.filename : "";
+        const currentId = current?.id ?? initial?.id;
+        if (!filename || currentId === undefined || currentId === null || currentId === "")
+            return null;
+        return `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(currentId))}/file/${encodeURIComponent(filename)}`;
+    });
     const hasCurrentUpload = $derived(
         typeof current?.filename === "string" && current.filename.length > 0,
     );
@@ -256,35 +275,72 @@
         return currentFileUrl;
     });
 
-    function formatBytes(value: unknown): string {
-        if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-            return "";
-        if (value < 1024) return `${value} B`;
-        const units = ["KB", "MB", "GB"];
-        let size = value / 1024;
-        let unit = units[0];
-        for (let index = 1; size >= 1024 && index < units.length; index++) {
-            size /= 1024;
-            unit = units[index];
+    function revokePreviewUrl() {
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
         }
-        return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${unit}`;
+        selectedPreviewUrl = null;
+    }
+
+    function createPreviewFor(file: File | undefined) {
+        revokePreviewUrl();
+        if (file && file.type.startsWith("image/")) {
+            previewObjectUrl = URL.createObjectURL(file);
+            selectedPreviewUrl = previewObjectUrl;
+        }
+    }
+
+    function setSelectedFiles(files: File[]) {
+        selectedFiles = files;
+        uploadEdits = null;
+        filenameEdited = false;
+        createPreviewFor(files[0]);
+    }
+
+    function renameSelectedFile(name: string) {
+        const first = selectedFiles[0];
+        if (!first) return;
+        const renamed = new File([first], name, {
+            type: first.type,
+            lastModified: first.lastModified,
+        });
+        selectedFiles = [renamed, ...selectedFiles.slice(1)];
     }
 
     function clearSelectedFiles() {
         selectedFiles = [];
-        if (fileInput) fileInput.value = "";
+        uploadEdits = null;
+        filenameEdited = false;
+        revokePreviewUrl();
     }
 
-    $effect(() => {
-        const selectedFile = selectedFiles[0];
-        if (!upload?.displayPreview || !selectedFile) {
-            selectedPreviewUrl = null;
-            return;
-        }
-        const previewUrl = URL.createObjectURL(selectedFile);
-        selectedPreviewUrl = previewUrl;
-        return () => URL.revokeObjectURL(previewUrl);
-    });
+    function openUploadCrop(request: {
+        target: 'selected' | 'current';
+        fileName: string;
+        fileSrc: string;
+        mimeType?: string;
+    }) {
+        cropReturnFocus =
+            typeof document !== "undefined"
+                ? (document.activeElement as HTMLElement | null)
+                : null;
+        cropDrawer = request;
+    }
+
+    function closeUploadCrop() {
+        cropDrawer = null;
+        const target = cropReturnFocus;
+        cropReturnFocus = null;
+        if (target) void tick().then(() => target.focus());
+    }
+
+    function applyUploadCrop(crop: UploadCrop) {
+        uploadEdits = isFullUploadCrop(crop) ? null : { crop };
+        closeUploadCrop();
+    }
+
+    onDestroy(revokePreviewUrl);
 
     // Nota: `fmt` debe declararse antes de `draft`/`initDraft()` (TDZ).
     const fmt: DraftFmt = {
@@ -1094,7 +1150,8 @@
     const formDirty = $derived(
         autosaveFingerprint(toBody()) !== lastPersistedFingerprint ||
         authPassword !== "" ||
-        selectedFiles.length > 0,
+        selectedFiles.length > 0 ||
+        hasPendingCrop,
     );
 
     async function save(action: "default" | "draft" | "publish" | "unpublish" | "autosave" = "default") {
@@ -1197,7 +1254,11 @@
                 const localeQuery = activeLocale
                     ? `${query ? "&" : "?"}locale=${encodeURIComponent(activeLocale)}`
                     : "";
-                const url = `${baseURL}${query}${localeQuery}`;
+                const editsQuery =
+                    upload && hasPendingCrop
+                        ? `${query || localeQuery ? "&" : "?"}uploadEdits=${encodeURIComponent(JSON.stringify(uploadEdits))}`
+                        : "";
+                const url = `${baseURL}${query}${localeQuery}${editsQuery}`;
                 let requestBody: BodyInit = JSON.stringify(body);
                 const headers: Record<string, string> = {
                     "Content-Type": "application/json",
@@ -1897,130 +1958,6 @@
             <div class="admin-docform-divider"></div>
         </div>
 
-        {#if upload && selectedFiles.length > 0}
-            <div class="admin-upload-card" aria-live="polite">
-                <div class="admin-upload-thumbnail">
-                    {#if upload.displayPreview && selectedPreviewUrl && String(selectedFiles[0]?.type ?? "").startsWith("image/")}
-                        <img
-                            src={selectedPreviewUrl}
-                            alt={t('form.filePreview', { name: selectedFiles[0]?.name ?? t('collections.file') })}
-                        />
-                    {:else}
-                        <span aria-hidden="true"
-                            >{String(selectedFiles[0]?.name ?? t('collections.file'))
-                                .split(".")
-                                .pop()
-                                ?.slice(0, 5)
-                                .toUpperCase()}</span
-                        >
-                    {/if}
-                </div>
-                <div class="admin-upload-details">
-                    <strong title={selectedFiles[0]?.name}
-                        >{selectedFiles[0]?.name}</strong
-                    >
-                    <div class="admin-upload-metadata">
-                        {#if formatBytes(selectedFiles[0]?.size)}<span
-                                >{formatBytes(selectedFiles[0]?.size)}</span
-                            >{/if}
-                        {#if selectedFiles[0]?.type}<span
-                                >{selectedFiles[0].type}</span
-                            >{/if}
-                    </div>
-                    {#if selectedFiles.length > 1}<small
-                            >{t('form.bulkFilesSelected', { count: selectedFiles.length })}</small
-                        >{/if}
-                    {#if selectedPreviewUrl && !String(selectedFiles[0]?.type ?? "").startsWith("image/")}
-                        <a
-                            href={selectedPreviewUrl}
-                            target="_blank"
-                            rel="noreferrer">{t('upload.preview')}</a
-                        >
-                    {/if}
-                </div>
-                <button
-                    type="button"
-                    class="admin-upload-remove"
-                    aria-label={t('form.cancelFileSelection')}
-                    title={t('form.cancelFileSelection')}
-                    onclick={clearSelectedFiles}>×</button
-                >
-            </div>
-        {:else if upload && typeof current?.filename === "string" && current.filename}
-            <div class="admin-upload-card">
-                <div class="admin-upload-thumbnail">
-                    {#if upload.displayPreview && currentPreviewUrl && String(current?.mimeType ?? "").startsWith("image/")}
-                        <img
-                            src={currentPreviewUrl}
-                            alt={t('form.filePreview', { name: current.filename })}
-                        />
-                    {:else}
-                        <span aria-hidden="true"
-                            >{String(current.filename)
-                                .split(".")
-                                .pop()
-                                ?.slice(0, 5)
-                                .toUpperCase()}</span
-                        >
-                    {/if}
-                </div>
-                <div class="admin-upload-details">
-                    <strong title={current.filename}>{current.filename}</strong>
-                    <div class="admin-upload-metadata">
-                        {#if formatBytes(current.filesize)}<span
-                                >{formatBytes(current.filesize)}</span
-                            >{/if}
-                        {#if typeof current.width === "number" && typeof current.height === "number"}<span
-                                >{current.width} × {current.height}</span
-                            >{/if}
-                        {#if typeof current.mimeType === "string"}<span
-                                >{current.mimeType}</span
-                            >{/if}
-                    </div>
-                    {#if upload.displayPreview && currentFileUrl}
-                        <a
-                            href={currentFileUrl}
-                            target="_blank"
-                            rel="noreferrer">{t('upload.preview')}</a
-                        >
-                    {/if}
-                </div>
-                {#if mode === "edit" && canSave && !upload.hideRemoveFile}
-                    <button
-                        type="button"
-                        class="admin-upload-remove"
-                        aria-label={t('form.removeFile')}
-                        title={t('form.removeFile')}
-                        onclick={removeUploadFile}>×</button
-                    >
-                {/if}
-            </div>
-        {/if}
-        {#if upload && !(mode === "create" && upload.hideFileInputOnCreate) && canSelectUpload}
-            <label class="admin-upload-picker">
-                <span
-                    >{selectedFiles.length > 0
-                        ? t('form.changeSelection')
-                        : current?.filename
-                          ? t('upload.replaceFile')
-                          : t('upload.selectFile')}</span
-                >
-                <input
-                    bind:this={fileInput}
-                    type="file"
-                    accept={upload.mimeTypes?.join(",")}
-                    multiple={mode === "create" && upload.bulkUpload}
-                    required={mode === "create" && upload.filesRequiredOnCreate}
-                    onchange={(event) => {
-                        selectedFiles = Array.from(
-                            (event.currentTarget as HTMLInputElement).files ??
-                                [],
-                        );
-                    }}
-                />
-            </label>
-        {/if}
-
         {#snippet renderField(f: FormFieldMeta)}
             {#if renderable(f)}
                 <FieldRenderer
@@ -2153,6 +2090,30 @@
                         </div>
                     {/if}
 
+                    {#if upload}
+                        <div class="render-upload">
+                            <UploadFieldWidget
+                                upload={upload}
+                                slug={slug}
+                                id={initial?.id ?? current?.id}
+                                mode={mode}
+                                current={current}
+                                selectedFiles={selectedFiles}
+                                selectedPreviewUrl={selectedPreviewUrl}
+                                currentFileUrl={currentFileUrl}
+                                currentPreviewUrl={currentPreviewUrl}
+                                canSelect={canSelectUpload}
+                                canRemoveCurrent={mode === "edit" && canSave}
+                                disabled={trashed || lockDisabled}
+                                uploadEdits={uploadEdits}
+                                onfileschange={setSelectedFiles}
+                                onrename={renameSelectedFile}
+                                onremovecurrent={removeUploadFile}
+                                oncroprequest={openUploadCrop}
+                            />
+                        </div>
+                    {/if}
+
                     <div class="render-fields">
                         {#each visibleMainFields as f, i (f.name || `main-layout-frame-${i}`)}
                             {@render renderField(f)}
@@ -2185,6 +2146,15 @@
 </form>
     {#if relatedDrawer}
         <FormDrawer request={relatedDrawer} onClose={() => (relatedDrawer = null)} localeConfig={localeConfig} />
+    {/if}
+    {#if cropDrawer}
+        <UploadCropDrawer
+            fileName={cropDrawer.fileName}
+            fileSrc={cropDrawer.fileSrc}
+            initialCrop={uploadEdits?.crop ?? null}
+            onCancel={closeUploadCrop}
+            onApply={applyUploadCrop}
+        />
     {/if}
 </section>
 
@@ -2412,126 +2382,6 @@
             border-block-start: 1px solid var(--admin-border);
             border-inline-start: 0;
         }
-    }
-
-    .admin-upload-card {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: var(--admin-space-3);
-        min-height: 5.5rem;
-        padding: var(--admin-space-2);
-        border: 1px solid var(--admin-border);
-        border-radius: var(--admin-radius-sm);
-        background: var(--admin-bg-subtle, var(--admin-bg));
-    }
-
-    .admin-upload-thumbnail {
-        display: grid;
-        flex: 0 0 7.5rem;
-        place-items: center;
-        width: 7.5rem;
-        height: 5.5rem;
-        overflow: hidden;
-        background: var(--admin-bg);
-        color: var(--admin-fg-muted);
-        font-size: 0.75rem;
-        font-weight: 700;
-    }
-
-    .admin-upload-thumbnail img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    .admin-upload-details {
-        display: grid;
-        min-width: 0;
-        gap: 0.25rem;
-        padding-inline-end: 2.5rem;
-    }
-
-    .admin-upload-details strong {
-        overflow: hidden;
-        font-size: 0.9rem;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .admin-upload-metadata {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem 0.4rem;
-        color: var(--admin-fg-muted);
-        font-size: 0.8rem;
-    }
-
-    .admin-upload-metadata span + span::before {
-        content: "· ";
-    }
-
-    .admin-upload-details small {
-        color: var(--admin-fg-muted);
-    }
-
-    .admin-upload-details a {
-        width: fit-content;
-        color: var(--admin-accent);
-        font-size: 0.85rem;
-    }
-
-    .admin-upload-remove {
-        position: absolute;
-        top: var(--admin-space-2);
-        right: var(--admin-space-2);
-        display: grid;
-        place-items: center;
-        width: 1.75rem;
-        height: 1.75rem;
-        padding: 0;
-        border: 1px solid var(--admin-border);
-        border-radius: 50%;
-        background: var(--admin-bg);
-        color: var(--admin-fg);
-        font-size: 1.1rem;
-        line-height: 1;
-        cursor: pointer;
-    }
-
-    .admin-upload-remove:hover {
-        border-color: #cf222e;
-        color: #cf222e;
-    }
-
-    .admin-upload-picker {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        width: fit-content;
-        padding: var(--admin-space-2) var(--admin-space-3);
-        border: 1px solid var(--admin-border);
-        border-radius: var(--admin-radius-sm);
-        background: var(--admin-bg);
-        color: var(--admin-fg);
-        font-size: 0.9rem;
-        cursor: pointer;
-    }
-
-    .admin-upload-picker:hover,
-    .admin-upload-picker:focus-within {
-        border-color: var(--admin-accent);
-        color: var(--admin-accent);
-    }
-
-    .admin-upload-picker input {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        clip-path: inset(50%);
     }
 
     .admin-docform-actions {

@@ -310,6 +310,7 @@ export async function toNestedFieldMeta(
 		condition: client.admin?.condition,
 		validate: client.validate,
 		defaultValue: client.defaultValue,
+		editor: client.editor,
 		localized: (field as { localized?: boolean }).localized === true ? true : undefined,
 		...(field.type === 'slug'
 			? {

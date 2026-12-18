@@ -1,4 +1,5 @@
 import type { EmailMessage, FlexiCmsConfig, GeneratedTypes, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
+import type { UploadEdits } from '../uploads/edits';
 import type {
 	CancelByIDJobOptions,
 	CancelJobOptions,
@@ -254,6 +255,8 @@ export interface CreateOptions extends CommonOperationOptions, LocalizationOpera
 	draft?: boolean;
 	file?: UploadFileInput;
 	filePath?: string;
+	/** Ediciones de imagen no persistentes (recorte) aplicadas al archivo antes de almacenarlo. */
+	uploadEdits?: UploadEdits;
 	depth?: number;
 	publishAllLocales?: boolean;
 	unpublishAllLocales?: boolean;
@@ -281,6 +284,8 @@ export interface UpdateOptions extends CommonOperationOptions, LocalizationOpera
 	data: Record<string, unknown>;
 	file?: UploadFileInput;
 	filePath?: string;
+	/** Ediciones de imagen no persistentes (recorte) aplicadas al archivo (nuevo o existente). */
+	uploadEdits?: UploadEdits;
 	depth?: number;
 	publishAllLocales?: boolean;
 	unpublishAllLocales?: boolean;

@@ -638,8 +638,35 @@ function validateCollectionUploadConfig(collection: Collection, errors: string[]
 		hideFileInputOnCreate: upload.hideFileInputOnCreate,
 		hideRemoveFile: upload.hideRemoveFile,
 		disableAccessControl: upload.disableAccessControl,
+		crop: upload.crop,
 	})) {
 		if (value !== undefined && typeof value !== 'boolean') errors.push(`collection '${collection.slug}'.upload.${name} debe ser boolean`);
+	}
+	if (upload.pasteURL !== undefined && typeof upload.pasteURL !== 'boolean') {
+		if (!upload.pasteURL || typeof upload.pasteURL !== 'object' || Array.isArray(upload.pasteURL)) {
+			errors.push(`collection '${collection.slug}'.upload.pasteURL debe ser boolean o un objeto con allowList`);
+		} else {
+			const allowList = (upload.pasteURL as { allowList?: unknown }).allowList;
+			if (allowList !== undefined && !Array.isArray(allowList)) {
+				errors.push(`collection '${collection.slug}'.upload.pasteURL.allowList debe ser un array`);
+			} else if (Array.isArray(allowList)) {
+				for (const [index, item] of allowList.entries()) {
+					const entry = item as Record<string, unknown> | null;
+					if (!entry || typeof entry !== 'object' || typeof entry.hostname !== 'string' || entry.hostname.trim() === '') {
+						errors.push(`collection '${collection.slug}'.upload.pasteURL.allowList[${index}] requiere hostname`);
+						continue;
+					}
+					if (entry.protocol !== undefined && entry.protocol !== 'http' && entry.protocol !== 'https') {
+						errors.push(`collection '${collection.slug}'.upload.pasteURL.allowList[${index}].protocol debe ser http o https`);
+					}
+					for (const key of ['pathname', 'port', 'search'] as const) {
+						if (entry[key] !== undefined && typeof entry[key] !== 'string') {
+							errors.push(`collection '${collection.slug}'.upload.pasteURL.allowList[${index}].${key} debe ser string`);
+						}
+					}
+				}
+			}
+		}
 	}
 	if (upload.staticDir !== undefined && (typeof upload.staticDir !== 'string' || upload.staticDir.trim() === '' || upload.staticDir.includes('\0'))) {
 		errors.push(`collection '${collection.slug}'.upload.staticDir debe ser una ruta no vacía`);
