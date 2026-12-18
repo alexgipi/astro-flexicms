@@ -1422,12 +1422,16 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const validationRecord = localization
 		? resolveLocalizedDoc(collection, record, validationLocaleView(localization), config)
 		: record;
-	const validationErrors = validateFieldsData(collection.fields, validationRecord, {
-		data: validationRecord,
-		operation: 'create',
-		req: options.req,
-		skipRequired: draftMode.isDraft && record._status !== 'published' && !draftMode.validate,
-	});
+	// Drafts con `drafts.validate: false`: las validaciones de campos se aplican
+	// al publicar; el autosave/borrador no debe rechazar contenido en edición.
+	const skipDraftValidation = draftMode.isDraft && record._status !== 'published' && !draftMode.validate;
+	const validationErrors = skipDraftValidation
+		? []
+		: validateFieldsData(collection.fields, validationRecord, {
+				data: validationRecord,
+				operation: 'create',
+				req: options.req,
+			});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
 	const data = await prepareAuthWriteData(collection, record, {
@@ -2185,7 +2189,10 @@ async function updateByIdOperation(
 	const validationPatch = localization
 		? resolveLocalizedDoc(collection, patchData, validationLocaleView(localization), config)
 		: patchData;
-	const validationErrors = orderOnlyField ? [] : validateFieldsData(collection.fields, validationPatch, {
+	// Drafts con `drafts.validate: false`: las validaciones de campos se aplican
+	// al publicar; el autosave/borrador no debe rechazar contenido en edición.
+	const skipDraftValidation = draftMode.isDraft && patchData._status !== 'published' && !draftMode.validate;
+	const validationErrors = orderOnlyField || skipDraftValidation ? [] : validateFieldsData(collection.fields, validationPatch, {
 		data: { ...existing, ...validationPatch },
 		siblingData: { ...existing, ...validationPatch },
 		operation: 'update',
@@ -2193,7 +2200,7 @@ async function updateByIdOperation(
 		id,
 		// `restore` no valida campos requeridos: el doc vuelve de la papelera tal
 		// como estaba, igual que un draft se guarda con requeridos vacíos.
-		skipRequired: restore || (draftMode.isDraft && patchData._status !== 'published' && !draftMode.validate),
+		skipRequired: restore,
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
@@ -2540,11 +2547,11 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				const validationPerRow = localization
 					? resolveLocalizedDoc(collection, perRow, validationLocaleView(localization), config)
 					: perRow;
-				const vErrors = validateFieldsData(collection.fields, validationPerRow, {
+				const skipDraftValidation = draftMode.isDraft && perRow._status !== 'published' && !draftMode.validate;
+				const vErrors = skipDraftValidation ? [] : validateFieldsData(collection.fields, validationPerRow, {
 					data: validationPerRow,
 					operation: 'update',
 					req: options.req,
-					skipRequired: draftMode.isDraft && perRow._status !== 'published' && !draftMode.validate,
 				});
 				if (vErrors.length > 0) {
 					errors.push(`${prefix}${vErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
@@ -3127,12 +3134,16 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const validationData = localization
 		? resolveLocalizedDoc(global, data, validationLocaleView(localization), config)
 		: data;
-	const validationErrors = validateFieldsData(global.fields, validationData, {
-		data: validationData,
-		operation: 'update',
-		req: options.req,
-		skipRequired: draftMode.isDraft && data._status !== 'published' && !draftMode.validate,
-	});
+	// Drafts con `drafts.validate: false`: las validaciones de campos se aplican
+	// al publicar; el autosave/borrador no debe rechazar contenido en edición.
+	const skipDraftValidation = draftMode.isDraft && data._status !== 'published' && !draftMode.validate;
+	const validationErrors = skipDraftValidation
+		? []
+		: validateFieldsData(global.fields, validationData, {
+				data: validationData,
+				operation: 'update',
+				req: options.req,
+			});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 	const relationshipErrors = await validateRelationshipFilters({
 		collection: global,

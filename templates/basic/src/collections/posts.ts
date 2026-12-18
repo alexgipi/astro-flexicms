@@ -63,6 +63,7 @@ const posts: Collection = {
       ca: "Articles",
     }
   },
+  versions: { drafts: { autosave: {interval: 300} } },
   access: { read: () => true },
   hooks: postsHooks,
   endpoints: [

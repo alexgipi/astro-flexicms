@@ -1202,9 +1202,7 @@
                     : field,
             );
         const skipClientValidation = draftsEnabled && !draftsValidate && (saveAction === "draft" || saveAction === "autosave");
-        if (skipClientValidation) {
-            fieldErrors = {};
-        } else {
+        if (!skipClientValidation) {
             const nextErrors = collectErrors(toValidate, validationDraft, {
                 mode,
                 id: initial?.id,
@@ -1217,6 +1215,8 @@
                 return;
             }
         }
+        // Con drafts.validate=false, draft/autosave no validan: se conservan los
+        // errores en vivo del campo (hint + borde rojo) hasta corregir o publicar.
         const shouldValidateAuthPassword =
             saveAction !== "autosave" && !creatingInitialDraft &&
             authPasswordField && (mode === "create" || changePassword);
@@ -1426,12 +1426,13 @@
             if (saveAction === "autosave") {
                 lastFailedAutosaveFingerprints[saveLocale] = autosaveInputFingerprint;
                 autosaveStatus = "error";
+            } else {
+                toast.error(
+                    completedUploads > 0
+                        ? t('notifications.fileUploadPartial', { reason, count: completedUploads })
+                        : reason,
+                );
             }
-            toast.error(
-                completedUploads > 0
-                    ? t('notifications.fileUploadPartial', { reason, count: completedUploads })
-                    : reason,
-            );
         } finally {
             activeSave = false;
             resolveActiveSave?.();

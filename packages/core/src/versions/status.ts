@@ -13,7 +13,9 @@ const STATUS_FIELD: CollectionField = {
 		{ label: 'Published', value: 'published' },
 	],
 	defaultValue: 'draft',
-	admin: { position: 'sidebar' },
+	// Paridad Payload: el estado se gestiona con las acciones publish/draft,
+	// no como un select editable en el formulario.
+	admin: { components: { Field: false } },
 };
 const STATUS_OPTIONS = (STATUS_FIELD as Extract<CollectionField, { type: 'select' }>).options;
 
@@ -92,6 +94,16 @@ export function injectDraftStatusField<T extends Collection | Global>(
 	if (!draftsEnabled(owner, scope)) return owner;
 	const localized = isStatusLocalized(owner, scope, config);
 	const configured = owner.fields.find((field) => 'name' in field && field.name === '_status');
+	const configuredAdmin = (configured as { admin?: Record<string, unknown> } | undefined)?.admin;
+	const configuredComponents = (configuredAdmin as { components?: Record<string, unknown> } | undefined)?.components;
+	const mergedAdmin = {
+		...(STATUS_FIELD as { admin?: Record<string, unknown> }).admin,
+		...(configuredAdmin ?? {}),
+		components: {
+			...((STATUS_FIELD as { admin?: { components?: Record<string, unknown> } }).admin?.components ?? {}),
+			...(configuredComponents ?? {}),
+		},
+	};
 	const field: CollectionField = configured
 		? {
 			...STATUS_FIELD,
@@ -99,6 +111,7 @@ export function injectDraftStatusField<T extends Collection | Global>(
 			type: 'select',
 			options: STATUS_OPTIONS,
 			defaultValue: (configured as { defaultValue?: unknown }).defaultValue ?? 'draft',
+			admin: mergedAdmin,
 			...(localized ? { localized: true } : {}),
 		} as CollectionField
 		: { ...STATUS_FIELD, ...(localized ? { localized: true } : {}) };

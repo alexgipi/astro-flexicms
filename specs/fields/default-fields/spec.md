@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/default-fields.md` (Payload)
 - **Ámbito:** campos que flexicms **genera automáticamente** en colecciones/globals según su configuración (`id`, timestamps, trash, auth, upload, drafts), y su política de override.
-- **Última actualización:** 2026-12-12
+- **Última actualización:** 2026-12-18 (`_status` inyectado con `admin.components.Field = false`, sin sidebar, paridad Payload)
 - **Prerrequisitos:** `specs/fields/common/spec.md`.
 
 ## Contexto
@@ -19,7 +19,7 @@ Payload inyecta campos por config. FlexiCMS ya genera `id` (UUID string), `creat
 | `createdAt` | Colecciones con timestamps y globals | Sustituye al generado (mantener `date`). | ✅ |
 | `updatedAt` | Ídem | Ídem. | ✅ |
 | `deletedAt` | Colecciones con `trash` | Sustituye al inyectado (mantener `date`); solo con `trash: true`. | ✅ (`packages/core/src/collections.ts` `collectionSchemaFields`; valor gestionado por `delete`/`restore`, contrato en `../../trash/spec.md` R1/R5). |
-| `_status` | Colecciones/globals con drafts | Merge (mantener `select` de drafts). | ✅ `src/lib/versions/status.ts`; contrato en `../../versions/spec.md` V4. |
+| `_status` | Colecciones/globals con drafts | Merge (mantener `select` de drafts; `admin.components.Field = false` por defecto para no renderizarlo como campo del formulario, sobrescribible con un `Field` custom). | ✅ `src/lib/versions/status.ts`; contrato en `../../versions/spec.md` V4. |
 
 - **R1.1** Sin override, `id` es string UUID (convención FlexiCMS). Con override, `id` debe ser `text` o `number` y ser `required` o tener un hook `beforeChange` que lo genere (parity Payload, *Custom ID fields*): no hay autoincrement implícito. Los IDs `text` no pueden contener `/` ni `.` y los `number` deben ser enteros (validado en create; los parámetros decimales no se normalizan a `BIGINT`). En Postgres el override `number` crea `BIGINT PRIMARY KEY` y el `text` `TEXT PRIMARY KEY`; en Mongo el validator acepta IDs numéricos (int/long/double) y `useBigIntForNumberIDs` sigue disponible para `Long`/BigInt. El cambio de tipo de una tabla ya existente no se migra automáticamente: los custom IDs se aplican a colecciones nuevas.
 - **R1.2** `createdAt`/`updatedAt` se suman automáticamente en la creación/actualización (ya en `collections.ts`/rutas API). Los campos generados declarados en `fields` no duplican columna (`createTable` hace dedupe).

@@ -87,7 +87,16 @@ describe('versions: campo _status inyectado', () => {
 		};
 		const effective = injectDraftStatusField(configured, 'collection');
 		const status = effective.fields.find((field) => 'name' in field && field.name === '_status') as
-			| { type?: string; defaultValue?: unknown; options?: unknown; admin?: { description?: string } }
+			| {
+				type?: string;
+				defaultValue?: unknown;
+				options?: unknown;
+				admin?: {
+					description?: string;
+					position?: string;
+					components?: { Field?: string | false };
+				};
+			}
 			| undefined;
 
 		expect(status?.type).toBe('select');
@@ -97,6 +106,19 @@ describe('versions: campo _status inyectado', () => {
 			{ label: 'Published', value: 'published' },
 		]);
 		expect(status?.admin?.description).toBe('Document state');
+		expect(status?.admin?.position).toBeUndefined();
+		expect(status?.admin?.components?.Field).toBe(false);
+	});
+
+	it('oculta el _status inyectado como campo del formulario (Field: false, sin sidebar)', () => {
+		const collection: Collection = { ...versionsBase.collections[0], versions: { drafts: true } };
+		const effective = injectDraftStatusField(collection, 'collection');
+		const status = effective.fields.find((field) => 'name' in field && field.name === '_status') as
+			| { admin?: { position?: string; components?: { Field?: string | false } } }
+			| undefined;
+
+		expect(status?.admin?.position).toBeUndefined();
+		expect(status?.admin?.components?.Field).toBe(false);
 	});
 
 	it('rechaza un _status declarado que no sea un select', () => {
