@@ -1,25 +1,50 @@
 <script lang="ts">
 	import { provideTranslation } from '../../svelte-i18n.svelte';
 	import type { AdminI18nClientConfig } from '../../i18n';
-	import { ADMIN_THEME_KEY } from '@flexicms/core/preferences';
+	import {
+		ADMIN_THEME_KEY,
+		DEFAULT_ADMIN_THEME_PREFERENCE,
+		normalizeAdminThemePreference,
+		type AdminThemePreference,
+	} from '@flexicms/core/preferences';
 	import LanguageSelector from './LanguageSelector.svelte';
 	import RadioField from './RadioField.svelte';
 
-	let { i18n, initialTheme = 'light' }: { i18n: AdminI18nClientConfig; initialTheme?: string } = $props();
+	let {
+		i18n,
+		initialTheme = DEFAULT_ADMIN_THEME_PREFERENCE,
+	}: { i18n: AdminI18nClientConfig; initialTheme?: string } = $props();
 	const translation = provideTranslation(i18n);
 	const { t } = translation;
-	let theme = $state(initialTheme);
+	let theme = $state<AdminThemePreference>(
+		normalizeAdminThemePreference(initialTheme),
+	);
 
-	$effect(() => {
-		const value = theme;
+	function applyThemePreference(preference: AdminThemePreference) {
+		const root = document.documentElement;
+		root.setAttribute('data-theme-preference', preference);
+		if (preference === 'automatic') {
+			const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches
+				? 'dark'
+				: 'light';
+			root.setAttribute('data-theme', systemTheme);
+		} else {
+			root.setAttribute('data-theme', preference);
+		}
+	}
+
+	function handleThemeChange(value: string) {
+		const preference = normalizeAdminThemePreference(value);
+		theme = preference;
+		applyThemePreference(preference);
 		void fetch('/api/admin/preferences', {
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ key: ADMIN_THEME_KEY, value }),
+			body: JSON.stringify({ key: ADMIN_THEME_KEY, value: preference }),
 		}).catch(() => {
 			// Se conserva el valor local aunque la persistencia falle.
 		});
-	});
+	}
 
 	const themeOptions = $derived([
 		{ label: t('account.themeAutomatic'), value: 'automatic' },
@@ -36,7 +61,12 @@
 	</div>
 	<div class="account-settings-field">
 		<span class="account-settings-label">{t('account.adminTheme')}</span>
-		<RadioField options={themeOptions} bind:value={theme} name="flexicms-admin-theme" />
+		<RadioField
+			options={themeOptions}
+			bind:value={theme}
+			oninput={handleThemeChange}
+			name="flexicms-admin-theme"
+		/>
 	</div>
 </section>
 

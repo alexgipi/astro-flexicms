@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, sanitizeCollectionView, LIVE_PREVIEW_KEY_PREFIX, livePreviewKey, isLivePreviewKey, sanitizeLivePreview } from '@flexicms/core/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, isAdminThemePreference, sanitizeCollectionView, LIVE_PREVIEW_KEY_PREFIX, livePreviewKey, isLivePreviewKey, sanitizeLivePreview } from '@flexicms/core/preferences';
 import { localeCodes } from '@flexicms/core/localization/resolve';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getAdminI18nConfig } from '../../../i18n';
@@ -150,7 +150,7 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 	}
 
 	if (key === ADMIN_THEME_KEY) {
-		if (typeof value !== 'string' || !['automatic', 'light', 'dark'].includes(value)) {
+		if (!isAdminThemePreference(value)) {
 			return jsonError('value debe ser automatic, light o dark', 400);
 		}
 		cookies.set(ADMIN_THEME_KEY, value, {

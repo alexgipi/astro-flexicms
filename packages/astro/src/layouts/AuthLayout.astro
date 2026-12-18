@@ -6,6 +6,8 @@ import {
     LANGUAGE_KEY,
 } from "../i18n";
 import type { TranslationKey } from "@flexicms/translations";
+import { resolveAdminThemeFromRequest } from "../lib/admin-theme";
+import AdminThemeInit from "../components/admin/AdminThemeInit.astro";
 
 interface Props {
     title?: string;
@@ -18,6 +20,10 @@ const { language: adminLanguage, t } = getAdminI18nPageContext(
     Astro.cookies.get(LANGUAGE_KEY)?.value,
     flexicmsConfig,
 );
+const adminTheme = resolveAdminThemeFromRequest(
+    Astro.cookies,
+    Astro.request.headers,
+);
 const visibleTitle = titleKey ? t(titleKey) : title;
 const pageTitle = visibleTitle
     ? `${visibleTitle} · ${flexicmsConfig.name}`
@@ -25,10 +31,16 @@ const pageTitle = visibleTitle
 ---
 
 <!doctype html>
-<html lang={adminLanguage} data-flexicms-i18n-lang>
+<html
+    lang={adminLanguage}
+    data-flexicms-i18n-lang
+    data-theme={adminTheme.theme}
+    data-theme-preference={adminTheme.preference}
+>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <AdminThemeInit />
         <title
             {...(titleKey ? getAdminI18nTextAttributes(titleKey) : {})}
             data-flexicms-i18n-suffix={

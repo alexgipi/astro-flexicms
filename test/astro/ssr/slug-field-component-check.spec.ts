@@ -26,7 +26,7 @@ it('SlugField: botones de texto dentro de la caja del input', async () => {
 
 	// La caja (borde, hover, foco) está en el wrapper; el input va sin borde.
 	assert.ok(source.includes('class:slug-readonly={locked} class:slug-disabled={disabled}'));
-	assert.match(source, /\.slug-input-wrapper\s*\{[^}]*border: 1px solid #ddd/s);
+	assert.match(source, /\.slug-input-wrapper\s*\{[^}]*border: 1px solid var\(--theme-elevation-150\)/s);
 	assert.match(source, /\.slug-input\s*\{[^}]*border: 0;/s);
 
 	// Bloqueado: se atenúa el valor, nunca el botón de Unlock.

@@ -7,6 +7,17 @@ export const LANGUAGE_KEY = 'flexicms-admin-language';
 /** Locale de CONTENUTO activo del Admin (R1.1: independiente del idioma de interfaz). */
 export const LOCALE_KEY = 'flexicms-admin-locale';
 export const ADMIN_THEME_KEY = 'flexicms-admin-theme';
+export const ADMIN_THEME_PREFERENCES = ['automatic', 'light', 'dark'] as const;
+export type AdminThemePreference = (typeof ADMIN_THEME_PREFERENCES)[number];
+export const DEFAULT_ADMIN_THEME_PREFERENCE: AdminThemePreference = 'automatic';
+
+export function isAdminThemePreference(value: unknown): value is AdminThemePreference {
+	return value === 'automatic' || value === 'light' || value === 'dark';
+}
+
+export function normalizeAdminThemePreference(value: unknown): AdminThemePreference {
+	return isAdminThemePreference(value) ? value : DEFAULT_ADMIN_THEME_PREFERENCE;
+}
 export const COLUMNS_KEY_PREFIX = 'flexicms-admin-columns-';
 export const COLLECTION_VIEW_KEY_PREFIX = 'flexicms-admin-view-';
 /** live-preview: panel abierto por colección (cookie booleana, como NAV_OPEN_KEY). */

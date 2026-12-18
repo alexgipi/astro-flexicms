@@ -158,7 +158,7 @@
         background: var(--admin-bg);
         color: var(--admin-fg-muted);
         cursor: pointer;
-        box-shadow: 0 0 0 1px #ddd;
+        box-shadow: 0 0 0 1px var(--theme-elevation-150);
     }
 
     .nav-toggler:hover {

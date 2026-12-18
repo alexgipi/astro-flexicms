@@ -61,8 +61,8 @@
 <style>
 	.ui-field {
 		padding: 14px 18px;
-		background: #f8fafc;
-		border: 1px solid #e2e8f0;
+		background: var(--theme-elevation-50);
+		border: 1px solid var(--theme-elevation-100);
 		border-radius: 6px;
 		margin-bottom: 16px;
 	}
@@ -71,13 +71,13 @@
 		margin: 0 0 8px 0;
 		font-size: 0.95rem;
 		font-weight: 600;
-		color: #0f172a;
+		color: var(--theme-elevation-900);
 	}
 
 	.ui-field-content {
 		font-size: 0.875rem;
 		line-height: 1.55;
-		color: #334155;
+		color: var(--theme-elevation-800);
 	}
 
 	.ui-field-content :global(p) {
@@ -89,12 +89,12 @@
 	}
 
 	.ui-field-content :global(a) {
-		color: #2563eb;
+		color: var(--admin-accent);
 		text-decoration: underline;
 	}
 
 	.ui-field-content :global(code) {
-		background: #e2e8f0;
+		background: var(--theme-elevation-100);
 		padding: 2px 4px;
 		border-radius: 4px;
 		font-size: 0.8em;
@@ -102,7 +102,7 @@
 
 	.ui-field-link {
 		margin-top: 8px;
-		color: #2563eb;
+		color: var(--admin-accent);
 	}
 
 	.ui-field-link-actions {
@@ -115,13 +115,13 @@
 	.ui-field-link-actions button {
 		border: 0;
 		background: transparent;
-		color: #2563eb;
+		color: var(--admin-accent);
 		cursor: pointer;
 		text-decoration: underline;
 	}
 
 	.ui-field-link > a {
-		color: #2563eb;
+		color: var(--admin-accent);
 		text-decoration: underline;
 		overflow-wrap: anywhere;
 	}

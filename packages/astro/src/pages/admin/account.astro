@@ -36,15 +36,18 @@ import {
 } from "../../i18n";
 import { resolveCollectionLabels } from "@flexicms/core/flexi/labels";
 import { isTrashed, trashedDocListURL } from "@flexicms/core/admin/trash";
-import { ADMIN_THEME_KEY } from "@flexicms/core/preferences";
 import { statusFromCookie } from "../../lib/admin-status-locale";
+import { resolveAdminThemeFromRequest } from "../../lib/admin-theme";
 
 const collection = getAdminUserCollection(flexicmsConfig);
 const user = Astro.locals.user ?? null;
 const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 const userID =
     user?.id === undefined || user?.id === null ? null : String(user.id);
-const initialTheme = Astro.cookies.get(ADMIN_THEME_KEY)?.value ?? "light";
+const initialTheme = resolveAdminThemeFromRequest(
+    Astro.cookies,
+    Astro.request.headers,
+).preference;
 const { language, t } = getAdminI18nPageContext(
     Astro.cookies.get(LANGUAGE_KEY)?.value,
     flexicmsConfig,

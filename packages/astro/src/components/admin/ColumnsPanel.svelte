@@ -48,7 +48,7 @@
 <style>
 	.admin-columns-panel {
 		padding: 20px;
-		background: #f5f5f5;
+		background: var(--theme-elevation-50);
 	}
 
 	.admin-columns-list {
@@ -70,7 +70,7 @@
         background: var(--admin-bg);
         cursor: grab;
         font-size: 13px;
-        box-shadow: 0 0 0 1px #ddd;
+        box-shadow: 0 0 0 1px var(--theme-elevation-150);
 
         input {
             accent-color: var(--admin-accent);

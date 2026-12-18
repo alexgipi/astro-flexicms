@@ -102,8 +102,8 @@
 		width: 100%;
 		height: 40px;
 		padding: 0 12px;
-		background: #fff;
-		border: 1px solid #ddd;
+		background: var(--theme-input-bg);
+		border: 1px solid var(--theme-elevation-150);
 		border-radius: 3px;
 		box-shadow: 0 2px 2px -1px #0000001a;
 		transition-property: border, box-shadow, background-color;
@@ -112,23 +112,23 @@
 	}
 
 	.slug-input-wrapper:hover:not(.slug-readonly):not(.slug-disabled) {
-		border-color: #c3c3c3;
+		border-color: var(--theme-elevation-250);
 		box-shadow: 0 2px 2px -1px #0003;
 	}
 
 	.slug-input-wrapper:focus-within {
-		border-color: #9a9a9a;
+		border-color: var(--theme-elevation-400);
 	}
 
 	.slug-input-wrapper.slug-readonly,
 	.slug-input-wrapper.slug-disabled {
-		background: #f3f4f6;
+		background: var(--theme-elevation-50);
 	}
 
 	/* Solo se atenúa el valor: los botones conservan su color y opacidad. */
 	.slug-input-wrapper.slug-readonly .slug-input,
 	.slug-input-wrapper.slug-disabled .slug-input {
-		color: #6b7280;
+		color: var(--theme-elevation-500);
 		cursor: not-allowed;
 	}
 
@@ -140,7 +140,7 @@
 		background: transparent;
 		border: 0;
 		outline: none;
-		color: #2f2f2f;
+		color: var(--theme-elevation-800);
 		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 		font-size: 13px;
 		line-height: 20px;
@@ -150,7 +150,7 @@
 		padding: 0;
 		border: 0;
 		background: none;
-		color: #2563eb;
+		color: var(--admin-accent);
 		font-size: 13px;
 		cursor: pointer;
 		white-space: nowrap;
@@ -161,7 +161,7 @@
 	}
 
 	.slug-action-btn:focus-visible {
-		outline: 2px solid #2563eb;
+		outline: 2px solid var(--admin-accent);
 		outline-offset: 2px;
 	}
 

@@ -190,8 +190,8 @@
 	}
 
 	.rtf-block-btn-danger {
-		border-color: #cf222e;
-		color: #cf222e;
+		border-color: var(--theme-error-600);
+		color: var(--theme-error-600);
 	}
 
 	.rtf-block-toggle {

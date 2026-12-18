@@ -955,7 +955,7 @@
 				<tr>
     				{#if orderable && manualOrderActive}
     					<th class="admin-collection-th admin-collection-th-order" scope="col" aria-label={t('collections.manualOrder')} title={t('collections.manualOrder')}>
-    						<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    						<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="var(--theme-elevation-800)" stroke-linecap="round" stroke-linejoin="round"></path></svg>
     					</th>
     				{/if}
 
@@ -1271,7 +1271,7 @@
 
 	.admin-collection-description {
 		margin: 0;
-        color: #2f2f2f;
+        color: var(--theme-elevation-800);
         font-size: 13px;
 	}
 
@@ -1289,7 +1289,7 @@
 		border: none;
 		border-radius: var(--admin-radius-sm);
 		background: transparent;
-		color: #2f2f2f;
+		color: var(--theme-elevation-800);
 		font-size: 13px;
 		font-weight: 600;
 		line-height: 22px;
@@ -1300,15 +1300,15 @@
 	}
 
 	.admin-collection-header-action:hover {
-		background: #ebebeb;
-		color: #2f2f2f;
+		background: var(--theme-elevation-100);
+		color: var(--theme-elevation-800);
 	}
 
 	.admin-collection-header-action.active,
 	.admin-collection-header-action:disabled {
-		color: #2f2f2f;
+		color: var(--theme-elevation-800);
 		font-weight: 600;
-		background: #ebebeb;
+		background: var(--theme-elevation-100);
 		cursor: default;
 	}
 
@@ -1323,8 +1323,8 @@
     	padding: 0 8px;
         border: none;
         border-radius: var(--admin-radius-sm);
-        background: #ddd;
-        color: #2f2f2f;
+        background: var(--theme-elevation-150);
+        color: var(--theme-elevation-800);
         font-size: 13px;
         cursor: pointer;
         white-space: nowrap;
@@ -1334,8 +1334,8 @@
 	}
 
 	.admin-collection-columns-button:hover {
-		background: #ebebeb;
-		color: #2f2f2f;
+		background: var(--theme-elevation-100);
+		color: var(--theme-elevation-800);
 	}
 
 	.admin-collection-columns-button .icon--chevron {
@@ -1346,7 +1346,7 @@
 
         path {
             fill: none;
-            stroke: #2f2f2f;
+            stroke: var(--theme-elevation-800);
             stroke-width: 1px;
             vector-effect: non-scaling-stroke;
         }
@@ -1386,8 +1386,8 @@
 		height: 24px;
 		border: 1px solid transparent;
 		border-radius: 3px;
-		background: #ddd;
-		color: #2f2f2f;
+		background: var(--theme-elevation-150);
+		color: var(--theme-elevation-800);
 		font: inherit;
 		font-size: 13px;
 		font-weight: 400;
@@ -1399,8 +1399,8 @@
 	}
 
 	.admin-collection-create-button:hover:not(:disabled) {
-		background: #ebebeb;
-		color: #2f2f2f;
+		background: var(--theme-elevation-100);
+		color: var(--theme-elevation-800);
 	}
 
 	.admin-collection-create-button:disabled {
@@ -1422,7 +1422,7 @@
 		height: 46px;
 		padding-left: 1rem;
 		padding-right: 10px;
-		background: #f5f5f5;
+		background: var(--theme-elevation-50);
 		border-radius: 4px;
 	}
 
@@ -1500,8 +1500,8 @@
 		margin-block-end: var(--admin-space-3);
 		padding: var(--admin-space-2) var(--admin-space-3);
 		border-radius: var(--admin-radius-sm);
-		background: #fef2f2;
-		color: #b91c1c;
+		background: var(--theme-error-100);
+		color: var(--theme-error-700);
 		font-size: 0.85rem;
 	}
 
@@ -1537,21 +1537,21 @@
 		cursor: default;
 	}
 	.admin-collection-header-action--danger {
-		color: #b91c1c;
+		color: var(--theme-error-600);
 	}
 	.admin-collection-delete-batch {
 		padding: var(--admin-space-1) var(--admin-space-3);
-		border: 1px solid #cf222e;
+		border: 1px solid var(--theme-error-600);
 		border-radius: var(--admin-radius-sm);
-		background: #fff;
-		color: #cf222e;
+		background: var(--theme-elevation-0);
+		color: var(--theme-error-600);
 		font-size: 0.85rem;
 		cursor: pointer;
 	}
 
 	.admin-collection-delete-batch:hover {
-		background: #cf222e;
-		color: #fff;
+		background: var(--theme-error-600);
+		color: var(--color-base-0);
 	}
 
 	.admin-collection-table-wrap {
@@ -1578,12 +1578,12 @@
 
 	.sort-column__label {
         font-weight: 400;
-        color: #9a9a9a;
+        color: var(--theme-elevation-400);
 	}
 
 	.admin-collection-row {
 	    &:nth-child(odd) {
-			background: #f5f5f5;
+			background: var(--theme-elevation-50);
 			border-radius: 3px;
 
 			td:first-child {
@@ -1785,8 +1785,8 @@
 	}
 
 	.admin-collection-action-danger:hover {
-		border-color: #cf222e;
-		color: #cf222e;
+		border-color: var(--theme-error-600);
+		color: var(--theme-error-600);
 	}
 
 	.admin-collection-empty {
@@ -1839,12 +1839,12 @@
 
 	.admin-collection-pagination-nav button:hover:not(:disabled),
 	.admin-collection-page-number:hover {
-		background: #ebebeb;
+		background: var(--theme-elevation-100);
 		color: var(--admin-fg);
 	}
 
 	.admin-collection-pagination-nav button:disabled {
-		color: #c9c9c9;
+		color: var(--theme-elevation-300);
 		cursor: default;
 	}
 
@@ -1864,7 +1864,7 @@
 	}
 
 	.admin-collection-page-number.active {
-		background: #ebebeb;
+		background: var(--theme-elevation-100);
 		color: var(--admin-fg);
 		font-weight: 600;
 	}

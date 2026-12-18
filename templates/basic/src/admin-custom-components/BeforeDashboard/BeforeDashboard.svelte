@@ -100,8 +100,8 @@
     }
 
     .banner--type-success {
-        background: #daedf8;
-        color: #0b6e99;
+        background: var(--theme-success-100);
+        color: var(--theme-success-600);
     }
 
     .before-dashboard__instructions {

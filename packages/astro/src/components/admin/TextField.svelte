@@ -77,11 +77,11 @@
 
 <style>
 	.tf-input {
-		border: 1px solid #ddd;
+		border: 1px solid var(--theme-elevation-150);
 		border-radius: 3px;
-		background: #fff;
+		background: var(--theme-input-bg);
 		width: 100%;
-		color: #2f2f2f;
+		color: var(--theme-elevation-800);
 		appearance: none;
 		padding: 8px 15px;
 		font-size: 13px;
@@ -98,11 +98,11 @@
 		&:not(:disabled) {
 			&:hover {
 				box-shadow: 0 2px 2px -1px #0003;
-				border-color: #c3c3c3;
+				border-color: var(--theme-elevation-250);
 			}
 
 			&:focus, &:focus-within, &:active {
-				border-color: #9a9a9a;
+				border-color: var(--theme-elevation-400);
 				outline: none;
 			}
 		}

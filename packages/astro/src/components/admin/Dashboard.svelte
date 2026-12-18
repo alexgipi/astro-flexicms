@@ -127,7 +127,7 @@
         padding: 16px;
         border: 1px solid var(--admin-border);
         border-radius: 4px;
-        background: #f5f5f5;
+        background: var(--admin-bg-subtle);
         text-decoration: none;
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
         min-height: 80px;

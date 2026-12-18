@@ -75,12 +75,12 @@
 		margin-bottom: 1rem;
 		padding: 0.875rem 1rem;
 		border: 1px solid var(--flexicms-border, #d4d4d8);
-		border-left: 4px solid var(--flexicms-accent, #2563eb);
+		border-left: 4px solid var(--admin-accent);
 		border-radius: 0.375rem;
-		background: var(--flexicms-surface-muted, #f8fafc);
+		background: var(--admin-bg-subtle);
 	}
 	.lock-banner p { margin: 0; flex: 1 1 16rem; }
 	.lock-banner__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-	.lock-banner--lost { border-left-color: #dc2626; }
-	.lock-banner--readonly { border-left-color: #6b7280; }
+	.lock-banner--lost { border-left-color: var(--theme-error-600); }
+	.lock-banner--readonly { border-left-color: var(--theme-elevation-450); }
 </style>

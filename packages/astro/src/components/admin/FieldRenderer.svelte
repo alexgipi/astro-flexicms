@@ -871,8 +871,8 @@
     .field-type--group {
         margin-left: calc(var(--gutter-h) * -1);
         margin-right: calc(var(--gutter-h) * -1);
-        border-bottom: 1px solid #ebebeb;
-        border-top: 1px solid #ebebeb;
+        border-bottom: 1px solid var(--theme-elevation-100);
+        border-top: 1px solid var(--theme-elevation-100);
     }
 
 
@@ -885,7 +885,7 @@
         border-bottom: 0;
         margin-left: 0;
         margin-right: 0;
-        border-left: 1px solid #ebebeb;
+        border-left: 1px solid var(--theme-elevation-100);
         padding: 0 0 0 1.53846rem;
     }
 

@@ -724,7 +724,7 @@
 	.urf-primary { border-color: var(--admin-accent); background: var(--admin-accent); color: white; }
 	.urf-count, .urf-hint, .urf-status { color: var(--admin-fg-muted); font-size: 0.85rem; }
 	.urf-hint, .urf-status, .urf-error { margin: 0; }
-	.urf-error { color: #cf222e; font-size: 0.875rem; }
+	.urf-error { color: var(--theme-error-600); font-size: 0.875rem; }
 	.urf-selected, .urf-candidates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--admin-space-2); padding: 0; margin: 0; list-style: none; }
 	.urf-selected-item, .urf-candidate { box-sizing: border-box; display: flex; align-items: center; gap: var(--admin-space-2); min-width: 0; width: 100%; padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-bg); color: var(--admin-fg); text-align: left; }
 	.urf-drag-handle { flex: 0 0 auto; padding: 0; border: 0; background: transparent; color: var(--admin-fg-muted); cursor: grab; touch-action: none; }
@@ -739,7 +739,7 @@
 	.urf-selected-name small { display: block; margin-top: 0.15rem; color: var(--admin-fg-muted); }
 	.urf-actions { display: flex; align-items: center; gap: var(--admin-space-1); }
 	.urf-icon-button { padding: var(--admin-space-1) var(--admin-space-2); }
-	.urf-remove { color: #cf222e; }
+	.urf-remove { color: var(--theme-error-600); }
 	.urf-add-label { color: var(--admin-accent); font-size: 0.85rem; white-space: nowrap; }
 	.urf-modal-layer { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 1rem; }
 	.urf-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgb(0 0 0 / 65%); cursor: default; }
@@ -761,7 +761,7 @@
 	.urf-file-summary { display: flex; align-items: center; gap: var(--admin-space-2); padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
 	.urf-file-summary > span:nth-child(2) { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.urf-file-summary small { margin-top: 0.15rem; color: var(--admin-fg-muted); }
-	.urf-remove-file { color: #cf222e; }
+	.urf-remove-file { color: var(--theme-error-600); }
 	.urf-modal-footer { display: flex; justify-content: flex-end; gap: var(--admin-space-2); }
 	.urf-create-fields { display: grid; gap: var(--admin-space-2); min-width: 0; padding: var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
 	.urf-create-fields legend { padding: 0 var(--admin-space-1); font-size: 0.9rem; font-weight: 600; }

@@ -2607,7 +2607,7 @@
         white-space: nowrap;
 
         .status-label {
-            color: #808080;
+            color: var(--theme-elevation-450);
         }
 
         .status-value {

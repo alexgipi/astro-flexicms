@@ -181,7 +181,7 @@
         padding: 0 0 20px;
         border: none;
         background: transparent;
-        color: #2f2f2f;
+        color: var(--theme-elevation-800);
         font-size: 16px;
         line-height: 20px;
         font-weight: 500;
@@ -191,7 +191,7 @@
 
         &::after {
             content: "";
-            background: #2f2f2f;
+            background: var(--theme-elevation-800);
             opacity: 0;
             height: 1px;
             position: absolute;

@@ -26,6 +26,8 @@ import { type Collection } from "@flexicms/core/collections";
 import { accessibleCollections } from "../lib/admin-collections";
 import { visibleGlobals } from "../lib/admin-navigation";
 import { SIDEBAR_KEY, NAV_OPEN_KEY } from "@flexicms/core/preferences";
+import { resolveAdminThemeFromRequest } from "../lib/admin-theme";
+import AdminThemeInit from "../components/admin/AdminThemeInit.astro";
 import "../styles/admin.css";
 import GraphicsIcon from "../components/graphics/GraphicsIcon.svelte";
 
@@ -61,6 +63,10 @@ const {
 } = Astro.props;
 
 const currentUser = Astro.locals.user ?? null;
+const adminTheme = resolveAdminThemeFromRequest(
+    Astro.cookies,
+    Astro.request.headers,
+);
 const collections = await accessibleCollections(
     flexicmsConfig,
     currentUser,
@@ -169,10 +175,13 @@ const pageTitle = visibleTitle
     lang={adminLanguage}
     data-flexicms-i18n-lang
     data-flexicms-i18n-instance={adminI18nClientConfig.instanceId}
+    data-theme={adminTheme.theme}
+    data-theme-preference={adminTheme.preference}
 >
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <AdminThemeInit />
         <title
             {...(titleKey
                 ? getAdminI18nTextAttributes(titleKey, resolvedTitleVariables)

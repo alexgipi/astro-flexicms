@@ -140,7 +140,7 @@
 <style>
 	.urf-required-field { display: grid; gap: var(--admin-space-1); }
 	.urf-required-field > label { font-size: 0.9rem; font-weight: 600; }
-	.urf-required-field > label span { color: #cf222e; }
+	.urf-required-field > label span { color: var(--theme-error-500); }
 	.urf-control { box-sizing: border-box; width: 100%; min-height: 2.5rem; padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-bg); color: var(--admin-fg); }
 	.urf-control:focus { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
 	.urf-control:disabled, .urf-checkbox:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -148,7 +148,7 @@
 	.urf-radio-options { display: grid; gap: var(--admin-space-2); }
 	.urf-radio-options label { display: flex; align-items: center; gap: var(--admin-space-2); }
 	.urf-json { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-	.urf-blocked { margin: 0; padding: var(--admin-space-2); border: 1px solid #cf222e; border-radius: var(--admin-radius-sm); background: #fff5f5; color: #cf222e; font-size: 0.875rem; }
+	.urf-blocked { margin: 0; padding: var(--admin-space-2); border: 1px solid var(--theme-error-600); border-radius: var(--admin-radius-sm); background: var(--theme-error-100); color: var(--theme-error-600); font-size: 0.875rem; }
 	.urf-field-description { color: var(--admin-fg-muted); }
-	.urf-error { color: #cf222e; font-size: 0.875rem; }
+	.urf-error { color: var(--theme-error-600); font-size: 0.875rem; }
 </style>

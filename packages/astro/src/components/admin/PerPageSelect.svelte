@@ -172,7 +172,7 @@
 	}
 
 	.per-page-trigger:hover {
-		background: #f3f4f6;
+		background: var(--theme-elevation-100);
 		color: var(--admin-fg);
 	}
 
@@ -240,7 +240,7 @@
 
 	.per-page-option:hover,
 	.per-page-option.active {
-		background: #f3f4f6;
+		background: var(--theme-elevation-100);
 		color: var(--admin-fg);
 	}
 

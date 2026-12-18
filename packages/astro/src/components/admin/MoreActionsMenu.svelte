@@ -236,7 +236,7 @@
 
 	.more-actions__item:hover,
 	.more-actions__item.active {
-		background: #f3f4f6;
+		background: var(--theme-elevation-100);
 		color: var(--admin-fg);
 	}
 

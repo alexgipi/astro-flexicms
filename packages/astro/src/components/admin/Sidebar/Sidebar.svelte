@@ -445,7 +445,7 @@
         padding: 0;
         border: none;
         background: transparent;
-        color: #9a9a9a;
+        color: var(--theme-elevation-400);
         font-size: 13px;
         text-align: left;
         cursor: pointer;
@@ -456,11 +456,11 @@
 
     .admin-sidebar-title:hover,
     .admin-sidebar-title:focus-visible {
-        color: #000;
+        color: var(--theme-elevation-1000);
         outline: none;
 
         .stroke {
-            stroke: #000;
+            stroke: var(--theme-elevation-1000);
         }
     }
 
@@ -469,7 +469,7 @@
         height: 20px;
 
         .stroke {
-            stroke: #d0d0d0;
+            stroke: var(--theme-elevation-200);
             fill: none;
             stroke-width: 1px;
             vector-effect: non-scaling-stroke;
@@ -489,7 +489,7 @@
 
     .admin-sidebar-link {
         display: block;
-        color: #2f2f2f;
+        color: var(--theme-elevation-800);
         font-size: 13px;
         text-decoration: none;
         padding-block: 2.5px;
@@ -504,7 +504,7 @@
     }
 
     .admin-sidebar-link.active {
-        color: #2f2f2f;
+        color: var(--theme-elevation-800);
         font-weight: 600;
     }
 

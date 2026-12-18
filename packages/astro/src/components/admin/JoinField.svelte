@@ -296,7 +296,7 @@
 					<tr>
 						{#if manualOrderActive}
 						<th class="jf-order-head" scope="col" aria-label={t('fields.manualOrder')} title={t('fields.manualOrder')}>
-								<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="#2F2F2F" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+								<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="var(--theme-elevation-800)" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 							</th>
 						{/if}
 						{#each columns as col (col.name)}
@@ -403,11 +403,11 @@
 	.jf-table td {
 		padding: var(--admin-space-2) var(--admin-space-3);
 		text-align: left;
-		border: 1px solid #ebebeb;
+		border: 1px solid var(--theme-elevation-100);
 	}
 
 	.jf-table thead th {
-		background: #f5f5f5;
+		background: var(--theme-elevation-50);
 		font-weight: 600;
 		white-space: nowrap;
 	}
@@ -417,15 +417,15 @@
 	.jf-sortable-row .jf-drag-handle { cursor: grab; touch-action: none; }
 	.jf-reorder-ok, .jf-reorder-error { margin: 0; font-size: 0.8rem; }
 	.jf-reorder-ok { color: var(--admin-accent); }
-	.jf-reorder-error { color: #cf222e; }
+	.jf-reorder-error { color: var(--theme-error-600); }
 	.jf-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 	.jf-table tbody tr:nth-child(odd) td {
-		background: #fff;
+		background: var(--theme-elevation-0);
 	}
 
 	.jf-table tbody tr:nth-child(even) td {
-		background: #f5f5f5;
+		background: var(--theme-elevation-50);
 	}
 
 	.jf-link {

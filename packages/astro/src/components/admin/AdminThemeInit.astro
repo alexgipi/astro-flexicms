@@ -1,0 +1,34 @@
+---
+/**
+ * Bootstrap del tema en cliente (paridad Payload):
+ * - Si la preferencia es `automatic` y el navegador no envió
+ *   `Sec-CH-Prefers-Color-Scheme`, aplica `prefers-color-scheme` antes del
+ *   primer pintado.
+ * - Mantiene sincronizado el `data-theme` si cambia la preferencia del sistema
+ *   mientras la preferencia sigue en `automatic`.
+ */
+---
+
+<script is:inline>
+	(function () {
+		var root = document.documentElement;
+		var media = window.matchMedia
+			? window.matchMedia('(prefers-color-scheme: dark)')
+			: null;
+
+		function applyAutomaticTheme() {
+			if (root.getAttribute('data-theme-preference') !== 'automatic') return;
+			root.setAttribute('data-theme', media && media.matches ? 'dark' : 'light');
+		}
+
+		applyAutomaticTheme();
+
+		if (media) {
+			if (media.addEventListener) {
+				media.addEventListener('change', applyAutomaticTheme);
+			} else if (media.addListener) {
+				media.addListener(applyAutomaticTheme);
+			}
+		}
+	})();
+</script>

@@ -6,6 +6,8 @@ import {
     LANGUAGE_KEY,
 } from "../../i18n";
 import "../../styles/admin.css";
+import { resolveAdminThemeFromRequest } from "../../lib/admin-theme";
+import AdminThemeInit from "../../components/admin/AdminThemeInit.astro";
 
 export const prerender = false;
 
@@ -13,14 +15,24 @@ const { language, t } = getAdminI18nPageContext(
     Astro.cookies.get(LANGUAGE_KEY)?.value,
     flexicmsConfig,
 );
+const adminTheme = resolveAdminThemeFromRequest(
+    Astro.cookies,
+    Astro.request.headers,
+);
 Astro.response.status = 403;
 ---
 
 <!doctype html>
-<html lang={language} data-flexicms-i18n-lang>
+<html
+    lang={language}
+    data-flexicms-i18n-lang
+    data-theme={adminTheme.theme}
+    data-theme-preference={adminTheme.preference}
+>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <AdminThemeInit />
         <title
             {...getAdminI18nTextAttributes("admin.unauthorizedMetaTitle")}
             data-flexicms-i18n-suffix={` - ${flexicmsConfig.name}`}
