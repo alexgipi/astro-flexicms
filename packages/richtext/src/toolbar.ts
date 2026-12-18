@@ -1,100 +1,320 @@
 import type { Editor } from '@tiptap/core';
 
-export type ToolbarMode = 'default' | 'minimal' | 'none';
+import {
+	normalizeControlGroups,
+	type RichTextControl,
+	type RichTextControlGroup,
+	type RichTextToolbar,
+	type ToolbarItem,
+	type ToolbarMode,
+} from './config';
 
-/** `false` equivale a `'none'`. Una lista explícita manda sobre el modo (spec `fields/rich-text` R5.3). */
-export type Toolbar = ToolbarMode | false | ToolbarItem[];
+export type { ToolbarItem, ToolbarMode };
 
-export interface ToolbarItem {
-	/** Nombre del mark o nodo. Es la clave estable del botón y el valor de `isActive` por defecto. */
-	id: string;
-	label: string;
-	/** Nombre del comando de Tiptap, tal cual está en `editor.commands`. */
-	command: string;
+/** `false` equivale a `'none'`. Una lista explícita manda sobre el modo (R5.3). */
+export type Toolbar = RichTextToolbar | ToolbarItem[];
 
-	/**
-	 * Atributos del comando, para los que están parametrizados.
-	 *
-	 * No basta con el nombre del comando: `toggleHeading` lee `attributes.level` y
-	 * sin este objeto revienta. Va aparte de `command` porque el comando se sigue
-	 * nombrando por su clave en `editor.commands` —que es lo que mira `hasCommand`—,
-	 * pero el argumento se le pasa a la llamada.
-	 */
-	options?: Record<string, unknown>;
+export interface BuiltinControl extends ToolbarItem {
+	/** Grupo de inserción (R5.10) cuando la feature es de nivel bloque. */
+	group?: 'lists' | 'basic';
+	/** Términos de búsqueda del menú de inserción (alias/sinónimos, R5.10). */
+	terms?: string[];
+	/** Label canónico en inglés, para el filtro independientemente del idioma activo. */
+	canonicalLabel?: string;
+	/** Clave i18n del Admin (el componente recibe labels resueltos por ID). */
+	i18nKey?: string;
+	/** ¿Es un control del menú de inserción? (`paragraph` no; es el bloque por defecto). */
+	insertable?: boolean;
+}
 
-	kind?: 'toggle' | 'separator';
-	/**
-	 * Estado activo. Por defecto `editor.isActive(id)`, que es lo correcto para
-	 * marks y nodos; se sustituye cuando el estado no depende del nombre del item
-	 * (un comando, o un mark que se solapa con otro).
-	 */
-	isActive?: (editor: Editor) => boolean;
-	/**
-	 * Si el botón se puede pulsar **ahora**, y no solo si el comando existe.
-	 *
-	 * Por defecto `true`. No se deduce del comando porque no se puede: `editor.can()`
-	 * hay que invocarlo con los atributos que cada comando espera, y llamarlo a ciegas
-	 * revienta en los parametrizados (`setHeading` lee `attributes.level`). Quien
-	 * declare el item sabe qué atributos necesita, así que es quien declara el predicado.
-	 */
-	isAvailable?: (editor: Editor) => boolean;
+const noState = () => false;
+
+/** Registro único de controles built-in (R5.3/R5.8/R5.9/R5.10). */
+export const BUILTIN_CONTROLS: Record<string, BuiltinControl> = {
+	paragraph: {
+		id: 'paragraph',
+		label: 'Párrafo',
+		command: 'setParagraph',
+		canonicalLabel: 'Paragraph',
+		i18nKey: 'fields.paragraph',
+	},
+	h1: {
+		id: 'h1',
+		label: 'Título',
+		command: 'toggleH1',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Heading 1',
+		i18nKey: 'fields.heading1',
+		terms: ['heading', 'headings', 'heading1', 'title', 'titulo', 'h1'],
+		isActive: (e) => e.isActive('h1'),
+	},
+	h2: {
+		id: 'h2',
+		label: 'Subtítulo',
+		command: 'toggleH2',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Heading 2',
+		i18nKey: 'fields.heading2',
+		terms: ['heading', 'headings', 'heading2', 'subtitle', 'subtitulo', 'h2'],
+		isActive: (e) => e.isActive('h2'),
+	},
+	h3: {
+		id: 'h3',
+		label: 'Título 3',
+		command: 'toggleH3',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Heading 3',
+		i18nKey: 'fields.heading3',
+		terms: ['heading', 'headings', 'heading3', 'h3'],
+		isActive: (e) => e.isActive('h3'),
+	},
+	h4: {
+		id: 'h4',
+		label: 'Título 4',
+		command: 'toggleH4',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Heading 4',
+		i18nKey: 'fields.heading4',
+		terms: ['heading', 'headings', 'heading4', 'h4'],
+		isActive: (e) => e.isActive('h4'),
+	},
+	h5: {
+		id: 'h5',
+		label: 'Título 5',
+		command: 'toggleH5',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Heading 5',
+		i18nKey: 'fields.heading5',
+		terms: ['heading', 'headings', 'heading5', 'h5'],
+		isActive: (e) => e.isActive('h5'),
+	},
+	h6: {
+		id: 'h6',
+		label: 'Título 6',
+		command: 'toggleH6',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Heading 6',
+		i18nKey: 'fields.heading6',
+		terms: ['heading', 'headings', 'heading6', 'h6'],
+		isActive: (e) => e.isActive('h6'),
+	},
+	bold: {
+		id: 'bold',
+		label: 'Negrita',
+		command: 'toggleBold',
+		canonicalLabel: 'Bold',
+		i18nKey: 'fields.bold',
+		terms: ['b', 'strong'],
+	},
+	italic: {
+		id: 'italic',
+		label: 'Cursiva',
+		command: 'toggleItalic',
+		canonicalLabel: 'Italic',
+		i18nKey: 'fields.italic',
+		terms: ['em', 'cursiva'],
+	},
+	underline: {
+		id: 'underline',
+		label: 'Subrayado',
+		command: 'toggleUnderline',
+		canonicalLabel: 'Underline',
+		i18nKey: 'fields.underline',
+		terms: ['u'],
+	},
+	strike: {
+		id: 'strike',
+		label: 'Tachado',
+		command: 'toggleStrike',
+		canonicalLabel: 'Strikethrough',
+		i18nKey: 'fields.strike',
+		terms: ['strikethrough', 'delete', 's'],
+	},
+	code: {
+		id: 'code',
+		label: 'Código',
+		command: 'toggleCode',
+		canonicalLabel: 'Code',
+		i18nKey: 'fields.code',
+		terms: ['inlinecode'],
+	},
+	link: {
+		id: 'link',
+		label: 'Enlace',
+		command: 'toggleLink',
+		canonicalLabel: 'Link',
+		i18nKey: 'fields.link',
+		terms: ['href', 'url'],
+	},
+	blockquote: {
+		id: 'blockquote',
+		label: 'Cita',
+		command: 'toggleBlockquote',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Quote',
+		i18nKey: 'fields.blockquote',
+		terms: ['blockquote', 'quote', 'citation', 'cita'],
+	},
+	bulletList: {
+		id: 'bulletList',
+		label: 'Lista',
+		command: 'toggleBulletList',
+		group: 'lists',
+		insertable: true,
+		canonicalLabel: 'Bullet List',
+		i18nKey: 'fields.bulletList',
+		terms: ['list', 'lists', 'unordered', 'unorderedlist', 'ul', 'bullet', 'bullets', 'lista'],
+	},
+	orderedList: {
+		id: 'orderedList',
+		label: 'Lista numerada',
+		command: 'toggleOrderedList',
+		group: 'lists',
+		insertable: true,
+		canonicalLabel: 'Ordered List',
+		i18nKey: 'fields.orderedList',
+		terms: ['list', 'lists', 'ordered', 'orderedlist', 'ol', 'numbered', 'numero'],
+	},
+	codeBlock: {
+		id: 'codeBlock',
+		label: 'Bloque de código',
+		command: 'toggleCodeBlock',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Code Block',
+		i18nKey: 'fields.codeBlock',
+		terms: ['code', 'codeblock', 'pre', 'snippet', 'codigo'],
+	},
+	horizontalRule: {
+		id: 'horizontalRule',
+		label: 'Separador',
+		command: 'setHorizontalRule',
+		group: 'basic',
+		insertable: true,
+		canonicalLabel: 'Horizontal Rule',
+		i18nKey: 'fields.horizontalRule',
+		terms: ['hr', 'divider', 'separator', 'rule', 'line', 'separador'],
+	},
+	undo: {
+		id: 'undo',
+		label: 'Deshacer',
+		command: 'undo',
+		canonicalLabel: 'Undo',
+		i18nKey: 'fields.undo',
+		isActive: noState,
+		isAvailable: (e) => canRunCommand(e, 'undo'),
+	},
+	redo: {
+		id: 'redo',
+		label: 'Rehacer',
+		command: 'redo',
+		canonicalLabel: 'Redo',
+		i18nKey: 'fields.redo',
+		isActive: noState,
+		isAvailable: (e) => canRunCommand(e, 'redo'),
+	},
+};
+
+export const SELECTOR_CONTROLS: Record<string, BuiltinControl> = {
+	headings: {
+		id: 'headings',
+		label: 'Títulos',
+		command: '',
+		canonicalLabel: 'Headings',
+		i18nKey: 'fields.headings',
+		terms: ['heading', 'headings', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'titulos'],
+	},
+	lists: {
+		id: 'lists',
+		label: 'Listas',
+		command: '',
+		canonicalLabel: 'Lists',
+		i18nKey: 'fields.lists',
+		terms: ['list', 'lists', 'ul', 'ol'],
+	},
+};
+
+export function isSelectorId(id: string): id is 'headings' | 'lists' {
+	return id === 'headings' || id === 'lists';
+}
+
+export function getControlDefinition(id: string): BuiltinControl | undefined {
+	return BUILTIN_CONTROLS[id] ?? SELECTOR_CONTROLS[id];
 }
 
 export const DEFAULT_TOOLBAR: ToolbarItem[] = [
-	{ id: 'paragraph', label: 'Párrafo', command: 'setParagraph' },
-	// `toggleH1`/`toggleH2` no llevan atributos: los niveles son nodos (`h1`, `h2`), no `heading`.
-	{ id: 'h1', label: 'Título', command: 'toggleH1', isActive: (e) => e.isActive('h1') },
-	{ id: 'h2', label: 'Subtítulo', command: 'toggleH2', isActive: (e) => e.isActive('h2') },
-	{ id: 'bold', label: 'Negrita', command: 'toggleBold' },
-	{ id: 'italic', label: 'Cursiva', command: 'toggleItalic' },
-	{ id: 'strike', label: 'Tachado', command: 'toggleStrike' },
-	{ id: 'code', label: 'Código', command: 'toggleCode' },
-	{ id: 'codeBlock', label: 'Bloque de código', command: 'toggleCodeBlock' },
-	{ id: 'bulletList', label: 'Lista', command: 'toggleBulletList' },
-	{ id: 'orderedList', label: 'Lista numerada', command: 'toggleOrderedList' },
-	{ id: 'blockquote', label: 'Cita', command: 'toggleBlockquote' },
-	{ id: 'horizontalRule', label: 'Separador', command: 'setHorizontalRule' },
-	{ id: 'undo', label: 'Deshacer', command: 'undo', isActive: () => false, isAvailable: (e) => canRunCommand(e, 'undo') },
-	{ id: 'redo', label: 'Rehacer', command: 'redo', isActive: () => false, isAvailable: (e) => canRunCommand(e, 'redo') },
+	BUILTIN_CONTROLS.paragraph,
+	BUILTIN_CONTROLS.h1,
+	BUILTIN_CONTROLS.h2,
+	BUILTIN_CONTROLS.bold,
+	BUILTIN_CONTROLS.italic,
+	BUILTIN_CONTROLS.underline,
+	BUILTIN_CONTROLS.strike,
+	BUILTIN_CONTROLS.code,
+	BUILTIN_CONTROLS.codeBlock,
+	BUILTIN_CONTROLS.bulletList,
+	BUILTIN_CONTROLS.orderedList,
+	BUILTIN_CONTROLS.blockquote,
+	BUILTIN_CONTROLS.horizontalRule,
+	BUILTIN_CONTROLS.undo,
+	BUILTIN_CONTROLS.redo,
 ];
 
 export const MINIMAL_TOOLBAR: ToolbarItem[] = [
-	{ id: 'bold', label: 'Negrita', command: 'toggleBold' },
-	{ id: 'italic', label: 'Cursiva', command: 'toggleItalic' },
-	{ id: 'bulletList', label: 'Lista', command: 'toggleBulletList' },
-	{ id: 'orderedList', label: 'Lista numerada', command: 'toggleOrderedList' },
-	{ id: 'undo', label: 'Deshacer', command: 'undo', isActive: () => false, isAvailable: (e) => canRunCommand(e, 'undo') },
-	{ id: 'redo', label: 'Rehacer', command: 'redo', isActive: () => false, isAvailable: (e) => canRunCommand(e, 'redo') },
+	BUILTIN_CONTROLS.bold,
+	BUILTIN_CONTROLS.italic,
+	BUILTIN_CONTROLS.bulletList,
+	BUILTIN_CONTROLS.orderedList,
+	BUILTIN_CONTROLS.undo,
+	BUILTIN_CONTROLS.redo,
 ];
 
-/** Resuelve la prop `toolbar` a la lista de items. `undefined` es `default`, como `false` es `none`. */
+/** Resuelve la prop `toolbar` a la lista plana legacy. `undefined` es `default`. */
 export function resolveToolbar(toolbar: Toolbar | undefined): ToolbarItem[] {
 	if (toolbar === undefined || toolbar === 'default') return DEFAULT_TOOLBAR;
 	if (toolbar === false || toolbar === 'none') return [];
 	if (toolbar === 'minimal') return MINIMAL_TOOLBAR;
-	return toolbar;
+	if (Array.isArray(toolbar)) {
+		// Compat: un array de ToolbarItem se devuelve tal cual (identidad).
+		return toolbar as ToolbarItem[];
+	}
+	return [];
 }
 
 /**
- * ¿El editor tiene ese comando registrado?
- *
- * Es una comprobación **estructural**, no de la selección: no depende de la
- * transacción, así que la lista de botones no cambia en cada pulsación y no hace
- * falta recalcularla. Si el comando no existe, el item apunta a algo que el schema
- * que recibió el editor no trae, y el botón no se pinta.
+ * Resuelve `toolbar`/`bubbleMenu` a grupos de controles. Un array plano es un
+ * único grupo; los strings se expanden a su definición built-in (el filtrado por
+ * schema lo hace la vista).
  */
+export function resolveControlGroups(
+	toolbar: Toolbar | undefined,
+	fallback: RichTextControlGroup[] = []
+): RichTextControlGroup[] {
+	let resolved: unknown;
+	if (toolbar === undefined || toolbar === 'default') resolved = DEFAULT_TOOLBAR;
+	else if (toolbar === false || toolbar === 'none') resolved = [];
+	else if (toolbar === 'minimal') resolved = MINIMAL_TOOLBAR;
+	else resolved = toolbar;
+	return normalizeControlGroups(resolved).map((group) =>
+		group.map((control) => {
+			if (typeof control === 'string') return getControlDefinition(control) ?? control;
+			return control as RichTextControl;
+		})
+	);
+}
+
 export function hasCommand(editor: Editor, command: string): boolean {
+	if (!command) return false;
 	return typeof (editor.commands as unknown as Record<string, unknown>)[command] === 'function';
 }
 
-/**
- * ¿Se puede ejecutar el comando **ahora**, con la selección actual?
- *
- * En Tiptap 3 `editor.can()` no toma argumentos: devuelve un objeto con una función
- * por comando, y solo con los que están registrados. Cada función sí recibe los
- * atributos del comando, que es lo que hace falta para los parametrizados
- * (`toggleHeading({ level })`), así que se le pasan tal cual.
- */
 export function canRunCommand(
 	editor: Editor,
 	command: string,
@@ -107,17 +327,33 @@ export function canRunCommand(
 	return comandos[command]?.(options) ?? false;
 }
 
-/**
- * Ejecuta un comando por nombre. El `focus()` es lo que deja el cursor donde estaba.
- *
- * Los atributos van como argumento de la llamada, no encadenados: un comando
- * parametrizado es un único comando con un objeto de atributos, así que `runCommand`
- * llama al de `command` y le pasa `options`.
- */
 export function runCommand(editor: Editor, command: string, options?: Record<string, unknown>): void {
+	if (!command) return;
 	const cadena = editor.chain().focus() as unknown as Record<
 		string,
 		((options?: Record<string, unknown>) => { run: () => boolean }) | undefined
 	>;
 	cadena[command]?.(options).run();
 }
+
+/** Label de un control: el override i18n por ID, su label declarado o el built-in. */
+export function controlLabel(control: ToolbarItem | RichTextControl, labels?: Record<string, string>): string {
+	if (typeof control === 'string') {
+		const definition = getControlDefinition(control);
+		return labels?.[control] ?? definition?.label ?? control;
+	}
+	if ('type' in control && control.type === 'dropdown') {
+		return control.label ?? labels?.[control.id] ?? control.id;
+	}
+	return control.label || (labels?.[control.id] ?? control.id);
+}
+
+/** ¿Está habilitada la feature del control en el schema actual del editor? */
+export function controlIsAvailable(editor: Editor, item: ToolbarItem): boolean {
+	if (item.kind === 'separator') return true;
+	if (!item.command) return true;
+	if (!hasCommand(editor, item.command)) return false;
+	return item.isAvailable ? item.isAvailable(editor) : true;
+}
+
+export type { RichTextControl, RichTextControlGroup, RichTextToolbar };

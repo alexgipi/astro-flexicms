@@ -1,6 +1,7 @@
 import type { DatabaseAdapter, ListOptions, Operator, PopulateType, SelectType, SortKey, Where } from '@flexicms/db';
 import type { AutoRunConfig } from '../jobs/types';
 import type { FlexiCms, OperationRequest } from '../local-api/types';
+import type { RichTextEditorConfig } from '@flexicms/richtext/server';
 import type {
 	BaseOperationArgs,
 	FlexiCmsRef,
@@ -571,10 +572,12 @@ export interface PointFieldType extends FieldBase {
 /** `type: 'richText'` (R10, `../rich-text/`). Integra bloques embebidos (R6). */
 export interface RichTextFieldType extends FieldBase {
 	type: 'richText';
-	/** Bloques embebibles como nodo `block` del documento (R6); vacío si se usan `blockReferences`. */
+	/** Bloques embebibles como nodo `flexiBlock` del documento (R6); vacío si se usan `blockReferences`. */
 	blocks?: BlockConfig[];
 	/** Slugs de bloques globales (`FlexiCmsConfig.blocks`) embebibles (R6); exige `blocks: []`. */
 	blockReferences?: string[];
+	/** Schema del editor y UI configurable (R5.7–R5.10): features, toolbar, bubbleMenu, iconos e insertMenu. */
+	editor?: RichTextEditorConfig;
 }
 
 /** Opciones admin de un bloque (blocks/spec R3). `images`/custom components fuera de scope. */
@@ -1004,6 +1007,19 @@ export interface UploadStorageAdapter {
 }
 
 export type ImageSizeFit = 'cover' | 'contain' | 'fill' | 'inside' | 'outside';
+
+/** Regla de allowlist para `upload.pasteURL` (parity Payload). */
+export interface PasteURLAllowItem {
+	hostname: string;
+	pathname?: string;
+	port?: string;
+	protocol?: 'http' | 'https';
+	search?: string;
+}
+
+export interface PasteURLConfig {
+	allowList?: PasteURLAllowItem[];
+}
 
 export interface UploadConfig {
 	adapter?: UploadStorageAdapter;

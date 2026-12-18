@@ -18,6 +18,7 @@ import { hasSchedulePublishEnabled, SCHEDULE_PUBLISH_TASK_SLUG } from '../versio
 import { hasIDGenerator } from '../custom-id';
 import { JOBS_TABLE } from '../jobs/table';
 import { validateLockDocuments } from '../locks/config';
+import { validateRichTextEditorConfig } from '@flexicms/richtext/server';
 
 export function getCollection(config: FlexiCmsConfig, slug: string): Collection | undefined {
 	const collection = config.collections.find((c) => c.slug === slug);
@@ -1238,6 +1239,15 @@ export function validateFieldConfig(
 		if (hasRefs && !refs.every((r) => typeof r === 'string' && r.trim() !== '')) {
 			errors.push(`${owner}.${field.name}: 'blockReferences' debe contener strings no vacíos`);
 		}
+		errors.push(
+			...validateRichTextEditorConfig(
+				(rf as { editor?: unknown }).editor,
+				`${owner}.${field.name}.editor`,
+			),
+		);
+	}
+	if (field.type !== 'richText' && (field as { editor?: unknown }).editor !== undefined) {
+		errors.push(`${owner}.${fieldName}: 'editor' solo es válido con type 'richText'`);
 	}
 	if (field.type === 'group') {
 		const groupField = field as CollectionField & { fields?: CollectionField[]; name?: string; label?: unknown };

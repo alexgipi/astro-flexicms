@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isEmptyDoc, isRichTextDoc, type RichTextDoc } from '@flexicms/richtext/server';
+	import { isEmptyDoc, isRichTextDoc, type RichTextDoc, type RichTextEditorConfig } from '@flexicms/richtext/server';
 	import type { FormBlocksMeta } from '@flexicms/core/admin/form-meta';
 	import RichTextEditor from '../editor/RichTextEditor.svelte';
 
@@ -12,6 +12,8 @@
 		path?: string;
 		/** R6: bloques embebibles del campo (meta serializada del `blocks`). */
 		blocks?: FormBlocksMeta[];
+		/** R5.7–R5.10: config del editor propagada desde FormFieldMeta.editor. */
+		editor?: RichTextEditorConfig;
 		mode?: 'create' | 'edit';
 		oninput?: (raw: unknown) => void;
 	}
@@ -23,6 +25,7 @@
 		placeholder = undefined,
 		path = '',
 		blocks = [],
+		editor = undefined,
 		mode = 'edit',
 		oninput = undefined,
 	}: Props = $props();
@@ -52,6 +55,11 @@
 		{placeholder}
 		{path}
 		{blocks}
+		features={editor?.features}
+		toolbar={editor?.toolbar}
+		bubbleMenu={editor?.bubbleMenu}
+		icons={editor?.icons}
+		insertMenu={editor?.insertMenu}
 		{mode}
 		onupdate={handleUpdate}
 	/>
@@ -61,15 +69,8 @@
 	.rtf {
 		position: relative;
 		display: grid;
-		/*padding: var(--admin-space-2);*/
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
 		background: var(--admin-bg);
 		color: var(--admin-fg);
-	}
-
-	.rtf:focus-within {
-		border-color: var(--admin-accent);
 	}
 
 	.rtf[aria-disabled='true'] {

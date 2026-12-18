@@ -684,6 +684,7 @@
                             {value}
                             {disabled}
                             blocks={field.blocks ?? []}
+                            editor={field.editor}
                             {mode}
                             placeholder={resolveConfiguredLabel(
                                 field.placeholder,

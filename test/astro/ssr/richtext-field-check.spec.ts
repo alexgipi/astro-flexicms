@@ -180,6 +180,23 @@ assert.equal((meta.blocks?.[0]?.fields as Array<{ name: string }>)?.[1]?.name, '
 const metaSin = await toNestedFieldMeta({ name: 'rich_body', type: 'richText' } as never);
 assert.equal((metaSin as { blocks?: unknown }).blocks, undefined, 'sin bloques declarados no viaja `blocks`');
 
+// La config del editor viaja por FormFieldMeta.editor (R5.7–R5.10).
+const richEditorConfig = {
+	features: ['h1', 'bold', 'link', 'bulletList'],
+	toolbar: [['headings', 'bold'], ['lists']],
+	bubbleMenu: [['bold', 'link']],
+	icons: { bold: '<svg data-test="bold"></svg>' },
+	insertMenu: false,
+};
+const metaEditor = await toNestedFieldMeta({
+	name: 'rich_body',
+	type: 'richText',
+	editor: richEditorConfig,
+} as never);
+assert.deepEqual(metaEditor.editor, richEditorConfig);
+const metaEditorSin = await toNestedFieldMeta({ name: 'rich_body', type: 'richText' } as never);
+assert.equal(metaEditorSin.editor, undefined);
+
 // Y con blockReferences, la meta los resuelve desde el registro global.
 registerGlobalBlocks([
 	{ slug: 'cta', fields: [{ name: 'label', type: 'text' }] },
@@ -194,6 +211,25 @@ try {
 	registerGlobalBlocks([]);
 }
 
+// R5.7–R5.10: el campo reenvía `editor` (features, toolbar, bubbleMenu, icons,
+// insertMenu) al editor; `editor.features` compone el schema con
+// buildFeatureExtensions y la UI usa los controles/iconos/menú de inserción.
+assert.match(field, /toolbar=\{editor\?\.toolbar\}/);
+assert.match(field, /features=\{editor\?\.features\}/);
+assert.match(field, /bubbleMenu=\{editor\?\.bubbleMenu\}/);
+assert.match(field, /icons=\{editor\?\.icons\}/);
+assert.match(field, /insertMenu=\{editor\?\.insertMenu\}/);
+assert.match(renderer, /<RichTextField[\s\S]*?editor=\{field\.editor\}/);
+assert.match(editor, /buildFeatureExtensions\(features\)/);
+assert.match(editor, /buildInsertMenuGroups\(/);
+assert.match(editor, /filterInsertMenuGroups\(/);
+assert.match(editor, /<RichTextControls/);
+assert.match(editor, /<InsertMenu/);
+assert.match(editor, /showAdd=\{insertMenuEnabled\}/);
+assert.match(editor, /handleKeyDown/);
+assert.match(editor, /resolveControlGroups\(/);
+assert.match(editor, /variant="bubble"/);
+assert.match(editor, /addIcon=\{icons\?\.addBlock\}/);
 // El editor emite el documento y recibe el valor inicial.
 assert.match(editor, /onUpdate:\s*\(\{\s*editor\s*\}\)\s*=>\s*onupdate\?\.\(editor\.getJSON\(\)/);
 assert.match(editor, /content:\s*toContent\(value\)/);

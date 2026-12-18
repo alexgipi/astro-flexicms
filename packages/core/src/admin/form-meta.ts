@@ -9,6 +9,7 @@ import { resolveBlocks } from '../flexi/blocks';
 import { formatFieldLabel, getDefaultCollectionLabels } from '../flexi/labels';
 import { flattenContainerFields } from '../layout';
 import type { BlockConfig } from '../flexi/types';
+import type { RichTextEditorConfig } from '@flexicms/richtext/server';
 import type { SortKey, Where } from '@flexicms/db';
 
 /**
@@ -135,6 +136,8 @@ export interface FormFieldMeta {
 	manualOrderActive?: boolean;
 	/** `localized: true` (localization/spec R5): el campo se edita por locale en el Admin. */
 	localized?: boolean;
+	/** Config JSON-serializable del editor richText (R5.7–R5.10). */
+	editor?: RichTextEditorConfig;
 }
 
 /** Meta de un bloque para el Admin (blocks/spec R3). */
@@ -203,6 +206,8 @@ export interface FormUploadMeta {
 	hideFileInputOnCreate: boolean;
 	hideRemoveFile: boolean;
 	bulkUpload: boolean;
+	crop: boolean;
+	pasteURL: boolean;
 }
 
 export interface FormMeta {
@@ -619,6 +624,8 @@ export async function buildFormMeta(args: BuildFormMetaArgs): Promise<FormMeta> 
 					hideFileInputOnCreate: upload === true ? false : upload.hideFileInputOnCreate === true,
 					hideRemoveFile: upload === true ? false : upload.hideRemoveFile === true,
 					bulkUpload: upload === true ? true : upload.bulkUpload !== false,
+					crop: upload === true ? true : upload.crop !== false,
+					pasteURL: upload === true ? true : upload.pasteURL !== false,
 				},
 			}
 			: {}),

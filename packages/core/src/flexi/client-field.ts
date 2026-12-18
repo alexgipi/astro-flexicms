@@ -1,4 +1,5 @@
 import type { CollectionField, ConfiguredLabel, FieldType, UIFieldLink } from './types';
+import type { RichTextEditorConfig } from '@flexicms/richtext/server';
 import type { Where } from '@flexicms/db';
 import { isPlainWhere, validateFieldConfig } from './config-helpers';
 import { effectiveUnique } from '../slug';
@@ -120,6 +121,8 @@ export interface ClientField {
 	/** `slugify` custom serializada (`type: 'slug'`, slug/spec R2). */
 	slugify?: SerializedFieldFunction | null;
 	displayPreview?: boolean;
+	/** Config JSON-serializable del editor (`type: 'richText'`, R5.7–R5.10). */
+	editor?: RichTextEditorConfig;
 }
 
 /** Pestaña de un campo `tabs` viajando al Admin (tabs/spec R3, serializable). */
@@ -362,6 +365,13 @@ export function toClientField(field: CollectionField): ClientField {
 				(bf as { filterOptions: (args: { siblingData: Record<string, unknown> }) => string[] | true })
 					.filterOptions,
 			);
+		}
+	}
+
+	if (field.type === 'richText') {
+		const editorConfig = (field as { editor?: unknown }).editor;
+		if (editorConfig !== undefined && isJsonSerializable(editorConfig)) {
+			client.editor = editorConfig as RichTextEditorConfig;
 		}
 	}
 
