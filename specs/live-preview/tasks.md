@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-17
-- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; enmienda R5.1 del 2026-12-17: form state rAF en client-side y sin emisión en server-side; `pnpm test:live-preview` 10 + 37 tests y typechecks en verde).
+- **Estado:** ✅ Spec completa implementada y verificada (Fases 0–6; enmiendas del 2026-12-17: R5.1 form state rAF en client-side y sin emisión en server-side, R4.3/R6.3 refresco server-side sin flash con `ClientRouter` + `navigate()`; `pnpm test:live-preview` 10 + 37 tests y typechecks en verde).
 
 ## Fase 0 — Contrato
 
@@ -121,3 +121,13 @@ El live preview client-side se percibía lento porque el form state se emitía c
 - [x] `packages/live-preview/src/{mergeData,handleMessage,subscribe}.ts`: cache de relaciones por `endpoint|depth|locale` por suscripción (no re-fetch por tecla) y descarte de merges obsoletos por secuencia.
 - [x] Docs `client-side.md`/`server-side.md` actualizadas (modo en `ready`, emisión inmediata, slug se re-resuelve al guardar).
 - [x] Tests: paquete 10/10 (modo en `ready`, cache de relaciones, orden por secuencia) y suite 37/37 (form state client sin fetch, server sin form state + ACK) en `pnpm test:live-preview`; `pnpm --filter @flexicms/astro typecheck` en verde.
+
+## Enmienda 2026-12-17 — Server-side sin flash (R4.3/R6.3)
+
+`window.location.reload()` en el evento de documento produce una navegación completa del iframe con pantalla en blanco entre documentos. La receta recomendada sustituye el reload por navegación client-side de Astro (`ClientRouter` + `navigate()`): el HTML se sigue renderizando en servidor con el documento guardado, pero el DOM se sustituye sin recargar el documento, conservando estilos y el handshake con el Admin.
+
+- [x] `templates/basic/src/layouts/Layout.astro`: prop `clientRouter` que monta `<ClientRouter fallback="swap" />` solo cuando se pide (draft mode), y `<html transition:animate="none">` para swap sin animación.
+- [x] `templates/basic/src/pages/website/[slug].astro`: `clientRouter={draftMode}`; el listener de `isDocumentEvent` llama a `refresh()` con `navigate(pathname + search, { history: 'replace' })`, cola de un solo vuelo (`refreshing`/`pending`) y listener en `window` (persiste entre swaps).
+- [x] `docs-flexicms/live-preview/server-side.md`: receta actualizada con `ClientRouter`/`navigate()`, explicación del flash de `location.reload()`, nota de `@view-transition` nativo como alternativa y fallback documentado.
+- [x] Tests de cableo en `test/astro/ssr/live-preview-admin.spec.ts` (template usa `navigate(`/`ClientRouter`, Layout expone `clientRouter`, docs mencionan `ClientRouter`).
+- [x] Verificación: `pnpm test:live-preview`, typecheck y build de `templates/basic`.

@@ -203,6 +203,10 @@ describe('R8 — docs, ejemplo y script', () => {
 		expect(read('docs-flexicms/README.md')).toContain('live-preview/overview.md');
 		expect(read('templates/basic/src/components/website/LivePreviewPost.svelte')).toContain('useLivePreview');
 		expect(read('templates/basic/src/pages/website/posts/[slug].astro')).toContain('client:load');
+		expect(read('templates/basic/src/pages/website/[slug].astro')).toContain('navigate(');
+		expect(read('templates/basic/src/pages/website/[slug].astro')).toContain('ClientRouter');
+		expect(read('templates/basic/src/layouts/Layout.astro')).toContain('clientRouter');
+		expect(read('docs-flexicms/live-preview/server-side.md')).toContain('ClientRouter');
 		expect(read('templates/basic/src/collections/posts.ts')).toContain('livePreview:');
 	});
 

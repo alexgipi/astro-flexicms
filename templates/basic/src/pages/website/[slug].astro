@@ -57,7 +57,7 @@ if (!category && !tagPage && !cmsPage) {
 }
 ---
 
-<Layout title={pageTitle ? `${pageTitle} | ${flexicmsConfig.name}` : `Categoría no encontrada | ${flexicmsConfig.name}`}>
+<Layout title={pageTitle ? `${pageTitle} | ${flexicmsConfig.name}` : `Categoría no encontrada | ${flexicmsConfig.name}`} clientRouter={draftMode}>
     <AnnouncementBar />
     <Header />
 
@@ -134,15 +134,39 @@ if (!category && !tagPage && !cmsPage) {
 
 <script>
     // live-preview modo server-side (spec `live-preview/` R4): handshake + refresh
-    // tras save/autosave/publish. Solo activo en draft mode (iframe del Admin);
-    // `location.reload()` conserva la query (`?draft=true&locale=…`).
+    // tras save/autosave/publish. Solo activo en draft mode (iframe del Admin).
+    // `navigate()` del ClientRouter (montado por Layout solo en draft mode)
+    // re-renderiza la misma ruta en servidor y sustituye el DOM sin recargar el
+    // documento: evita el flash blanco del iframe que provocaba `location.reload()`.
+    // El listener vive en `window`, que persiste entre swaps.
+    import { navigate } from "astro:transitions/client";
     import { ready, isDocumentEvent } from "@flexicms/live-preview";
 
     if (new URLSearchParams(window.location.search).get("draft") === "true") {
         const serverURL = window.location.origin;
         ready({ serverURL });
+
+        let refreshing = false;
+        let pending = false;
+        const refresh = () => {
+            if (refreshing) {
+                pending = true;
+                return;
+            }
+            refreshing = true;
+            const href = `${window.location.pathname}${window.location.search}`;
+            // history: replace — misma URL, sin entradas nuevas en el historial.
+            void navigate(href, { history: "replace" }).finally(() => {
+                refreshing = false;
+                if (pending) {
+                    pending = false;
+                    refresh();
+                }
+            });
+        };
+
         window.addEventListener("message", (event) => {
-            if (isDocumentEvent(event, serverURL)) window.location.reload();
+            if (isDocumentEvent(event, serverURL)) refresh();
         });
     }
 </script>
