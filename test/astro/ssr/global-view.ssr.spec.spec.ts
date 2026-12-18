@@ -3,34 +3,43 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 
-it('GlobalView: inicializa el form desde props de Astro antes del primer render', async () => {
+it('GlobalView: adaptador de globals sobre DocForm', async () => {
+	const source = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
+	const compiled = compile(source, { filename: 'GlobalView.svelte', generate: 'server' }).js.code;
+	const docForm = readFileSync('../packages/astro/src/components/admin/DocForm.svelte', 'utf8');
 
-const source = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
-const compiled = compile(source, { filename: 'GlobalView.svelte', generate: 'server' }).js.code;
-
-assert.ok(
-	source.includes('let doc = $state<Record<string, unknown>>(initial ?? {});'),
-	'GlobalView should initialize its document from the Astro-provided initial value',
-);
-assert.ok(
- source.includes('let draft = $state<Record<string, unknown>>(formatDraft(doc, activeLocale));'),
- 'GlobalView should create draft values for the active locale synchronously in its first SSR render',
-);
-assert.ok(
-	source.includes("typeof doc.updatedAt === 'string' ? doc.updatedAt : null"),
-	'GlobalView autosave status should initialize from the SSR document timestamp',
-);
-assert.ok(
-	source.includes("typeof updatedDoc.updatedAt === 'string'"),
-	'GlobalView autosave status should use the server timestamp after a save',
-);
-assert.ok(
-	source.includes('initialValue={doc[field.name]}'),
-	'GlobalView should pass the populated relationship value separately from its normalized draft ID',
-);
-assert.ok(
-	source.includes('if (!initial) await load();'),
-	'GlobalView should only fetch client-side when Astro did not provide an initial document',
-);
-assert.ok(compiled.includes('formatDraftValue'), 'GlobalView SSR output should include field-value formatting');
+	assert.ok(
+		source.includes('<DocForm') && source.includes('entity="global"') && source.includes('mode="edit"'),
+		'GlobalView debe montar DocForm como documento global',
+	);
+	assert.ok(
+		source.includes('{initial}') &&
+			source.includes('canSave={canUpdate}') &&
+			source.includes('generate={slugLocks}'),
+		'GlobalView debe reenviar el documento SSR y mapear permisos/slug a DocForm',
+	);
+	assert.ok(
+		docForm.includes('entity = "collection"') && docForm.includes('isGlobal'),
+		'DocForm debe distinguir colección y global',
+	);
+	assert.ok(
+		docForm.includes('let draft = $state<Record<string, unknown>>(initDraft());') &&
+			docForm.includes('formatDraftValue'),
+		'DocForm debe formatear el draft inicial del global en SSR',
+	);
+	assert.ok(
+		docForm.includes('extractSavedDocument(entity') &&
+			docForm.includes('documentItemUrl(documentTarget)'),
+		'DocForm debe resolver los endpoints y respuestas de global',
+	);
+	assert.ok(
+		docForm.includes('formatRelativeTime') && docForm.includes('lastSavedText'),
+		'El último guardado debe formatearse con el helper relativo compartido',
+	);
+	assert.ok(
+		docForm.includes('href={documentItemUrl(documentTarget)}') &&
+			!docForm.includes('/admin/collections/products/1/api'),
+		'La pestaña API debe enlazar al endpoint REST real del documento/global',
+	);
+	assert.ok(compiled.length > 0, 'GlobalView debe compilar en SSR');
 });

@@ -37,12 +37,19 @@ describe('locked-documents — R3 Admin (F4)', () => {
 		compileOK('components/admin/DocForm.svelte', 'client');
 	});
 
-	it('GlobalView compila y aplica el mismo ciclo al global', () => {
+	it('GlobalView compila y reenvía el mismo ciclo de lock al global', () => {
 		const source = compileOK('components/admin/GlobalView.svelte');
-		expect(source).toContain('DocumentLockBanner');
-		expect(source).toContain('startLockSession');
-		expect(source).toContain('disabled={isFieldDisabled(field, \'edit\') || lockDisabled}');
+		expect(source).toContain('<DocForm');
+		expect(source).toContain('entity="global"');
+		expect(source).toContain('{lockState}');
+		expect(source).toContain('{lockEndpoint}');
+		expect(source).toContain('{lockListURL}');
+		expect(source).toContain('{lockDuration}');
 		compileOK('components/admin/GlobalView.svelte', 'client');
+		const docform = read('components/admin/DocForm.svelte');
+		expect(docform).toContain('DocumentLockBanner');
+		expect(docform).toContain('startLockSession');
+		expect(docform).toContain('disabled={trashed || lockDisabled}');
 	});
 
 	it('el banner ofrece exactamente las tres opciones de la referencia', () => {

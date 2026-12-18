@@ -276,7 +276,7 @@ it('escribir en cualquier campo no invoca regeneración live de slug', () => {
 	assert.ok(!renderer.includes('onSourceSlug'));
 	assert.ok(!form.includes('function onSourceInput('));
 	assert.ok(form.includes('onRegenerate={f.autogenName && f.useAsSlug'));
-	assert.ok(globalForm.includes('onRegenerate={field.autogenName && field.useAsSlug'));
+	assert.ok(globalForm.includes('<DocForm') && globalForm.includes('generate={slugLocks}'), 'GlobalView maps the global slug locks into the shared form');
 });
 
 it('los globals inyectan y persisten el flag slug_locked sin generar al guardar', () => {

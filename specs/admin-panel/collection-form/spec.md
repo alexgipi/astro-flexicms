@@ -99,7 +99,7 @@
 
 ## Fuera de alcance
 
-- Formulario de **globals** — ya tiene form propio (`GlobalView.svelte`), sin cambios.
+- Formulario de **globals** — unificado sobre `DocForm` vía `GlobalView.svelte` (adaptador con `entity="global"`); mismas cabecera, layout, campos, acciones, locales, locks, preview y versiones que una colección, con cabecera de estado reducida a Status + Last saved relativo cuando hay drafts.
 - `condition`/`validate` **anidados** dentro de `group`/`array`/`blocks` (los planos ya funcionan — ver `../../../fields/common/spec.md` R4/R5).
 - Field access con `Where` por campo; language/locale; versiones.
 - Permitir sobrescribir campos al **duplicar** desde la UI.

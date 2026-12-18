@@ -46,9 +46,21 @@
     import { resolveConfiguredLabel } from "@flexicms/core/flexi/labels";
     import type { ConfiguredLabel, LivePreviewBreakpoint } from "@flexicms/core/flexi/types";
     import type { DocumentLockState } from "@flexicms/core/locks";
+    import { formatRelativeTime } from "@flexicms/core/admin/relative-time";
     import DocumentLockBanner from "./DocumentLockBanner.svelte";
     import { isLockConflict, startLockSession } from "../../locks-client";
     import { fetchPreviewUrl } from "../../lib/preview-client";
+    import {
+        documentCreateUrl,
+        documentItemUrl,
+        documentPreviewPayload,
+        documentVersionCountUrl,
+        documentVersionUrl,
+        extractSavedDocument,
+        saveMethod,
+        schedulePublishPayload,
+        type DocumentEntity,
+    } from "../../lib/admin/document-endpoints";
     import { createLivePreviewEmitter, type LivePreviewEmitter } from "../../lib/live-preview-emitter";
     import LivePreview from "./LivePreview/LivePreview.svelte";
     import LivePreviewToggler from "./LivePreview/LivePreviewToggler.svelte";
@@ -60,6 +72,7 @@
         slug,
         label,
         description = undefined,
+        entity = "collection",
         mode,
         fields = [],
         useAsTitle,
@@ -104,6 +117,8 @@
         slug: string;
         label: ConfiguredLabel;
         description?: ConfiguredLabel;
+        /** Documento de colección o global: cambia endpoints, payloads y cromo. */
+        entity?: DocumentEntity;
         mode: "create" | "edit";
         fields: FormFieldMeta[];
         useAsTitle?: string;
@@ -166,9 +181,10 @@
     const resolvedDescription = $derived(
         resolveConfiguredLabel(description, translation.i18n.language, translation.i18n.fallbackLanguage, ''),
     );
+    const isGlobal = $derived(entity === "global");
 
-    setContext("flexicms:ownerCollection", () => slug);
-    setContext("flexicms:ownerGlobal", () => "");
+    setContext("flexicms:ownerCollection", () => (isGlobal ? "" : slug));
+    setContext("flexicms:ownerGlobal", () => (isGlobal ? slug : ""));
     let relatedDrawer = $state<FormDrawerOpenRequest | null>(null);
     const openFormDrawer: OpenFormDrawer = (next) => {
         relatedDrawer = {
@@ -181,6 +197,11 @@
     let current = $state<Record<string, unknown> | null>(
         untrack(() => initial),
     );
+    const documentTarget = $derived({
+        entity,
+        slug,
+        id: (initial?.id ?? current?.id) as string | number | undefined,
+    });
     let currentVersionsCount = $state(versionsCount);
     let selectedFiles = $state<File[]>([]);
     let uploadEdits = $state<UploadEdits | null>(null);
@@ -376,6 +397,7 @@
     let resolveActiveSave: (() => void) | null = null;
     let creatingInitialDraft = $state(false);
     const documentTitle = $derived.by(() => {
+        if (isGlobal) return collectionLabel;
         const value = useAsTitle ? draft[useAsTitle] : undefined;
         if (typeof value === "string" && value.trim() !== "") return value;
         if (typeof value === "number" && Number.isFinite(value))
@@ -383,6 +405,14 @@
         if (typeof value === "boolean") return String(value);
         return mode === "edit" ? String(initial?.id ?? "") : "[Untitled]";
     });
+    const lastSavedAtValue = $derived(
+        lastSavedAt ?? (typeof current?.updatedAt === "string" ? current.updatedAt : null),
+    );
+    const lastSavedText = $derived(
+        lastSavedAtValue
+            ? formatRelativeTime(lastSavedAtValue, translation.i18n.language) || "-"
+            : "-",
+    );
 
     function nextAutosaveRevision(): number {
         lastAutosaveRevision = Math.max(Date.now() * 1000, lastAutosaveRevision + 1);
@@ -390,13 +420,10 @@
     }
 
     async function refreshVersionsCount() {
-        if (!versionsHref || mode !== "edit" || initial?.id === undefined || initial?.id === null) return;
-        const params = new URLSearchParams({
-            where: JSON.stringify({ parent: { equals: String(initial.id) } }),
-            limit: "1",
-        });
+        if (!versionsHref || mode !== "edit") return;
+        if (!isGlobal && (initial?.id === undefined || initial?.id === null)) return;
         try {
-            const response = await fetch(`/api/${encodeURIComponent(slug)}/versions?${params}`);
+            const response = await fetch(documentVersionCountUrl(documentTarget));
             if (!response.ok) return;
             const result: unknown = await response.json();
             if (result && typeof result === "object" && "totalDocs" in result &&
@@ -412,7 +439,7 @@
         if (!embedded || initial?.id === undefined || initial?.id === null) return null;
         try {
             const query = `${draftsEnabled ? "?draft=true" : ""}${localeContext ? `${draftsEnabled ? "&" : "?"}locale=all` : ""}`;
-            const response = await fetch(`/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${query}`);
+            const response = await fetch(`${documentItemUrl(documentTarget)}${query}`);
             if (!response.ok) return null;
             const refreshed = await response.json() as Record<string, unknown> | null;
             if (!refreshed || typeof refreshed !== "object") return null;
@@ -543,12 +570,11 @@
                 : livePreviewFrame?.contentWindow ?? null,
         getURL: () => livePreviewUrl,
         isActive: () => livePreviewOpen && Boolean(livePreviewUrl),
-        payload: () => ({
-            collection: slug,
-            ...(initial?.id !== undefined ? { id: initial.id as string | number } : {}),
-            doc: current ?? toBody(),
-            ...(activeLocale ? { locale: activeLocale } : {}),
-        }),
+        payload: () => documentPreviewPayload(
+            documentTarget,
+            current ?? toBody(),
+            activeLocale || undefined,
+        ),
         setURL: (url) => { livePreviewUrl = url; },
     });
 
@@ -618,12 +644,9 @@
         }
         const timer = window.setTimeout(() => {
             const requestID = ++previewRequestID;
-            void fetchPreviewUrl({
-                collection: slug,
-                id: initial?.id as string | number | undefined,
-                doc,
-                ...(locale ? { locale } : {}),
-            }).then((url) => {
+            void fetchPreviewUrl(
+                documentPreviewPayload(documentTarget, doc, locale),
+            ).then((url) => {
                 // La petición más reciente gana: un debounce lento no sobrescribe.
                 if (requestID === previewRequestID) previewUrl = url;
             });
@@ -861,10 +884,11 @@
 
     /** Recarga los mapas por locale completos tras escribir (R8.2, sin recargar la página). */
     async function refreshLocalizedDoc(): Promise<boolean> {
-        if (!localeContext || mode !== "edit" || initial?.id === undefined || initial?.id === null) return false;
+        if (!localeContext || mode !== "edit") return false;
+        if (!isGlobal && (initial?.id === undefined || initial?.id === null)) return false;
         try {
             const res = await fetch(
-                `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial.id))}${draftsEnabled ? "?draft=true&" : "?"}locale=all`,
+                `${documentItemUrl(documentTarget)}${draftsEnabled ? "?draft=true&" : "?"}locale=all`,
             );
             if (!res.ok) return false;
             const data: unknown = await res.json();
@@ -1241,9 +1265,9 @@
             let updatedDoc: Record<string, unknown> | undefined;
             for (const selectedFile of files) {
                 const baseURL =
-                    mode === "create"
-                        ? `/api/${slug}`
-                        : `/api/${slug}/${String(initial?.id)}`;
+                    mode === "create" && !isGlobal
+                        ? documentCreateUrl(slug)
+                        : documentItemUrl(documentTarget);
                 const query = saveAction === "autosave"
                     ? "?draft=true&autosave=true"
                     : draftsEnabled && (saveAction === "draft" || saveAction === "publish")
@@ -1272,7 +1296,7 @@
                     delete (headers as Record<string, string>)["Content-Type"];
                 }
                 const res = await fetch(url, {
-                    method: mode === "create" ? "POST" : "PATCH",
+                    method: saveMethod(entity, mode),
                     headers,
                     body: requestBody,
                 });
@@ -1298,10 +1322,8 @@
                     createdDoc = data.doc;
                     completedUploads += selectedFile ? 1 : 0;
                 } else {
-                    const data = (await res.json()) as {
-                        doc?: Record<string, unknown>;
-                    };
-                    updatedDoc = data.doc;
+                    const data: unknown = await res.json();
+                    updatedDoc = extractSavedDocument(entity, data);
                 }
             }
             if (mode === "create") {
@@ -1320,7 +1342,7 @@
                 if (containsJoinField(fields)) {
                     let refreshedSuccessfully = false;
                     try {
-                        const documentURL = `/api/${encodeURIComponent(slug)}/${encodeURIComponent(String(initial?.id))}${draftsEnabled ? "?draft=true" : ""}`;
+                        const documentURL = `${documentItemUrl(documentTarget)}${draftsEnabled ? "?draft=true" : ""}`;
                         const refreshed = await fetch(documentURL);
                         if (refreshed.ok) {
                             const data: unknown = await refreshed.json();
@@ -1484,15 +1506,15 @@
             return;
         }
         const id = String(initial?.id ?? "");
-        if (!id) return;
+        if (!isGlobal && !id) return;
         activeSave = true;
         try {
             const body = allLocalesBody();
             body._status = publish ? "published" : "draft";
             const res = await fetch(
-                `/api/${encodeURIComponent(slug)}/${encodeURIComponent(id)}?draft=true&${publish ? "publish-all-locales" : "unpublish-all-locales"}=true&locale=all`,
+                `${documentItemUrl(documentTarget)}?draft=true&${publish ? "publish-all-locales" : "unpublish-all-locales"}=true&locale=all`,
                 {
-                    method: "PATCH",
+                    method: saveMethod(entity, mode),
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(body),
                 },
@@ -1501,15 +1523,15 @@
                 const data = await res.json().catch(() => null);
                 throw new Error(errorFrom(data, res.status));
             }
-            const data = (await res.json()) as { doc?: Record<string, unknown> };
-            if (data.doc) current = data.doc;
+            const savedDoc = extractSavedDocument(entity, await res.json());
+            if (savedDoc) current = savedDoc;
             await refreshLocalizedDoc();
             // Refresca el borrador del locale activo y las líneas base de todos
             // los locales: el contenido promocionado es el estado persistido.
             draft = initDraft(activeLocale);
             markAllLocalesSaved();
             if (authPassword !== "") cancelPasswordChange();
-            const savedAt = data.doc?.updatedAt;
+            const savedAt = savedDoc?.updatedAt;
             lastSavedAt = typeof savedAt === "string" ? savedAt : new Date().toISOString();
             await refreshVersionsCount();
             toast.success(t('notifications.saved'));
@@ -1526,7 +1548,7 @@
      */
     async function scheduleStatus(status: "published" | "draft") {
         const id = String(initial?.id ?? "");
-        if (!id || !scheduleDate) {
+        if ((!isGlobal && !id) || !scheduleDate) {
             toast.error(t('form.scheduleDateRequired'));
             return;
         }
@@ -1535,13 +1557,13 @@
             const res = await fetch("/api/flexicms-jobs/schedule-publish", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    collection: slug,
-                    id,
-                    status,
-                    waitUntil: new Date(scheduleDate).toISOString(),
-                    allLocales: localizedStatus,
-                }),
+                body: JSON.stringify(
+                    schedulePublishPayload(documentTarget, {
+                        status,
+                        waitUntil: new Date(scheduleDate).toISOString(),
+                        allLocales: localizedStatus,
+                    }),
+                ),
             });
             if (!res.ok) {
                 const data = await res.json().catch(() => null);
@@ -1571,6 +1593,7 @@
     }
 
     function remove() {
+        if (isGlobal) return;
         skipTrash = false;
         deleteModalOpen = true;
     }
@@ -1625,7 +1648,7 @@
     async function revertToPublished() {
         if (!revertVersionId || !confirm(t('form.revertConfirm'))) return;
         try {
-            const res = await fetch(`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(revertVersionId)}`, {
+            const res = await fetch(documentVersionUrl(documentTarget, revertVersionId), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
             });
@@ -1685,6 +1708,7 @@
     }
 
     async function duplicate() {
+        if (isGlobal) return;
         try {
             const res = await fetch(
                 `/api/${slug}/${String(initial?.id)}/duplicate`,
@@ -1797,7 +1821,16 @@
                                 </a>
                             {/if}
 
-                            <a type="button" aria-disabled="false" aria-label="API" class="btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup" title="API" href="/admin/collections/products/1/api">
+                            <a
+                                type="button"
+                                aria-disabled="false"
+                                aria-label="API"
+                                class="btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup"
+                                title="API"
+                                href={documentItemUrl(documentTarget)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
                                 <span class="btn__content">
                                     <span class="btn__label">
                                         <span class="doc-tab__label">API</span>
@@ -1844,35 +1877,49 @@
     >
         <div class="admin-docform-actions" class:gutter--left={!embedded} class:gutter--right={!embedded}>
             <div class="admin-docform-actions__left">
-                {#if draftsEnabled}
-                    <div>
-                        <span class="status-label">{t('form.status')}</span>
-                        <span class="status-value">{statusText}</span>
-                    </div>
-                {/if}
+                {#if isGlobal}
+                    {#if draftsEnabled}
+                        <div>
+                            <span class="status-label">{t('form.status')}</span>
+                            <span class="status-value">{statusText}</span>
+                        </div>
+                        <div aria-live="polite">
+                            <span class="status-label">{t('form.lastSaved')}</span>
+                            <span class="status-value">{lastSavedText}</span>
+                        </div>
+                    {/if}
+                {:else}
+                    {#if draftsEnabled}
+                        <div>
+                            <span class="status-label">{t('form.status')}</span>
+                            <span class="status-value">{statusText}</span>
+                        </div>
+                    {/if}
                     {#if creatingInitialDraft}
                         <div role="status" aria-live="polite">{t('form.creatingDraft')}</div>
                     {/if}
 
-                {#if !trashed}
-                <div>
-                    <span class="status-label">{t('form.lastModified')}</span> <span class="status-value">{current?.updatedAt ? new Date(String(current.updatedAt)).toLocaleString(translation.i18n.language) : "-"}</span>
-                </div>
-                {/if}
+                    {#if !trashed}
+                        <div>
+                            <span class="status-label">{t('form.lastSaved')}</span>
+                            <span class="status-value">{lastSavedText}</span>
+                        </div>
+                    {/if}
 
-                {#if trashed}
+                    {#if trashed}
+                        <div>
+                            <span class="status-label">{t('form.deleted')}</span> <span class="status-value">{deletedAt ? new Date(String(deletedAt)).toLocaleString(translation.i18n.language) : "-"}</span>
+                        </div>
+                    {/if}
                     <div>
-                        <span class="status-label">{t('form.deleted')}</span> <span class="status-value">{deletedAt ? new Date(String(deletedAt)).toLocaleString(translation.i18n.language) : "-"}</span>
+                        <span class="status-label">{t('form.created')}</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString(translation.i18n.language) : "-"}</span>
                     </div>
-                {/if}
-                <div>
-                    <span class="status-label">{t('form.created')}</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString(translation.i18n.language) : "-"}</span>
-                </div>
-                {#if autosaveOptions.enabled && mode === "edit" && !trashed}
-                    <div aria-live="polite">
-                        <span class="status-label">{t('form.autosave')}</span>
-                        <span class="status-value">{autosaveStatus === "saving" ? t('form.saving') : autosaveStatus === "error" ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>
-                    </div>
+                    {#if autosaveOptions.enabled && mode === "edit" && !trashed}
+                        <div aria-live="polite">
+                            <span class="status-label">{t('form.autosave')}</span>
+                            <span class="status-value">{autosaveStatus === "saving" ? t('form.saving') : autosaveStatus === "error" ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>
+                        </div>
+                    {/if}
                 {/if}
             </div>
 

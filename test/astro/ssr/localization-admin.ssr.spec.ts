@@ -216,23 +216,31 @@ it('DocForm edits per locale: all-locales bootstrap, per-locale save and all-loc
 });
 
 it('GlobalView edits globals per locale with the same guarantees (R8.2/R8.4)', () => {
-	const src = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
-	compile(src, { filename: 'GlobalView.svelte', generate: 'server' });
-	assert.ok(src.includes('provideLocale'));
+	const globalView = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');
+	const src = readFileSync('../packages/astro/src/components/admin/DocForm.svelte', 'utf8');
+	compile(globalView, { filename: 'GlobalView.svelte', generate: 'server' });
+	compile(src, { filename: 'DocForm.svelte', generate: 'server' });
+	assert.ok(globalView.includes('<DocForm') && globalView.includes('entity="global"'), 'GlobalView reutiliza DocForm como documento global');
+	assert.ok(globalView.includes('{localeConfig}'), 'GlobalView must forward the locale config to the shared form');
+	assert.ok(!globalView.includes('refreshLocalizedDoc'), 'GlobalView must not duplicate the locale form logic');
+	assert.ok(src.includes('const isGlobal = $derived(entity === "global")'), 'DocForm must branch endpoints by entity');
+	assert.ok(src.includes('provideLocale'), 'DocForm must initialize the locale context');
+	assert.ok(src.includes('documentItemUrl(documentTarget)') && src.includes('locale=all'), 'Globals load the full locale map from /api/globals/{slug}');
+	assert.ok(src.includes('extractSavedDocument(entity'), 'Globals unwrap the raw document response');
 	assert.ok(src.includes("locale=${encodeURIComponent(activeLocale)}"));
 	assert.ok(src.includes("t('form.unsavedLocaleChanges'"));
 	assert.ok(src.includes('const autosaveCoversLocale =') && src.includes('!autosaveCoversLocale && !confirm('), 'With autosave enabled the global locale switch must not be interrupted by the prompt');
 	assert.ok(src.includes('{ ...cachedDraft, _status: freshDraft._status } : freshDraft'), 'Restoring a stashed global draft must re-sync the persisted locale status');
 	assert.ok(src.includes('markDraftSaved(saveLocale)'), 'A successful global autosave must refresh the saved baseline');
 	assert.ok(src.includes('refreshLocalizedDoc'));
-	assert.ok(src.includes("dir={activeRtl ? 'rtl' : undefined}"), 'RTL locales must flip the global form direction (R8.3)');
+	assert.ok(src.includes('dir={activeRtl ? "rtl" : undefined}'), 'RTL locales must flip the global form direction (R8.3)');
 	assert.ok(src.includes('saveStatusAllLocales'));
 	assert.ok(src.includes('publish-all-locales'));
 	assert.ok(src.includes('allLocalesBody'), 'Publishing all locales must promote the global content of every locale');
 	assert.ok(src.includes('=true&locale=all'), 'The global all-locales action must write with locale=all');
 	assert.ok(src.includes('markAllLocalesSaved'), 'Publishing all locales must refresh the global baselines');
 	assert.ok(src.includes('savedDraftFingerprints[next] ??= autosaveFingerprint(draft)'), 'Each global locale must get a clean content baseline on first visit');
-	assert.ok(src.includes('let draft = $state<Record<string, unknown>>(formatDraft(doc, activeLocale))'), 'Global SSR must format the initial draft for the active locale');
+	assert.ok(src.includes('let draft = $state<Record<string, unknown>>(initDraft());') && src.includes('formatDraftValue'), 'Global SSR must format the initial draft for the active locale');
 	assert.ok(src.includes('[activeLocale]: autosaveFingerprint(toBody())'), 'Global Publish must be disabled in the first SSR render when unchanged');
 	assert.ok(src.includes('const saveLocale = activeLocale'), 'save() must capture the active locale when the request starts');
 	assert.ok(src.includes('lastPersistedFingerprints[saveLocale] = fingerprint'), 'Successful saves refresh the baseline of the saved locale only');

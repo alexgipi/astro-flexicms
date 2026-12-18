@@ -134,25 +134,24 @@ assert(docForm.includes('disabled={disabledField(f) || creatingInitialDraft}'), 
 assert(docForm.includes('class:creatingInitialDraft={creatingInitialDraft}'), 'the form marks the temporary bootstrap state');
 assert(docForm.includes('.admin-docform-form.creatingInitialDraft :global(.field-label .fw-hint)'), 'the temporary lock hides only the read-only label hint');
 assert(docForm.includes('window.location.replace('), 'successful creates replace /create in browser history');
-for (const form of [docForm, globalView]) {
-	assert(form.includes('autosaveFingerprint(toBody())'), 'autosave fingerprint excludes workflow status');
-	assert(form.includes('shouldScheduleAutosave'), 'autosave effects suppress retries for unchanged failed payloads');
-	assert(form.includes('lastFailedAutosaveFingerprint'), 'failed autosave payload is tracked');
-	assert(form.includes('validationFieldErrorsFromResponse'), 'server field errors are shown inline');
-	assert(form.includes('isUnchangedPublished'), 'unchanged Publish is guarded in the form handler');
-	assert(form.includes('lastPersistedFingerprints[saveLocale] = fingerprint'), 'saved content baseline is refreshed after successful saves for the saved locale');
-	assert(form.includes('adminDocumentStatus'), 'status badge derives from the active version status');
-	assert(form.includes('await refreshVersionsCount()'), 'version counter refreshes after successful saves');
-}
-assert(docForm.includes('syncDraftFromServer();') && docForm.includes('markDraftSaved(saveLocale);'), 'collection autosave applies hook-transformed values to the visible draft and refreshes the saved baseline');
-assert(globalView.includes('syncDraftFromServer();') && globalView.includes('markDraftSaved(saveLocale);'), 'global autosave applies hook-transformed values to the visible draft and refreshes the saved baseline');
-assert(docForm.includes('preserveDraftKeys') && globalView.includes('preserveDraftKeys'), 'autosave reconciliation preserves nested row keys');
-assert(docForm.includes('/versions?${params}'), 'collection count refresh is scoped to the current document');
-assert(globalView.includes('/versions?limit=1'), 'global count refresh queries the global history');
+assert(docForm.includes('autosaveFingerprint(toBody())'), 'autosave fingerprint excludes workflow status');
+assert(docForm.includes('shouldScheduleAutosave'), 'autosave effects suppress retries for unchanged failed payloads');
+assert(docForm.includes('lastFailedAutosaveFingerprint'), 'failed autosave payload is tracked');
+assert(docForm.includes('validationFieldErrorsFromResponse'), 'server field errors are shown inline');
+assert(docForm.includes('isUnchangedPublished'), 'unchanged Publish is guarded in the form handler');
+assert(docForm.includes('lastPersistedFingerprints[saveLocale] = fingerprint'), 'saved content baseline is refreshed after successful saves for the saved locale');
+assert(docForm.includes('adminDocumentStatus'), 'status badge derives from the active version status');
+assert(docForm.includes('await refreshVersionsCount()'), 'version counter refreshes after successful saves');
+assert(docForm.includes('syncDraftFromServer();') && docForm.includes('markDraftSaved(saveLocale);'), 'shared autosave applies hook-transformed values to the visible draft and refreshes the saved baseline');
+assert(docForm.includes('preserveDraftKeys'), 'autosave reconciliation preserves nested row keys');
+const endpoints = readFileSync('../packages/astro/src/lib/admin/document-endpoints.ts', 'utf8');
+assert(docForm.includes('documentVersionCountUrl(documentTarget)'), 'count refresh uses the shared endpoint helper');
+assert(endpoints.includes('where: JSON.stringify({ parent: { equals: String(target.id ?? \'\') } })'), 'collection count refresh is scoped to the current document');
+assert(endpoints.includes('{ limit: 1 }'), 'global count refresh queries the global history');
+assert(globalView.includes('<DocForm') && globalView.includes('entity="global"') && globalView.includes('canSave={canUpdate}') && globalView.includes('generate={slugLocks}'), 'GlobalView adapts global props to the shared form');
 // R8.4 (localization/spec): el estado visible del form es el del locale
 // activo (`effectiveStatus`); sin localización coincide con el string único.
 assert(docForm.includes('effectiveStatus === "draft" && revertVersionId'), 'revert action is hidden after publication');
-assert(globalView.includes("effectiveStatus === 'draft' && revertVersionId"), 'global revert action is hidden after publication');
 
 const collectionList = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id]/versions.astro', 'utf8');
 const globalList = readFileSync('../packages/astro/src/pages/admin/g/[global]/versions.astro', 'utf8');
@@ -167,12 +166,12 @@ assert(collectionList.includes('currentDraftVersionID') && collectionList.includ
 assert(globalList.includes('currentDraftVersionID') && globalList.includes('adminVersionStatusLabels'));
 for (const page of [collectionList, globalList]) {
 	assert(page.includes("status === 'Currently Published' ? 'badge--currently-published' : ''"));
-	assert(page.includes('background: #dddddd'), 'all version badges default to gray');
-	assert(page.includes('background: #bce1f8'), 'only Currently Published has the blue badge style');
+	assert(page.includes('background: var(--theme-elevation-150)'), 'all version badges default to the theme gray token');
+	assert(page.includes('background: var(--admin-accent-subtle)'), 'only Currently Published has the accent badge style');
 	assert(!page.includes('badge--autosave'), 'Autosave does not get a blue style');
 }
 assert(docForm.includes('adminDocumentStatus(effectiveStatus, Boolean(revertVersionId)'));
-assert(globalView.includes('adminDocumentStatus(draftsEnabled ? effectiveStatus : undefined, Boolean(revertVersionId))'));
+assert(docForm.includes('isGlobal') && docForm.includes('lastSavedText'), 'the global status bar reuses the shared status and relative last-saved text');
 assert(!readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8').includes('doc?._status === "draft"'));
 assert(!readFileSync('../packages/astro/src/pages/admin/g/[global].astro', 'utf8').includes('loaded._status === "draft"'));
 assert(collectionCompare.includes('<VersionDiff'));

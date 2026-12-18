@@ -181,6 +181,11 @@
       "import": "./src/admin/document-title.ts",
       "default": "./src/admin/document-title.ts"
     },
+    "./admin/relative-time": {
+      "types": "./src/admin/relative-time.ts",
+      "import": "./src/admin/relative-time.ts",
+      "default": "./src/admin/relative-time.ts"
+    },
     "./admin/field-access": {
       "types": "./src/admin/field-access.ts",
       "import": "./src/admin/field-access.ts",

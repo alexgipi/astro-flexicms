@@ -157,8 +157,7 @@ describe('Botón Preview en la vista de edición (R3/R5)', () => {
 			'M16 10.6667V14.6667',
 			'stroke-linecap="square"',
 			'fetchPreviewUrl',
-			'collection: slug',
-			'...(locale ? { locale } : {})',
+			'documentPreviewPayload(documentTarget, doc, locale)',
 			'autosaveOptions.interval',
 			'previewInitialized',
 		]) {
@@ -171,22 +170,19 @@ describe('Botón Preview en la vista de edición (R3/R5)', () => {
 		expect(read('styles/admin.css')).toContain('stroke: currentColor;');
 	});
 
-	it('GlobalView: mismo botón en el área de acciones del global', () => {
+	it('GlobalView: reutiliza el botón Preview de DocForm para el global', () => {
 		const src = read('components/admin/GlobalView.svelte');
 		expect(() => compile(src, { filename: 'GlobalView.svelte', generate: 'server' })).not.toThrow();
-		const actions = src.indexOf('class="admin-global-actions__buttons"');
-		const preview = src.indexOf('id="preview-button"');
-		expect(preview).toBeGreaterThan(actions);
-		for (const fragment of [
-			'aria-label={t(\'form.preview\')}',
-			'class="preview-btn"',
-			'target="_blank"',
-			'icon icon--externalLink',
-			'global: slug',
-			'fetchPreviewUrl',
-		]) {
-			expect(src, `GlobalView debe incluir ${fragment}`).toContain(fragment);
-		}
+		expect(src).toContain('<DocForm');
+		expect(src).toContain('entity="global"');
+		expect(src).toContain('{previewEnabled}');
+		expect(src).toContain('{previewURL}');
+		const docForm = read('components/admin/DocForm.svelte');
+		// El payload global/colección se construye en el helper compartido.
+		const endpoints = read('lib/admin/document-endpoints.ts');
+		expect(docForm).toContain('documentPreviewPayload(documentTarget, doc, locale)');
+		expect(endpoints).toContain("global: target.slug");
+		expect(endpoints).toContain("collection: target.slug");
 	});
 
 	it('las vistas SSR resuelven la URL inicial y no serializan la función', () => {

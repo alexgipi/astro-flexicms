@@ -136,8 +136,10 @@ describe('R3/R4/R5 — islas Admin', () => {
 		expect(docform).toContain('collection-edit--is-live-previewing={livePreviewPanelOpen}');
 		expect(docform).toContain('onPopupOpen={handleLivePreviewPopup}');
 		const globalView = read('packages/astro/src/components/admin/GlobalView.svelte');
-		expect(globalView).toContain('<LivePreview');
-		expect(globalView).toContain('createLivePreviewEmitter');
+		expect(globalView).toContain('<DocForm');
+		expect(globalView).toContain('entity="global"');
+		expect(globalView).toContain('{livePreviewEnabled}');
+		expect(globalView).toContain('{livePreviewURL}');
 	});
 
 	it('el panel usa floating-ui y una sola URL para iframe y enlace externo', () => {

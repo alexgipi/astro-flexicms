@@ -76,7 +76,7 @@ La configuración de campos ya declara `position` como `'left' | 'center' | 'rig
 
 ## Fuera de alcance
 
-- Aplicar el posicionamiento a los formularios de globals (`GlobalView.svelte`).
+- ~~Aplicar el posicionamiento a los formularios de globals (`GlobalView.svelte`).~~ **Cubierto** por la unificación: `GlobalView.svelte` delega en `DocForm` con `entity="global"` y hereda el mismo reparto main/sidebar.
 - Extraer o redistribuir campos descendientes de `group`, `row`, `tabs`, `array`, `blocks` u otros contenedores.
 - Posicionamiento configurable de acciones, avisos o controles de upload.
 - Alineación de campos dentro de una fila, anchos (`admin.width`), estilos personalizados y componentes Admin.

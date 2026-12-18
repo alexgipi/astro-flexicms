@@ -22,8 +22,8 @@ it('Admin de publicación programada: prop, control y compilación SSR', async (
 	assert(docForm.includes("t('form.scheduleUnpublish')"));
 	assert(docForm.includes('type="datetime-local"'), 'selector de fecha/hora futura');
 	assert(globalView.includes('schedulePublishEnabled'));
-	assert(globalView.includes('/api/flexicms-jobs/schedule-publish'));
-	assert(globalView.includes("t('form.schedulePublish')"));
+	assert(globalView.includes('<DocForm') && globalView.includes('entity="global"'));
+	assert(globalView.includes('{schedulePublishEnabled}'));
 	assert(collectionPage.includes('schedulePublishEnabled={schedulePublishEnabled}'));
 	assert(globalPage.includes('schedulePublishEnabled={schedulePublishEnabled}'));
 
