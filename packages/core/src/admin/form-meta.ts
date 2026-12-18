@@ -52,7 +52,8 @@ export interface FormFieldMeta {
 	link?: UIFieldLink;
 	/** Componentes custom del Admin referenciados por path (`"flexi/fields#Name"`). */
 	components?: {
-		Field?: string;
+		/** `false` desactiva el render del campo en el formulario (paridad Payload). */
+		Field?: string | false;
 		beforeInput?: string | string[];
 		afterInput?: string | string[];
 		/** Celda custom del List View (field-components R8). */

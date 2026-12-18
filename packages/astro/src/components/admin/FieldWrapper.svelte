@@ -123,6 +123,10 @@
 		gap: var(--admin-space-2);
 	}
 
+	.fw-row .field-label {
+		padding-bottom: 0;
+	}
+
 	.field-label {
         display: flex;
         align-items: center;
@@ -140,7 +144,7 @@
 	}
 
 	.fw-required {
-		color: #cf222e;
+		color: var(--theme-error-500);
 	}
 
 	.fw-hint {
@@ -151,12 +155,12 @@
 
 	.fw-description {
         font-size: 13px;
-        color: #9a9a9a;
+        color: var(--theme-elevation-400);
         line-height: 20px;
 	}
 
 	.fw-error {
 		font-size: 0.85rem;
-		color: #cf222e;
+		color: var(--theme-error-500);
 	}
 </style>

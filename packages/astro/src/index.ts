@@ -67,6 +67,11 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             resolve: {
               alias,
             },
+            optimizeDeps: {
+              // Monaco se importa dinámicamente desde el Admin; declararlo evita
+              // que Vite lo descubra tarde y sirva un 504 "Outdated Optimize Dep".
+              include: ['monaco-editor'],
+            },
             // live-preview: paquete workspace con fuente .ts (runes de Svelte en
             // el subpath /svelte). En dev SSR debe procesarlo Vite; si se
             // externalizara, Node cargaría el .ts en crudo y fallaría.

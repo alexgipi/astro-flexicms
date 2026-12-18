@@ -2,15 +2,15 @@
 
 Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-16
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` (R8) y `Label`/`Error`/`Description` (R9–R11). ⏳ Solo queda el QA visual en navegador del ejemplo. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
+- **Última actualización:** 2026-12-18
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` (R8) y `Label`/`Error`/`Description` (R9–R11). ✅ `Field: false` desactiva el render del campo en el formulario (R5.6). ⏳ Solo queda el QA visual en navegador del ejemplo. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
 
 ## Estado actual
 
 - El contrato fue ejecutado en `odd/tasks/custom-components-importmap.md` (S1–S13 / T1–T8) y corroborado por los commits `3110912`, `5a77e58`, `58f91eb`, `41bdee9`, `4156021`, `8fff775` y `b885a7a`. Antes de esta reconciliación no existía spec en `specs/` que lo representara: `fields/common` R9 lo declaraba fuera de scope y `root-components` solo mencionaba "contratos propios".
 - Fase 1 cerrada: `AdminField.components`, `ClientAdminField.components` y `FormFieldMeta.components` con los tres slots; `toClientField` incluye `components` en la whitelist. Evidencia: `packages/core/src/flexi/types.ts:151`, `client-field.ts:62`/`:163`, `admin/form-meta.ts:54`.
 - Fase 2 cerrada: `normalizeRef`/`aliasFor`, `discoverComponents` (colecciones, globals y campos anidados, dedup y orden), `generateImportMapContent`, script write-if-changed y plugin de Vite (`buildStart`; en dev `change` inmediato y `add`/`unlink` con debounce de 200 ms). Evidencia: `packages/core/src/import-map/{normalize,discover,generate,vite-plugin}.ts`, `packages/core/scripts/generate-import-map.ts`, `templates/basic/importMap.js`.
-- Fase 3 cerrada: `FieldRenderer.svelte` resuelve `Field` desde `importMap` y renderiza `beforeInput`/`afterInput` alrededor del input (custom o estándar) con props compartidos y `handleCustomInput`. No queda `fieldComponentRegistry.ts`. Evidencia: `packages/astro/src/components/admin/FieldRenderer.svelte:161`, `:340`, `:360`, `:812`.
+- Fase 3 cerrada: `FieldRenderer.svelte` resuelve `Field` desde `importMap` y renderiza `beforeInput`/`afterInput` alrededor del input (custom o estándar) con props compartidos y `handleCustomInput`. No queda `fieldComponentRegistry.ts`. Evidencia: `packages/astro/src/components/admin/FieldRenderer.svelte:161`, `:340`, `:360`, `:812`. `Field: false` se añadió el 2026-12-18: `isFieldRenderable` oculta el campo y el descubrimiento ignora el valor `false` (`test/core/unit/field-access.unit.spec.ts`).
 - Fase 4 cerrada salvo QA visual: `test/astro/ssr/field-components.spec.ts` verifica compilación SSR de los tres componentes implicados, el orden `beforeInput → Field/FieldWrapper → afterInput`, el reemplazo por `Field` y los fallbacks. La cobertura de descubrimiento ejecutable vive en `test/core/unit/field-components-discover.unit.spec.ts` (el test dentro de `packages/core/src/import-map/discover.test.ts` no lo corre ningún script de la suite).
 - Ejemplo consumidor vivo: `templates/basic/src/collections/products.ts` (campo `priceInEUREnabled` dentro de un `row` con los tres slots; campo `variants` con `beforeInput`; campo `priceInEUR` con `Cell`/`Label`/`Error`/`Description` y columna añadida a `defaultColumns`), componentes en `templates/basic/src/custom-fields/` e `importMap.js` regenerado con 19 refs.
 

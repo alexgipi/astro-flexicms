@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { rowKey } from '@flexicms/core/admin/path';
 	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
 	import { rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
@@ -11,6 +12,11 @@
 	} from '@flexicms/core/flexi/labels';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import CollapsibleRow from './CollapsibleRow.svelte';
+	import RowActionsMenu from './RowActionsMenu.svelte';
+	import RowAddButton from './RowAddButton.svelte';
+	import { rowMenuEntries, type RowMenuItem } from './row-menu';
+	import { cloneRow, copyRow as copyRowToClipboard, getRowClipboard } from './row-clipboard.svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	const translation = getTranslation();
 	const { t } = translation;
@@ -57,12 +63,14 @@
 	const sortable = $derived(field.isSortable !== false);
 	const defaultCollapsed = $derived(field.initCollapsed === true);
 	const blocks = $derived<FormBlocksMeta[]>(field.blocks ?? []);
+	const clipboard = $derived(getRowClipboard());
 
 	const rows = $derived(
 		value.map((row) => (typeof row._key === 'string' ? row : { ...row, _key: rowKey() })),
 	);
 	const collapsed = $state<Record<string, boolean>>({});
 	let drawerOpen = $state(false);
+	let insertAfter = $state<number | null>(null);
 
 	const allowed = $derived.by(() => {
 		const serialized = field.filterOptions as SerializedFieldFunction | null | undefined;
@@ -128,12 +136,27 @@
 		return blocks.find((b) => b.slug === String(slug ?? ''));
 	}
 
+	function toggleAddDrawer() {
+		insertAfter = null;
+		drawerOpen = !drawerOpen;
+	}
+
+	function openAddBelow(index: number) {
+		if (maxRows !== undefined && rows.length >= maxRows) return;
+		insertAfter = index;
+		drawerOpen = true;
+	}
+
 	function addBlock(slug: string) {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
 		const block = blocks.find((b) => b.slug === slug);
 		if (!block) return;
-		commit([...rows, blankBlock(block)]);
+		const next = [...rows];
+		const at = insertAfter === null ? next.length : Math.min(insertAfter + 1, next.length);
+		next.splice(at, 0, blankBlock(block));
+		commit(next);
 		drawerOpen = false;
+		insertAfter = null;
 	}
 
 	function removeBlock(index: number) {
@@ -143,27 +166,76 @@
 
 	function duplicateBlock(index: number) {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
-		const clone: Record<string, unknown> = {};
-		for (const [k, v] of Object.entries(rows[index])) {
-			if (k === '_key') continue;
-			clone[k] = Array.isArray(v)
-				? (v as unknown[]).map((item) =>
-						item && typeof item === 'object' ? { ...(item as Record<string, unknown>) } : item,
-					)
-				: v;
-		}
+		const copy = { ...cloneRow(rows[index]), _key: rowKey() };
 		const next = [...rows];
-		next.splice(index + 1, 0, { ...clone, _key: rowKey() });
+		next.splice(index + 1, 0, copy);
 		commit(next);
 	}
 
-	function moveBlock(index: number, dir: -1 | 1) {
-		const target = index + dir;
-		if (target < 0 || target >= rows.length) return;
+	function copyBlockRow(index: number) {
+		if (!rows[index]) return;
+		copyRowToClipboard('blocks', rows[index]);
+		toast.success(t('fields.rowCopied'));
+	}
+
+	function pasteBlockRow(index: number) {
+		if (clipboard?.type !== 'blocks') return;
+		const block = findBlock(clipboard.row.blockType);
+		if (!block) return;
+		const pasted: Record<string, unknown> = {
+			...blankBlock(block),
+			...cloneRow(clipboard.row),
+			_key: rowKey(),
+		};
 		const next = [...rows];
-		const [row] = next.splice(index, 1);
-		next.splice(target, 0, row);
+		next.splice(index, 1, pasted);
 		commit(next);
+	}
+
+	function menuItemsFor(index: number): RowMenuItem[] {
+		const entries = rowMenuEntries({
+			type: 'blocks',
+			isSortable: sortable,
+			isFirst: index === 0,
+			isLast: index === rows.length - 1,
+			atMaxRows: maxRows !== undefined && rows.length >= maxRows,
+			atMinRows: rows.length <= minRows,
+			hasClipboard: !!clipboard,
+			clipboardAllowed: clipboard?.type === 'blocks' && !!findBlock(clipboard.row.blockType),
+			hasAddableBlocks: addable.length > 0,
+		});
+		return entries.map((entry) => {
+			const item: RowMenuItem = {
+				id: entry.id,
+				icon: entry.icon,
+				disabled: entry.disabled,
+				label: '',
+				onSelect: () => {},
+			};
+			switch (entry.id) {
+				case 'addBelow':
+					item.label = t('fields.addBelow');
+					item.onSelect = () => openAddBelow(index);
+					break;
+				case 'duplicate':
+					item.label = t('fields.duplicate');
+					item.onSelect = () => duplicateBlock(index);
+					break;
+				case 'copyRow':
+					item.label = t('fields.copyRow');
+					item.onSelect = () => copyBlockRow(index);
+					break;
+				case 'pasteRow':
+					item.label = t('fields.pasteRow');
+					item.onSelect = () => pasteBlockRow(index);
+					break;
+				case 'remove':
+					item.label = t('fields.remove');
+					item.onSelect = () => removeBlock(index);
+					break;
+			}
+			return item;
+		});
 	}
 
 	function onSortEnd(event: SortableEvent) {
@@ -186,109 +258,78 @@
 
 <div
 	class="be"
-	class:be-disabled={disabled}
 	use:sortableList={{
 		disabled: disabled || !sortable,
-		draggable: '.be-row',
-		handle: '.be-drag-handle',
+		draggable: '.fx-row',
+		handle: '.fx-drag-handle',
 		onEnd: onSortEnd,
 	}}
 >
 	{#each rows as row, i (row._key as string)}
 		{@const block = findBlock(row.blockType)}
-		<fieldset class="be-row" disabled={disabled}>
-			<div class="be-head">
-				<button
-					type="button"
-					class="be-toggle"
-					aria-label={isCollapsed(row) ? t('fields.expand') : t('fields.collapse')}
-					onclick={() => toggle(i)}
-				>
-					{isCollapsed(row) ? '▸' : '▾'}
-				</button>
-				{#if sortable}
-					<button type="button" class="be-drag-handle" disabled={disabled} aria-label={t('fields.dragBlock')} title={t('fields.dragToReorder')}>⠿</button>
-				{/if}
-				<span class="be-title">{block ? resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug) : String(row.blockType ?? 'bloque')}</span>
-				{#if block && !block.disableBlockName}
-					<input
-						class="be-name"
-						type="text"
-						value={String(row.blockName ?? '')}
-						placeholder={t('fields.blockName')}
-						disabled={disabled}
-						oninput={(e) => handleRowInput(i, 'blockName', (e.currentTarget as HTMLInputElement).value)}
-					/>
-				{/if}
-				<span class="be-tools">
-					{#if sortable}
-						<button
-							type="button"
-							class="be-btn"
-							disabled={i === 0}
-							aria-label={t('fields.moveUp')}
-							onclick={() => moveBlock(i, -1)}
-						>↑</button>
-						<button
-							type="button"
-							class="be-btn"
-							disabled={i === rows.length - 1}
-							aria-label={t('fields.moveDown')}
-							onclick={() => moveBlock(i, 1)}
-						>↓</button>
-					{/if}
-					<button
-						type="button"
-						class="be-btn"
-						aria-label={t('fields.duplicate')}
-						onclick={() => duplicateBlock(i)}
-					>⧉</button>
-					<button
-						type="button"
-						class="be-btn be-btn-danger"
-						disabled={rows.length <= minRows}
-						aria-label={t('fields.delete')}
-						onclick={() => removeBlock(i)}
-					>✕</button>
-				</span>
-			</div>
-			{#if !isCollapsed(row)}
-				<div class="be-body">
-					{#each block?.fields ?? [] as nested, bi (nested.name || `be-${bi}`)}
-						{#if isFieldRenderable(nested, mode)}
-							<FieldRenderer
-								field={nested}
-								path={`${path}.${i}${nested.name ? `.${nested.name}` : ''}`}
-								value={nested.name ? row[nested.name] : undefined}
-								data={data}
-								sibling={row}
-								errors={errors}
-								mode={mode}
-								id={id}
-								disabled={isFieldDisabled(nested, mode, disabled)}
-								oninput={(nestedPath, nestedValue) => {
-									const fieldName = nestedPath.split('.').pop() ?? nested.name;
-									handleRowInput(i, fieldName, nestedValue);
-									if (nested.name) onvalidate(nestedPath, nested, nestedValue, row);
-								}}
+		{@const rowCollapsed = isCollapsed(row)}
+		<CollapsibleRow
+			collapsed={rowCollapsed}
+			{disabled}
+			{sortable}
+			toggleLabel={rowCollapsed ? t('fields.expand') : t('fields.collapse')}
+			dragLabel={t('fields.dragBlock')}
+			dragTitle={t('fields.dragToReorder')}
+			onToggle={() => toggle(i)}
+		>
+			{#snippet header()}
+				<div class="be-block-header">
+					<span class="be-block-number">{String(i + 1).padStart(2, '0')}</span>
+					<span class="be-block-pill">{block ? resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug) : String(row.blockType ?? 'bloque')}</span>
+					{#if block && !block.disableBlockName}
+						<span class="be-section-title" data-value={String(row.blockName ?? '')}>
+							<input
+								class="be-name"
+								type="text"
+								value={String(row.blockName ?? '')}
+								placeholder={t('fields.untitled')}
+								disabled={disabled}
+								oninput={(e) => handleRowInput(i, 'blockName', (e.currentTarget as HTMLInputElement).value)}
 							/>
-						{/if}
-					{/each}
+						</span>
+					{/if}
 				</div>
-			{/if}
-		</fieldset>
+			{/snippet}
+			{#snippet actions()}
+				<RowActionsMenu label={t('fields.blockActions')} items={menuItemsFor(i)} {disabled} />
+			{/snippet}
+			{#snippet children()}
+				{#each block?.fields ?? [] as nested, bi (nested.name || `be-${bi}`)}
+					{#if isFieldRenderable(nested, mode)}
+						<FieldRenderer
+							field={nested}
+							path={`${path}.${i}${nested.name ? `.${nested.name}` : ''}`}
+							value={nested.name ? row[nested.name] : undefined}
+							data={data}
+							sibling={row}
+							errors={errors}
+							mode={mode}
+							id={id}
+							disabled={isFieldDisabled(nested, mode, disabled)}
+							oninput={(nestedPath, nestedValue) => {
+								const fieldName = nestedPath.split('.').pop() ?? nested.name;
+								handleRowInput(i, fieldName, nestedValue);
+								if (nested.name) onvalidate(nestedPath, nested, nestedValue, row);
+							}}
+						/>
+					{/if}
+				{/each}
+			{/snippet}
+		</CollapsibleRow>
 	{/each}
 
 	<div class="be-footer">
 		<div class="be-footer-row">
-			<button
-				type="button"
-				class="be-add"
+			<RowAddButton
+				label={addLabel}
 				disabled={maxRows !== undefined && rows.length >= maxRows || addable.length === 0}
-				onclick={() => (drawerOpen = !drawerOpen)}
-			>
-				{addLabel}
-			</button>
+				onclick={toggleAddDrawer}
+			/>
 			{#if minRows > 0}
 				<span class="be-hint">{t('fields.minimum', { count: minRows })}</span>
 			{/if}
@@ -327,154 +368,166 @@
 
 <style>
 	.be {
-		display: grid;
-		gap: var(--admin-space-2);
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--base, 20px) * 0.5);
 		position: relative;
 	}
 
-	.be-row {
-		margin: 0;
-		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		display: grid;
-		gap: var(--admin-space-2);
-	}
-
-	.be-row:disabled {
-		opacity: unset;
-	}
-
-	.be-head {
-		display: flex;
+	.be-block-header {
+		display: inline-flex;
 		align-items: center;
-		gap: var(--admin-space-2);
+		gap: 7.5px;
+		width: 100%;
+		max-width: 100%;
+		height: 24px;
+		overflow: hidden;
 	}
 
-	.be-title {
-		font-weight: 600;
-		font-size: 0.9rem;
+	.be-block-number {
+		flex-shrink: 0;
+		font-size: 13px;
+		line-height: 24px;
+		color: var(--theme-elevation-800, #2f2f2f);
 	}
 
-	.be-tools {
-		margin-inline-start: auto;
+	.be-block-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+		height: 24px;
+		padding: 0 calc(var(--base, 20px) * 0.4);
+		border-radius: 3px;
+		background: var(--theme-elevation-0, #fff);
+		color: var(--theme-elevation-800, #2f2f2f);
+		font-size: 1rem;
+		line-height: 24px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.be-section-title {
+		position: relative;
+		z-index: 1;
 		display: flex;
-		gap: var(--admin-space-1);
+		height: 24px;
+		min-width: calc(var(--base, 20px) * 4);
+		max-width: 100%;
+		overflow: hidden;
+		pointer-events: all;
 	}
 
-	.be-btn,
-	.be-toggle,
-	.be-drag-handle {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		width: 1.6rem;
-		height: 1.6rem;
-		line-height: 1;
-		cursor: pointer;
-	}
-
-	.be-drag-handle { cursor: grab; touch-action: none; }
-
-	.be-btn:disabled,
-	.be-toggle:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	.be-btn-danger {
-		border-color: #cf222e;
-		color: #cf222e;
-	}
-
-	.be-body {
-		display: grid;
-		gap: var(--admin-space-2);
-		padding-inline-start: var(--admin-space-4);
-		border-inline-start: 2px solid var(--admin-border);
+	.be-section-title::after {
+		content: attr(data-value) ' ';
+		visibility: hidden;
+		display: block;
+		max-width: 100%;
+		width: 100%;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+		font-size: calc(var(--base, 20px) * 0.625);
+		font-weight: 600;
+		line-height: 24px;
+		padding: 0;
 	}
 
 	.be-name {
-		flex: 1 1 auto;
-		field-sizing: content;
-		min-width: 10ch;
-		max-width: 20rem;
-		padding: 0.15rem var(--admin-space-2);
-		font-size: 0.9rem;
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		max-width: 100%;
+		min-width: min-content;
+		height: 24px;
+		margin: 0;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background-color: transparent;
+		color: var(--theme-elevation-800, #2f2f2f);
+		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+		font-size: calc(var(--base, 20px) * 0.625);
+		font-weight: 600;
+		line-height: 24px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		resize: none;
+		appearance: none;
+	}
+
+	.be-name::placeholder {
+		color: var(--theme-elevation-450);
+		opacity: 1;
+	}
+
+	.be-name:hover {
+		box-shadow: inset 0 -2px 0 -1px var(--theme-elevation-150, #ddd);
+	}
+
+	.be-name:hover,
+	.be-name:focus {
+		outline: 0;
 	}
 
 	.be-name:focus {
-		outline: none;
-		border-color: var(--admin-accent);
-	}
-
-	.be-add {
-		padding: var(--admin-space-2) var(--admin-space-3);
-		border: none;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-accent);
-		color: var(--admin-accent-fg);
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.be-add:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
+		box-shadow: none;
 	}
 
 	.be-footer {
 		display: flex;
-		align-items: flex-start;
 		flex-direction: column;
-		gap: var(--admin-space-2);
+		align-items: flex-start;
+		gap: calc(var(--base, 20px) * 0.5);
 	}
 
 	.be-footer-row {
 		display: flex;
 		align-items: center;
-		gap: var(--admin-space-2);
+		gap: calc(var(--base, 20px) * 0.5);
 	}
 
 	.be-drawer {
 		display: grid;
-		gap: var(--admin-space-1);
-		background: var(--admin-bg);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		padding: var(--admin-space-2);
-		min-width: 14rem;
-		box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+		gap: 2px;
+		min-width: 15rem;
+		padding: 10px;
+		border: 1px solid var(--theme-elevation-100, #ebebeb);
+		border-radius: 4px;
+		background: var(--theme-elevation-0, #fff);
+		box-shadow: 0 2px 16px rgba(0, 0, 0, 0.15);
 	}
 
 	.be-group {
 		display: grid;
-		gap: var(--admin-space-1);
+		gap: 2px;
 	}
 
 	.be-group-label {
+		padding: 4px 10px;
 		font-size: 0.75rem;
 		font-weight: 600;
-		color: var(--admin-fg-muted);
+		color: var(--theme-elevation-500, gray);
 	}
 
 	.be-item {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		padding: var(--admin-space-2);
+		border: 0;
+		border-radius: 3px;
+		background: transparent;
+		color: var(--theme-elevation-800, #2f2f2f);
+		padding: 6px 10px;
+		font-family: inherit;
+		font-size: 13px;
+		line-height: 20px;
 		text-align: start;
 		cursor: pointer;
 	}
 
 	.be-item:hover {
-		border-color: var(--admin-accent);
+		background: var(--theme-elevation-150, #ddd);
 	}
 
 	.be-hint {

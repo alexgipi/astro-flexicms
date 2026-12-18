@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { rowKey } from '@flexicms/core/admin/path';
 	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
@@ -14,6 +15,11 @@
 	} from '@flexicms/core/flexi/labels';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import CollapsibleRow from './CollapsibleRow.svelte';
+	import RowActionsMenu from './RowActionsMenu.svelte';
+	import RowAddButton from './RowAddButton.svelte';
+	import { rowMenuEntries, type RowMenuItem } from './row-menu';
+	import { cloneRow, copyRow as copyRowToClipboard, getRowClipboard } from './row-clipboard.svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	const translation = getTranslation();
 	const { t } = translation;
@@ -58,6 +64,7 @@
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);
 	const defaultCollapsed = $derived(field.initCollapsed === true);
+	const clipboard = $derived(getRowClipboard());
 
 	const rows = $derived(
 		value.map((row) => (typeof row._key === 'string' ? row : { ...row, _key: rowKey() })),
@@ -95,6 +102,13 @@
 		commit([...rows, blankRow()]);
 	}
 
+	function addRowBelow(index: number) {
+		if (maxRows !== undefined && rows.length >= maxRows) return;
+		const next = [...rows];
+		next.splice(index + 1, 0, blankRow());
+		commit(next);
+	}
+
 	function removeRow(index: number) {
 		if (rows.length <= minRows) return;
 		commit(rows.filter((_, i) => i !== index));
@@ -102,17 +116,27 @@
 
 	function duplicateRow(index: number) {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
-		const clone: Record<string, unknown> = {};
-		for (const [k, v] of Object.entries(rows[index])) {
-			if (k === '_key') continue;
-			clone[k] = Array.isArray(v)
-				? (v as unknown[]).map((item) =>
-						item && typeof item === 'object' ? { ...(item as Record<string, unknown>) } : item,
-					)
-				: v;
-		}
+		const copy = { ...cloneRow(rows[index]), _key: rowKey() };
 		const next = [...rows];
-		next.splice(index + 1, 0, { ...clone, _key: rowKey() });
+		next.splice(index + 1, 0, copy);
+		commit(next);
+	}
+
+	function copyArrayRow(index: number) {
+		if (!rows[index]) return;
+		copyRowToClipboard('array', rows[index]);
+		toast.success(t('fields.rowCopied'));
+	}
+
+	function pasteArrayRow(index: number) {
+		if (clipboard?.type !== 'array') return;
+		const pasted: Record<string, unknown> = {
+			...blankRow(),
+			...cloneRow(clipboard.row),
+			_key: rowKey(),
+		};
+		const next = [...rows];
+		next.splice(index, 1, pasted);
 		commit(next);
 	}
 
@@ -123,6 +147,59 @@
 		const [row] = next.splice(index, 1);
 		next.splice(target, 0, row);
 		commit(next);
+	}
+
+	function menuItemsFor(index: number): RowMenuItem[] {
+		const entries = rowMenuEntries({
+			type: 'array',
+			isSortable: sortable,
+			isFirst: index === 0,
+			isLast: index === rows.length - 1,
+			atMaxRows: maxRows !== undefined && rows.length >= maxRows,
+			atMinRows: rows.length <= minRows,
+			hasClipboard: !!clipboard,
+			clipboardAllowed: clipboard?.type === 'array',
+		});
+		return entries.map((entry) => {
+			const item: RowMenuItem = {
+				id: entry.id,
+				icon: entry.icon,
+				disabled: entry.disabled,
+				label: '',
+				onSelect: () => {},
+			};
+			switch (entry.id) {
+				case 'moveUp':
+					item.label = t('fields.moveUp');
+					item.onSelect = () => moveRow(index, -1);
+					break;
+				case 'moveDown':
+					item.label = t('fields.moveDown');
+					item.onSelect = () => moveRow(index, 1);
+					break;
+				case 'addBelow':
+					item.label = t('fields.addBelow');
+					item.onSelect = () => addRowBelow(index);
+					break;
+				case 'duplicate':
+					item.label = t('fields.duplicate');
+					item.onSelect = () => duplicateRow(index);
+					break;
+				case 'copyRow':
+					item.label = t('fields.copyRow');
+					item.onSelect = () => copyArrayRow(index);
+					break;
+				case 'pasteRow':
+					item.label = t('fields.pasteRow');
+					item.onSelect = () => pasteArrayRow(index);
+					break;
+				case 'remove':
+					item.label = t('fields.remove');
+					item.onSelect = () => removeRow(index);
+					break;
+			}
+			return item;
+		});
 	}
 
 	function onSortEnd(event: SortableEvent) {
@@ -175,11 +252,10 @@
 
 <div
 	class="ae array-field"
-	class:ae-disabled={disabled}
 	use:sortableList={{
 		disabled: disabled || !sortable,
-		draggable: '.ae-row',
-		handle: '.ae-drag-handle',
+		draggable: '.fx-row',
+		handle: '.fx-drag-handle',
 		onEnd: onSortEnd,
 	}}
 >
@@ -187,11 +263,11 @@
 		<div class="array-field__header-wrap">
 			<div class="array-field__header-content">
 				<h3 class="array-field__title">
-					<span class="field-label" for="field-{field.name}">{arrayLabel}</span>
+					<span class="array-field__label">{arrayLabel}</span>
 				</h3>
 			</div>
 			{#if rows.length > 0}
-				<span class="ae-bulk">
+				<div class="ae-bulk">
 					<button
 						type="button"
 						class="ae-btntext"
@@ -208,255 +284,162 @@
 					>
 						{t('fields.showAll')}
 					</button>
-				</span>
+				</div>
 			{/if}
 		</div>
 	</header>
 
 	{#each rows as row, i (row._key as string)}
-		<fieldset class="ae-row" disabled={disabled}>
-			<div class="ae-head">
-				<button
-					type="button"
-					class="ae-toggle"
-					aria-label={isCollapsed(row) ? t('fields.expand') : t('fields.collapse')}
-					onclick={() => toggle(i)}
-				>
-					{isCollapsed(row) ? '▸' : '▾'}
-				</button>
-				{#if sortable}
-					<button type="button" class="ae-drag-handle" disabled={disabled} aria-label={t('fields.dragRow')} title={t('fields.dragToReorder')}>⠿</button>
-				{/if}
-				<span class="ae-title">
-					{rowLabelFor(row, i) || `${singular} ${i + 1}`}
-				</span>
-				<span class="ae-tools">
-					{#if sortable}
-						<button
-							type="button"
-							class="ae-btn"
-							disabled={i === 0}
-							aria-label={t('fields.moveUp')}
-							onclick={() => moveRow(i, -1)}
-						>↑</button>
-						<button
-							type="button"
-							class="ae-btn"
-							disabled={i === rows.length - 1}
-							aria-label={t('fields.moveDown')}
-							onclick={() => moveRow(i, 1)}
-						>↓</button>
-					{/if}
-					<button
-						type="button"
-						class="ae-btn"
-						aria-label={t('fields.duplicate')}
-						onclick={() => duplicateRow(i)}
-					>⧉</button>
-					<button
-						type="button"
-						class="ae-btn ae-btn-danger"
-						disabled={rows.length <= minRows}
-						aria-label={t('fields.delete')}
-						onclick={() => removeRow(i)}
-					>✕</button>
-				</span>
-			</div>
-			{#if !isCollapsed(row)}
-				<div class="ae-body">
-					{#each field.fields ?? [] as nested, fi (nested.name || `af-${fi}`)}
-						{#if isFieldRenderable(nested, mode)}
-							<FieldRenderer
-								field={nested}
-								path={`${path}.${i}${nested.name ? `.${nested.name}` : ''}`}
-								value={nested.name ? row[nested.name] : undefined}
-								data={data}
-								sibling={row}
-								errors={errors}
-								mode={mode}
-								id={id}
-								disabled={isFieldDisabled(nested, mode, disabled)}
-								oninput={(nestedPath, nestedValue) => {
-									const fieldName = nestedPath.split('.').pop() ?? nested.name;
-									handleRowInput(i, fieldName, nestedValue);
-									if (nested.name) onvalidate(nestedPath, nested, nestedValue, row);
-								}}
-							/>
-						{/if}
-					{/each}
+		{@const rowCollapsed = isCollapsed(row)}
+		<CollapsibleRow
+			collapsed={rowCollapsed}
+			{disabled}
+			{sortable}
+			toggleLabel={rowCollapsed ? t('fields.expand') : t('fields.collapse')}
+			dragLabel={t('fields.dragRow')}
+			dragTitle={t('fields.dragToReorder')}
+			onToggle={() => toggle(i)}
+		>
+			{#snippet header()}
+				<div class="ae-row-header">
+					<span class="ae-row-label">{rowLabelFor(row, i) || `${singular} ${String(i + 1).padStart(2, '0')}`}</span>
 				</div>
-			{/if}
-		</fieldset>
+			{/snippet}
+			{#snippet actions()}
+				<RowActionsMenu label={t('fields.rowActions')} items={menuItemsFor(i)} {disabled} />
+			{/snippet}
+			{#snippet children()}
+				{#each field.fields ?? [] as nested, fi (nested.name || `af-${fi}`)}
+					{#if isFieldRenderable(nested, mode)}
+						<FieldRenderer
+							field={nested}
+							path={`${path}.${i}${nested.name ? `.${nested.name}` : ''}`}
+							value={nested.name ? row[nested.name] : undefined}
+							data={data}
+							sibling={row}
+							errors={errors}
+							mode={mode}
+							id={id}
+							disabled={isFieldDisabled(nested, mode, disabled)}
+							oninput={(nestedPath, nestedValue) => {
+								const fieldName = nestedPath.split('.').pop() ?? nested.name;
+								handleRowInput(i, fieldName, nestedValue);
+								if (nested.name) onvalidate(nestedPath, nested, nestedValue, row);
+							}}
+						/>
+					{/if}
+				{/each}
+			{/snippet}
+		</CollapsibleRow>
 	{/each}
 
 	<div class="ae-footer">
-		<button
-			type="button"
-			class="ae-add"
-			disabled={maxRows !== undefined && rows.length >= maxRows}
-			onclick={addRow}
-		>
-			{addLabel}
-		</button>
-		{#if minRows > 0}
-			<span class="ae-hint">{t('fields.minimum', { count: minRows })}</span>
-		{/if}
-		{#if maxRows !== undefined}
-			<span class="ae-hint">{t('fields.maximum', { count: maxRows })}</span>
-		{/if}
+		<div class="ae-footer-row">
+			<RowAddButton
+				label={addLabel}
+				disabled={maxRows !== undefined && rows.length >= maxRows}
+				onclick={addRow}
+			/>
+			{#if minRows > 0}
+				<span class="ae-hint">{t('fields.minimum', { count: minRows })}</span>
+			{/if}
+			{#if maxRows !== undefined}
+				<span class="ae-hint">{t('fields.maximum', { count: maxRows })}</span>
+			{/if}
+		</div>
 	</div>
 </div>
 
 <style>
-
-	.array-field, .array-field__header {
-        gap: calc(var(--base) / 2);
-        flex-direction: column;
-        display: flex;
+	.ae {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--base, 20px) * 0.5);
+		position: relative;
 	}
 
 	.array-field__header-wrap {
-        justify-content: space-between;
-        align-items: flex-end;
-        width: 100%;
-        display: flex;
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-end;
+		width: 100%;
 	}
 
 	.array-field__header-content {
-        align-items: center;
-        gap: 10px;
-        display: flex;
+		display: flex;
+		align-items: center;
+		gap: 10px;
 	}
 
 	.array-field__title {
-        margin-bottom: 0;
+		margin: 0;
+		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+		font-size: 20px;
+		font-weight: 500;
+		line-height: 24px;
+		color: var(--theme-elevation-800, #2f2f2f);
 	}
 
 	.ae-bulk {
 		display: flex;
-		gap: var(--admin-space-1);
+		align-items: center;
 	}
 
 	.ae-btntext {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		padding: 0.25rem var(--admin-space-2);
-		font-size: 0.85rem;
+		margin: 0 0 0 10px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--theme-elevation-800, #2f2f2f);
+		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 20px;
 		cursor: pointer;
+	}
+
+	.ae-btntext:hover:not(:disabled),
+	.ae-btntext:focus-visible {
+		color: var(--theme-elevation-600, #656565);
+		text-decoration: underline;
 	}
 
 	.ae-btntext:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
+		color: var(--theme-elevation-800, #2f2f2f);
+		cursor: default;
 	}
 
-	.ae-row {
-		margin: 0;
-		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		display: grid;
-		gap: var(--admin-space-2);
-	}
-
-	.ae-row:disabled {
-		opacity: unset;
-	}
-
-	.ae-head {
+	.ae-row-header {
 		display: flex;
 		align-items: center;
-		gap: var(--admin-space-2);
+		gap: 10px;
+		height: 24px;
 	}
 
-	.ae-title {
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-
-	.ae-tools {
-		margin-inline-start: auto;
-		display: flex;
-		gap: var(--admin-space-1);
-	}
-
-	.ae-btn,
-	.ae-toggle,
-	.ae-drag-handle {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		width: 1.6rem;
-		height: 1.6rem;
-		line-height: 1;
-		cursor: pointer;
-	}
-
-	.ae-drag-handle { cursor: grab; touch-action: none; }
-
-	.ae-btn:disabled,
-	.ae-toggle:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	.ae-btn-danger {
-		border-color: #cf222e;
-		color: #cf222e;
-	}
-
-	.ae-body {
-		display: grid;
-		gap: var(--admin-space-2);
-		padding-inline-start: var(--admin-space-4);
-		border-inline-start: 2px solid var(--admin-border);
-	}
-
-	.ae-add {
-		padding: var(--admin-space-2) var(--admin-space-3);
-		border: none;
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-accent);
-		color: var(--admin-accent-fg);
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.ae-add:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
+	.ae-row-label {
+		font-size: 13px;
+		line-height: 24px;
+		color: var(--theme-elevation-800, #2f2f2f);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.ae-footer {
 		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: calc(var(--base, 20px) * 0.5);
+	}
+
+	.ae-footer-row {
+		display: flex;
 		align-items: center;
-		gap: var(--admin-space-2);
+		gap: calc(var(--base, 20px) * 0.5);
 	}
 
 	.ae-hint {
 		font-size: 0.8rem;
 		color: var(--admin-fg-muted);
-	}
-
-	.ae-input {
-		width: 100%;
-		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-	}
-
-	.ae-input:focus {
-		outline: none;
-		border-color: var(--admin-accent);
-	}
-
-	.ae-input:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
 	}
 </style>

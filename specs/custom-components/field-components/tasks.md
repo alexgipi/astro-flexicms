@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-16
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` en el List View (R8) y `Label`/`Error`/`Description` en `FieldWrapper` (R9–R11, Opción A). ⏳ Queda solo el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
+- **Última actualización:** 2026-12-18
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` en el List View (R8) y `Label`/`Error`/`Description` en `FieldWrapper` (R9–R11, Opción A). ✅ `components.Field: false` desactiva el render del campo (`test/core/unit/field-access.unit.spec.ts`). ⏳ Queda solo el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
 
 ## Fase 0 — Contrato y reconciliación
 
@@ -39,6 +39,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Props compartidos por los tres slots (`field`, `path`, `value`, `initialValue`, `data`, `initialData`, `sibling`, `errors`, `mode`, `id`, `disabled`, `draftsEnabled`, `flushDraft`, `onJoinRefresh`, `oninput`).
 - [x] `handleCustomInput` valida el path propio y redirige otros paths por `updateDraftPath`/`oninput`.
 - [x] Ámbito limitado a la rama de input estándar; contenedores de layout y `ui` sin estos slots.
+- [x] `Field: false` desactiva el render del campo en el formulario (paridad Payload; `isFieldRenderable` + descubrimiento ignora `false`). Evidencia: `packages/core/src/admin/field-access.ts`, `packages/core/src/import-map/discover.ts`, `test/core/unit/field-access.unit.spec.ts`.
 - [x] Ejemplo consumidor: `templates/basic/src/collections/products.ts` con `Field` + `beforeInput` + `afterInput` en `priceInEUREnabled`, y `beforeInput` en `variants`; componentes en `templates/basic/src/custom-fields/`.
 
 ## Fase 4 — Verificación y cierre (ODD T8, parcial)

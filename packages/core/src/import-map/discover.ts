@@ -13,7 +13,7 @@ function collectFromField(field: CollectionField, out: Map<string, string>, path
 	const admin = (field as {
 		admin?: {
 			components?: {
-				Field?: string;
+				Field?: string | false;
 				beforeInput?: string | string[];
 				afterInput?: string | string[];
 				Cell?: string;
@@ -25,7 +25,7 @@ function collectFromField(field: CollectionField, out: Map<string, string>, path
 	}).admin;
 	const comps = admin?.components;
 	if (!comps) return;
-	const add = (v: string | string[] | undefined, slot: string) => {
+	const add = (v: string | string[] | false | undefined, slot: string) => {
 		if (!v) return;
 		const arr = Array.isArray(v) ? v : [v];
 		for (const item of arr) if (typeof item === 'string' && !out.has(item)) out.set(item, `${path}.admin.components.${slot}`);
@@ -41,7 +41,7 @@ function collectFromField(field: CollectionField, out: Map<string, string>, path
 
 function collectFromRootComponents(components: any, out: Map<string, string>) {
 	if (!components) return;
-	const add = (v: string | string[] | undefined, slot: string) => {
+	const add = (v: string | string[] | false | undefined, slot: string) => {
 		if (!v) return;
 		const arr = Array.isArray(v) ? v : [v];
 		for (const item of arr) if (typeof item === 'string' && !out.has(item)) out.set(item, `admin.components.${slot}`);

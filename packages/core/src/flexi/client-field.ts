@@ -60,7 +60,8 @@ export interface ClientAdminField {
 	condition?: SerializedFieldFunction | null;
 	/** Componentes custom del Admin referenciados por path (`"/src/.../X.svelte"` o `"pkg/mod#Export"`). */
 	components?: {
-		Field?: string;
+		/** `false` desactiva el render del campo en el formulario (paridad Payload). */
+		Field?: string | false;
 		beforeInput?: string | string[];
 		afterInput?: string | string[];
 		/** Celda custom del List View (field-components R8). */

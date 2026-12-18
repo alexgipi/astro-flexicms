@@ -80,6 +80,21 @@ describe('field-components: descubrimiento de los slots de campo (R3, R8.2)', ()
 		expect(discovered.filter((d) => d.normalizedKey === '/src/custom-fields/PriceCell.svelte')).toHaveLength(1);
 	});
 
+	it('ignora admin.components.Field: false sin intentar resolver un componente', () => {
+		const config: any = {
+			name: 'test',
+			db: {} as any,
+			collections: [
+				{
+					slug: 'posts',
+					fields: [{ name: '_status', type: 'select', admin: { components: { Field: false } } }],
+				},
+			],
+		};
+		expect(discoverComponents(config)).toEqual([]);
+		expect(() => generateImportMapContent(config)).not.toThrow();
+	});
+
 	it('incluye la ubicación del slot en el error de una ref inválida', () => {
 		const config: any = {
 			name: 'test',

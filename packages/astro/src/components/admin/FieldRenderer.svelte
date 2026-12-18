@@ -19,7 +19,9 @@
     import TextField from "./TextField.svelte";
     import SelectField from "./SelectField.svelte";
     import RadioField from "./RadioField.svelte";
+    import CheckboxField from "./CheckboxField.svelte";
     import JsonField from "./JsonField.svelte";
+    import CodeField from "./CodeField.svelte";
     import RichTextField from "./RichText/field/RichTextField.svelte";
     import PointField from "./PointField.svelte";
     import ArrayEditor from "./ArrayEditor.svelte";
@@ -545,19 +547,11 @@
                         />
                     {:else if field.type === "textarea" || field.type === "code" || field.type === "email" || field.type === "relationship"}
                         {#if field.type === "code"}
-                            <TextField
-                                kind="textarea"
-                                mono
+                            <CodeField
                                 id={controlId}
                                 value={String(value ?? "")}
-                                placeholder={resolveConfiguredLabel(
-                                    field.placeholder,
-                                    translation.i18n.language,
-                                    translation.i18n.fallbackLanguage,
-                                    "",
-                                )}
-                                rows={4}
-                                maxLength={field.maxLength}
+                                language={field.language}
+                                error={Boolean(errors[path])}
                                 {disabled}
                                 oninput={(v) => emit(v)}
                             />
@@ -679,6 +673,7 @@
                         <JsonField
                             id={controlId}
                             value={String(value ?? "")}
+                            error={Boolean(errors[path])}
                             {disabled}
                             oninput={(v) => emit(v)}
                         />
@@ -714,17 +709,11 @@
                             {onJoinRefresh}
                         />
                     {:else if field.type === "checkbox"}
-                        <input
+                        <CheckboxField
                             id={controlId}
-                            class="fr-checkbox"
-                            type="checkbox"
-                            checked={Boolean(value)}
+                            value={Boolean(value)}
                             {disabled}
-                            onchange={(e) =>
-                                emit(
-                                    (e.currentTarget as HTMLInputElement)
-                                        .checked,
-                                )}
+                            oninput={(checked) => emit(checked)}
                         />
                     {:else if field.type === "date"}
                         <TextField
@@ -850,13 +839,6 @@
         &:last-of-type {
             margin-bottom: 0;
         }
-    }
-
-    .fr-checkbox {
-        width: 1rem;
-        height: 1rem;
-        margin: 0;
-        cursor: pointer;
     }
 
     .fr-missing {

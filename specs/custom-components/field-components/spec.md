@@ -3,8 +3,8 @@
 - **Referencia:** `docs/custom-components/overview.mdx` y `docs/fields/overview.md` → sección "Custom Components" (Payload como inspiración; implementación FlexiCMS con Astro + Svelte 5 e import map).
 - **Origen:** `odd/tasks/custom-components-importmap.md` (S1–S13, T1–T8): contrato ejecutado que esta spec formaliza dentro de `specs/`.
 - **Ámbito:** `field.admin.components.*` en campos de colecciones y globals: `Field`, `beforeInput`/`afterInput` (implementados), `Cell`, `Label`, `Error`, `Description` (contratados, pendientes) y el generador de `importMap.js` compartido. `Filter` y `Diff` quedan diferidos.
-- **Última actualización:** 2026-12-16
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` (R1–R6), verificación SSR (Fase 4) y `Cell`/`Label`/`Error`/`Description` (R8–R11, Fases 5–6) implementados y verificados. ⏳ Queda el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks de core/astro/template y build del template en verde. `Filter`/`Diff` y blocks/Lexical siguen fuera de alcance.
+- **Última actualización:** 2026-12-18
+- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` (R1–R6), verificación SSR (Fase 4) y `Cell`/`Label`/`Error`/`Description` (R8–R11, Fases 5–6) implementados y verificados. `Field: false` desactiva el render del campo en el formulario (paridad Payload; evidencia `packages/core/src/admin/field-access.ts`, `test/core/unit/field-access.unit.spec.ts`). ⏳ Queda el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks de core/astro/template y build del template en verde. `Filter`/`Diff` y blocks/Lexical siguen fuera de alcance.
 - **Dependencias:** [`../root-components/`](../root-components/) (convención de refs e import map compartido), [`../../fields/common/`](../../fields/common/) (contrato de `admin` por campo), [`../../typescript/ts-plugin/`](../../typescript/ts-plugin/) (diferida: las refs siguen siendo `string` sin tipo branded).
 
 ## Contexto
@@ -19,7 +19,7 @@ Los slots raíz (`config.admin.components.*`) y los providers tienen specs propi
 
 ### R1 — Configuración, tipos y serialización
 
-- **R1.1** `AdminField.components?: { Field?: string; beforeInput?: string | string[]; afterInput?: string | string[] }` está disponible en cualquier campo con `admin`. Evidencia: `packages/core/src/flexi/types.ts`.
+- **R1.1** `AdminField.components?: { Field?: string | false; beforeInput?: string | string[]; afterInput?: string | string[] }` está disponible en cualquier campo con `admin`. `Field: false` desactiva el render del campo en el formulario (paridad Payload). Evidencia: `packages/core/src/flexi/types.ts`.
 - **R1.2** La misma forma se propaga a la representación cliente (`ClientAdminField`) y a la meta del form (`FormFieldMeta`). Evidencia: `packages/core/src/flexi/client-field.ts`, `packages/core/src/admin/form-meta.ts`.
 - **R1.3** `toClientField` incluye `components` en su whitelist de props serializables: el Admin recibe paths, nunca hooks/access ni funciones. Evidencia: `packages/core/src/flexi/client-field.ts` (lista `components`).
 - **R1.4** `Field` es una referencia singular (reemplazo). `beforeInput`/`afterInput` admiten una referencia o una lista ordenada; un string se trata como lista de un elemento.
@@ -55,6 +55,7 @@ Los slots raíz (`config.admin.components.*`) y los providers tienen specs propi
 - **R5.3** Los tres slots se aplican a los tipos que pasan por la rama de input estándar del renderer (datos, `array`, `blocks`, `join`, `upload`, etc.). Los contenedores de layout (`row`, `collapsible`, `tabs`, `group`) y `ui` tienen ramas propias y no aplican estos slots.
 - **R5.4** Si una referencia no está en el import map no se resuelve a componente y no hay fallback a un registro manual. Si no hay `Field`, se conserva el renderer estándar.
 - **R5.5** Sin custom components el renderizado es idéntico al estándar previo a esta feature. Evidencia: rama `{:else}` de `packages/astro/src/components/admin/FieldRenderer.svelte`.
+- **R5.6** Con `components.Field === false`, `isFieldRenderable` devuelve `false`: el campo no se pinta en main/sidebar ni en contenedores anidados (tampoco crea un sidebar vacío) y el descubrimiento del import map ignora el valor `false`. Evidencia: `packages/core/src/admin/field-access.ts`, `packages/core/src/import-map/discover.ts`, `test/core/unit/field-access.unit.spec.ts`.
 
 ### R6 — Props y actualización del draft
 

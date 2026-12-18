@@ -4,7 +4,7 @@ import { generatePreviewPath } from "../utilities/generatePreviewPath";
 const pages: Collection = {
   slug: "pages",
   labels: { singular: "Page", plural: "Pages" },
-  versions: { drafts: { autosave: true } },
+  versions: { drafts: { autosave: {interval: 300} } },
   access: {
     read: ({ req }) => req.user
       ? true
@@ -61,6 +61,97 @@ const pages: Collection = {
       blockReferences: ["richContent", "imageBlock"],
       // filterOptions: ({ siblingData }) =>
       //   siblingData.compact === true ? ["imageBlock"] : true,
+    },
+    {
+      name: "links",
+      type: "array",
+      maxRows: 2,
+      fields: [
+        {
+          name: "href",
+          type: "text"
+        },
+        {
+          name: "label",
+          type: "text"
+        }
+      ]
+    },
+    {
+      type: "collapsible",
+      label: "Sección auxiliar",
+      admin: { initCollapsed: true },
+      fields: [
+        { name: "aux_title", type: "text", label: "Título auxiliar" },
+        { name: "aux_note", type: "textarea", label: "Nota auxiliar" },
+      ],
+    },
+    {
+      name: "enabled",
+      type: "checkbox",
+      label: {
+        es: "Activo",
+        en: "Enabled"
+      }
+    },
+    {
+      name: 'type',
+      type: 'select',
+      defaultValue: 'lowImpact',
+      label: 'Type',
+      options: [
+        {
+          label: 'None',
+          value: 'none',
+        },
+        {
+          label: 'High Impact',
+          value: 'highImpact',
+        },
+        {
+          label: 'Medium Impact',
+          value: 'mediumImpact',
+        },
+        {
+          label: 'Low Impact',
+          value: 'lowImpact',
+        },
+      ],
+      required: true,
+    },
+    {
+      name: "category",
+      type: "radio",
+      label: "Category",
+      options: [
+        { label: "Noticias", value: "news" },
+        { label: "Guías", value: "guides" },
+        { label: "Reseñas", value: "reviews" },
+      ],
+      admin: { layout: "vertical" },
+    },
+    {
+      name: "tags",
+      type: "select",
+      label: "Tags",
+      hasMany: true,
+      options: [
+        { label: "Guía", value: "guide" },
+        { label: "Tutorial", value: "tutorial" },
+        { label: "Referencia", value: "reference" },
+      ],
+    },
+    {
+      name: "metadata",
+      type: "json",
+      label: "Metadata",
+      defaultValue: {},
+    },
+    {
+      name: "snippet",
+      type: "code",
+      label: "Snippet",
+      admin: { language: "typescript" },
     },
   ],
 };

@@ -10,6 +10,7 @@ import type { FormFieldMeta } from './form-meta';
 
 /** ¿El campo debe pintarse en el formulario? */
 export function isFieldRenderable(field: FormFieldMeta, mode: 'create' | 'edit'): boolean {
+	if (field.components?.Field === false) return false;
 	if (field.kind === 'password') return true;
 	if (mode === 'create') return field.allowedRead && field.allowedCreate;
 	return field.allowedRead;

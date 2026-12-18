@@ -10,3 +10,9 @@ declare module '@flexicms/import-map' {
 	const importMap: Record<string, any>;
 	export { importMap };
 }
+
+// Workers de Vite (Monaco Editor); solo se cargan en el cliente dentro de onMount.
+declare module '*?worker' {
+	const WorkerFactory: new () => Worker;
+	export default WorkerFactory;
+}

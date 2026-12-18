@@ -1,5 +1,5 @@
 import type { CollectionField, ValidateContext } from '../flexi/types';
-import { rehydrateFieldFunction } from '../flexi/field-functions';
+import { isSerializedFieldFunction, rehydrateFieldFunction } from '../flexi/field-functions';
 import type { SerializedFieldFunction } from '../flexi/field-functions';
 import { formatFieldLabel, resolveConfiguredLabel } from '../flexi/labels';
 import { defaultValidateType } from '../validation';
@@ -238,6 +238,13 @@ export function jsonDraftValue(value: unknown): string {
 	}
 }
 
+function resolveRawDefaultValue(value: unknown): unknown {
+	if (isSerializedFieldFunction(value)) {
+		return rehydrateFieldFunction<() => unknown>(value)?.() ?? undefined;
+	}
+	return value;
+}
+
 /** Normaliza un `defaultValue` de `point` ([lng,lat] o {lon,lat}) a `[lng, lat]`; `null` si no es válido. */
 function normalizePointDefault(value: unknown): [number, number] | null {
 	const raw = Array.isArray(value)
@@ -319,13 +326,27 @@ export function formatDraftValue(
 			// fields/join admin R5: campo virtual read-only; el valor ya es
 			// `{docs,hasNextPage,totalDocs?}` (Svelte no lo puede tocar).
 			return raw === null || raw === undefined ? undefined : raw;
-		case 'select':
+		case 'select': {
+			const defaultValue =
+				field.defaultValue !== undefined && field.defaultValue !== null
+					? resolveRawDefaultValue(field.defaultValue)
+					: undefined;
 			if (field.hasMany === true) {
-				if (Array.isArray(raw)) return raw.map((v) => String(v));
-				if (raw === null || raw === undefined || raw === '') return [];
+				if (Array.isArray(raw) && raw.length > 0) return raw.map((v) => String(v));
+				if (raw === null || raw === undefined || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
+					if (Array.isArray(defaultValue)) return defaultValue.map((v) => String(v));
+					if (defaultValue === null || defaultValue === undefined || defaultValue === '') return [];
+					return [String(defaultValue)];
+				}
 				return [String(raw)];
 			}
-			return raw === null || raw === undefined || raw === '' ? '' : String(raw);
+			if (raw === null || raw === undefined || raw === '') {
+				return defaultValue === null || defaultValue === undefined || defaultValue === ''
+					? ''
+					: String(defaultValue);
+			}
+			return String(raw);
+		}
 		case 'json': {
 			const value =
 				raw === null || raw === undefined || raw === ''

@@ -45,8 +45,36 @@
 	let open = $state(field.initCollapsed !== true);
 </script>
 
-<details class="cf" class:cf-disabled={disabled} open={open} ontoggle={(e) => (open = (e.currentTarget as HTMLDetailsElement).open)}>
-	<summary class="cf-summary">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name))}</summary>
+<details
+	class="cf"
+	class:cf-disabled={disabled}
+	open={open}
+	ontoggle={(e) => (open = (e.currentTarget as HTMLDetailsElement).open)}
+>
+	<summary class="cf-summary">
+		<span class="cf-label"
+			>{resolveConfiguredLabel(
+				field.label,
+				translation.i18n.language,
+				translation.i18n.fallbackLanguage,
+				formatFieldLabel(field.name),
+			)}</span
+		>
+		<svg
+			class="cf-chevron"
+			viewBox="0 0 20 20"
+			xmlns="http://www.w3.org/2000/svg"
+			aria-hidden="true"
+		>
+			<path
+				d="M14 8L10 12L6 8"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1"
+				stroke-linecap="square"
+			></path>
+		</svg>
+	</summary>
 	<div class="cf-body">
 		{#each field.fields ?? [] as nested, i (nested.name || `cf-${i}`)}
 			{#if isFieldRenderable(nested, mode)}
@@ -73,24 +101,76 @@
 
 <style>
 	.cf {
-		margin: 0;
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
+		margin: 40px 0;
+		border: 1px solid var(--theme-elevation-200);
+		border-radius: 4px;
+		background: var(--theme-bg);
+		transition: border-color 0.1s cubic-bezier(0, 0.2, 0.2, 1);
+	}
+
+	.cf:hover {
+		border-color: var(--theme-elevation-300);
 	}
 
 	.cf-summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		height: 40px;
+		padding: 0 12px 0 16px;
+		border-radius: 3px;
+		background: var(--theme-elevation-50);
+		color: var(--theme-elevation-1000);
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 24px;
+		list-style: none;
 		cursor: pointer;
-		padding: var(--admin-space-2) var(--admin-space-3);
-		font-weight: 600;
-		font-size: 1rem;
-		list-style: revert;
+		user-select: none;
+		outline: none;
+	}
+
+	.cf-summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.cf[open] .cf-summary {
+		border-radius: 3px 3px 0 0;
+	}
+
+	.cf-summary:hover {
+		background: var(--theme-elevation-100);
+	}
+
+	.cf-summary:focus-visible {
+		outline: 2px solid var(--theme-elevation-1000);
+		outline-offset: -2px;
+	}
+
+	.cf-label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.cf-chevron {
+		flex-shrink: 0;
+		width: 20px;
+		height: 20px;
+		color: var(--theme-elevation-1000);
+		transition: transform 0.15s ease;
+	}
+
+	.cf[open] .cf-chevron {
+		transform: rotate(180deg);
 	}
 
 	.cf-body {
-		display: grid;
-		gap: var(--admin-space-3);
-		padding: var(--admin-space-2) var(--admin-space-3);
+		padding: 20px;
+		border-radius: 0 0 3px 3px;
+		background: var(--theme-bg);
 	}
 
 	.cf-disabled {

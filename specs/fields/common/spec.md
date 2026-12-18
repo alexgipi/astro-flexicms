@@ -126,7 +126,7 @@ La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección 
 
 - ~~`typescriptSchema` y generación de tipos.~~ **Cerrado el 2026-12-12** en `../../typescript/generating-types/` (R2/R6/R9): generación desde la config efectiva, `typescript.schema` en `defineConfig`, `interfaceName` en campos estructurales y tipos de documentos en la Local API. Evidencia: `test/typescript/generate-types.unit.spec.ts`, `test/typescript/fixtures/flexicms-types.ts`.
 - `custom` (metadatos libres).
-- ~~`admin.components.Field`/`beforeInput`/`afterInput`.~~ **Implementados** vía import map y `FieldRenderer.svelte`; contrato propio en `../../custom-components/field-components/` (2026-12-14; sustituye la decisión de fuera de scope del 2026-09-18).
+- ~~`admin.components.Field`/`beforeInput`/`afterInput`.~~ **Implementados** vía import map y `FieldRenderer.svelte`; contrato propio en `../../custom-components/field-components/` (2026-12-14; sustituye la decisión de fuera de scope del 2026-09-18). `Field: false` desactiva el render del campo en el formulario (2026-12-18, paridad Payload; `isFieldRenderable` en `packages/core/src/admin/field-access.ts`).
 - ~~`admin.components.Cell`/`Label`/`Error`/`Description`.~~ **Implementados** en `../../custom-components/field-components/` R8–R11 (2026-12-16; salen de este R9).
 - `admin.components.Filter`/`Diff`, `admin.components.Block`/`Label`/`images` de blocks y componentes de Lexical custom: fuera de scope (decisión 2026-09-18, R9).
 
