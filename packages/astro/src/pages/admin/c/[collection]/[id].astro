@@ -8,7 +8,12 @@ import {
     ensureSchema,
 } from "@flexicms/core/collections";
 import { buildFormMeta } from "@flexicms/core/admin/form-meta";
+import { attachRelationshipTreePaths } from "@flexicms/core/admin/collection-tree";
 import { documentTitle } from "@flexicms/core/admin/document-title";
+import {
+    buildRelationshipTargetsBootstrap,
+    type RelationshipTargetsBootstrap,
+} from "../../../../lib/relationship-targets-server";
 import {
     buildAccessRequest,
     resolveAccess,
@@ -75,6 +80,7 @@ let notFound = false;
 let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
 let variantProductInitial: Record<string, unknown> | null = null;
 let variantTitleInitial: string | null = null;
+let relationshipTargetsInitial: RelationshipTargetsBootstrap = {};
 let generateDefaults: Record<string, boolean> = {};
 let versionsHref: string | null = null;
 let versionsCount = 0;
@@ -226,6 +232,21 @@ if (coll && id) {
                 doc = merged;
             }
         }
+        // SSR-first: las tags de relaciones con árbol nacen con su ruta completa
+        // (raíz → actual) para evitar el salto títulos planos → ruta tras hidratar.
+        if (rawColl) {
+            doc = await attachRelationshipTreePaths(flexicms, flexicmsConfig, rawColl, doc, {
+                user,
+                req: Astro.request,
+            });
+            relationshipTargetsInitial = await buildRelationshipTargetsBootstrap({
+                config: flexicmsConfig,
+                owner: rawColl,
+                data: doc,
+                operation: "update",
+                user,
+            });
+        }
         const [updateRes, deleteRes, trashRes, createRes] = await Promise.all([
             resolveAccess({ owner: coll, operation: "update", req, id: docID, doc: persistedDocForAccess }),
             resolveAccess({ owner: coll, operation: "delete", req, id: docID, doc: persistedDocForAccess }),
@@ -366,6 +387,7 @@ const livePreviewBreakpoints = livePreviewConfig?.breakpoints ?? [];
             livePreviewURL={livePreviewURL}
             livePreviewBreakpoints={livePreviewBreakpoints}
             variantOptionsInitial={variantOptionsInitial}
+            relationshipTargetsInitial={relationshipTargetsInitial}
             isAuth={meta.isAuth}
             verifyEnabled={meta.verifyEnabled}
             canSave={canUpdate}

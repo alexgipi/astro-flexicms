@@ -9,6 +9,11 @@ import {
 } from "@flexicms/core/flexi/config-helpers";
 import { sanitizeFields } from "@flexicms/core/flexi/client-field";
 import { toNestedFieldMeta } from "@flexicms/core/admin/form-meta";
+import { attachRelationshipTreePaths } from "@flexicms/core/admin/collection-tree";
+import {
+	buildRelationshipTargetsBootstrap,
+	type RelationshipTargetsBootstrap,
+} from "../../../lib/relationship-targets-server";
 import { buildAccessRequest } from "@flexicms/core/access";
 import { getFlexicms } from "@flexicms/core/local-api";
 import { resolveJoins } from "@flexicms/core/local-api/operations";
@@ -56,6 +61,7 @@ let schedulePublishEnabled = false;
 let autosaveOptions = { enabled: false, interval: 800, showSaveDraftButton: false };
 let canUpdate = false;
 let slugLocks: Record<string, boolean> = {};
+let relationshipTargetsInitial: RelationshipTargetsBootstrap = {};
 
 if (g) {
 	const versionsConfig = normalizeVersionsConfig(g, "global");
@@ -149,6 +155,21 @@ if (g) {
 				doc = merged;
 			}
 		}
+		if (doc) {
+			doc = await attachRelationshipTreePaths(flexicms, flexicmsConfig, g, doc, {
+				user,
+				req: Astro.request,
+			});
+			if (rawGlobal) {
+				relationshipTargetsInitial = await buildRelationshipTargetsBootstrap({
+					config: flexicmsConfig,
+					owner: rawGlobal,
+					data: doc,
+					operation: "update",
+					user,
+				});
+			}
+		}
 	} catch (error) {
 		// No enmascarar fallos reales (p. ej. columna `id` UUID en un global)
 		// bajo el mensaje genérico de "no existe o sin permiso".
@@ -207,6 +228,7 @@ const livePreviewBreakpoints = livePreviewConfig?.breakpoints ?? [];
 			description={g.admin?.description}
 			fields={fields}
 			initial={doc}
+			relationshipTargetsInitial={relationshipTargetsInitial}
 			previewEnabled={previewEnabled}
 			previewURL={previewURL}
 			livePreviewEnabled={livePreviewEnabled}

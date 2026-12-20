@@ -15,6 +15,7 @@
     import type { FormFieldMeta } from "@flexicms/core/admin/form-meta";
     import type { OpenFormDrawer } from "@flexicms/core/admin/form-drawer";
     import type { VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
+    import type { RelationshipTargetsBootstrap } from "../../lib/relationship-targets-server";
     import FieldWrapper from "./FieldWrapper.svelte";
     import TextField from "./TextField.svelte";
     import SelectField from "./SelectField.svelte";
@@ -112,6 +113,17 @@
     const openFormDrawer = getContext<OpenFormDrawer | undefined>(
         "flexicms:openFormDrawer",
     );
+    const relationshipTargets = getContext<RelationshipTargetsBootstrap | undefined>(
+        "flexicms:relationshipTargets",
+    );
+
+    function relationshipTargetsFor(fieldPath: string) {
+        const key = fieldPath
+            .split(".")
+            .filter((segment) => !/^\d+$/.test(segment))
+            .join(".");
+        return relationshipTargets?.[key];
+    }
     const updateDraftPath = getContext<
         ((path: string, value: unknown) => void) | undefined
     >("flexicms:updateDraftPath");
@@ -394,7 +406,7 @@
                     description={field.description}
                     error={errors[path]}
                     inline={field.type === "checkbox"}
-                    hideLabel={field.type === "array" || field.type === "group"}
+                    hideLabel={field.type === "array" || field.type === "group" || field.type === "join"}
                     htmlFor={field.type === "array" ||
                     field.type === "blocks" ||
                     field.type === "group" ||
@@ -543,6 +555,7 @@
                             {id}
                             {disabled}
                             {ownerCollection}
+                            {openFormDrawer}
                             oninput={(p, next) => emit(next)}
                         />
                     {:else if field.type === "textarea" || field.type === "code" || field.type === "email" || field.type === "relationship"}
@@ -605,6 +618,7 @@
                                     {ownerCollection}
                                     {ownerGlobal}
                                     {openFormDrawer}
+                                    initialTargets={relationshipTargetsFor(path)}
                                     oninput={(p, next) => emit(next)}
                                 />
                             {/if}
@@ -697,6 +711,9 @@
                     {:else if field.type === "join"}
                         <JoinField
                             {field}
+                            label={fieldLabel}
+                            controlId={controlId}
+                            {required}
                             {value}
                             {mode}
                             {disabled}

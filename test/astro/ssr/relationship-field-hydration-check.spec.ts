@@ -27,7 +27,9 @@ assert.ok(source.includes('hydratedDocs = next'), 'guarda los docs para presenta
 assert.ok(source.includes("return hydratingRefs[key] ? t('fields.loading') : ref.id"), 'usa ID como fallback si no puede leer el documento');
 assert.ok(hydrationBlock.length > 0 && !hydrationBlock.includes('oninput('), 'la hidratación visual no modifica el ID del draft');
 assert.ok(source.includes('class="rf-dropdown"') && source.includes('rf-caret'), 'usa un dropdown flotante abierto con caret');
-assert.ok(source.includes('class="rf-input-trigger"') && source.includes('onclick={togglePicker}'), 'el área de entrada también abre el dropdown');
+assert.ok(source.includes('class="rf-placeholder"') && source.includes('onclick={togglePicker}'), 'el placeholder abre el dropdown cuando no hay selección');
+assert.ok(!source.includes('rf-input-trigger'), 'no conserva el botón espaciador que rompía el layout de los tags');
+assert.ok(source.includes('rf-tag-ancestors') && source.includes('rf-tag-leaf') && source.includes('.join(\' → \')'), 'los tags jerárquicos muestran la ruta raíz → actual');
 assert.ok(source.includes('const availableDocs = $derived(docs.filter((doc) => idFrom(doc.id) !== undefined));'), 'todas las opciones permanecen visibles, también la seleccionada');
 assert.ok(source.includes('aria-selected={optionSelected(doc)}') && source.includes('rf-option-checkbox'), 'todas las opciones muestran su checkbox con el estado');
 assert.ok(source.includes('if (!hasMany) {\n\t\t\tdropdownOpen = false;'), 'seleccionar en hasMany no cierra el dropdown');

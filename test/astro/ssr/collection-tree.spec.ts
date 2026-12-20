@@ -26,12 +26,18 @@ it('dropdown de relationship: las opciones jerárquicas muestran los niveles', a
 	assert.ok(endpoint.includes('isTreeSortActive(targetCollection, (sort?.length ?? 0) > 0)'), 'el endpoint respeta el sort jerárquico del destino');
 	assert.ok(endpoint.includes('treeLevels = await loadTreeLevels(flexicms, targetCollection!'), 'los niveles vienen del servidor');
 	assert.ok(endpoint.includes('...(treeLevels ? { treeLevels } : {})'), 'la respuesta incluye los niveles cuando aplica');
+	assert.ok(endpoint.includes('loadTreePaths(flexicms, collection'), 'las rutas jerárquicas de los tags vienen del servidor');
+	assert.ok(endpoint.includes('__flexicmsTreePath'), 'documentos y seleccionados llevan su ruta raíz → actual');
 
 	const field = readFileSync('../packages/astro/src/components/admin/RelationshipField.svelte', 'utf8');
 	compile(field, { filename: 'RelationshipField.svelte', generate: 'server' });
-	assert.ok(field.includes("import { TREE_LEVEL_MARKER } from '@flexicms/core/admin/collection-tree'"));
+	assert.ok(field.includes("import { TREE_LEVEL_MARKER, type TreePathSegment } from '@flexicms/core/admin/collection-tree'"));
 	assert.ok(field.includes('return level > 0 ? TREE_LEVEL_MARKER.repeat(level) :'), 'solo las opciones del picker llevan guiones');
-	assert.ok(field.includes('class="rf-option-indent" aria-hidden="true">{optionIndent(doc)}</span>'), 'los guiones van antes del checkbox, separados del título');
+	assert.ok(field.includes('{#if optionIndent(doc)}') && field.includes('class="rf-option-indent" aria-hidden="true">{optionIndent(doc)}</span>'), 'los guiones van antes del checkbox solo cuando hay nivel, separados del título');
 	assert.ok(field.includes('class="rf-option-title">{optionTitle(doc)}</span>'));
 	assert.ok(field.includes('treeLevels = payload.treeLevels ?? {}'));
+	assert.ok(field.includes('function selectedPath(ref: RelationshipRef)') && field.includes('class="rf-tag-ancestors"'), 'los tags muestran la ruta con ancestros atenuados y nodo actual destacado');
+
+	const page = readFileSync('../packages/astro/src/pages/admin/c/[collection]/[id].astro', 'utf8');
+	assert.ok(page.includes('attachRelationshipTreePaths(flexicms, flexicmsConfig, rawColl, doc'), 'el doc SSR llega con las rutas del árbol antes de hidratar');
 });

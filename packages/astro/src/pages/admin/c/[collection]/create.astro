@@ -14,6 +14,10 @@ import { buildJoinCreatePrefill } from "@flexicms/core/admin/join-create-prefill
 import { relationshipID } from "@flexicms/core/commerce/product-variations";
 import { composeVariantTitle, loadVariantOptionGroups, type VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
 import { normalizeVersionsConfig } from "@flexicms/core/versions/config";
+import {
+    buildRelationshipTargetsBootstrap,
+    type RelationshipTargetsBootstrap,
+} from "../../../../lib/relationship-targets-server";
 
 const { collection } = Astro.params as { collection?: string };
 const coll = collection ? getCollection(collection) : undefined;
@@ -34,6 +38,7 @@ let canCreate = false;
 let meta: Awaited<ReturnType<typeof buildFormMeta>> | null = null;
 let initial: Record<string, unknown> | null = null;
 let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
+let relationshipTargetsInitial: RelationshipTargetsBootstrap = {};
 
 if (coll) {
     const req = buildAccessRequest(coll, user, flexicmsConfig);
@@ -54,6 +59,12 @@ if (coll) {
                 user,
                 config: flexicmsConfig,
                 mode: "create",
+            });
+            relationshipTargetsInitial = await buildRelationshipTargetsBootstrap({
+                config: flexicmsConfig,
+                owner: rawColl,
+                operation: "create",
+                user,
             });
 
             const parentSlug = Astro.url.searchParams.get("joinParentCollection");
@@ -133,6 +144,7 @@ const titleLocalizedVariables = coll && canCreate
             useAsTitle={coll.admin?.useAsTitle}
             initial={initial}
             variantOptionsInitial={variantOptionsInitial}
+            relationshipTargetsInitial={relationshipTargetsInitial}
             fields={meta.fields}
             upload={meta.upload}
             isAuth={meta.isAuth}

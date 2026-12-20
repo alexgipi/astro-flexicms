@@ -4,7 +4,7 @@ import type { DatabaseAdapter, ListOptions, Where } from '@flexicms/db';
 import type { Collection, FlexiCmsConfig } from '@flexicms/core/flexi';
 import { createFlexicms } from '@flexicms/core/local-api';
 import { validateConfig } from '@flexicms/core/flexi/config-helpers';
-import { loadTreeLevels } from '@flexicms/core/admin/collection-tree';
+import { loadTreeLevels, loadTreePaths } from '@flexicms/core/admin/collection-tree';
 import productCategories from '../../templates/basic/src/collections/product-categories';
 
 class MemoryAdapter implements DatabaseAdapter {
@@ -178,4 +178,8 @@ it('backfill legacy: documentos sin clave se re-clavan jerárquicamente antes de
 	assert.equal(levels[String(clothing.id)], 0);
 	assert.equal(levels[String(tshirts.id)], 1, 'T-shirts es hijo de Clothing');
 	assert.equal(levels[String(men.id)], 2, 'Men es nieto de Clothing');
+
+	const paths = await loadTreePaths(flexicms, productCategories);
+	assert.deepEqual(paths[String(men.id)].map((segment) => segment.label), ['Clothing', 'T-shirts', 'Men']);
+	assert.deepEqual(paths[String(hats.id)].map((segment) => segment.label), ['Clothing', 'Hats']);
 });

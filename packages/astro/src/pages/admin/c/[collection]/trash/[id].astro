@@ -5,7 +5,12 @@ import flexicmsConfig from '@flexicms/config';
 import { getCollection, getDb, ensureSchema } from "@flexicms/core/collections";
 import { parseDocumentID } from "@flexicms/core/custom-id";
 import { buildFormMeta } from "@flexicms/core/admin/form-meta";
+import { attachRelationshipTreePaths } from "@flexicms/core/admin/collection-tree";
 import { documentTitle } from "@flexicms/core/admin/document-title";
+import {
+    buildRelationshipTargetsBootstrap,
+    type RelationshipTargetsBootstrap,
+} from "../../../../../lib/relationship-targets-server";
 import {
     buildAccessRequest,
     resolveAccess,
@@ -64,6 +69,7 @@ let notFound = false;
 let variantOptionsInitial: VariantOptionGroupsBootstrap | null = null;
 let variantProductInitial: Record<string, unknown> | null = null;
 let variantTitleInitial: string | null = null;
+let relationshipTargetsInitial: RelationshipTargetsBootstrap = {};
 let generateDefaults: Record<string, boolean> = {};
 let versionsHref: string | null = null;
 let versionsCount = 0;
@@ -207,6 +213,19 @@ if (coll && id) {
                 // El doc permite evaluar el access anidado con el `siblingData` real.
                 doc,
             });
+        if (rawColl) {
+            doc = await attachRelationshipTreePaths(flexicms, flexicmsConfig, rawColl, doc, {
+                user,
+                req: Astro.request,
+            });
+            relationshipTargetsInitial = await buildRelationshipTargetsBootstrap({
+                config: flexicmsConfig,
+                owner: rawColl,
+                data: doc,
+                operation: "update",
+                user,
+            });
+        }
         const [updateRes, deleteRes, trashRes, createRes] = await Promise.all([
             resolveAccess({
                 owner: coll,
@@ -348,6 +367,7 @@ if (coll && doc) {
             upload={meta.upload}
             initial={safeDoc}
             variantOptionsInitial={variantOptionsInitial}
+            relationshipTargetsInitial={relationshipTargetsInitial}
             isAuth={meta.isAuth}
             verifyEnabled={meta.verifyEnabled}
             canSave={canUpdate}

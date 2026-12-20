@@ -5,7 +5,7 @@ import type { SortKey, Where } from '@flexicms/db';
 import { getCollection as getRawCollection, getGlobal, findFieldByPath } from '@flexicms/core/flexi/config-helpers';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { getFlexicms } from '@flexicms/core/local-api';
-import { isTreeSortActive, loadTreeLevels } from '@flexicms/core/admin/collection-tree';
+import { isTreeSortActive, loadTreeLevels, loadTreePaths, type TreePaths } from '@flexicms/core/admin/collection-tree';
 import { jsonError } from '@flexicms/core/api/errors';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
@@ -37,6 +37,12 @@ function record(value: unknown): Record<string, unknown> | undefined {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)
 		? value as Record<string, unknown>
 		: undefined;
+}
+
+function idOf(value: unknown): string | undefined {
+	if (typeof value === 'string' || typeof value === 'number') return String(value);
+	const nested = record(value)?.id;
+	return typeof nested === 'string' || typeof nested === 'number' ? String(nested) : undefined;
 }
 
 function refs(value: unknown): RelationshipRef[] {
@@ -166,6 +172,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		const targets = targetResults.filter((target): target is NonNullable<typeof target> => target !== null);
 		let docs: Record<string, unknown>[] = [];
 		let treeLevels: Record<string, number> | undefined;
+		const treePathsCache = new Map<string, TreePaths>();
+
+		const loadPathsFor = async (slug: string): Promise<TreePaths> => {
+			const cached = treePathsCache.get(slug);
+			if (cached) return cached;
+			const collection = getRawCollection(flexicmsConfig, slug);
+			if (!collection?.admin?.tree) {
+				treePathsCache.set(slug, {});
+				return {};
+			}
+			const paths = await loadTreePaths(flexicms, collection, { user, req: request });
+			treePathsCache.set(slug, paths);
+			return paths;
+		};
 
 		if (requestedTarget && body.includeDocs !== false) {
 			const targetFilter = await filterFor(requestedTarget);
@@ -188,6 +208,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
 				const targetCollection = getRawCollection(flexicmsConfig, requestedTarget);
 				if (isTreeSortActive(targetCollection, (sort?.length ?? 0) > 0)) {
 					treeLevels = await loadTreeLevels(flexicms, targetCollection!, { user, req: request });
+					const paths = await loadPathsFor(requestedTarget);
+					docs = docs.map((doc) => {
+						const id = idOf(doc.id);
+						const path = id ? paths[id] : undefined;
+						return path ? { ...doc, __flexicmsTreePath: path } : doc;
+					});
 				}
 			}
 		}
@@ -229,7 +255,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
 					const updateAccess = await resolveAccess({ owner: targetCollection, operation: 'update', req: targetReq, id: ref.id, doc });
 					canEdit = ownerFieldCanUse && updateAccess === true;
 				}
-			selectedDocs.push({ relationTo: ref.relationTo, doc: titleFor(ref.relationTo, doc), canEdit });
+				const titledDoc = titleFor(ref.relationTo, doc);
+				if (targetCollection && isTreeSortActive(targetCollection)) {
+					const paths = await loadPathsFor(ref.relationTo);
+					const docId = idOf(doc.id) ?? ref.id;
+					const path = paths[docId];
+					if (path) titledDoc.__flexicmsTreePath = path;
+				}
+				selectedDocs.push({ relationTo: ref.relationTo, doc: titledDoc, canEdit });
 			} catch {
 				// Selected documents outside the caller's read access stay undisclosed.
 			}

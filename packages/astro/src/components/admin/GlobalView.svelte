@@ -4,6 +4,7 @@
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import type { ConfiguredLabel, LivePreviewBreakpoint } from '@flexicms/core/flexi/types';
 	import type { DocumentLockState } from '@flexicms/core/locks';
+	import type { RelationshipTargetsBootstrap } from '../../lib/relationship-targets-server';
 	import DocForm from './DocForm.svelte';
 
 	/**
@@ -20,6 +21,7 @@
 		description = undefined,
 		fields = [],
 		initial = null,
+		relationshipTargetsInitial = {},
 		previewEnabled = false,
 		previewURL = null,
 		livePreviewEnabled = false,
@@ -45,6 +47,7 @@
 		description?: ConfiguredLabel;
 		fields: FormFieldMeta[];
 		initial?: Record<string, unknown> | null;
+		relationshipTargetsInitial?: RelationshipTargetsBootstrap;
 		/** admin/preview: config declara `admin.preview` para este global. */
 		previewEnabled?: boolean;
 		/** URL inicial resuelta en SSR con el global guardado (null la oculta). */
@@ -88,6 +91,7 @@
 	{description}
 	{fields}
 	{initial}
+	{relationshipTargetsInitial}
 	{previewEnabled}
 	{previewURL}
 	{livePreviewEnabled}
