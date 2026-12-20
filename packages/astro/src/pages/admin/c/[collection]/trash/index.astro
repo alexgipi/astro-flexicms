@@ -84,9 +84,8 @@ const sortRaw = Astro.url.searchParams
 const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
 const initialSort =
     parsedSort && !("error" in parsedSort) ? parsedSort.sort : undefined;
-const manualOrderActive = Boolean(
-    coll?.orderable && !coll.defaultSort && sortRaw.length === 0,
-);
+const manualOrderAvailable = Boolean(coll?.orderable && !coll.defaultSort);
+const manualOrderActive = manualOrderAvailable && sortRaw.length === 0;
 
 let initial: { docs: Record<string, unknown>[]; totalDocs: number; totalPages: number; page: number; hasPrevPage: boolean; hasNextPage: boolean } | null = null;
 let readDenied = false;
@@ -215,6 +214,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             orderable={Boolean(coll.orderable)}
             manualOrderActive={manualOrderActive}
+            manualOrderAvailable={manualOrderAvailable}
 
             uploadThumbnailSize={
                 typeof coll.upload === "object" &&
@@ -233,6 +233,7 @@ const defaultColumns = coll?.admin?.defaultColumns?.length
             initialPage={initial?.page ?? 1}
             initialLimit={initialLimit}
             initialSearch={initialSearch}
+            initialSort={initialSort ?? []}
             initialColumns={initialColumns}
             initialView={initialView}
             canCreate={canCreate}

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { provideTranslation } from '../../svelte-i18n.svelte';
+	import { getTranslation, provideTranslation } from '../../svelte-i18n.svelte';
 	import type { AdminI18nClientConfig } from '../../i18n';
 	import { Toaster, toast } from 'svelte-sonner';
 	import ColumnsPanel from './ColumnsPanel.svelte';
 	import ConfirmModal from './ConfirmModal.svelte';
 	import PerPageSelect from './PerPageSelect.svelte';
+	import MoreActionsMenu from './MoreActionsMenu.svelte';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
 	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 	import { formatTreeCell } from '@flexicms/core/admin/collection-tree';
@@ -35,6 +36,19 @@
 		visible: string[];
 	}
 
+	interface SortKey {
+		field: string;
+		direction: 'asc' | 'desc';
+	}
+
+	interface CollectionFetchResult {
+		docs?: Record<string, unknown>[];
+		totalDocs?: number;
+		totalPages?: number;
+		hasPrevPage?: boolean;
+		hasNextPage?: boolean;
+	}
+
 	let {
 		i18n,
 		slug,
@@ -57,6 +71,7 @@
 		paginationLimits = PER_PAGE_OPTIONS,
 		initialSearch = '',
 		initialNotFound = '',
+		initialSort = [],
 		initialColumns = null,
 		initialView = 'list',
 		canCreate = true,
@@ -64,12 +79,25 @@
 		canDeletePermanently = true,
 		orderable = false,
 		manualOrderActive = false,
+		manualOrderAvailable = undefined,
 		treeField = undefined,
 		treeActive = false,
 		treeLevels = {},
 		trashEnabled = false,
 		trashView = false,
 		currentUserId = '',
+		picker = false,
+		pickerMultiple = false,
+		pickedIds = [],
+		fetchDocs = undefined,
+		autoLoad = false,
+		manageUrl = true,
+		onpick = undefined,
+		onunpick = undefined,
+		onpickmany = undefined,
+		onunpickmany = undefined,
+		oncreate = undefined,
+		onclose = undefined,
 	}: {
 		slug: string;
 		labels?: CollectionLabels;
@@ -91,6 +119,7 @@
 		paginationLimits?: readonly number[];
 		initialSearch?: string;
 		initialNotFound?: string;
+		initialSort?: SortKey[];
 		initialColumns?: ColumnPrefs | null;
 		initialView?: CollectionViewMode;
 		canCreate?: boolean;
@@ -100,6 +129,8 @@
 		canDeletePermanently?: boolean;
 		orderable?: boolean;
 		manualOrderActive?: boolean;
+		/** La colección admite orden manual (orderable sin `defaultSort`), aunque el sort activo sea otro. */
+		manualOrderAvailable?: boolean;
 		/** Columna y niveles del listado jerárquico (`admin.tree`). */
 		treeField?: string;
 		treeActive?: boolean;
@@ -109,9 +140,24 @@
 		/** Id del usuario con la sesión activa: si se elimina a sí mismo desde la
 		 * tabla, se cierra su sesión en lugar de refrescar el listado. */
 		currentUserId?: string;
-		i18n: AdminI18nClientConfig;
+		/** Config i18n del root SSR; en un drawer dentro del Admin hereda el contexto. */
+		i18n?: AdminI18nClientConfig;
+		/** Modo selector para drawers (elegir documento en lugar de navegar al editor). */
+		picker?: boolean;
+		/** En modo picker: selección múltiple (checkboxes conectados al campo). */
+		pickerMultiple?: boolean;
+		pickedIds?: string[];
+		fetchDocs?: (request: { page: number; limit: number; search: string }) => Promise<CollectionFetchResult>;
+		autoLoad?: boolean;
+		manageUrl?: boolean;
+		onpick?: (doc: Record<string, unknown>) => void;
+		onunpick?: (doc: Record<string, unknown>) => void;
+		onpickmany?: (docs: Record<string, unknown>[]) => void;
+		onunpickmany?: (docs: Record<string, unknown>[]) => void;
+		oncreate?: () => void;
+		onclose?: () => void;
 	} = $props();
-	const translation = provideTranslation(i18n);
+	const translation = i18n ? provideTranslation(i18n) : getTranslation();
 	const { t } = translation;
 	const label = $derived(resolveCollectionLabels(slug, labels, translation.i18n.language, translation.i18n.fallbackLanguage).plural);
 	const resolvedDescription = $derived(
@@ -195,18 +241,25 @@
 		return initialView;
 	}
 
+	function initialSortValue(): SortKey[] {
+		return initialSort.map((key) => ({ field: key.field, direction: key.direction }));
+	}
+
 	let columnOrder = $state<ColumnDef[]>(columnsFromPrefs(initialColumnsValue()));
 	let columnsPanelOpen = $state(false);
 	let viewMode = $state<CollectionViewMode>(initialViewValue());
 	let items = $state<Record<string, unknown>[]>(initialItemsValue());
 	let levels = $state<Record<string, number>>({ ...treeLevels });
+	let treeMode = $state(treeActive);
+	let sortKeys = $state<SortKey[]>(initialSortValue());
+	let manualOrder = $state(manualOrderActive);
 	let page = $state(initialPageValue());
 	let limit = $state(initialLimitValue());
 	let totalPages = $state(initialTotalPagesValue());
 	let totalDocs = $state(initialTotalDocsValue());
 	let hasPrevPage = $state(initialHasPrevPageValue());
 	let hasNextPage = $state(initialHasNextPageValue());
-	let loading = $state(false);
+	let loading = $state(autoLoad === true);
 	let creatingDraft = $state(false);
 	let selectedIds = $state<string[]>([]);
 	let searchDraft = $state(initialSearchValue());
@@ -221,10 +274,14 @@
 	let emptyTrashOpen = $state(false);
 
 	const visibleColumns = $derived(columnOrder.filter((c) => c.visible));
+	const activeSort = $derived(sortKeys[0] ?? null);
+	const showOrderColumn = $derived(orderable && (manualOrderAvailable ?? manualOrderActive));
+	const orderDragDisabled = $derived(!showOrderColumn || !manualOrder || reordering || loading);
 	const canDelete = $derived(canTrash || canDeletePermanently);
 	/** En la vista Trash, o sin permiso de trash, el borrado es definitivo (S11/S19). */
 	const permanentDelete = $derived(trashView || skipTrash || !canTrash);
 	const allSelected = $derived(items.length > 0 && selectedIds.length === items.length);
+	const allPicked = $derived(picker && items.length > 0 && items.every((item) => isPickedItem(item)));
 	const pagingStart = $derived(totalDocs === 0 ? 0 : (page - 1) * limit + 1);
 	const pagingEnd = $derived(Math.min(page * limit, totalDocs));
 
@@ -280,16 +337,9 @@
 			toast.error(t('notifications.oneColumnRequired'));
 			return;
 		}
-		col.visible = !col.visible;
-		persistColumns();
-	}
-
-	function moveColumn(index: number, delta: number) {
-		const target = index + delta;
-		if (target < 0 || target >= columnOrder.length) return;
-		const next = [...columnOrder];
-		[next[index], next[target]] = [next[target], next[index]];
-		columnOrder = next;
+		columnOrder = columnOrder.map((c) =>
+			c.name === name ? { ...c, visible: !c.visible } : c,
+		);
 		persistColumns();
 	}
 
@@ -298,7 +348,55 @@
 		persistColumns();
 	}
 
+	function sortKeyParam(key: SortKey): string {
+		return `${key.direction === 'desc' ? '-' : ''}${key.field}`;
+	}
+
+	async function clearSelectionForSort(): Promise<boolean> {
+		const hadSelection = selectedIds.length > 0;
+		selectedIds = [];
+		return hadSelection;
+	}
+
+	async function setSort(name: string, direction: 'asc' | 'desc') {
+		if (picker) return;
+		const current = sortKeys[0];
+		const togglingOff =
+			sortKeys.length === 1 &&
+			current !== undefined &&
+			current.field === name &&
+			current.direction === direction;
+		const hadSelection = await clearSelectionForSort();
+		if (togglingOff) {
+			sortKeys = [];
+			manualOrder = showOrderColumn;
+			treeMode = treeActive;
+		} else {
+			sortKeys = [{ field: name, direction }];
+			manualOrder = false;
+			treeMode = false;
+		}
+		page = 1;
+		updateUrl();
+		await load();
+		if (hadSelection) toast.info(t('notifications.selectionCleared'));
+	}
+
+	async function setManualSort() {
+		if (!showOrderColumn) return;
+		if (sortKeys.length === 0 && manualOrder) return;
+		const hadSelection = await clearSelectionForSort();
+		sortKeys = [];
+		manualOrder = true;
+		treeMode = treeActive;
+		page = 1;
+		updateUrl();
+		await load();
+		if (hadSelection) toast.info(t('notifications.selectionCleared'));
+	}
+
 	function updateUrl() {
+		if (!manageUrl) return;
 		try {
 			const url = new URL(window.location.href);
 			if (page <= 1) {
@@ -316,6 +414,8 @@
 			} else {
 				url.searchParams.set('search', searchTerm);
 			}
+			url.searchParams.delete('sort');
+			for (const key of sortKeys) url.searchParams.append('sort', sortKeyParam(key));
 			history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
 		} catch {
 			// noop
@@ -324,6 +424,7 @@
 
 	function dismissNotFound() {
 		notFoundId = '';
+		if (!manageUrl) return;
 		try {
 			const url = new URL(window.location.href);
 			url.searchParams.delete('notFound');
@@ -336,35 +437,42 @@
 	async function load() {
 		loading = true;
 		try {
-			const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-			if (searchTerm !== '') params.set('search', searchTerm);
-			if (draftsEnabled) params.set('draft', 'true');
-			if (treeActive) params.set('tree', 'true');
-			// La vista Trash tiene que conservar su filtro en cada recarga (S10):
-			// sin esto, paginar/buscar/ordenar/borrar muestra documentos vivos.
-			if (trashView) {
-				params.set('trash', 'true');
-				params.set('where[deletedAt][exists]', 'true');
+			if (fetchDocs) {
+				const data = await fetchDocs({ page, limit, search: searchTerm });
+				items = data.docs ?? [];
+				totalDocs = data.totalDocs ?? items.length;
+				totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / limit));
+				hasPrevPage = data.hasPrevPage ?? page > 1;
+				hasNextPage = data.hasNextPage ?? page < totalPages;
+			} else {
+				const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+				if (searchTerm !== '') params.set('search', searchTerm);
+				if (draftsEnabled) params.set('draft', 'true');
+				if (treeMode) params.set('tree', 'true');
+				// La vista Trash tiene que conservar su filtro en cada recarga (S10):
+				// sin esto, paginar/buscar/ordenar/borrar muestra documentos vivos.
+				if (trashView) {
+					params.set('trash', 'true');
+					params.set('where[deletedAt][exists]', 'true');
+				}
+				for (const key of sortKeys) params.append('sort', sortKeyParam(key));
+				const res = await fetch(`/api/${slug}?${params.toString()}`);
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				const data = (await res.json()) as {
+					docs: Record<string, unknown>[];
+					totalDocs?: number;
+					totalPages?: number;
+					hasPrevPage?: boolean;
+					hasNextPage?: boolean;
+					treeLevels?: Record<string, number>;
+				};
+				items = data.docs ?? [];
+				if (treeMode) levels = { ...(data.treeLevels ?? {}) };
+				totalDocs = data.totalDocs ?? items.length;
+				totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / limit));
+				hasPrevPage = data.hasPrevPage ?? page > 1;
+				hasNextPage = data.hasNextPage ?? page < totalPages;
 			}
-			if (typeof window !== 'undefined') {
-				for (const sort of new URL(window.location.href).searchParams.getAll('sort')) params.append('sort', sort);
-			}
-			const res = await fetch(`/api/${slug}?${params.toString()}`);
-			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			const data = (await res.json()) as {
-				docs: Record<string, unknown>[];
-				totalDocs?: number;
-				totalPages?: number;
-				hasPrevPage?: boolean;
-				hasNextPage?: boolean;
-				treeLevels?: Record<string, number>;
-			};
-			items = data.docs ?? [];
-			if (treeActive) levels = { ...(data.treeLevels ?? {}) };
-			totalDocs = data.totalDocs ?? items.length;
-			totalPages = data.totalPages ?? Math.max(1, Math.ceil(totalDocs / limit));
-			hasPrevPage = data.hasPrevPage ?? page > 1;
-			hasNextPage = data.hasNextPage ?? page < totalPages;
 
 			const maxPage = Math.max(1, totalPages);
 			if (page > maxPage) {
@@ -382,7 +490,7 @@
 	}
 
 	async function reorderRow(id: string, anchorId: string, position: 'before' | 'after') {
-		if (!orderable || !manualOrderActive || reordering || id === anchorId) return;
+		if (!orderable || !manualOrder || reordering || id === anchorId) return;
 		const previous = [...items];
 		const moving = items.find((item) => String(item.id) === id);
 		const withoutMoving = items.filter((item) => String(item.id) !== id);
@@ -753,7 +861,7 @@
 
 	function renderCell(name: string, item: Record<string, unknown>): string {
 		const value = formatCell(name, item);
-		if (!treeActive || !treeField || name !== treeField) return value;
+		if (!treeMode || !treeField || name !== treeField) return value;
 		const level = levels[String(item.id)] ?? 0;
 		return formatTreeCell(value, level);
 	}
@@ -791,8 +899,59 @@
 		window.location.reload();
 	}
 
+	function isPickedItem(item: Record<string, unknown>): boolean {
+		return picker && item.id !== undefined && pickedIds.includes(String(item.id));
+	}
+
+	function pickItem(item: Record<string, unknown>) {
+		if (!picker || !onpick) return;
+		onpick(item);
+	}
+
+	function unpickItem(item: Record<string, unknown>) {
+		if (!picker || !onunpick) return;
+		onunpick(item);
+	}
+
+	function togglePick(item: Record<string, unknown>, checked: boolean) {
+		if (checked) pickItem(item);
+		else unpickItem(item);
+	}
+
+	function toggleAllPicked() {
+		if (!picker) return;
+		if (allPicked) {
+			const picked = items.filter((item) => isPickedItem(item));
+			if (picked.length > 0) {
+				if (onunpickmany) onunpickmany(picked);
+				else onunpick && picked.forEach((item) => onunpick(item));
+			}
+			return;
+		}
+		const unpicked = items.filter((item) => !isPickedItem(item));
+		if (unpicked.length === 0) return;
+		if (onpickmany) onpickmany(unpicked);
+		else onpick && unpicked.forEach((item) => onpick(item));
+	}
+
+	function pickFromSurface(event: MouseEvent, item: Record<string, unknown>) {
+		if (!picker) return;
+		const target = event.target instanceof Element ? event.target : null;
+		if (target?.closest('a, button, input, select, label')) return;
+		pickItem(item);
+	}
+
+	function unpickFromSurface(event: MouseEvent, item: Record<string, unknown>) {
+		if (!picker) return;
+		const target = event.target instanceof Element ? event.target : null;
+		if (target?.closest('input, select, label, a, .more-actions, .admin-collection-action')) return;
+		if (!isPickedItem(item)) return;
+		unpickItem(item);
+	}
+
 	onMount(() => {
-		updateUrl();
+		if (manageUrl) updateUrl();
+		if (autoLoad) void load();
 		window.addEventListener('pageshow', refreshAfterHistoryRestore);
 		return () => window.removeEventListener('pageshow', refreshAfterHistoryRestore);
 	});
@@ -803,19 +962,29 @@
 		<div class="admin-collection-header__content">
 			<div class="admin-collection-heading">
 				<h1 class="admin-collection-title">{label}</h1>
-				{#if canCreate && draftsEnabled && !uploadEnabled}
-					<button
-						class="admin-collection-create-button"
-						type="button"
-						disabled={creatingDraft}
-						onclick={createDraft}
-					>
-						{creatingDraft ? t('form.creating') : t('collections.createNew')}
-					</button>
-				{:else if canCreate}
-					<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
-						{t('collections.createNew')}
-					</a>
+				{#if canCreate}
+					{#if oncreate}
+						<button
+							class="admin-collection-create-button"
+							type="button"
+							onclick={oncreate}
+						>
+							{t('collections.createNew')}
+						</button>
+					{:else if draftsEnabled && !uploadEnabled}
+						<button
+							class="admin-collection-create-button"
+							type="button"
+							disabled={creatingDraft}
+							onclick={createDraft}
+						>
+							{creatingDraft ? t('form.creating') : t('collections.createNew')}
+						</button>
+					{:else}
+						<a class="admin-collection-create-button" href={`/admin/c/${slug}/create`}>
+							{t('collections.createNew')}
+						</a>
+					{/if}
 				{/if}
 			</div>
 			<div class="admin-collection-header-actions">
@@ -846,6 +1015,11 @@
 						<button class="admin-collection-header-action active" type="button" disabled aria-current="page">{t('collections.all', { label })}</button>
 						<a class="admin-collection-header-action" href={`/admin/c/${slug}/trash`}>{t('collections.trash')}</a>
 					{/if}
+				{/if}
+				{#if onclose}
+					<button type="button" class="admin-collection-close" aria-label={t('general.close')} title={t('general.close')} onclick={onclose}>
+						<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M14 6L6 14M6 6L14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" /></svg>
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -903,7 +1077,6 @@
 			<ColumnsPanel
 				columns={columnOrder}
 				ontoggle={toggleColumn}
-				onmove={moveColumn}
 				onreorder={reorderColumns}
 			/>
 		{/if}
@@ -923,7 +1096,7 @@
 		</div>
 	{/if}
 
-	{#if selectedIds.length > 0 && canDelete}
+	{#if selectedIds.length > 0 && canDelete && !picker}
 		<div class="admin-collection-toolbar">
 			{#if trashView && canTrash}
 				<button class="admin-collection-restore-batch" type="button" onclick={restoreSelected} disabled={restoring}>
@@ -953,20 +1126,34 @@
 		<table class="admin-collection-table">
 			<thead>
 				<tr>
-    				{#if orderable && manualOrderActive}
+    				{#if showOrderColumn}
     					<th class="admin-collection-th admin-collection-th-order" scope="col" aria-label={t('collections.manualOrder')} title={t('collections.manualOrder')}>
-    						<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="var(--theme-elevation-800)" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    						<div class="sort-column sort-column--order">
+    							<div class="sort-column__buttons">
+    								<button
+    									type="button"
+    									class="sort-column__button"
+    									class:sort-column__button--active={manualOrder}
+    									aria-label={`Sort by ${t('collections.manualOrder')} Ascending`}
+    									onclick={setManualSort}
+    								>
+    									<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    								</button>
+    							</div>
+    						</div>
     					</th>
     				{/if}
 
-					<th class="admin-collection-th-check">
-						<input
-							type="checkbox"
-							checked={allSelected}
-							onchange={() => toggleAll()}
-							aria-label={t('collections.selectAllRows')}
-						/>
-					</th>
+					{#if !picker || pickerMultiple}
+						<th class="admin-collection-th-check">
+							<input
+								type="checkbox"
+								checked={picker ? allPicked : allSelected}
+								onchange={() => (picker ? toggleAllPicked() : toggleAll())}
+								aria-label={t('collections.selectAllRows')}
+							/>
+						</th>
+					{/if}
 					{#if uploadEnabled}
 						<th class="admin-collection-th admin-collection-th-thumbnail">
     						<div class="sort-column">
@@ -977,63 +1164,124 @@
 						</th>
 					{/if}
 					{#each visibleColumns as col (col.name)}
+						{@const colLabel = resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}
 						<th class="admin-collection-th">
 						    <div class="sort-column">
 								<span class="sort-column__label">
-								    {resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}
+								    {colLabel}
 								</span>
-								<div class="sort-column__buttons">
-
-								</div>
+								{#if !picker}
+									<div class="sort-column__buttons">
+										<button
+											type="button"
+											class="sort-column__button sort-column__asc"
+											class:sort-column__button--active={activeSort?.field === col.name && activeSort.direction === 'asc'}
+											aria-label={`Sort by ${colLabel} Ascending`}
+											onclick={() => setSort(col.name, 'asc')}
+										>
+											<svg class="icon icon--chevron" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+										</button>
+										<button
+											type="button"
+											class="sort-column__button sort-column__desc"
+											class:sort-column__button--active={activeSort?.field === col.name && activeSort.direction === 'desc'}
+											aria-label={`Sort by ${colLabel} Descending`}
+											onclick={() => setSort(col.name, 'desc')}
+										>
+											<svg class="icon icon--chevron" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+										</button>
+									</div>
+								{/if}
 							</div>
 						</th>
 					{/each}
-					<th class="admin-collection-th admin-collection-th-actions">
-					    <div class="sort-column">
-							<span class="sort-column__label">
-					            {t('collections.actions')}
-							</span>
-                        </div>
-					</th>
+					{#if !picker}
+						<th class="admin-collection-th admin-collection-th-actions">
+						    <div class="sort-column">
+								<span class="sort-column__label">
+						            {t('collections.actions')}
+								</span>
+	                        </div>
+						</th>
+					{/if}
 				</tr>
 			</thead>
 			<tbody
 				use:sortableList={{
-					disabled: !orderable || !manualOrderActive || reordering || loading,
+					disabled: orderDragDisabled,
 					draggable: '.admin-collection-sortable',
 					handle: '.admin-collection-drag-handle',
 					onEnd: onCollectionSortEnd,
 				}}
 			>
 				{#each items as item (item.id)}
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<tr
 						class="admin-collection-row"
-						class:admin-collection-sortable={orderable && manualOrderActive}
+						class:admin-collection-sortable={!orderDragDisabled}
+						class:admin-collection-row--pickable={picker}
+						class:admin-collection-row--picked={isPickedItem(item)}
+						onclick={picker ? (event) => pickFromSurface(event, item) : undefined}
+						ondblclick={picker ? (event) => unpickFromSurface(event, item) : undefined}
 					>
-    					{#if orderable && manualOrderActive}
+    					{#if showOrderColumn}
     						<td class="admin-collection-td-order">
-    							<span class="admin-collection-drag-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
+    							<button
+    								type="button"
+    								class="admin-collection-drag-handle"
+    								class:admin-collection-drag-handle--disabled={orderDragDisabled}
+    								aria-label={t('fields.dragToReorder')}
+    								title={t('fields.dragToReorder')}
+    								disabled={orderDragDisabled}
+    							>
+    								<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    									<circle cx="8" cy="5.3333" r="0.6667" fill="currentColor"></circle>
+    									<circle cx="8" cy="10" r="0.6667" fill="currentColor"></circle>
+    									<circle cx="8" cy="14.6667" r="0.6667" fill="currentColor"></circle>
+    									<circle cx="12" cy="5.3333" r="0.6667" fill="currentColor"></circle>
+    									<circle cx="12" cy="10" r="0.6667" fill="currentColor"></circle>
+    									<circle cx="12" cy="14.6667" r="0.6667" fill="currentColor"></circle>
+    								</svg>
+    							</button>
     						</td>
     					{/if}
 
-						<td class="admin-collection-td-check">
-							<input
-								type="checkbox"
-								checked={isSelected(item.id)}
-								onchange={() => toggleRow(item.id)}
-								aria-label={t('collections.selectRow')}
-							/>
-						</td>
+						{#if !picker || pickerMultiple}
+							<td class="admin-collection-td-check">
+								<input
+									type="checkbox"
+									checked={picker ? isPickedItem(item) : isSelected(item.id)}
+									onchange={(event) => (picker ? togglePick(item, event.currentTarget.checked) : toggleRow(item.id))}
+									aria-label={t('collections.selectRow')}
+								/>
+							</td>
+						{/if}
 
 						{#if uploadEnabled}
 							<td class="admin-collection-td-thumbnail">
-								<a href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
-									{#if thumbnailURL(item)}
-										<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
-									{:else}
-									<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
-									{/if}
-								</a>
+								{#if picker}
+									<button
+										type="button"
+										class="admin-collection-thumb-button"
+										onclick={() => pickItem(item)}
+										aria-label={`${t('general.select')} ${String(item.filename ?? t('collections.file'))}`}
+									>
+										{#if thumbnailURL(item)}
+											<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+										{:else}
+											<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
+										{/if}
+									</button>
+								{:else}
+									<a href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`} aria-label={`Editar ${String(item.filename ?? 'archivo')}`}>
+										{#if thumbnailURL(item)}
+											<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+										{:else}
+											<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
+										{/if}
+									</a>
+								{/if}
 							</td>
 						{/if}
 						{#each visibleColumns as col, idx (col.name)}
@@ -1042,44 +1290,58 @@
 							<td class="admin-collection-td">
 								{#if cellComponent}
 									{#if idx === 0}
-										<a class="admin-collection-cell-link" href={editLink}>
-											{@render customCellContent(cellComponent, col.name, item, idx, editLink)}
-										</a>
+										{#if picker}
+											<button type="button" class="admin-collection-cell-link admin-collection-cell-pick" onclick={() => pickItem(item)}>
+												{@render customCellContent(cellComponent, col.name, item, idx, editLink)}
+											</button>
+										{:else}
+											<a class="admin-collection-cell-link" href={editLink}>
+												{@render customCellContent(cellComponent, col.name, item, idx, editLink)}
+											</a>
+										{/if}
 									{:else}
 										{@render customCellContent(cellComponent, col.name, item, idx, editLink)}
 									{/if}
 								{:else if idx === 0}
-									<a class="admin-collection-cell-link" href={editLink}>
-										{renderCell(col.name, item)}
-									</a>
+									{#if picker}
+										<button type="button" class="admin-collection-cell-link admin-collection-cell-pick" onclick={() => pickItem(item)}>
+											{renderCell(col.name, item)}
+										</button>
+									{:else}
+										<a class="admin-collection-cell-link" href={editLink}>
+											{renderCell(col.name, item)}
+										</a>
+									{/if}
 								{:else}
 									{renderCell(col.name, item)}
 								{/if}
 							</td>
 						{/each}
-						<td class="admin-collection-td-actions">
-							<button
-								class="admin-collection-action"
-								type="button"
-								onclick={() => duplicate(item.id)}
-							>
-								{t('collections.duplicate')}
-							</button>
-							<button
-								class="admin-collection-action admin-collection-action-danger"
-								type="button"
-								onclick={() => removeOne(item.id)}
-							>
-								{t('collections.delete')}
-							</button>
-						</td>
+						{#if !picker}
+							<td class="admin-collection-td-actions">
+								<button
+									class="admin-collection-action"
+									type="button"
+									onclick={() => duplicate(item.id)}
+								>
+									{t('collections.duplicate')}
+								</button>
+								<button
+									class="admin-collection-action admin-collection-action-danger"
+									type="button"
+									onclick={() => removeOne(item.id)}
+								>
+									{t('collections.delete')}
+								</button>
+							</td>
+						{/if}
 					</tr>
 {:else}
 				{#if !loading}
 					<tr>
 						<td
 							class="admin-collection-empty"
-							colspan={visibleColumns.length + 2 + (uploadEnabled ? 1 : 0) + (orderable && manualOrderActive ? 1 : 0)}
+							colspan={visibleColumns.length + (picker && !pickerMultiple ? 0 : 1) + (picker ? 0 : 1) + (uploadEnabled ? 1 : 0) + (showOrderColumn ? 1 : 0)}
 						>
 							{#if searchTerm !== ''}
 								{t('collections.noSearchResults', { query: searchTerm })}
@@ -1103,47 +1365,79 @@
 	{:else}
 		<div class="admin-collection-grid" role="list">
 			{#each items as item (item.id)}
-				<article class="admin-collection-card" role="listitem">
-					<a
-						class="admin-collection-card-preview"
-						href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}
-						aria-label={t('collections.selectFile', { label: String(item.filename ?? t('collections.file')) })}
-					>
-						{#if thumbnailURL(item)}
-							<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
-						{:else}
-							<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
-						{/if}
-					</a>
-					<div class="admin-collection-card-body">
-						<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}>
-							{String(item.filename ?? item.alt ?? t('collections.file'))}
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<article
+					class="admin-collection-card"
+					class:admin-collection-card--pickable={picker}
+					class:admin-collection-card--picked={isPickedItem(item)}
+					role="listitem"
+					onclick={picker ? (event) => pickFromSurface(event, item) : undefined}
+					ondblclick={picker ? (event) => unpickFromSurface(event, item) : undefined}
+				>
+					{#if picker}
+						<button
+							type="button"
+							class="admin-collection-card-preview"
+							onclick={() => pickItem(item)}
+							aria-label={`${t('general.select')} ${String(item.filename ?? item.alt ?? t('collections.file'))}`}
+						>
+							{#if thumbnailURL(item)}
+								<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+							{:else}
+								<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
+							{/if}
+						</button>
+					{:else}
+						<a
+							class="admin-collection-card-preview"
+							href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}
+							aria-label={t('collections.selectFile', { label: String(item.filename ?? t('collections.file')) })}
+						>
+							{#if thumbnailURL(item)}
+								<img src={thumbnailURL(item)} alt={String(item.alt ?? item.filename ?? '')} loading="lazy" />
+							{:else}
+								<span class="admin-collection-file-placeholder" aria-hidden="true">{String(item.filename ?? t('collections.file')).split('.').pop()?.toUpperCase()}</span>
+							{/if}
 						</a>
+					{/if}
+					<div class="admin-collection-card-body">
+						{#if picker}
+							<button type="button" class="admin-collection-card-filename" onclick={() => pickItem(item)}>
+								{String(item.filename ?? item.alt ?? t('collections.file'))}
+							</button>
+						{:else}
+							<a class="admin-collection-card-filename" href={`/admin/c/${slug}/${trashView ? 'trash/' : ''}${item.id}`}>
+								{String(item.filename ?? item.alt ?? t('collections.file'))}
+							</a>
+						{/if}
 						{#if typeof item.caption === 'string' && item.caption}
 							<p>{item.caption}</p>
 						{/if}
 					</div>
-					<div class="admin-collection-card-actions">
-						<label class="admin-collection-card-select">
-							<input
-								type="checkbox"
-								checked={isSelected(item.id)}
-								onchange={() => toggleRow(item.id)}
-								aria-label={t('collections.selectFile', { label: String(item.filename ?? t('collections.file')) })}
-							/>
-							{t('collections.select')}
-						</label>
-						<button class="admin-collection-action" type="button" onclick={() => duplicate(item.id)}>
-							{t('collections.duplicate')}
-						</button>
-						<button
-							class="admin-collection-action admin-collection-action-danger"
-							type="button"
-							onclick={() => removeOne(item.id)}
-						>
-							{t('collections.delete')}
-						</button>
-					</div>
+					{#if !picker || pickerMultiple}
+						<div class="admin-collection-card-actions">
+							<label class="admin-collection-card-select">
+								<input
+									type="checkbox"
+									checked={picker ? isPickedItem(item) : isSelected(item.id)}
+									onchange={(event) => (picker ? togglePick(item, event.currentTarget.checked) : toggleRow(item.id))}
+									aria-label={t('collections.selectFile', { label: String(item.filename ?? t('collections.file')) })}
+								/>
+								{t('collections.select')}
+							</label>
+							{#if !picker}
+								<MoreActionsMenu
+									compact
+									label={t('collections.actions')}
+									actions={[
+										{ label: t('collections.duplicate'), onSelect: () => void duplicate(item.id) },
+										{ label: t('collections.delete'), onSelect: () => void removeOne(item.id) },
+									]}
+								/>
+							{/if}
+						</div>
+					{/if}
 				</article>
 			{/each}
 			{#if items.length === 0 && !loading}
@@ -1310,6 +1604,29 @@
 		font-weight: 600;
 		background: var(--theme-elevation-100);
 		cursor: default;
+	}
+
+	.admin-collection-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 30px;
+		height: 30px;
+		padding: 0;
+		border: 0;
+		border-radius: 3px;
+		background: transparent;
+		color: var(--theme-elevation-800);
+		cursor: pointer;
+	}
+
+	.admin-collection-close:hover {
+		background: var(--theme-elevation-100);
+	}
+
+	.admin-collection-close:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 2px;
 	}
 
 	.admin-collection-actions {
@@ -1573,12 +1890,67 @@
 	}
 
 	.sort-column {
-        display: flex;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.sort-column--order {
+		justify-content: center;
+		height: 30px;
 	}
 
 	.sort-column__label {
-        font-weight: 400;
-        color: var(--theme-elevation-400);
+		font-weight: 400;
+		color: var(--theme-elevation-400);
+	}
+
+	.sort-column__buttons {
+		display: flex;
+		align-items: center;
+	}
+
+	.sort-column__button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 30px;
+		padding: 5px 0;
+		border: 0;
+		background: transparent;
+		color: var(--theme-elevation-1000);
+		opacity: 0.3;
+		cursor: pointer;
+	}
+
+	.sort-column__button:hover {
+		opacity: 0.6;
+	}
+
+	.sort-column__button--active {
+		opacity: 0.7;
+	}
+
+	.sort-column__button svg {
+		display: block;
+		width: 20px;
+		height: 20px;
+	}
+
+	.sort-column__asc svg {
+		transform: rotate(180deg);
+	}
+
+	.sort-column__button .stroke {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1px;
+	}
+
+	.sort-column__button:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 2px;
 	}
 
 	.admin-collection-row {
@@ -1596,6 +1968,18 @@
                 border-bottom-right-radius: inherit;
             }
 		}
+
+		&.admin-collection-row--pickable {
+			cursor: pointer;
+		}
+
+		&.admin-collection-row--pickable:hover {
+			background: var(--theme-elevation-100);
+		}
+
+		&.admin-collection-row--picked {
+			box-shadow: inset 2px 0 0 var(--admin-accent);
+		}
 	}
 
 	.admin-collection-th-check,
@@ -1609,27 +1993,44 @@
 		width: 48px;
 		min-width: 48px;
 		max-width: 48px;
-		padding-inline: 12px !important;
+		padding: 9px 0 !important;
 		text-align: center !important;
-		padding-left: 16px !important;
 	}
 
-	.admin-collection-th-order {
-	    padding-block: 17px !important;
+	.admin-collection-drag-handle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--theme-elevation-1000);
+		cursor: grab;
+		touch-action: none;
+	}
+
+	.admin-collection-drag-handle svg {
+		display: block;
+		width: 20px;
+		height: 20px;
+	}
+
+	.admin-collection-drag-handle:disabled,
+	.admin-collection-drag-handle--disabled {
+		opacity: 0.3;
+		cursor: not-allowed;
 	}
 
 	.admin-collection-sortable .admin-collection-drag-handle {
-        cursor: grab;
-        touch-action: none;
-        display: flex;
-        justify-content: center;
-        width: 15px;
-        font-size: 15px;
+		cursor: grab;
+		touch-action: none;
 	}
 
-	.admin-collection-th-order svg {
-    	display: block;
-    	margin-inline: auto;
+	.admin-collection-drag-handle:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 2px;
 	}
 	.admin-collection-th-actions,
 	.admin-collection-td-actions {
@@ -1644,15 +2045,27 @@
 		text-align: center !important;
 	}
 
-	.admin-collection-td-thumbnail a {
+	.admin-collection-td-thumbnail a,
+	.admin-collection-thumb-button {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		width: 3rem;
 		height: 3rem;
+		padding: 0;
+		border: 0;
 		border-radius: var(--admin-radius-sm);
 		overflow: hidden;
 		background: var(--admin-bg-subtle);
+		cursor: pointer;
+	}
+
+	.admin-collection-thumb-button:focus-visible,
+	.admin-collection-card-preview:focus-visible,
+	.admin-collection-card-filename:focus-visible,
+	.admin-collection-cell-pick:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 2px;
 	}
 
 	.admin-collection-td-thumbnail img {
@@ -1674,26 +2087,47 @@
 
 	.admin-collection-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 		gap: var(--admin-space-3);
+		align-items: start;
 		margin-block-end: var(--admin-space-3);
 	}
 
 	.admin-collection-card {
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
 		overflow: hidden;
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-md);
-		background: var(--admin-bg);
+		border: 1px solid var(--theme-elevation-150);
+		border-radius: var(--admin-radius-sm);
+		background: var(--theme-elevation-50);
+		transition: border-color 0.12s ease;
+	}
+
+	.admin-collection-card--pickable {
+		cursor: pointer;
+	}
+
+	.admin-collection-card--pickable:hover {
+		border-color: var(--theme-elevation-250);
+	}
+
+	.admin-collection-card--picked {
+		border-color: var(--admin-accent);
+		box-shadow: 0 0 0 1px var(--admin-accent);
 	}
 
 	.admin-collection-card-preview {
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		width: 100%;
 		aspect-ratio: 4 / 3;
+		padding: 0;
+		border: 0;
 		overflow: hidden;
-		background: var(--admin-bg-subtle);
+		background: var(--theme-elevation-100);
+		cursor: pointer;
 		text-decoration: none;
 	}
 
@@ -1701,7 +2135,7 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		object-fit: contain;
+		object-fit: cover;
 	}
 
 	.admin-collection-card-preview .admin-collection-file-placeholder {
@@ -1709,17 +2143,27 @@
 	}
 
 	.admin-collection-card-body {
-		padding: var(--admin-space-2) var(--admin-space-3);
+		min-width: 0;
+		padding: 10px 12px;
 	}
 
 	.admin-collection-card-filename {
 		display: block;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--theme-elevation-800);
+		font: inherit;
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 20px;
+		text-align: left;
+		text-decoration: none;
 		overflow: hidden;
-		color: var(--admin-fg);
-		font-weight: 600;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		text-decoration: none;
+		cursor: pointer;
 	}
 
 	.admin-collection-card-filename:hover {
@@ -1727,26 +2171,36 @@
 	}
 
 	.admin-collection-card-body p {
-		margin: var(--admin-space-1) 0 0;
-		color: var(--admin-fg-muted);
-		font-size: 0.85rem;
+		margin: 2px 0 0;
+		color: var(--theme-elevation-500);
+		font-size: 12px;
+		line-height: 18px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.admin-collection-card-actions {
 		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--admin-space-1);
-		padding: 0 var(--admin-space-3) var(--admin-space-2);
+		justify-content: space-between;
+		gap: var(--admin-space-2);
+		min-height: 36px;
+		padding: 0 8px 8px 12px;
 	}
 
 	.admin-collection-card-select {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--admin-space-1);
-		margin-inline-end: auto;
-		font-size: 0.8rem;
-		color: var(--admin-fg-muted);
+		gap: 6px;
+		color: var(--theme-elevation-450);
+		font-size: 12px;
+		cursor: pointer;
+	}
+
+	.admin-collection-card-select input {
+		margin: 0;
+		accent-color: var(--admin-accent);
 	}
 
 	.admin-collection-grid-empty {
@@ -1767,6 +2221,15 @@
 
 	.admin-collection-cell-link {
 		color: currentColor;
+	}
+
+	.admin-collection-cell-pick {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
 
 	.admin-collection-action {

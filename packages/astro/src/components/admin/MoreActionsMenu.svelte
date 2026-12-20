@@ -10,9 +10,11 @@
 	let {
 		label,
 		actions,
+		compact = false,
 	}: {
 		label: string;
 		actions: MoreAction[];
+		compact?: boolean;
 	} = $props();
 
 	const panelId = $props.id();
@@ -123,7 +125,7 @@
 </script>
 
 {#if actions.length > 0}
-	<div class="more-actions" bind:this={wrapperElement}>
+	<div class="more-actions" class:compact bind:this={wrapperElement}>
 		<button
 			bind:this={triggerElement}
 			type="button"
@@ -191,18 +193,38 @@
 		color: var(--admin-accent);
 	}
 
+	.more-actions.compact .more-actions__trigger {
+		width: 28px;
+		height: 28px;
+		border-color: transparent;
+		background: transparent;
+		color: var(--admin-fg-muted);
+	}
+
+	.more-actions.compact .more-actions__trigger:hover,
+	.more-actions.compact .more-actions__trigger[aria-expanded='true'] {
+		border-color: transparent;
+		background: var(--theme-elevation-150);
+		color: var(--admin-fg);
+	}
+
 	.more-actions__trigger svg {
 		width: 20px;
 		height: 20px;
+	}
+
+	.more-actions.compact .more-actions__trigger svg {
+		width: 18px;
+		height: 18px;
 	}
 
 	.more-actions__panel {
 		position: fixed;
 		top: 0;
 		left: 0;
-		/* La barra sticky del DocForm tiene z-index 1000: este panel queda por
-		   encima de los campos y por debajo del FormDrawer (z-index 1200). */
-		z-index: 1001;
+		/* La barra sticky del DocForm tiene z-index 1000 y los drawers 1200:
+		   el panel queda por encima de ambos. */
+		z-index: 1300;
 		display: flex;
 		flex-direction: column;
 		width: max-content;

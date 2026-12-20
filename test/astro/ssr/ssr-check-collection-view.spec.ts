@@ -12,9 +12,17 @@ compile(source, { filename: 'CollectionView.svelte', generate: 'server' });
 assert.ok(!source.includes('hideRemoveFile'), 'CollectionView document deletion must not depend on hideRemoveFile');
 assert.equal(
   [...source.matchAll(/class="admin-collection-action admin-collection-action-danger"/g)].length,
-  2,
-  'Expected document-delete actions in both table and card views',
+  1,
+  'Expected document-delete action in the table view; grid cards use the more-actions dropdown',
 );
+assert.ok(source.includes('<MoreActionsMenu'), 'Grid cards expose document actions through the more-actions menu');
+assert.ok(source.includes("label: t('collections.duplicate')") && source.includes("label: t('collections.delete')"), 'Grid card menu keeps duplicate and delete actions');
+assert.ok(source.includes('pickerMultiple'), 'Picker mode distinguishes single and multiple selection');
+assert.ok(source.includes('checked={picker ? isPickedItem(item) : isSelected(item.id)}'), 'Picker checkboxes reflect the picked state of the upload field');
+assert.ok(source.includes('ondblclick={picker ? (event) => unpickFromSurface(event, item) : undefined}'), 'Double click deselects a picked row/card');
+assert.ok(source.includes('{#if !picker}\n\t\t\t\t\t\t<th class="admin-collection-th admin-collection-th-actions">'), 'Picker mode hides the document actions column');
+assert.ok(source.includes('{#if selectedIds.length > 0 && canDelete && !picker}'), 'Bulk delete toolbar stays out of the picker drawer');
+assert.ok(source.includes('{#if !picker || pickerMultiple}'), 'Single picker hides checkboxes; multiple picker connects them to selection');
 assert.ok(source.includes('admin-collection-delete-batch'), 'Bulk document deletion should remain available');
 assert.ok(source.includes('draftsEnabled && !uploadEnabled'), 'Draft-enabled non-upload collections create from the table without rendering the create form');
 assert.ok(source.includes('fetch(`/api/${encodeURIComponent(slug)}?draft=true`'), 'Direct table creation uses the normal draft REST endpoint');
@@ -70,4 +78,18 @@ assert.equal(
 );
 const collectionHelpers = readFileSync('../packages/core/src/collections.ts', 'utf8');
 assert.ok(collectionHelpers.includes("latestVersionSnapshot(getDb(), collection, 'collection'"), 'SSR list data overlays each row with its latest version snapshot');
+
+const columnsPanel = readFileSync('../packages/astro/src/components/admin/ColumnsPanel.svelte', 'utf8');
+compile(columnsPanel, { filename: 'ColumnsPanel.svelte', generate: 'server' });
+const joinFieldSource = readFileSync('../packages/astro/src/components/admin/JoinField.svelte', 'utf8');
+assert.ok(joinFieldSource.includes("import ColumnsPanel from './ColumnsPanel.svelte'"), 'JoinField reuses the shared ColumnsPanel editor');
+assert.ok(source.includes('<ColumnsPanel\n\t\t\t\tcolumns={columnOrder}\n\t\t\t\tontoggle={toggleColumn}\n\t\t\t\tonreorder={reorderColumns}\n\t\t\t/>'), 'CollectionView uses the shared ColumnsPanel editor');
+assert.ok(columnsPanel.includes('columns-pill') && !columnsPanel.includes('admin-columns-list'), 'ColumnsPanel uses Payload-style pills and drops the old admin-columns-list markup/styles');
+assert.ok(source.includes('function setSort(name: string, direction'), 'CollectionView implements column sorting');
+assert.ok(source.includes("params.append('sort', sortKeyParam(key))"), 'CollectionView sends the active sort to the collection API');
+assert.ok(source.includes('url.searchParams.delete(\'sort\')'), 'CollectionView syncs the sort query param in the URL');
+assert.ok(source.includes('aria-label={`Sort by ${colLabel} Ascending`}') && source.includes('aria-label={`Sort by ${colLabel} Descending`}'), 'Collection headers render asc/desc sort buttons');
+assert.ok(source.includes('function setManualSort()') && source.includes('class:sort-column__button--active={manualOrder}'), 'Orderable collections expose the manual-order header button');
+assert.ok(source.includes('orderDragDisabled'), 'Orderable collections disable drag handles while another field sort is active');
+assert.ok(collectionPage.includes('initialSort={initialSort ?? []}') && collectionPage.includes('manualOrderAvailable={manualOrderAvailable}'), 'SSR passes initial sort and manual-order availability to CollectionView');
 });

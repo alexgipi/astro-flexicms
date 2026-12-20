@@ -2,7 +2,7 @@
 
 - **Referencia:** List View de Payload (concepto; tabla de documentos con columnas configurables y acciones por fila).
 - **Ámbito:** refactor del listado de colección (hoy `<ul><li><pre>` en `CollectionView.svelte`) a una tabla con columnas configurables (mostrar/ocultar/reordenar), título de relación via `useAsTitle`, paginación con estado en la URL, y acciones de duplicar/eliminar por fila y en lote.
-- **Última actualización:** 2026-12-09 (R5.4: logout al eliminar al usuario de la sesión).
+- **Última actualización:** 2026-12-20 (R3: selector de columnas en pills compartido con Join; R9: sort de columnas y orden manual parity Payload).
 - **Dependencias:** shell del Admin (`AdminLayout`, `src/styles/admin.css`) ya implementado; la ruta `/admin/c/[collection]` donde vive la vista. La vista de edición y el formulario de create siguen en specs posteriores.
 
 ## Contexto
@@ -46,8 +46,8 @@
 ### R3 — Barra de configuración de columnas
 
 - **R3.1** Botón "Columnas" en la cabecera del listado que abre/cierra un panel.
-- **R3.2** El panel lista todos los campos de la colección + el pseudo-campo `id` (label "ID"). Cada entrada tiene un checkbox para mostrar/ocultar. **Todas las columnas son ocultables y reordenables, incluido el `id`**.
-- **R3.3** Reordenación con **drag & drop y flechas ↑/↓** (ambos).
+- **R3.2** El panel lista todos los campos de la colección + el pseudo-campo `id` (label "ID"). Cada entrada es una pill estilo Payload: seleccionada con icono `×` y fondo `elevation-0`, oculta con icono `+` y borde `elevation-150`. **Todas las columnas son ocultables y reordenables, incluido el `id`**. El editor se implementa en `ColumnsPanel.svelte` y se reutiliza en el campo Join.
+- **R3.3** Reordenación con **drag & drop de las pills**.
 - **R3.4** No se puede dejar la tabla sin columnas: mínimo 1 columna visible (el checkbox y la columna de acciones no cuentan).
 - **R3.5** Persistencia en `localStorage` con clave `flexicms-admin-columns-{slug}` guardando el orden de columnas visibles (`{ visible: string[] }`). Se restaura al cargar. Default: `admin.defaultColumns` o el fallback de R1.3.
 
@@ -76,6 +76,13 @@
 - **R7.1** CSS con las variables `--admin-*` existentes; estilos scoped para tabla, panel de columnas y botones de acción.
 - **R7.2** La tabla permite scroll horizontal en pantallas estrechas (`overflow-x`); el panel de columnas sigue el mismo patrón visual que la sidebar.
 
+### R9 — Sort de columnas y orden manual (parity Payload)
+
+- **R9.1** Cada columna de datos de la tabla muestra flechas de sort ascendente/descendente en `.sort-column__buttons`, con estado activo (`sort-column__button--active`). Al pulsar una, se ordena vía API `?sort=field` / `?sort=-field`, se actualiza la URL (`sort`) con `history.replaceState`, se vuelve a página 1 y se limpia la selección. Pulsar de nuevo la flecha activa desactiva el sort: elimina `sort` de la URL y vuelve al orden por defecto (orden manual en colecciones orderable).
+- **R9.2** El SSR hidrata `initialSort` desde `?sort=` para que la flecha activa y el orden se mantengan al recargar o compartir la URL.
+- **R9.3** En colecciones `orderable` sin `defaultSort`, la cabecera de la columna de arrastre contiene un botón con `icon--sort` (orden manual). Al ordenar por un campo las flechas de campo quedan activas, el botón de orden manual inactivo y los drag handles de las filas quedan `disabled` con opacidad reducida y cursor `not-allowed`.
+- **R9.4** Al pulsar el botón de orden manual se limpia el sort del campo, se elimina `sort` de la URL y se recarga la lista en orden manual; los drag handles vuelven a estar activos.
+
 ### R8 — Paginación
 
 - **R8.1** Barra de paginación al pie de la tabla con navegación a la izquierda y metadatos a la derecha. La navegación solo aparece si `totalPages > 1`: iconos de página anterior/siguiente (deshabilitados en los extremos) y números de página. A la derecha se muestra el resumen `X-Y of Z` y el selector `Per Page`. Si no hay navegación, el bloque derecho permanece alineado a la derecha.
@@ -93,7 +100,9 @@
 - [x] R2: tabla en lugar de `<pre>`; primera columna visible enlaza a `/admin/c/{col}/{id}`; celdas de relación usan `useAsTitle` del relacionado (fallback id); celdas vacías usan `<No {label}>` sin alterar `false`/`0`.
 - [x] R2.5: con Drafts, SSR y recargas muestran la versión más reciente; Versions sin Drafts conserva el documento principal.
 
-- [x] R3: panel de columnas con mostrar/ocultar (incl. id), reordenar por drag & drop y flechas, persistencia en `localStorage` y restauración.
+- [x] R3: panel de columnas compartido (`ColumnsPanel.svelte`) con pills Payload-style para mostrar/ocultar (incl. id), reordenar por drag & drop, persistencia y restauración.
+
+- [x] R9: flechas asc/desc en cabeceras con sort API + URL, estado activo, SSR `initialSort` y orden manual orderable con handles deshabilitados al ordenar por campo y botón de cabecera para restaurar.
 
 - [x] R4: `POST /api/[col]/[id]/duplicate` crea copia con id nuevo; sufijos en slug/unique/useAsTitle con reintento; colisión persistente → 409.
 
@@ -107,6 +116,8 @@
 - [x] R8: paginación funcional con `?page=N&limit=M`, navegación con iconos, resumen `X-Y of Z`, selector `Per Page` con `@floating-ui/dom`, clamp tras borrado, selección limpiada al cambiar de página/tamaño y deep-linkable.
 
 - [x] Sin regresión: el create y el resto del shell del admin siguen funcionando.
+
+> Verificado en navegador sobre `/admin/c/products`: sort por `title` (URL `?sort`), recarga SSR con sort activo, orden manual restaurado desde el botón `icon--sort`, handles deshabilitados durante el sort de campo y panel de columnas en pills compartido con el campo Join.
 
 ## Desviaciones del contrato
 

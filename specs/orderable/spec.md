@@ -3,7 +3,7 @@
 - **Referencia:** `docs/configuration/collections.md#orderable` y `docs/fields/join.md` (Payload; guía conceptual adaptada a FlexiCMS).
 - **Referencias algorítmicas:** [Implementing Fractional Indexing](https://observablehq.com/@dgreensp/implementing-fractional-indexing) (David Greenspan, CC0); [`rocicorp/fractional-indexing`](https://github.com/rocicorp/fractional-indexing) (API JavaScript); implementación de Payload en [`config/orderable`](https://github.com/payloadcms/payload/tree/3.x/packages/payload/src/config/orderable) y [`sanitizeJoinField.ts`](https://github.com/payloadcms/payload/blob/3.x/packages/payload/src/fields/config/sanitizeJoinField.ts). Son referencias, no contratos literales de FlexiCMS.
 - **Ámbito:** orden manual de documentos de una Collection y de los documentos relacionados que presenta un Join, con claves de fractional indexing, APIs y Admin.
-- **Última actualización:** 2026-10-21
+- **Última actualización:** 2026-12-20
 - **Estado:** ⚠️ Runtime, APIs y Admin implementados; faltan HTTP E2E de la mutation, conformance live PostgreSQL/MongoDB y QA visual/teclado.
 - **Relacionado:** [`../fields/join/spec.md`](../fields/join/spec.md), [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../admin-panel/collection-list/spec.md`](../admin-panel/collection-list/spec.md).
 
@@ -73,8 +73,8 @@ Decisiones de FlexiCMS:
 
 ### O7 — Admin
 
-- **O7.1** En una Collection orderable, el listado Admin ofrece una columna/indicador de orden y handles de drag para mover filas cuando el sort manual está activo.
-- **O7.2** En un Join orderable, la tabla muestra un header de orden y handles en las filas, con el mismo patrón visual y de estado que el listado de Collection.
+- **O7.1** En una Collection orderable, el listado Admin ofrece una columna/indicador de orden y handles de drag para mover filas cuando el sort manual está activo. La cabecera de la columna de orden es un botón con `icon--sort`: al ordenar por otro campo el botón queda inactivo y los drag handles quedan `disabled` (opacidad reducida y cursor `not-allowed`); al pulsarlo se limpia el sort del campo y se restaura el orden manual. Pulsar de nuevo la flecha activa de un campo también desactiva el sort y restaura el orden manual.
+- **O7.2** En un Join orderable, la tabla muestra un header de orden y handles en las filas, con el mismo patrón visual, de botón de sort manual y de estado deshabilitado que el listado de Collection.
 - **O7.3** El drag-and-drop actualiza la UI optimísticamente; en error restaura el orden previo y muestra feedback accesible.
 - **O7.4** El reordenamiento tiene una alternativa accesible por teclado (mover arriba/abajo o interacción equivalente) y comunica la posición nueva mediante `aria-live`.
 - **O7.5** Mientras una petición de orden está pendiente, se evita enviar otra acción incompatible para la misma lista. Un fallo no deja la UI en un orden que no esté persistido.

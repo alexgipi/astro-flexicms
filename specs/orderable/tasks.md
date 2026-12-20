@@ -40,6 +40,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 - [x] Añadir header/indicador de orden y handles al listado Collection orderable.
 - [x] Restringir drag al sort manual activo y al conjunto cargado; no cross-page.
+- [x] Botón de sort manual (`icon--sort`) en cabecera, handles `disabled` con cursor `not-allowed` al ordenar por campo y restauración del orden manual al pulsarlo (verificado en navegador).
 - [x] Implementar actualización optimista, rollback/feedback y alternativa accesible por teclado.
 
 ## Fase 5 — Join Admin (O7)

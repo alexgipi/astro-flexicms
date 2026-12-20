@@ -73,7 +73,8 @@ const initialNotFound = Astro.url.searchParams.get("notFound") ?? "";
 const sortRaw = Astro.url.searchParams.getAll("sort").map((value) => value.trim()).filter(Boolean);
 const parsedSort = sortRaw.length > 0 ? parseSortParam(sortRaw) : undefined;
 const initialSort = parsedSort && !("error" in parsedSort) ? parsedSort.sort : undefined;
-const manualOrderActive = Boolean(coll?.orderable && !coll.defaultSort && sortRaw.length === 0);
+const manualOrderAvailable = Boolean(coll?.orderable && !coll.defaultSort);
+const manualOrderActive = manualOrderAvailable && sortRaw.length === 0;
 
 let initial: { docs: Record<string, unknown>[]; totalDocs: number; totalPages: number; page: number; hasPrevPage: boolean; hasNextPage: boolean } | null = null;
 if (coll && !readDenied) {
@@ -202,6 +203,7 @@ const treeLevels = coll?.admin?.tree && treeActive && req
             draftsEnabled={versionsConfig?.drafts.enabled ?? false}
             orderable={Boolean(coll.orderable)}
             manualOrderActive={manualOrderActive}
+            manualOrderAvailable={manualOrderAvailable}
             treeField={treeField}
             treeActive={treeActive}
             treeLevels={treeLevels}
@@ -226,6 +228,7 @@ const treeLevels = coll?.admin?.tree && treeActive && req
             paginationLimits={listPagination.limits}
             initialSearch={initialSearch}
             initialNotFound={initialNotFound}
+            initialSort={initialSort ?? []}
             initialColumns={initialColumns}
             initialView={initialView}
             canCreate={canCreate}
