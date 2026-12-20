@@ -23,6 +23,8 @@ interface Target {
 	canCreate: boolean;
 	displayPreview: boolean;
 	adminThumbnail?: string;
+	fields?: Array<{ name: string }>;
+	defaultColumns?: string[];
 }
 
 interface OptionsBody {
@@ -31,6 +33,10 @@ interface OptionsBody {
 	selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown> }>;
 	invalidSelected: string[];
 	createFields?: Array<{ name: string; required: boolean }>;
+	totalDocs?: number;
+	totalPages?: number;
+	hasPrevPage?: boolean;
+	hasNextPage?: boolean;
 }
 
 function authHeaders(token: string, headers: HeadersInit = {}): Headers {
@@ -165,6 +171,60 @@ async function main(): Promise<void> {
 		}
 		assert.deepEqual(heroOptions.invalidSelected, []);
 		assert.equal(heroOptions.selectedDocs[0]?.doc.id, pngId, 'El documento ya referenciado se devuelve populado');
+		assert.ok(heroOptions.targets[0]?.fields?.some((field) => field.name === 'alt'), 'El target incluye la metadata de campos para el drawer picker');
+		assert.ok(heroOptions.targets[0]?.defaultColumns?.includes('alt'), 'El target incluye las columnas por defecto del listado');
+
+		console.log('[HTTP] paginación del drawer picker y related-form upload');
+		const paged = await readOptions(await postOptions(token, {
+			ownerCollection: 'posts',
+			fieldPath: 'post_hero',
+			relationTo: 'media',
+			page: 1,
+			limit: 1,
+			pagination: true,
+		}));
+		assert.equal(paged.docs.length, 1, 'El drawer picker pagina los documentos del target');
+		assert.equal(typeof paged.totalDocs, 'number');
+		assert.equal(typeof paged.totalPages, 'number');
+		const relatedCreate = await request('/api/admin/related-form', {
+			method: 'POST',
+			headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+			body: JSON.stringify({
+				ownerCollection: 'posts',
+				fieldPath: 'post_hero',
+				fieldType: 'upload',
+				targetCollection: 'media',
+				action: 'create',
+				ownerMode: 'create',
+				data: {},
+				siblingData: {},
+			}),
+		});
+		assert.equal(relatedCreate.status, 200, await relatedCreate.clone().text());
+		const relatedCreateBody = (await relatedCreate.json()) as { slug: string; mode: string; upload?: unknown; fields?: Array<{ name: string }> };
+		assert.equal(relatedCreateBody.slug, 'media');
+		assert.equal(relatedCreateBody.mode, 'create');
+		assert.ok(relatedCreateBody.upload, 'El drawer create recibe la metadata de upload de la colección destino');
+		assert.ok(relatedCreateBody.fields?.some((field) => field.name === 'alt'), 'El drawer create recibe los campos del DocForm destino');
+		const relatedEdit = await request('/api/admin/related-form', {
+			method: 'POST',
+			headers: authHeaders(token, { 'Content-Type': 'application/json' }),
+			body: JSON.stringify({
+				ownerCollection: 'posts',
+				fieldPath: 'post_hero',
+				fieldType: 'upload',
+				targetCollection: 'media',
+				action: 'edit',
+				targetId: pngId,
+				ownerMode: 'create',
+				data: {},
+				siblingData: {},
+			}),
+		});
+		assert.equal(relatedEdit.status, 200, await relatedEdit.clone().text());
+		const relatedEditBody = (await relatedEdit.json()) as { slug: string; mode: string; initial?: { id?: string } };
+		assert.equal(relatedEditBody.mode, 'edit');
+		assert.equal(String(relatedEditBody.initial?.id), pngId, 'El drawer edit carga el documento Media seleccionado');
 
 		console.log('[HTTP] validateSelected rechaza la referencia que no cumple el filtro');
 		const invalidHero = await readOptions(await postOptions(token, {

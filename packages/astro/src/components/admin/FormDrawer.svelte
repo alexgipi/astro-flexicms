@@ -3,6 +3,7 @@
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import { toast } from 'svelte-sonner';
 	import DocForm from './DocForm.svelte';
+	import BulkUploadForm from './BulkUploadForm.svelte';
 	import type { FormDrawerOpenRequest, FormDrawerRequest, RelatedFormResponse } from '@flexicms/core/admin/form-drawer';
 	import type { AdminLocaleClientConfig } from '../../localization';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
@@ -22,7 +23,13 @@
 	let generation = 0;
 
 	function serverRequest(value: FormDrawerOpenRequest): FormDrawerRequest {
-		const { callbacks: _callbacks, returnFocus: _returnFocus, ...body } = value;
+		const {
+			callbacks: _callbacks,
+			returnFocus: _returnFocus,
+			initialFiles: _initialFiles,
+			bulkUpload: _bulkUpload,
+			...body
+		} = value;
 		return body;
 	}
 
@@ -166,6 +173,15 @@
 		activeRequest?.callbacks?.onSaved?.(doc, action);
 	}
 
+	function handleBulkCreated(docs: Record<string, unknown>[], action: string) {
+		const current = activeRequest;
+		if (!current) return;
+		if (current.callbacks?.onCreatedMany) current.callbacks.onCreatedMany(docs, action);
+		else for (const doc of docs) current.callbacks?.onCreated?.(doc, action);
+		toast.success(t('notifications.created'));
+		close();
+	}
+
 	function handleDeleted(id: string) {
 		activeRequest?.callbacks?.onDeleted?.(id);
 		close();
@@ -213,6 +229,17 @@
 				</div>
 			{:else if form && activeRequest}
 				{#key `${form.slug}:${form.mode}:${String(form.initial?.id ?? 'new')}`}
+				{#if activeRequest.bulkUpload && form.mode === 'create' && form.upload}
+					<BulkUploadForm
+						slug={form.slug}
+						label={form.label}
+						pluralLabel={form.pluralLabel}
+						fields={form.fields}
+						upload={form.upload}
+						initialFiles={activeRequest.initialFiles ?? []}
+						onCreated={handleBulkCreated}
+					/>
+				{:else}
 				<DocForm
 					slug={form.slug}
 					label={form.label}
@@ -235,6 +262,7 @@
 					revertVersionId={form.revertVersionId}
 					generate={form.generate}
 					variantOptionsInitial={form.variantOptionsInitial}
+					initialFile={activeRequest?.initialFiles?.[0] ?? null}
 					embedded
 					onClose={close}
 					onCreated={handleCreated}
@@ -242,6 +270,7 @@
 					onDeleted={handleDeleted}
 					onDuplicated={handleDuplicated}
 				/>
+				{/if}
 				{/key}
 			{/if}
 		</section>

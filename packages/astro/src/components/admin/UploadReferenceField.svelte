@@ -1,22 +1,42 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
-	import UploadRequiredField from './UploadRequiredField.svelte';
-	import { serializeRequiredCreateFields, requiredFieldBlockReason } from '@flexicms/core/admin/upload-required-fields';
 	import { getTranslation } from '../../svelte-i18n.svelte';
-	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
-	import type { CollectionLabels, ConfiguredLabel } from '@flexicms/core/flexi/types';
+	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import type { CollectionLabels, ConfiguredLabel, FieldType } from '@flexicms/core/flexi/types';
+	import UploadPickerDrawer from './UploadPickerDrawer.svelte';
+
 	const translation = getTranslation();
 	const { t } = translation;
+
+	interface TargetField {
+		name: string;
+		type: FieldType;
+		label: ConfiguredLabel;
+		relationTo?: string | string[];
+		hasMany?: boolean;
+		components?: { Cell?: string };
+	}
 
 	interface Target {
 		slug: string;
 		label?: ConfiguredLabel;
 		labels?: CollectionLabels;
+		description?: ConfiguredLabel;
 		canCreate: boolean;
 		displayPreview: boolean;
 		adminThumbnail?: string;
 		mimeTypes?: string[];
+		uploadThumbnailSize?: string;
+		fields: TargetField[];
+		defaultColumns: string[];
+		relatedUseAsTitle: Record<string, string>;
+		canTrash: boolean;
+		canDeletePermanently: boolean;
+		trashEnabled: boolean;
+		draftsEnabled: boolean;
 	}
 
 	interface UploadRef {
@@ -25,11 +45,13 @@
 	}
 
 	interface OptionsResponse {
-		targets: Target[];
-		docs: Record<string, unknown>[];
-		selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown> }>;
-		invalidSelected?: string[];
-		createFields?: FormFieldMeta[];
+		targets?: Target[];
+		docs?: Record<string, unknown>[];
+		selectedDocs?: Array<{ relationTo: string; doc: Record<string, unknown> }>;
+		totalDocs?: number;
+		totalPages?: number;
+		hasPrevPage?: boolean;
+		hasNextPage?: boolean;
 	}
 
 	interface Props {
@@ -43,6 +65,7 @@
 		id?: unknown;
 		disabled: boolean;
 		ownerCollection: string;
+		openFormDrawer?: OpenFormDrawer;
 		oninput: (path: string, value: unknown) => void;
 	}
 
@@ -57,29 +80,27 @@
 		id = undefined,
 		disabled,
 		ownerCollection,
+		openFormDrawer = undefined,
 		oninput,
 	}: Props = $props();
 
 	function targetLabel(target: Target | undefined): string {
-		return resolveConfiguredLabel(target?.labels?.singular ?? target?.label, translation.i18n.language, translation.i18n.fallbackLanguage, target?.slug ?? '');
+		return resolveConfiguredLabel(
+			target?.labels?.singular ?? target?.label,
+			translation.i18n.language,
+			translation.i18n.fallbackLanguage,
+			target?.slug ?? '',
+		);
 	}
 
 	let targets = $state<Target[]>([]);
-	let docs = $state<Record<string, unknown>[]>([]);
 	let hydratedDocs = $state<Record<string, Record<string, unknown>>>({});
-	let search = $state('');
-	let modalOpen = $state(false);
-	let modalMode = $state<'existing' | 'upload'>('existing');
 	let loading = $state(false);
-	let uploading = $state(false);
-	let dragging = $state(false);
 	let error = $state('');
-	let selectedFile = $state<File | null>(null);
-	let selectedFilePreview = $state<string | undefined>();
-	let fileInput = $state<HTMLInputElement>();
-	let createFields = $state<FormFieldMeta[]>([]);
-	let createFieldsReady = $state(false);
-	let createData = $state<Record<string, unknown>>({});
+	let pickerOpen = $state(false);
+	let activeTargetOverride = $state('');
+	let dragging = $state(false);
+	let dragDepth = 0;
 
 	const polymorphic = $derived(Array.isArray(field.relationTo));
 	const hasMany = $derived(field.hasMany === true);
@@ -93,14 +114,9 @@
 				? [field.relationTo]
 				: [],
 	);
-	let activeTargetOverride = $state('');
 	const activeTarget = $derived(activeTargetOverride || declaredTargets[0] || '');
 	const activeTargetMeta = $derived(targets.find((target) => target.slug === activeTarget));
 	const canCreate = $derived(activeTargetMeta?.canCreate === true);
-	const blockedCreateFields = $derived(createFields.filter((targetField) => requiredFieldBlockReason(targetField)));
-	const createBlocked = $derived(blockedCreateFields.length > 0);
-	const accept = $derived(activeTargetMeta?.mimeTypes?.join(',') ?? undefined);
-	const visibleFilePreview = $derived(activeTargetMeta?.displayPreview === false ? undefined : selectedFilePreview);
 
 	function idFrom(raw: unknown): string | undefined {
 		if (raw === null || raw === undefined || raw === '') return undefined;
@@ -129,14 +145,15 @@
 		const refs = values.map(parseRef).filter((ref): ref is UploadRef => Boolean(ref));
 		return refs.filter((ref, index) => refs.findIndex((item) => item.relationTo === ref.relationTo && item.id === ref.id) === index);
 	});
+	const selectionKey = $derived(selected.map(refKey).join('|'));
 	const atMaxRows = $derived(hasMany && maxRows !== undefined && selected.length >= maxRows);
 
 	function refKey(ref: UploadRef): string {
 		return `${ref.relationTo}:${ref.id}`;
 	}
 
-	function docId(doc: Record<string, unknown>): string | undefined {
-		return idFrom(doc.id);
+	function docId(doc: Record<string, unknown> | undefined): string | undefined {
+		return idFrom(doc?.id);
 	}
 
 	function emitRefs(refs: UploadRef[]) {
@@ -152,27 +169,9 @@
 		return selected.some((item) => item.relationTo === ref.relationTo && item.id === ref.id);
 	}
 
-	function selectDoc(doc: Record<string, unknown>, relationTo = activeTarget) {
-		const selectedId = docId(doc);
-		if (!relationTo || !selectedId) return;
-		const ref = { relationTo, id: selectedId };
-		if (isSelected(ref)) return;
-		emitRefs(hasMany ? [...selected, ref] : [ref]);
-		if (!hasMany) closeModal();
-	}
-
 	function remove(index: number) {
 		if (selected.length <= minRows) return;
 		emitRefs(selected.filter((_, itemIndex) => itemIndex !== index));
-	}
-
-	function move(index: number, direction: -1 | 1) {
-		const nextIndex = index + direction;
-		if (nextIndex < 0 || nextIndex >= selected.length) return;
-		const next = [...selected];
-		const [item] = next.splice(index, 1);
-		next.splice(nextIndex, 0, item);
-		emitRefs(next);
 	}
 
 	function onSortEnd(event: SortableEvent) {
@@ -191,6 +190,30 @@
 		return fallbackId;
 	}
 
+	function formatFilesize(bytes: number): string {
+		if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+		const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+		const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+		if (index === 0) return `${Math.round(bytes)} B`;
+		const value = bytes / 1024 ** index;
+		return `${value < 10 ? Number(value.toFixed(1)) : Math.round(value)}${units[index]}`;
+	}
+
+	function docMeta(doc: Record<string, unknown> | undefined): string {
+		if (!doc) return '';
+		const parts: string[] = [];
+		if (typeof doc.filesize === 'number') parts.push(formatFilesize(doc.filesize));
+		if (typeof doc.width === 'number' && typeof doc.height === 'number') parts.push(`${doc.width}x${doc.height}`);
+		if (typeof doc.mimeType === 'string' && doc.mimeType) parts.push(doc.mimeType);
+		return parts.join(' — ');
+	}
+
+	function fileExtension(doc: Record<string, unknown> | undefined, fallbackId: string): string {
+		const name = typeof doc?.filename === 'string' && doc.filename ? doc.filename : fallbackId;
+		const extension = name.includes('.') ? name.split('.').pop() ?? '' : '';
+		return (extension || 'FILE').slice(0, 5).toUpperCase();
+	}
+
 	function protectedFileUrl(doc: Record<string, unknown>, targetSlug: string, sizeName?: string): string | undefined {
 		const docIdValue = docId(doc);
 		if (!docIdValue) return undefined;
@@ -204,8 +227,8 @@
 			const suffix = sizeName.normalize('NFKC').replace(/[^\p{L}\p{N}_-]/gu, '-').replace(/-+/g, '-').replace(/^[-_]+|[-_]+$/g, '') || 'size';
 			filename = `${base}-${suffix}${extension}`;
 		}
-		const path = `/api/${encodeURIComponent(targetSlug)}/${encodeURIComponent(docIdValue)}/file/${encodeURIComponent(filename)}`;
-		return sizeName ? `${path}?size=${encodeURIComponent(sizeName)}` : path;
+		const filePath = `/api/${encodeURIComponent(targetSlug)}/${encodeURIComponent(docIdValue)}/file/${encodeURIComponent(filename)}`;
+		return sizeName ? `${filePath}?size=${encodeURIComponent(sizeName)}` : filePath;
 	}
 
 	function previewUrl(doc: Record<string, unknown> | undefined, targetSlug: string): string | undefined {
@@ -242,241 +265,76 @@
 	}
 
 	function selectedDoc(ref: UploadRef): Record<string, unknown> | undefined {
-		return populatedDoc(ref)
-			?? hydratedDocs[refKey(ref)]
-			?? docs.find((doc) => docId(doc) === ref.id && ref.relationTo === activeTarget);
+		return hydratedDocs[refKey(ref)] ?? populatedDoc(ref);
 	}
 
-	function openModal(view: 'existing' | 'upload') {
-		if (disabled || atMaxRows) return;
-		modalMode = view;
-		modalOpen = true;
-		error = '';
-		search = '';
-		selectedFile = null;
-		createData = {};
-		createFields = [];
-		createFieldsReady = false;
-		if (fileInput) fileInput.value = '';
+	function rememberDoc(ref: UploadRef, doc: Record<string, unknown>) {
+		const storedId = docId(doc) ?? ref.id;
+		hydratedDocs = { ...hydratedDocs, [refKey({ ...ref, id: storedId })]: { ...doc, id: storedId } };
 	}
 
-	function closeModal(force = false) {
-		if (uploading && !force) return;
-		modalOpen = false;
-		dragging = false;
-		selectedFile = null;
-		createData = {};
-		createFields = [];
-		createFieldsReady = false;
-		if (fileInput) fileInput.value = '';
+	function requestBody(): Record<string, unknown> {
+		return untrack(() => ({
+			ownerCollection,
+			fieldPath: path,
+			data,
+			siblingData: sibling,
+			operation: mode === 'create' ? 'create' : 'update',
+			...(id === undefined ? {} : { id }),
+		}));
 	}
 
-	function getCreateData(path: string): unknown {
-		return path.split('.').filter(Boolean).reduce<unknown>((current, part) => {
-			if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
-			return (current as Record<string, unknown>)[part];
-		}, createData);
-	}
-
-	function hasMissingRequiredCreateField(): boolean {
-		return createFields.some((targetField) => {
-			const value = getCreateData(targetField.name);
-			if (targetField.type === 'checkbox') return value === undefined || value === null;
-			if (value === undefined || value === null) return true;
-			if (typeof value === 'string') return value.trim() === '';
-			if (Array.isArray(value)) return value.length === 0;
-			return false;
-		});
-	}
-
-	function setCreateData(path: string, value: unknown) {
-		const parts = path.split('.').filter(Boolean);
-		if (parts.length === 0) return;
-		const next = { ...createData };
-		let current = next;
-		let source: Record<string, unknown> = createData;
-		for (const part of parts.slice(0, -1)) {
-			const existing = source[part];
-			const child = existing && typeof existing === 'object' && !Array.isArray(existing)
-				? { ...(existing as Record<string, unknown>) }
-				: {};
-			current[part] = child;
-			current = child;
-			source = existing && typeof existing === 'object' && !Array.isArray(existing)
-				? existing as Record<string, unknown>
-				: {};
-		}
-		current[parts[parts.length - 1]] = value;
-		createData = next;
-	}
-
-	$effect(() => {
-		const file = selectedFile;
-		if (!file?.type.startsWith('image/')) {
-			selectedFilePreview = undefined;
-			return;
-		}
-		const objectUrl = URL.createObjectURL(file);
-		selectedFilePreview = objectUrl;
-		return () => URL.revokeObjectURL(objectUrl);
-	});
-
-	function acceptFiles(files: FileList | File[]) {
-		selectedFile = files[0] ?? null;
-		if (fileInput) fileInput.value = '';
-		if (files.length > 1) error = 'Sube un archivo cada vez.';
-		else error = '';
-	}
-
-	function onDrop(event: DragEvent) {
-		event.preventDefault();
-		dragging = false;
-		if (event.dataTransfer?.files) acceptFiles(event.dataTransfer.files);
-	}
-
-	function formatBytes(value: number): string {
-		if (value < 1024) return `${value} B`;
-		const units = ['KB', 'MB', 'GB'];
-		let size = value / 1024;
-		let unit = units[0];
-		for (let index = 1; size >= 1024 && index < units.length; index++) {
-			size /= 1024;
-			unit = units[index];
-		}
-		return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${unit}`;
-	}
-
-	function errorFrom(data: unknown, status: number): string {
-		if (data && typeof data === 'object') {
-			const response = data as Record<string, unknown>;
-			if (typeof response.error === 'string') return response.error;
-			if (Array.isArray(response.errors)) {
-				const first = response.errors[0] as Record<string, unknown> | undefined;
-				if (typeof first?.message === 'string') return first.message;
-			}
-		}
-		return `No se pudo subir el archivo (HTTP ${status}).`;
-	}
-
-	async function addUploadedDoc(collection: string, doc: Record<string, unknown>): Promise<boolean> {
-		const target = targets.find((item) => item.slug === collection && item.canCreate);
-		const uploadedId = docId(doc);
-		if (!target || !uploadedId || atMaxRows) return false;
-		const ref = { relationTo: collection, id: uploadedId };
-		try {
-			const response = await fetch('/api/admin/upload-field/options', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					ownerCollection,
-					fieldPath: path,
-					data,
-					siblingData: sibling,
-					operation: mode === 'create' ? 'create' : 'update',
-					id,
-					relationTo: collection,
-					validateSelected: true,
-					selected: [{ relationTo: collection, id: uploadedId }],
-				}),
-			});
-			if (!response.ok) throw new Error(`No se pudo validar el archivo subido (${response.status}).`);
-			const result = (await response.json()) as OptionsResponse;
-			const allowed = result.selectedDocs?.find((item) => item.relationTo === collection && docId(item.doc) === uploadedId);
-			if (!allowed) {
-				error = result.invalidSelected?.includes(refKey(ref))
-					? 'El archivo no cumple filterOptions y no se añadió al campo.'
-					: 'No se pudo leer el archivo subido; no se añadió al campo.';
-				return false;
-			}
-			if (!isSelected(ref)) emitRefs(hasMany ? [...selected, ref] : [ref]);
-			hydratedDocs = { ...hydratedDocs, [refKey(ref)]: allowed.doc };
-			if (collection === activeTarget) docs = [allowed.doc, ...docs.filter((item) => docId(item) !== uploadedId)];
-			return true;
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo validar el archivo subido.';
-			return false;
-		}
-	}
-
-	async function uploadNewFile() {
-		if (disabled || !activeTargetMeta?.canCreate || !selectedFile || uploading || loading || !createFieldsReady || atMaxRows) return;
-		if (blockedCreateFields.length > 0) {
-			error = `No se puede subir desde aquí: ${blockedCreateFields.map((targetField) => requiredFieldBlockReason(targetField)).join(' ')}`;
-			return;
-		}
-		if (hasMissingRequiredCreateField()) {
-			error = 'Completa todos los campos requeridos antes de subir el archivo.';
-			return;
-		}
-		const serialized = serializeRequiredCreateFields(createFields, createData);
-		if (!serialized.data) {
-			error = serialized.errors.join(' ');
-			return;
-		}
-		error = '';
-		uploading = true;
-		try {
-			const formData = new FormData();
-			formData.set('_payload', JSON.stringify(serialized.data));
-			formData.set('file', selectedFile);
-			const response = await fetch(`/api/${encodeURIComponent(activeTarget)}`, {
-				method: 'POST',
-				body: formData,
-			});
-			const responseBody = await response.json().catch(() => null);
-			if (!response.ok) throw new Error(errorFrom(responseBody, response.status));
-			const doc = responseBody && typeof responseBody === 'object'
-				? (responseBody as Record<string, unknown>).doc
-				: undefined;
-			if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('La API no devolvió el documento creado.');
-			if (await addUploadedDoc(activeTarget, doc as Record<string, unknown>)) closeModal(true);
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo subir el archivo.';
-		} finally {
-			uploading = false;
-		}
-	}
-
-
-	$effect(() => {
-		const controller = new AbortController();
-		const selectedRefs = selected
-			.filter((ref) => !populatedDoc(ref))
-			.map((ref) => ({ relationTo: ref.relationTo, id: ref.id }));
-		const shouldLoadOptions = modalOpen && modalMode === 'existing';
-		const shouldLoadCreateFields = modalOpen && modalMode === 'upload';
-		const requestPath = path;
-		const requestOwner = ownerCollection;
-		const requestData = data;
-		const requestSibling = sibling;
-		const requestMode = mode;
-		const requestId = id;
-		const relationTo = activeTarget || undefined;
-		const requestSearch = search;
-		if (shouldLoadCreateFields) createFieldsReady = false;
-		loading = true;
-
-		fetch('/api/admin/upload-field/options', {
+	async function requestOptions(body: Record<string, unknown>, signal?: AbortSignal): Promise<OptionsResponse> {
+		const response = await fetch('/api/admin/upload-field/options', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			signal: controller.signal,
-			body: JSON.stringify({
-				ownerCollection: requestOwner,
-				fieldPath: requestPath,
-				data: requestData,
-				siblingData: requestSibling,
-				operation: requestMode === 'create' ? 'create' : 'update',
-				id: requestId,
-				...(relationTo && (shouldLoadOptions || shouldLoadCreateFields) ? { relationTo } : {}),
-				...(shouldLoadOptions && requestSearch ? { search: requestSearch } : {}),
-				...(shouldLoadCreateFields ? { includeCreateFields: true } : {}),
-				selected: selectedRefs,
-			}),
-		})
-			.then(async (response) => {
-				if (!response.ok) throw new Error(`No se pudieron cargar las opciones (${response.status}).`);
-				return (await response.json()) as OptionsResponse;
-			})
+			signal,
+			body: JSON.stringify(body),
+		});
+		if (!response.ok) {
+			const payload = await response.json().catch(() => null) as { error?: unknown; errors?: Array<{ message?: unknown }> } | null;
+			const message = typeof payload?.error === 'string'
+				? payload.error
+				: typeof payload?.errors?.[0]?.message === 'string'
+					? payload.errors[0].message
+					: `No se pudieron cargar las opciones (${response.status}).`;
+			throw new Error(message);
+		}
+		return await response.json() as OptionsResponse;
+	}
+
+	function mergeHydrated(result: OptionsResponse) {
+		const next = { ...hydratedDocs };
+		for (const item of Array.isArray(result.selectedDocs) ? result.selectedDocs : []) {
+			const itemId = docId(item.doc);
+			if (typeof item.relationTo === 'string' && itemId) {
+				next[refKey({ relationTo: item.relationTo, id: itemId })] = item.doc;
+			}
+		}
+		hydratedDocs = next;
+	}
+
+	async function hydrateRefs(refs: UploadRef[]) {
+		if (refs.length === 0) return;
+		try {
+			const result = await requestOptions({
+				...requestBody(),
+				selected: refs.map(({ relationTo, id: refId }) => ({ relationTo, id: refId })),
+			});
+			mergeHydrated(result);
+		} catch {
+			// Se conserva el documento optimista hasta el siguiente refresco.
+		}
+	}
+
+	$effect(() => {
+		const currentSelection = selectionKey;
+		void currentSelection;
+		if (typeof window === 'undefined') return;
+		const controller = new AbortController();
+		const selectedRefs = untrack(() => selected.map(({ relationTo, id: refId }) => ({ relationTo, id: refId })));
+		loading = true;
+		requestOptions({ ...requestBody(), selected: selectedRefs }, controller.signal)
 			.then((result) => {
 				if (controller.signal.aborted) return;
 				const availableTargets = Array.isArray(result.targets) ? result.targets : [];
@@ -484,23 +342,8 @@
 				if (availableTargets.length > 0 && !availableTargets.some((target) => target.slug === activeTarget)) {
 					activeTargetOverride = availableTargets[0].slug;
 				}
-				docs = shouldLoadOptions && Array.isArray(result.docs) ? result.docs : [];
-				createFields = shouldLoadCreateFields && Array.isArray(result.createFields) ? result.createFields : [];
-				if (shouldLoadCreateFields) {
-					createFieldsReady = Array.isArray(result.createFields);
-					createData = {};
-					for (const targetField of createFields) {
-						if (targetField.type === 'checkbox') setCreateData(targetField.name, false);
-					}
-				}
-				const nextHydrated: Record<string, Record<string, unknown>> = {};
-				for (const item of Array.isArray(result.selectedDocs) ? result.selectedDocs : []) {
-					const selectedId = docId(item.doc);
-					if (typeof item.relationTo === 'string' && selectedId) {
-						nextHydrated[refKey({ relationTo: item.relationTo, id: selectedId })] = item.doc;
-					}
-				}
-				hydratedDocs = nextHydrated;
+				mergeHydrated(result);
+				error = '';
 			})
 			.catch((cause: unknown) => {
 				if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -509,24 +352,206 @@
 			.finally(() => {
 				if (!controller.signal.aborted) loading = false;
 			});
-
 		return () => controller.abort();
 	});
 
-	$effect(() => {
-		if (typeof window === 'undefined' || !modalOpen) return;
-		const handleKeydown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') closeModal();
+	function openCreate(initialFiles: File[] = [], returnFocus?: HTMLElement) {
+		if (disabled || !openFormDrawer || !activeTargetMeta?.canCreate || atMaxRows) return;
+		const targetSlug = activeTarget;
+		pickerOpen = false;
+		openFormDrawer({
+			...(ownerCollection ? { ownerCollection } : {}),
+			...(id === undefined || id === null ? {} : { ownerId: String(id) }),
+			ownerMode: mode,
+			fieldPath: path,
+			fieldType: 'upload',
+			targetCollection: targetSlug,
+			action: 'create',
+			data,
+			siblingData: sibling,
+			bulkUpload: hasMany,
+			...(initialFiles.length > 0 ? { initialFiles } : {}),
+			returnFocus: returnFocus ?? (typeof document !== 'undefined' ? document.activeElement as HTMLElement : undefined),
+			callbacks: {
+				onCreated: (doc) => {
+					const createdId = docId(doc);
+					if (!createdId) return;
+					const ref = { relationTo: targetSlug, id: createdId };
+					rememberDoc(ref, doc);
+					emitRefs(hasMany ? [...selected, ref] : [ref]);
+					void hydrateRefs([ref]);
+				},
+				onCreatedMany: (docs) => {
+					const created = docs
+						.map((doc) => ({ doc, id: docId(doc) }))
+						.filter((item): item is { doc: Record<string, unknown>; id: string } => Boolean(item.id));
+					if (created.length === 0) return;
+					const remaining = maxRows === undefined ? created.length : Math.max(0, maxRows - selected.length);
+					const additions = created.slice(0, remaining).map((item) => {
+						const ref = { relationTo: targetSlug, id: item.id };
+						rememberDoc(ref, item.doc);
+						return ref;
+					});
+					if (additions.length === 0) return;
+					emitRefs(hasMany ? [...selected, ...additions] : [additions[0]]);
+					void hydrateRefs(additions);
+				},
+			},
+		});
+	}
+
+	function openEdit(ref: UploadRef, returnFocus?: HTMLElement) {
+		if (disabled || !openFormDrawer) return;
+		openFormDrawer({
+			...(ownerCollection ? { ownerCollection } : {}),
+			...(id === undefined || id === null ? {} : { ownerId: String(id) }),
+			ownerMode: mode,
+			fieldPath: path,
+			fieldType: 'upload',
+			targetCollection: ref.relationTo,
+			action: 'edit',
+			targetId: ref.id,
+			data,
+			siblingData: sibling,
+			returnFocus: returnFocus ?? (typeof document !== 'undefined' ? document.activeElement as HTMLElement : undefined),
+			callbacks: {
+				onSaved: (doc) => {
+					rememberDoc(ref, doc);
+					void hydrateRefs([ref]);
+				},
+				onDeleted: (deletedId) => {
+					const next = selected.filter((item) => !(item.relationTo === ref.relationTo && item.id === deletedId));
+					const key = `${ref.relationTo}:${deletedId}`;
+					if (key in hydratedDocs) {
+						const { [key]: _removed, ...rest } = hydratedDocs;
+						hydratedDocs = rest;
+					}
+					emitRefs(next);
+				},
+			},
+		});
+	}
+
+	async function fetchPickerDocs(params: { page: number; limit: number; search: string }) {
+		const result = await requestOptions({
+			...requestBody(),
+			relationTo: untrack(() => activeTarget),
+			...(params.search ? { search: params.search } : {}),
+			page: params.page,
+			limit: params.limit,
+			pagination: true,
+		});
+		return {
+			docs: Array.isArray(result.docs) ? result.docs : [],
+			totalDocs: result.totalDocs,
+			totalPages: result.totalPages,
+			hasPrevPage: result.hasPrevPage,
+			hasNextPage: result.hasNextPage,
 		};
-		window.addEventListener('keydown', handleKeydown);
-		return () => window.removeEventListener('keydown', handleKeydown);
-	});
+	}
+
+	function selectPickedDocs(docs: Record<string, unknown>[]) {
+		if (!activeTarget) return;
+		const picked: UploadRef[] = [];
+		for (const doc of docs) {
+			const pickedId = docId(doc);
+			if (!pickedId) continue;
+			const ref = { relationTo: activeTarget, id: pickedId };
+			rememberDoc(ref, doc);
+			if (!isSelected(ref) && !picked.some((item) => item.id === ref.id)) picked.push(ref);
+		}
+		if (!hasMany) {
+			const doc = docs.find((item) => docId(item) !== undefined);
+			const pickedId = docId(doc);
+			if (!activeTarget || !pickedId) return;
+			emitRefs([{ relationTo: activeTarget, id: pickedId }]);
+			pickerOpen = false;
+			return;
+		}
+		if (picked.length === 0) return;
+		const next = [...selected, ...picked];
+		emitRefs(maxRows !== undefined ? next.slice(0, maxRows) : next);
+	}
+
+	function selectPickedDoc(doc: Record<string, unknown>) {
+		selectPickedDocs([doc]);
+	}
+
+	function unselectPickedDocs(docs: Record<string, unknown>[]) {
+		const ids = new Set(docs.map((doc) => docId(doc)).filter((docIdValue): docIdValue is string => Boolean(docIdValue)));
+		if (ids.size === 0) return;
+		emitRefs(selected.filter((ref) => !(ref.relationTo === activeTarget && ids.has(ref.id))));
+	}
+
+	function unselectPickedDoc(doc: Record<string, unknown>) {
+		unselectPickedDocs([doc]);
+	}
+
+	function canDropFiles(): boolean {
+		return !disabled && canCreate && !atMaxRows && !pickerOpen && Boolean(openFormDrawer);
+	}
+
+	function onDragEnter(event: DragEvent) {
+		if (!canDropFiles()) return;
+		event.preventDefault();
+		dragDepth += 1;
+		dragging = true;
+	}
+
+	function onDragOver(event: DragEvent) {
+		if (!canDropFiles()) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+	}
+
+	function onDragLeave(event: DragEvent) {
+		if (!canDropFiles()) return;
+		event.preventDefault();
+		dragDepth = Math.max(0, dragDepth - 1);
+		if (dragDepth === 0) dragging = false;
+	}
+
+	function onDrop(event: DragEvent) {
+		if (!canDropFiles()) return;
+		event.preventDefault();
+		dragDepth = 0;
+		dragging = false;
+		const files = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
+		if (files.length === 0) return;
+		openCreate(hasMany ? files : [files[0]]);
+	}
 </script>
 
-<div class="urf" class:urf-disabled={disabled}>
+<div
+	class="urf"
+	class:urf-disabled={disabled}
+	role="group"
+	ondragenter={onDragEnter}
+	ondragover={onDragOver}
+	ondragleave={onDragLeave}
+	ondrop={onDrop}
+>
+	{#if polymorphic && targets.length > 1}
+		<label class="urf-target">
+			<span>{t('fields.collection')}</span>
+			<select
+				value={activeTarget}
+				disabled={disabled || loading}
+				onchange={(event) => {
+					activeTargetOverride = event.currentTarget.value;
+					pickerOpen = false;
+				}}
+			>
+				{#each targets as target (target.slug)}
+					<option value={target.slug}>{targetLabel(target)}</option>
+				{/each}
+			</select>
+		</label>
+	{/if}
+
 	{#if selected.length > 0}
 		<ul
-			class="urf-selected"
+			class="urf-list"
 			aria-label={t('fields.selectedFiles')}
 			use:sortableList={{
 				disabled: disabled || !hasMany || !sortable,
@@ -537,235 +562,427 @@
 			{#each selected as ref, index (`${ref.relationTo}:${ref.id}`)}
 				{@const doc = selectedDoc(ref)}
 				{@const preview = previewUrl(doc, ref.relationTo)}
-				<li class="urf-selected-item">
+				{@const meta = docMeta(doc)}
+				{@const name = displayName(doc, ref.id)}
+				<li class="urf-card" class:urf-card--dragging={dragging}>
 					{#if hasMany && sortable}
-						<button type="button" class="urf-drag-handle" disabled={disabled} aria-label={t('fields.dragRow')} title={t('fields.dragToReorder')}>⠿</button>
+						<button
+							type="button"
+							class="urf-drag-handle"
+							disabled={disabled}
+							aria-label={t('fields.dragRow')}
+							title={t('fields.dragToReorder')}
+						>⠿</button>
 					{/if}
 					{#if preview}
-						<img class="urf-preview" src={preview} alt="" loading="lazy" />
+						<a
+							class="urf-card-thumb"
+							href={preview}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label={name}
+						>
+							<img src={preview} alt="" loading="lazy" />
+						</a>
 					{:else}
-						<span class="urf-file-icon" aria-hidden="true">FILE</span>
+						<span class="urf-card-thumb urf-card-thumb--placeholder" aria-hidden="true">{fileExtension(doc, ref.id)}</span>
 					{/if}
-					<span class="urf-selected-name">
-						<strong>{displayName(doc, ref.id)}</strong>
-						{#if polymorphic}<small>{targetLabel(targets.find((target) => target.slug === ref.relationTo)) || ref.relationTo}</small>{/if}
-					</span>
-					<span class="urf-actions">
-						{#if hasMany && sortable}
-						<button type="button" class="urf-icon-button" aria-label={t('fields.moveUp')} disabled={disabled || index === 0} onclick={() => move(index, -1)}>↑</button>
-							<button type="button" class="urf-icon-button" aria-label={t('fields.moveDown')} disabled={disabled || index === selected.length - 1} onclick={() => move(index, 1)}>↓</button>
+					<div class="urf-card-details">
+						{#if preview}
+							<a class="urf-card-filename" href={preview} target="_blank" rel="noopener noreferrer">{name}</a>
+						{:else}
+							<span class="urf-card-filename">{name}</span>
 						{/if}
-						<button type="button" class="urf-icon-button urf-remove" aria-label={t('form.removeFile')} disabled={disabled || selected.length <= minRows} onclick={() => remove(index)}>{t('form.removeFile')}</button>
-					</span>
+						{#if meta}<p class="urf-card-meta">{meta}</p>{/if}
+						{#if polymorphic}
+							<span class="urf-card-collection">{targetLabel(targets.find((target) => target.slug === ref.relationTo)) || ref.relationTo}</span>
+						{/if}
+					</div>
+					<div class="urf-card-actions">
+						<button
+							type="button"
+							class="urf-icon-button"
+							aria-label={`${t('fields.editDocument')}: ${name}`}
+							title={t('fields.editDocument')}
+							disabled={disabled || !openFormDrawer}
+							onclick={(event) => openEdit(ref, event.currentTarget)}
+						>
+							<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+								<path d="M9.68531 4.62938H5.2634C4.92833 4.62938 4.60698 4.76248 4.37004 4.99942C4.13311 5.23635 4 5.5577 4 5.89278V14.7366C4 15.0717 4.13311 15.393 4.37004 15.63C4.60698 15.8669 4.92833 16 5.2634 16H14.1072C14.4423 16 14.7636 15.8669 15.0006 15.63C15.2375 15.393 15.3706 15.0717 15.3706 14.7366V10.3147M13.7124 4.39249C13.9637 4.14118 14.3046 4 14.66 4C15.0154 4 15.3562 4.14118 15.6075 4.39249C15.8588 4.6438 16 4.98464 16 5.34004C16 5.69544 15.8588 6.03629 15.6075 6.28759L9.91399 11.9817C9.76399 12.1316 9.57868 12.2413 9.37515 12.3008L7.56027 12.8314C7.50591 12.8472 7.44829 12.8482 7.39344 12.8341C7.33859 12.8201 7.28853 12.7915 7.24849 12.7515C7.20845 12.7115 7.17991 12.6614 7.16586 12.6066C7.15181 12.5517 7.15276 12.4941 7.16861 12.4397L7.69924 10.6249C7.75896 10.4215 7.86888 10.2364 8.01888 10.0866L13.7124 4.39249Z" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="urf-icon-button"
+							aria-label={`${t('form.removeFile')}: ${name}`}
+							title={t('form.removeFile')}
+							disabled={disabled || selected.length <= minRows}
+							onclick={() => remove(index)}
+						>
+							<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+								<path d="M14 6L6 14M6 6L14 14" />
+							</svg>
+						</button>
+					</div>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 
-	<div class="urf-actions-row">
-		<button type="button" class="urf-button" disabled={disabled || !activeTargetMeta || atMaxRows} onclick={() => openModal('existing')}>
-			{t('upload.selectExisting')}
-		</button>
-		{#if canCreate}
-			<button type="button" class="urf-button urf-primary" disabled={disabled || atMaxRows} onclick={() => openModal('upload')}>
-				{t('upload.uploadNew')}
-			</button>
-		{/if}
-		{#if hasMany}<span class="urf-count">{t('upload.selectedCount', { count: selected.length })}{maxRows !== undefined ? ` / ${maxRows}` : ''}</span>{/if}
-	</div>
-	{#if hasMany && minRows > 0}<p class="urf-hint">{t('upload.minimum', { count: minRows })}</p>{/if}
-	{#if error && !modalOpen}<p class="urf-error" role="alert">{error}</p>{/if}
-	{#if targets.length === 0 && !loading}<p class="urf-hint">{t('fields.noCollectionsAvailable')}</p>{/if}
-
-	{#if modalOpen}
-		<div class="urf-modal-layer">
-			<button type="button" class="urf-backdrop" aria-label={t('fields.closeDialog')} onclick={() => closeModal()}></button>
-			<dialog open class="urf-modal" aria-labelledby={`urf-modal-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
-				<header class="urf-modal-header">
-					<div>
-						<p class="urf-eyebrow">{resolveConfiguredLabel(field.label, translation.i18n.language, translation.i18n.fallbackLanguage, formatFieldLabel(field.name))}</p>
-						<h2 id={`urf-modal-title-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>
-							{modalMode === 'existing' ? t('upload.selectFileTitle') : t('upload.uploadNewTitle')}
-						</h2>
-					</div>
-					<button type="button" class="urf-close" aria-label={t('general.close')} disabled={uploading} onclick={() => closeModal()}>×</button>
-				</header>
-
-				{#if polymorphic && targets.length > 1}
-					<label class="urf-label" for={`upload-target-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}>{t('fields.collection')}</label>
-					<select
-						id={`upload-target-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
-						class="urf-control"
-						value={activeTarget}
-						disabled={loading || uploading}
-					onchange={(event) => { activeTargetOverride = event.currentTarget.value; search = ''; selectedFile = null; createData = {}; createFields = []; createFieldsReady = false; }}
-					>
-						{#each targets as target (target.slug)}
-							<option value={target.slug}>{targetLabel(target)}</option>
-						{/each}
-					</select>
-				{/if}
-
-				{#if error}<p class="urf-error" role="alert">{error}</p>{/if}
-
-				{#if modalMode === 'existing'}
-					<label class="urf-search-label">
-						<span class="sr-only">{t('fields.searchFiles')}</span>
-						<input
-							class="urf-control"
-							type="search"
-							value={search}
-							placeholder={t('fields.searchFiles')}
-							disabled={loading || !activeTarget}
-							oninput={(event) => (search = event.currentTarget.value)}
-						/>
-					</label>
-					{#if loading}<p class="urf-status" role="status">{t('upload.loadingFiles')}</p>{/if}
-					{#if !loading && docs.length === 0}<p class="urf-status">{t('upload.noFilesFound')}</p>{/if}
-					{#if docs.length > 0}
-						<ul class="urf-candidates" aria-label={t('fields.availableFiles')}>
-							{#each docs as doc (`${activeTarget}:${String(doc.id ?? '')}`)}
-								{@const candidateId = docId(doc)}
-								{@const candidateRef = candidateId ? { relationTo: activeTarget, id: candidateId } : undefined}
-								{@const preview = previewUrl(doc, activeTarget)}
-								<li>
-									<button
-										type="button"
-										class="urf-candidate"
-										disabled={!candidateRef || Boolean(candidateRef && isSelected(candidateRef)) || Boolean(atMaxRows)}
-										onclick={() => selectDoc(doc)}
-									>
-										{#if preview}<img class="urf-candidate-preview" src={preview} alt="" loading="lazy" />{:else}<span class="urf-file-icon" aria-hidden="true">FILE</span>{/if}
-										<span class="urf-candidate-name">{displayName(doc, candidateId ?? t('collections.file'))}</span>
-										<span class="urf-add-label">{candidateRef && isSelected(candidateRef) ? t('upload.selectedLabel') : hasMany ? t('upload.add') : t('general.select')}</span>
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				{:else}
-					{#if loading}<p class="urf-status" role="status">{t('upload.loadingRequiredFields')}</p>{/if}
-						{#if createFields.length > 0}
-						<fieldset class="urf-create-fields" disabled={uploading || loading}>
-							<legend>{t('fields.requiredData')}</legend>
-			<p class="urf-hint">{t('upload.requiredForCreate', { label: targetLabel(activeTargetMeta) || activeTarget })}</p>
-							{#each createFields as targetField (targetField.name)}
-								<UploadRequiredField
-									field={targetField}
-									value={getCreateData(targetField.name)}
-									disabled={uploading || loading}
-									oninput={(nextValue) => setCreateData(targetField.name, nextValue)}
-								/>
-							{/each}
-						</fieldset>
-					{/if}
-					<div
-						role="region"
-						aria-label={t('upload.dropFile')}
-						class="urf-dropzone"
-						class:urf-dragging={dragging}
-						ondragenter={(event) => { event.preventDefault(); dragging = true; }}
-						ondragover={(event) => event.preventDefault()}
-						ondragleave={(event) => { if (event.currentTarget === event.target) dragging = false; }}
-						ondrop={onDrop}
-					>
-						<input
-							bind:this={fileInput}
-							class="urf-file-input"
-							type="file"
-							accept={accept}
-							disabled={uploading || loading || !canCreate || createBlocked}
-							onchange={(event) => acceptFiles((event.currentTarget as HTMLInputElement).files ?? [])}
-						/>
-						<span class="urf-upload-icon" aria-hidden="true">↑</span>
-						<strong>{dragging ? t('upload.dropFile') : t('upload.dragFile')}</strong>
-						<span>{t('upload.or')}</span>
-						<button type="button" class="urf-button" disabled={uploading || loading || !canCreate} onclick={() => fileInput?.click()}>
-							{t('upload.chooseFile')}
+	{#if selected.length === 0 || hasMany}
+		<div class="urf-dropzone" class:urf-dragover={dragging}>
+			<div class="urf-dropzone-content">
+				<div class="urf-dropzone-buttons">
+					{#if canCreate}
+						<button
+							type="button"
+							class="urf-pill"
+							disabled={disabled || loading || !openFormDrawer}
+							onclick={(event) => openCreate([], event.currentTarget)}
+						>
+							{t('collections.createNew')}
 						</button>
-						{#if accept}<small>{t('upload.allowedTypes', { types: accept })}</small>{/if}
-					</div>
-					{#if selectedFile}
-						<div class="urf-file-summary">
-							{#if visibleFilePreview}
-								<img class="urf-file-preview" src={visibleFilePreview} alt={t('form.filePreview', { name: selectedFile.name })} />
-							{:else}
-								<span class="urf-file-icon" aria-hidden="true">FILE</span>
-							{/if}
-							<span><strong>{selectedFile.name}</strong><small>{selectedFile.type || t('upload.unknownType')} · {formatBytes(selectedFile.size)}</small></span>
-							<button type="button" class="urf-remove-file" disabled={uploading} onclick={() => { selectedFile = null; }}>{t('upload.removeSelectedFile')}</button>
-						</div>
+						<span class="urf-or">{t('upload.or')}</span>
 					{/if}
-					<footer class="urf-modal-footer">
-						<button type="button" class="urf-button" disabled={uploading} onclick={() => closeModal()}>{t('general.cancel')}</button>
-						<button type="button" class="urf-button urf-primary" 							disabled={!selectedFile || uploading || loading || !createFieldsReady || !canCreate || createBlocked || Boolean(atMaxRows)} onclick={uploadNewFile}>
-							{uploading ? t('upload.uploading') : t('upload.uploadNewTitle')}
-						</button>
-					</footer>
+					<button
+						type="button"
+						class="urf-pill"
+						disabled={disabled || loading || !activeTargetMeta}
+						onclick={() => (pickerOpen = true)}
+					>
+						{t('upload.selectExisting')}
+					</button>
+				</div>
+				{#if canCreate}
+					<p class="urf-drag-text">{t('upload.or')} {t('upload.dragAndDrop')}</p>
 				{/if}
-			</dialog>
+			</div>
 		</div>
 	{/if}
+
+	{#if hasMany}
+		<div class="urf-meta-row">
+			<span class="urf-count">{t('upload.selectedCount', { count: selected.length })}{maxRows !== undefined ? ` / ${maxRows}` : ''}</span>
+			{#if minRows > 0}<span class="urf-hint">{t('upload.minimum', { count: minRows })}</span>{/if}
+		</div>
+	{/if}
+	{#if error}<p class="urf-error" role="alert">{error}</p>{/if}
+	{#if targets.length === 0 && !loading}<p class="urf-hint">{t('fields.noCollectionsAvailable')}</p>{/if}
 </div>
 
+{#if pickerOpen && activeTargetMeta}
+	<UploadPickerDrawer
+		open={pickerOpen}
+		target={activeTargetMeta}
+		label={targetLabel(activeTargetMeta) || activeTarget}
+		selectedIds={selected.filter((ref) => ref.relationTo === activeTarget).map((ref) => ref.id)}
+		multiple={hasMany}
+		fetchDocs={fetchPickerDocs}
+		onpick={selectPickedDoc}
+		onunpick={unselectPickedDoc}
+		onpickmany={selectPickedDocs}
+		onunpickmany={unselectPickedDocs}
+		oncreate={() => {
+			pickerOpen = false;
+			openCreate([]);
+		}}
+		onclose={() => (pickerOpen = false)}
+	/>
+{/if}
+
 <style>
-	.urf { display: grid; gap: var(--admin-space-2); min-width: 0; }
-	.urf-disabled { opacity: 0.7; }
-	.urf-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2); }
-	.urf-button, .urf-icon-button, .urf-close, .urf-remove-file {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		padding: var(--admin-space-2) var(--admin-space-3);
+	.urf {
+		display: grid;
+		gap: 5px;
+		min-width: 0;
+		color: var(--theme-elevation-800);
+		font-size: 13px;
+		line-height: 20px;
+	}
+
+	.urf-disabled {
+		opacity: 0.6;
+	}
+
+	.urf-target {
+		display: grid;
+		gap: 4px;
+		color: var(--theme-elevation-450);
+		font-size: 12px;
+	}
+
+	.urf-target select {
+		box-sizing: border-box;
+		width: 100%;
+		height: 32px;
+		padding: 0 10px;
+		border: 1px solid var(--theme-elevation-150);
+		border-radius: 3px;
+		background: var(--theme-elevation-0);
+		color: var(--theme-elevation-800);
+		font: inherit;
+		font-size: 13px;
+	}
+
+	.urf-target select:focus {
+		border-color: var(--theme-elevation-400);
+		outline: none;
+	}
+
+	.urf-list {
+		display: grid;
+		gap: 5px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.urf-card {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 62px;
+		padding: 10px;
+		border: 1px solid var(--theme-elevation-150);
+		border-radius: 3px;
+		background: var(--theme-elevation-50);
+	}
+
+	.urf-card--dragging {
+		border-color: var(--theme-success-500);
+	}
+
+	.urf-drag-handle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		width: 20px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--theme-elevation-450);
+		font-size: 14px;
+		cursor: grab;
+		touch-action: none;
+	}
+
+	.urf-card-thumb {
+		display: block;
+		flex: 0 0 40px;
+		width: 40px;
+		height: 40px;
+		overflow: hidden;
+		border-radius: 3px;
+		background: var(--theme-elevation-100);
+	}
+
+	.urf-card-thumb img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.urf-card-thumb--placeholder {
+		display: grid;
+		place-items: center;
+		color: var(--theme-elevation-450);
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+	}
+
+	.urf-card-details {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.urf-card-filename {
+		display: block;
+		overflow: hidden;
+		color: var(--theme-elevation-800);
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 20px;
+		text-decoration: none;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	a.urf-card-filename:hover {
+		text-decoration: underline;
+	}
+
+	.urf-card-meta {
+		margin: 0;
+		overflow: hidden;
+		color: var(--theme-elevation-500);
+		font-size: 13px;
+		line-height: 20px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.urf-card-collection {
+		color: var(--theme-elevation-450);
+		font-size: 12px;
+		line-height: 16px;
+	}
+
+	.urf-card-actions {
+		display: flex;
+		flex: 0 0 auto;
+		align-items: center;
+		gap: 0;
+	}
+
+	.urf-icon-button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		background: transparent;
+		color: var(--theme-elevation-800);
 		cursor: pointer;
 	}
-	.urf-button:disabled, .urf-icon-button:disabled, .urf-close:disabled { cursor: not-allowed; opacity: 0.55; }
-	.urf-primary { border-color: var(--admin-accent); background: var(--admin-accent); color: white; }
-	.urf-count, .urf-hint, .urf-status { color: var(--admin-fg-muted); font-size: 0.85rem; }
-	.urf-hint, .urf-status, .urf-error { margin: 0; }
-	.urf-error { color: var(--theme-error-600); font-size: 0.875rem; }
-	.urf-selected, .urf-candidates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--admin-space-2); padding: 0; margin: 0; list-style: none; }
-	.urf-selected-item, .urf-candidate { box-sizing: border-box; display: flex; align-items: center; gap: var(--admin-space-2); min-width: 0; width: 100%; padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-bg); color: var(--admin-fg); text-align: left; }
-	.urf-drag-handle { flex: 0 0 auto; padding: 0; border: 0; background: transparent; color: var(--admin-fg-muted); cursor: grab; touch-action: none; }
-	.urf-candidate { min-height: 4.5rem; cursor: pointer; }
-	.urf-candidate:hover:not(:disabled) { border-color: var(--admin-accent); }
-	.urf-candidate:disabled { cursor: default; opacity: 0.6; }
-	.urf-preview, .urf-candidate-preview, .urf-file-preview, .urf-file-icon { width: 3rem; height: 3rem; flex: 0 0 3rem; border-radius: var(--admin-radius-sm); object-fit: cover; }
-	.urf-candidate-preview { width: 4rem; height: 4rem; flex-basis: 4rem; }
-	.urf-file-preview { width: 4rem; height: 4rem; flex-basis: 4rem; }
-	.urf-file-icon { display: grid; place-items: center; background: var(--admin-bg-muted, var(--admin-border)); color: var(--admin-fg-muted); font-size: 0.6rem; font-weight: 700; }
-	.urf-selected-name, .urf-candidate-name { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-	.urf-selected-name small { display: block; margin-top: 0.15rem; color: var(--admin-fg-muted); }
-	.urf-actions { display: flex; align-items: center; gap: var(--admin-space-1); }
-	.urf-icon-button { padding: var(--admin-space-1) var(--admin-space-2); }
-	.urf-remove { color: var(--theme-error-600); }
-	.urf-add-label { color: var(--admin-accent); font-size: 0.85rem; white-space: nowrap; }
-	.urf-modal-layer { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 1rem; }
-	.urf-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgb(0 0 0 / 65%); cursor: default; }
-	.urf-modal { position: relative; display: grid; gap: var(--admin-space-3); box-sizing: border-box; width: min(52rem, 100%); max-height: min(85vh, 52rem); overflow: auto; padding: var(--admin-space-4); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md, 0.75rem); background: var(--admin-bg); color: var(--admin-fg); box-shadow: 0 1rem 3rem rgb(0 0 0 / 30%); }
-	.urf-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--admin-space-3); }
-	.urf-modal-header h2 { margin: 0; font-size: 1.25rem; }
-	.urf-eyebrow { margin: 0 0 var(--admin-space-1); color: var(--admin-fg-muted); font-size: 0.8rem; }
-	.urf-close { width: 2.25rem; height: 2.25rem; padding: 0; font-size: 1.5rem; line-height: 1; }
-	.urf-label { font-size: 0.85rem; font-weight: 600; }
-	.urf-search-label { display: block; }
-	.urf-control { box-sizing: border-box; width: 100%; min-height: 2.5rem; padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-bg); color: var(--admin-fg); }
-	.urf-control:focus, .urf-button:focus-visible, .urf-candidate:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 2px; }
-	.urf-candidates { max-height: 55vh; overflow-y: auto; }
-	.urf-dropzone { position: relative; display: grid; justify-items: center; gap: var(--admin-space-2); min-height: 15rem; padding: var(--admin-space-4); border: 2px dashed var(--admin-border); border-radius: var(--admin-radius-md, 0.75rem); text-align: center; }
-	.urf-dragging { border-color: var(--admin-accent); background: color-mix(in srgb, var(--admin-accent) 8%, var(--admin-bg)); }
-	.urf-dropzone small { color: var(--admin-fg-muted); overflow-wrap: anywhere; }
-	.urf-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
-	.urf-upload-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid var(--admin-border); border-radius: 50%; font-size: 1.75rem; }
-	.urf-file-summary { display: flex; align-items: center; gap: var(--admin-space-2); padding: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
-	.urf-file-summary > span:nth-child(2) { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-	.urf-file-summary small { margin-top: 0.15rem; color: var(--admin-fg-muted); }
-	.urf-remove-file { color: var(--theme-error-600); }
-	.urf-modal-footer { display: flex; justify-content: flex-end; gap: var(--admin-space-2); }
-	.urf-create-fields { display: grid; gap: var(--admin-space-2); min-width: 0; padding: var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
-	.urf-create-fields legend { padding: 0 var(--admin-space-1); font-size: 0.9rem; font-weight: 600; }
 
-	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-	@media (max-width: 560px) { .urf-modal { padding: var(--admin-space-3); } .urf-modal-footer { flex-direction: column-reverse; } .urf-modal-footer .urf-button { width: 100%; } }
+	.urf-icon-button:hover:not(:disabled) {
+		background: var(--theme-elevation-150);
+	}
+
+	.urf-icon-button:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
+	.urf-icon-button svg {
+		width: 20px;
+		height: 20px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1;
+		stroke-linecap: square;
+		stroke-linejoin: miter;
+	}
+
+	.urf-dropzone {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 62px;
+		padding: 18px 20px;
+		border: 1px dotted var(--theme-elevation-400);
+		border-radius: 3px;
+		transition: border-color 0.1s ease, background 0.1s ease;
+	}
+
+	.urf-dragover {
+		border-color: var(--theme-success-500);
+		background: var(--theme-success-150);
+	}
+
+	.urf-dropzone-content {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		width: 100%;
+	}
+
+	.urf-dropzone-buttons {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.urf-pill {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		height: 24px;
+		padding: 0 8px;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		background: var(--theme-elevation-150);
+		color: var(--theme-elevation-800);
+		font: inherit;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 22px;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.urf-pill:hover:not(:disabled) {
+		background: var(--theme-elevation-100);
+	}
+
+	.urf-pill:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.urf-or,
+	.urf-drag-text {
+		margin: 0;
+		color: var(--theme-elevation-500);
+		font-size: 13px;
+		line-height: 20px;
+		text-transform: lowercase;
+	}
+
+	.urf-drag-text {
+		white-space: nowrap;
+	}
+
+	.urf-meta-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.urf-count,
+	.urf-hint {
+		margin: 0;
+		color: var(--theme-elevation-450);
+		font-size: 12px;
+		line-height: 16px;
+	}
+
+	.urf-error {
+		margin: 0;
+		color: var(--theme-error-600);
+		font-size: 13px;
+	}
+
+	.urf-pill:focus-visible,
+	.urf-icon-button:focus-visible,
+	.urf-drag-handle:focus-visible,
+	.urf-card-thumb:focus-visible,
+	.urf-card-filename:focus-visible {
+		outline: 2px solid var(--theme-elevation-400);
+		outline-offset: 2px;
+	}
+
+	@media (max-width: 560px) {
+		.urf-dropzone-content {
+			flex-wrap: wrap;
+		}
+
+		.urf-drag-text {
+			white-space: normal;
+		}
+	}
 </style>

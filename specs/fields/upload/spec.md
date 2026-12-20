@@ -2,15 +2,15 @@
 
 - **Referencia:** `docs/fields/upload.md` (Payload).
 - **Ámbito:** campo `upload` que referencia uno o más documentos de colecciones habilitadas para uploads. Puede crear un documento destino mediante el endpoint normal de uploads, pero no implementa por sí mismo storage/serving del binario; ver `../../upload/spec.md`.
-- **Última actualización:** 2026-09-26
-- **Estado:** tipos, validación, persistencia, populate y picker/modal implementados. La subida rápida captura campos requeridos con control compatible (escalares y `json`), bloquea los tipos complejos y `unique` con `hasMany` se rechaza en config. Los tipos requeridos complejos quedan como limitación documentada, no como trabajo pendiente.
+- **Última actualización:** 2026-12-18
+- **Estado:** tipos, validación, persistencia, populate y UI Admin implementados. La UI sigue el estilo Payload: dropzone (`Create New` / `Choose from existing` / drag-and-drop), tarjeta de archivo seleccionado con preview/edit/quitar; `Create New` en `hasMany` abre `Add files` y un gestor de subida múltiple con sidebar, navegación, `Add file`, `Edit all`, validación/errores por archivo y guardado conjunto; `Edit` abre el `FormDrawer` reutilizando `DocForm`; `Choose from existing` abre un drawer a la derecha reutilizando el listado/grid de `CollectionView` (búsqueda, columnas, paginación, `filterOptions`, List/Grid) con selección por checkbox/fila/doble clic y sin acciones de borrado. `unique` con `hasMany` se rechaza en config.
 - **Prerrequisitos:** `../common/spec.md`, `../relationship/spec.md`, `../../queries/depth/spec.md` y `../../upload/spec.md`.
 
 ## Contexto
 
 En Payload, `type: 'upload'` es una referencia especial a una colección configurada con `upload: true`. FlexiCMS también lo mantiene como tipo nativo para tipado y UI, pero la capacidad que almacena/entrega archivos pertenece a la colección upload.
 
-El field selecciona documentos existentes desde un modal y serializa sus IDs; también los puede popular mediante `depth`. El control ofrece “Seleccionar existente” y “Subir nuevo archivo”: la segunda acción abre un file picker con drag-and-drop y envía `file` + `_payload` al endpoint normal de create de la colección destino. No navega al formulario de colección ni duplica el pipeline de validación/storage/serving. Tras una creación válida, selecciona el documento automáticamente.
+El field selecciona documentos existentes desde un drawer a la derecha con la tabla/grid de la colección destino y serializa sus IDs; también los puede popular mediante `depth`. El control ofrece “Create New”, “Choose from existing” y drag-and-drop de archivo: en destinos `hasMany`, `Create New` abre primero `Add files` y después un gestor de subida múltiple estilo Payload (sidebar de archivos, navegación `1 of N`, `Add file`, `Edit all`, formulario por archivo y errores/badges por archivo); en destino único abre el formulario normal de create de la colección destino en un `FormDrawer` (reutilizando `DocForm`). `Choose from existing` abre un drawer a la derecha con el listado de la colección (reutilizando `CollectionView` en modo picker); en selección múltiple los checkboxes representan los documentos elegidos (sin acciones de borrado), clic en fila/card selecciona y doble clic deselecciona; en selección única no hay checkboxes ni acciones. `Edit` abre el mismo `FormDrawer` en modo edición del documento seleccionado. No duplica el pipeline de validación/storage/serving y, tras crear o seleccionar, actualiza la referencia del field.
 
 ## Requisitos
 
@@ -80,19 +80,21 @@ La opción común `access` sigue siendo el objeto `FieldBase.access`, no una lis
 
 ### F5 — Admin y separación del upload real
 
-- Picker ofrece documentos desde las colecciones declaradas y filtra por access + `filterOptions`.
-- El field permite tanto seleccionar uploads existentes como subir uno nuevo desde el propio control. Tras una subida correcta, el documento recién creado queda seleccionado automáticamente.
-- La subida nueva usa el flujo normal de create de la colección destino, incluidos sus campos requeridos, `access.create`, hooks, validación, MIME, storage y procesamiento de imágenes. En destino polimórfico se elige primero la colección; con `hasMany`, puede añadirse más de un upload respetando `maxRows`.
-- La acción de subida nueva solo está disponible si el usuario puede crear en el destino. El upload creado debe cumplir también `filterOptions`; una subida fallida o no elegible no añade una referencia al field.
-- El listado de candidatos aparece solo dentro del modal de selección existente; no se renderiza como una galería inline en el formulario.
-- La zona de subida permite elegir un archivo o arrastrarlo y respeta `mimeTypes` en el control; la validación real permanece server-side.
-- Preview usa el objeto ya populado si está disponible, sin esperar la carga de candidatos; para valores que solo contienen ID se hidrata la referencia como fallback. La imagen se sirve mediante URL protegida y respeta `displayPreview`.
-- Añadir/quitar un elemento cambia solo referencias; quitar una referencia no elimina el documento ni el archivo.
+- Picker “Choose from existing” en drawer a la derecha reutilizando `CollectionView` (búsqueda, columnas, paginación, List/Grid) y aplicando access + `filterOptions`.
+  - En selección única no muestra columna/checkbox de selección ni acciones.
+  - En selección múltiple los checkboxes reflejan y modifican los documentos elegidos para el field; no hay acciones Duplicate/Delete ni borrado múltiple en el drawer. Clic en fila/card selecciona (borde azul + checkbox), doble clic deselecciona, y el checkbox/checkbox-all alterna la selección.
+- `Create New` abre el `FormDrawer` create de la colección destino (`fieldType: 'upload'`) reutilizando `DocForm`; en destino `hasMany` abre primero `Add files` (múltiples archivos) y al continuar muestra el gestor de subida múltiple: sidebar `N Files to Upload` con miniatura, nombre, tamaño, quitar y `Add file`; navegación `1 of N` con flechas; `Edit all` para aplicar campos comunes; formulario por archivo con preview, rename, `Edit Image` (crop) y campos de la colección. Cada archivo valida sus campos: los inválidos se marcan en rojo en el sidebar con badge de errores por archivo y badge total `N Errors`; `Save` crea todos con el pipeline normal o no crea ninguno si la validación falla. `Edit` abre el mismo drawer en modo edit del documento seleccionado.
+- El botón `Add file` del gestor abre un drawer anidado `Add files` encima para añadir más archivos a la cola.
+- Tras una creación válida (única o múltiple), los documentos recién creados quedan seleccionados automáticamente en el field respetando `maxRows`.
+- La creación usa el flujo normal de create de la colección destino, incluidos todos sus campos requeridos (también complejos), `access.create`, hooks, validación, MIME, storage y procesamiento de imágenes. En destino polimórfico se elige primero la colección; con `hasMany`, puede añadirse más de un upload respetando `maxRows`.
+- La acción de creación solo está disponible si el usuario puede crear en el destino. El upload creado debe cumplir también `filterOptions`; una subida fallida o no elegible no añade una referencia al field.
+- El listado de existentes aparece solo dentro del drawer de selección; no se renderiza como una galería inline en el formulario.
+- El dropzone admite arrastrar y soltar archivos: abre `Create New` con esos archivos preseleccionados en el widget/formulario destino (en `hasMany`, abre el gestor múltiple con la cola preparada).
+- Preview usa el objeto ya populado si está disponible, sin esperar la carga de candidatos; para valores que solo contienen ID se hidrata la referencia como fallback. La tarjeta seleccionada muestra thumbnail, nombre, metadatos (`tamaño — ancho x alto — mimeType`), acción Editar y quitar; la imagen se sirve mediante URL protegida y respeta `displayPreview`.
+- Añadir/quitar un elemento cambia solo referencias; quitar una referencia (botón X) no elimina el documento ni el archivo.
 - Populate sigue `access.read` del destino y el `overrideAccess` de la operación Local API/REST; no concede acceso al archivo por sí mismo.
 
-El modal solicita al endpoint de opciones los campos requeridos de la colección destino y los envía en `_payload` al create normal, que conserva hooks, access, validación, MIME y storage. La subida rápida admite campos escalares comunes (`text`, `slug`, `email`, `textarea`, `code`, `number`, `date`, `checkbox`, `select`, `radio`, `point`) más `json` con editor JSON, y aplanamiento de campos requeridos dentro de grupos/layouts.
-
-Si queda un campo requerido de tipo `array`, `blocks`, `group`, `relationship` o `upload`, la subida rápida **se bloquea**: no se ofrece ningún control (tampoco un textarea JSON), el modal muestra el motivo por campo y dirige al usuario a crear el documento desde su colección y seleccionarlo después en el picker. El bloqueo es explícito y no envía un `_payload` incompleto al create del destino.
+El formulario de creación del drawer es el `DocForm` normal de la colección destino: recoge y valida todos sus campos (requeridos o no) y envía `file` + `_payload` al create normal, que conserva hooks, access, validación, MIME y storage. El endpoint de opciones conserva `createFields` como contrato HTTP para consumidores que lo soliciten, pero el campo ya no construye un formulario paralelo.
 
 El filtro del field se comprueba después del create y antes de añadir la referencia.
 
@@ -141,19 +143,21 @@ El filtro del field se comprueba después del create y antes de añadir la refer
 - [x] `validateConfig` verifica slugs existentes y `upload` habilitado en todos los destinos.
 - [x] Casting y persistencia implementan las formas single, polimórfica y `hasMany` con IDs string.
 - [x] Populate reutiliza el motor existente y respeta access `read`/depth; el formulario de edición Admin carga el objeto populado cuando está permitido.
-- [x] Picker Admin en modal ofrece búsqueda/selección existente, `filterOptions`, preview, multi-select, límites y sorting.
-- [x] La subida nueva usa el create REST normal, respeta `access.create` y el pipeline de validación/hooks/MIME/storage, comprueba `filterOptions` antes de añadir la referencia y selecciona automáticamente los documentos elegibles.
+- [x] Picker Admin en drawer a la derecha reutilizando `CollectionView`: búsqueda, `filterOptions`, preview, List/Grid, multi-select con checkboxes conectados a la selección del field, clic selecciona, doble clic deselecciona, single sin checkboxes y sin acciones/borrado en el picker.
+- [x] La creación reutiliza el `FormDrawer`/`DocForm` normal de la colección destino (o bulk manager en `hasMany`), respeta `access.create` y el pipeline de validación/hooks/MIME/storage, comprueba `filterOptions` antes de añadir la referencia y selecciona automáticamente los documentos elegibles.
+- [x] Bulk upload `hasMany`: `Add files` inicial, sidebar con cola de archivos, `Add file` en drawer anidado, navegación `1 of N`, `Edit all`, formulario/campos por archivo, errores en rojo + badges por archivo y total, guardado conjunto solo si todos validan.
+- [x] Drag-and-drop de archivo(s) abre `Create New` con los archivos preseleccionados; `Edit` abre el drawer de edición del documento Media y refresca la tarjeta al guardar.
+- [x] La tarjeta seleccionada muestra preview, metadatos, editar y quitar; las cards del grid usan un menú de acciones (`MoreActionsMenu`) en lugar de botones Duplicate/Delete directos.
 - [x] El contrato del field no duplica create/storage/serving de `../../upload/spec.md`; reutiliza su pipeline.
-- [x] Capturar y enviar en `_payload` los campos requeridos con control compatible de la colección destino (`json` con editor JSON).
-- [x] Bloquear la subida rápida cuando queda un campo requerido `array`, `blocks`, `group`, `relationship` o `upload`, con aviso por campo que dirige a crear el documento desde su colección.
+- [x] La UI ya no captura campos requeridos en un modal paralelo: el `DocForm` del drawer soporta todo tipo de campo del destino (incluidos `array`, `blocks`, `group`, `relationship` y `upload`).
 - [x] Definir/restringir `unique` con `hasMany` en `validateConfig`; `unique: true` junto a `hasMany: true` es inválido.
 - [x] Tests de integración Local API (`pnpm test:upload-field:local-api`): persistencia single/polimórfica/`hasMany`, `minRows`/`maxRows`, `filterOptions` por operación, lectura denegada del destino, `update` por `id` y por `where`, globals y borrado de referencia sin tocar storage.
-- [x] Tests HTTP (`pnpm test:upload-field:http`): endpoint de opciones con `Where` y función por operación, `createFields`, `canCreate` por `access.create`, `displayPreview` del field, `validateSelected`, búsqueda, previews, subida rápida con hooks y acceso denegado, y serving con `?size=`. Sin navegador: el comportamiento visual del picker queda cubierto por los checks de compilación del componente.
+- [x] Tests HTTP (`pnpm test:upload-field:http`): endpoint de opciones con `Where` y función por operación, `createFields`, paginación para el picker drawer, `canCreate` por `access.create`, `displayPreview` del field, `validateSelected`, búsqueda, previews, subida rápida con hooks y acceso denegado, `related-form` `fieldType: 'upload'` create/edit, y serving con `?size=`. Sin navegador: los checks de compilación cubren `UploadReferenceField`, `UploadPickerDrawer` y `BulkUploadForm`; los flujos de drawers, picker, bulk upload, errores y guardado se validaron en navegador real.
 
 ## Desviaciones/decisiones de FlexiCMS
 
 - `upload` se mantiene como tipo nativo de FlexiCMS en vez de tratarlo internamente solo como `relationship`.
 - Los IDs son strings UUID; no se incorpora otro ID type.
 - La carga binaria y el access a su URL están separados del valor del field.
-- Los tipos requeridos complejos no tienen control en la subida rápida: se bloquean en lugar de editarlos como JSON, y su creación sigue siendo responsibility de la colección destino.
+- La UI Admin delega la creación/edición en el `DocForm` del `FormDrawer` en vez de mantener un modal de subida rápida paralelo; los tipos complejos se editan en el formulario normal de la colección destino.
 - El populate de uploads dentro de `group`/`array`/`blocks`/`richText` reutiliza el mismo motor que `relationship`; `maxDepth` sigue con default `0` (el campo conserva el ID salvo que se configure `maxDepth > 0`).

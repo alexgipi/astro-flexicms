@@ -1,6 +1,6 @@
 import type { ConfiguredLabel } from '../flexi/types';
 
-export type FormDrawerFieldType = 'relationship' | 'join';
+export type FormDrawerFieldType = 'relationship' | 'join' | 'upload';
 export type FormDrawerAction = 'create' | 'edit';
 
 export interface FormDrawerRequest {
@@ -19,6 +19,8 @@ export interface FormDrawerRequest {
 
 export interface FormDrawerCallbacks {
 	onCreated?: (doc: Record<string, unknown>, action: string) => void;
+	/** Create múltiple (bulk upload) devuelve todos los documentos creados. */
+	onCreatedMany?: (docs: Record<string, unknown>[], action: string) => void;
 	onSaved?: (doc: Record<string, unknown>, action: string) => void;
 	onDeleted?: (id: string) => void;
 	onDuplicated?: (doc: Record<string, unknown>) => void;
@@ -28,6 +30,10 @@ export interface FormDrawerCallbacks {
 export interface FormDrawerOpenRequest extends FormDrawerRequest {
 	callbacks?: FormDrawerCallbacks;
 	returnFocus?: HTMLElement;
+	/** Archivos ya elegidos (drag & drop en el campo) para el create del formulario relacionado. */
+	initialFiles?: File[];
+	/** Create múltiple de una colección upload (campo hasMany): Add files + bulk manager. */
+	bulkUpload?: boolean;
 }
 
 export type OpenFormDrawer = (request: FormDrawerOpenRequest) => void;
@@ -35,6 +41,8 @@ export type OpenFormDrawer = (request: FormDrawerOpenRequest) => void;
 export interface RelatedFormResponse {
 	slug: string;
 	label: ConfiguredLabel;
+	/** Label plural de la colección (título del bulk upload / drawers). */
+	pluralLabel?: ConfiguredLabel;
 	mode: FormDrawerAction;
 	useAsTitle?: string;
 	fields: import('./form-meta').FormFieldMeta[];

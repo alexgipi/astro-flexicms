@@ -140,7 +140,7 @@ function parseRequest(body: unknown): FormDrawerRequest | null {
 	const targetId = typeof input.targetId === 'string' ? input.targetId : undefined;
 	if (Boolean(ownerCollection) === Boolean(ownerGlobal) || !fieldPath || !targetCollection) return null;
 	if (input.ownerMode !== 'create' && input.ownerMode !== 'edit') return null;
-	if (input.fieldType !== 'relationship' && input.fieldType !== 'join') return null;
+	if (input.fieldType !== 'relationship' && input.fieldType !== 'join' && input.fieldType !== 'upload') return null;
 	if (input.action !== 'create' && input.action !== 'edit') return null;
 	if (input.action === 'edit' && !targetId) return null;
 	return {
@@ -281,6 +281,10 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
 	if (input.fieldType === 'relationship') {
 		const allowedTargets = relationTargets(ownerField);
 		if (!allowedTargets.includes(target.slug)) return jsonError('La colección no está permitida para este Relationship', 400);
+	} else if (input.fieldType === 'upload') {
+		const allowedTargets = relationTargets(ownerField);
+		if (!allowedTargets.includes(target.slug)) return jsonError('La colección no está permitida para este Upload', 400);
+		if (!target.upload) return jsonError('La colección destino no tiene uploads habilitados', 400);
 	} else {
 		if (!input.ownerCollection || input.ownerMode !== 'edit' || !input.ownerId || !('slug' in owner)) {
 			return jsonError('El formulario Join requiere un documento padre persistido', 400);
@@ -341,6 +345,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
 	const targetMetaBase: Omit<RelatedFormResponse, 'fields' | 'initial' | 'upload' | 'isAuth' | 'verifyEnabled'> = {
 		slug: target.slug,
 		label: target.labels?.singular ?? getDefaultCollectionLabels(target.slug).singular,
+		pluralLabel: target.labels?.plural ?? getDefaultCollectionLabels(target.slug).plural,
 		mode: operationMode,
 		...(target.admin?.useAsTitle ? { useAsTitle: target.admin.useAsTitle } : {}),
 		canSave: false,

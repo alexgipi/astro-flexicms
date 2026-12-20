@@ -11,6 +11,9 @@ import { addUploadURL, adminThumbnailURL } from '@flexicms/core/uploads/runtime'
 import { jsonError } from '@flexicms/core/api/errors';
 import { handleLocalError } from '@flexicms/core/local-api/errors';
 import { buildFormMeta, requiredCreateFields } from '@flexicms/core/admin/form-meta';
+import { hiddenFieldNames } from '@flexicms/core/auth/fields';
+import { flattenContainerFields } from '@flexicms/core/layout';
+import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
 
 export const prerender = false;
 
@@ -81,26 +84,63 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	const search = typeof body.search === 'string' ? body.search.trim().slice(0, 100) : undefined;
 	const selected = uploadRefs(body.selected);
 	const validateSelected = body.validateSelected === true;
+	const wantsPagination = body.pagination === true || body.page !== undefined || body.limit !== undefined;
+	const requestedPage = typeof body.page === 'number' && Number.isInteger(body.page) && body.page > 0 ? body.page : 1;
+	const requestedLimit = typeof body.limit === 'number' && Number.isInteger(body.limit) && body.limit > 0 ? Math.min(body.limit, 100) : 40;
+	const relatedUseAsTitle: Record<string, string> = {};
+	for (const collection of flexicmsConfig.collections) {
+		if (collection.admin?.useAsTitle) relatedUseAsTitle[collection.slug] = collection.admin.useAsTitle;
+	}
 
 	try {
 		const targets = await Promise.all(targetSlugs.map(async (slug) => {
 			const target = getCollection(slug);
 			if (!target?.upload) return null;
 			const accessReq = buildAccessRequest(target, user, flexicmsConfig, context, flexicms);
-			const createAccess = await resolveAccess({ owner: target, operation: 'create', req: accessReq });
+			const [createAccess, trashAccess, deleteAccess] = await Promise.all([
+				resolveAccess({ owner: target, operation: 'create', req: accessReq }),
+				target.trash
+					? resolveAccess({ owner: target, operation: 'delete', req: accessReq, data: { deletedAt: new Date() } })
+					: Promise.resolve(false),
+				resolveAccess({ owner: target, operation: 'delete', req: accessReq }),
+			]);
 			const upload = target.upload === true ? {} : target.upload;
+			const hidden = new Set(hiddenFieldNames(target));
+			const fields = flattenContainerFields(target.fields)
+				.filter((field) => !hidden.has(field.name))
+				.map((field) => ({
+					name: field.name,
+					type: field.type,
+					label: field.label ?? field.name,
+					relationTo: field.relationTo,
+					hasMany: field.hasMany ?? false,
+					components: field.admin?.components,
+				}));
+			const defaultColumns = target.admin?.defaultColumns?.length
+				? target.admin.defaultColumns
+				: ['id', ...fields.slice(0, 3).map((field) => field.name)];
 			return {
 				slug,
 				labels: target.labels,
+				description: target.admin?.description,
 				canCreate: createAccess === true,
 				displayPreview: typeof field.displayPreview === 'boolean' ? field.displayPreview : upload.displayPreview !== false,
 				...(typeof upload.adminThumbnail === 'string' ? { adminThumbnail: upload.adminThumbnail } : {}),
 				...(Array.isArray(upload.mimeTypes) ? { mimeTypes: upload.mimeTypes } : {}),
+				...(typeof upload.adminThumbnail === 'string' ? { uploadThumbnailSize: upload.adminThumbnail } : {}),
+				fields,
+				defaultColumns,
+				relatedUseAsTitle,
+				canTrash: trashAccess === true,
+				canDeletePermanently: deleteAccess === true,
+				trashEnabled: Boolean(target.trash),
+				draftsEnabled: normalizeVersionsConfig(target, 'collection').drafts.enabled,
 			};
 		}));
 		const availableTargets = targets.filter((target): target is NonNullable<typeof target> => target !== null);
 		let docs: Record<string, unknown>[] = [];
 		let createFields: ReturnType<typeof requiredCreateFields> | undefined;
+		let pageMeta: Record<string, unknown> | undefined;
 
 		if (requestedTarget) {
 			const target = getCollection(requestedTarget);
@@ -135,15 +175,30 @@ export const POST: APIRoute = async ({ request, locals }) => {
 				collection: requestedTarget,
 				where,
 				...(search ? { search } : {}),
-				limit: 40,
-				pagination: false,
+				...(wantsPagination ? { page: requestedPage, limit: requestedLimit, pagination: true } : { limit: 40, pagination: false }),
 				depth: 0,
 				overrideAccess: false,
 				user,
 				req: request,
 				context,
 			});
+			const paginated = result as unknown as {
+				totalDocs?: number;
+				totalPages?: number;
+				page?: number;
+				hasPrevPage?: boolean;
+				hasNextPage?: boolean;
+			};
 			docs = await Promise.all(result.docs.map((doc) => withAdminPreview(requestedTarget, doc)));
+			if (wantsPagination) {
+				pageMeta = {
+					totalDocs: paginated.totalDocs ?? docs.length,
+					totalPages: paginated.totalPages ?? Math.max(1, Math.ceil(docs.length / requestedLimit)),
+					page: paginated.page ?? requestedPage,
+					hasPrevPage: paginated.hasPrevPage ?? requestedPage > 1,
+					hasNextPage: paginated.hasNextPage ?? false,
+				};
+			}
 		}
 
 		const selectedDocs: Array<{ relationTo: string; doc: Record<string, unknown> }> = [];
@@ -195,7 +250,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			}
 		}
 
-		return json({ targets: availableTargets, docs, selectedDocs, invalidSelected, ...(createFields ? { createFields } : {}) });
+		return json({ targets: availableTargets, docs, selectedDocs, invalidSelected, ...(pageMeta ?? {}), ...(createFields ? { createFields } : {}) });
 	} catch (error) {
 		return handleLocalError({ error, config: flexicmsConfig, user, context, flexicms });
 	}

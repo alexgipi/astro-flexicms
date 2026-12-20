@@ -1,11 +1,11 @@
 # Spec Drawer de formularios relacionados — FlexiCMS
 
 - **Referencia:** capturas de referencia proporcionadas por el usuario (tabla Join, drawer de edición/creación de Join y campo Relationship con sus drawers); formularios de colección definidos en [`../collection-form/`](../collection-form/).
-- **Ámbito:** abrir en un drawer el formulario normal del documento relacionado desde acciones de los campos `relationship` y `join`, en lugar de navegar a otra página. Incluye crear, editar, permisos, versiones/drafts y refresco del campo anfitrión.
-- **Última actualización:** 2026-11-11
-- **Estado:** ⚠️ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`.
-- **Depende de:** [`../collection-form/`](../collection-form/), [`../field-sidebar/`](../field-sidebar/), [`../../fields/relationship/`](../../fields/relationship/), [`../../fields/join/`](../../fields/join/) y [`../../versions/`](../../versions/).
-- **Fuera de alcance deliberado:** el flujo especializado del campo `upload` (selección/subida de archivos) no se convierte en un drawer de formulario relacionado.
+- **Ámbito:** abrir en un drawer el formulario normal del documento relacionado desde acciones de los campos `relationship`, `join` y `upload`, en lugar de navegar a otra página. Incluye crear, editar, permisos, versiones/drafts y refresco del campo anfitrión.
+- **Última actualización:** 2026-12-18
+- **Estado:** ✅ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`. El campo `upload` reutiliza el drawer para crear/editar el documento destino (`fieldType: 'upload'`); su selección de existentes sigue usando un drawer propio de listado.
+- **Depende de:** [`../collection-form/`](../collection-form/), [`../field-sidebar/`](../field-sidebar/), [`../../fields/relationship/`](../../fields/relationship/), [`../../fields/join/`](../../fields/join/), [`../../fields/upload/`](../../fields/upload/) y [`../../versions/`](../../versions/).
+- **Fuera de alcance deliberado:** el drawer de selección de existentes del campo `upload` (listado reutilizando `CollectionView`) y el widget de archivo del formulario Media.
 
 ## Contexto y estado actual
 
@@ -75,7 +75,7 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 - **FD7.1** El drawer de edición usa el estado activo del documento y todas las acciones normales de Versions/Drafts. El drawer de creación respeta la distinción entre Versions sin Drafts y Versions con Drafts definida en FD5.
 - **FD7.2** Si una operación del formulario relacionado falla, el drawer permanece abierto y muestra el error estándar. La operación fallida no añade/elimina una referencia Relationship ni presenta una fila Join que el servidor no haya creado; se conserva cualquier selección draft previa válida.
 - **FD7.3** Autosave, Publish, Unpublish y Revert actualizan la vista del drawer y, cuando corresponda, refrescan el título/tag o fila Join con el snapshot devuelto/activo; no provocan navegación del formulario anfitrión.
-- **FD7.4** Se mantiene el comportamiento del campo `upload`: selector, previews y flujo de subida no se sustituyen por este drawer.
+- **FD7.4** El campo `upload` reutiliza este drawer para **Create New** y **Edit** con `fieldType: 'upload'`: Create New abre el formulario create de la colección destino (o, en `hasMany`, el flujo `Add files` + gestor de subida múltiple con sidebar, navegación, `Edit all`, errores por archivo y guardado conjunto) y Edit abre el documento Media existente; al guardar/crear se refresca la tarjeta del campo. **Choose from existing** mantiene su drawer propio con el listado/grid reutilizado de `CollectionView` y selección conectada (sin acciones de borrado).
 
 ## Definition of Done
 
@@ -86,14 +86,14 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 - [x] FD5: creación desde Relationship respeta Drafts, selección posterior y create normal sin Drafts, incluido el fallback de validación en la implementación.
 - [x] FD6: tabla Join sin Type, acción Edit y creación contextual en drawer con refresh inline.
 - [x] FD6.8: cierre refresca la fila y se descartan respuestas antiguas; `test/astro/admin/join-refresh.spec.ts` verifica orden de solicitudes y overlay de snapshots sobre las filas base.
-- [x] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` no cambia.
+- [x] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` reutiliza el drawer para create/edit y su picker de existentes mantiene drawer de listado.
 - [ ] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `test/fields/joins-test.int.spec.ts`.
 - [ ] QA visual/teclado en navegador para capturas, focus trap y viewport ancho/estrecho.
 - [x] `pnpm test:ssr`, `pnpm typecheck` y `pnpm build` pasan.
 
 ## Fuera de alcance
 
-- Cambiar la UX especializada de `upload` o permitir crear archivos/medios mediante un formulario genérico.
+- Cambiar el drawer propio de selección de existentes de `upload` o su listado/grid reutilizado de `CollectionView`.
 - Cambiar las rutas standalone de create/edit, el listado de colecciones o el formulario de globals por motivos ajenos a abrir `relationship` desde un formulario global.
 - Cambiar el contrato de persistencia del campo Relationship o hacer que Join persista en el documento padre.
 - Permitir crear desde Join sin un padre persistido o ignorar `allowCreate`/Access Control.
