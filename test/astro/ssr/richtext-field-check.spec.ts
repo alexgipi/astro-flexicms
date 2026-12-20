@@ -112,10 +112,17 @@ assert.match(collapsedState, /export function isBlockCollapsed\(node: object\): 
 assert.match(collapsedState, /export function setBlockCollapsed\(node: object, collapsed: boolean\): void/);
 assert.match(nodeView, /if \(node !== currentNode\) \{[\s\S]*?setBlockCollapsed\(previous, false\);/);
 assert.match(nodeView, /setBlockCollapsed\(node, collapsed\)/);
-assert.match(nodeView, /class="rtf-block-btn rtf-block-toggle"/);
-assert.match(nodeView, /aria-label=\{collapsed \? t\('fields\.expand'\) : t\('fields\.collapse'\)\}/);
-assert.match(nodeView, /aria-expanded=\{!collapsed\}/);
-assert.match(nodeView, /\{#if !collapsed\}[\s\S]*?class="rtf-block-body"/);
+// Paridad visual con `BlockEditor`: reutiliza la misma fila plegable, header y
+// menú de acciones (mismos estilos que el campo `blocks`).
+assert.match(nodeView, /import CollapsibleRow from '\.\.\/\.\.\/\.\.\/CollapsibleRow\.svelte'/);
+assert.match(nodeView, /import BlockRowHeader from '\.\.\/\.\.\/\.\.\/BlockRowHeader\.svelte'/);
+assert.match(nodeView, /import RowActionsMenu from '\.\.\/\.\.\/\.\.\/RowActionsMenu\.svelte'/);
+assert.match(nodeView, /<CollapsibleRow/);
+assert.match(nodeView, /hasError=\{errorCount > 0\}/);
+assert.match(nodeView, /dragHandleAttrs=\{\{ 'data-drag-handle': '' \}\}/);
+assert.match(nodeView, /toggleLabel=\{collapsed \? t\('fields\.expand'\) : t\('fields\.collapse'\)\}/);
+assert.match(nodeView, /onToggle=\{\(\) => \(collapsed = !collapsed\)\}/);
+assert.match(nodeView, /\{#snippet children\(\)\}[\s\S]*?<FieldRenderer/);
 assert.doesNotMatch(nodeView, /updateAttributes\(\{\s*collapsed/);
 // La extensión llega al NodeView por `options`, no por context: dentro de un
 // NodeView no hay context del DocForm.

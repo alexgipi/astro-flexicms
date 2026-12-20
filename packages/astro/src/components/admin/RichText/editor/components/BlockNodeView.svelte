@@ -7,6 +7,10 @@
 	import { validateFieldMeta, type CollectErrorsArgs } from '@flexicms/core/admin/field-form';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import FieldRenderer from '../../../FieldRenderer.svelte';
+	import CollapsibleRow from '../../../CollapsibleRow.svelte';
+	import BlockRowHeader from '../../../BlockRowHeader.svelte';
+	import RowActionsMenu from '../../../RowActionsMenu.svelte';
+	import type { RowMenuItem } from '../../../row-menu';
 	import { getTranslation } from '../../../../../svelte-i18n.svelte';
 	import { isBlockCollapsed, setBlockCollapsed } from './block-collapsed';
 
@@ -46,7 +50,38 @@
 		return typeof p === 'number' ? p : 0;
 	});
 
+	/** Número ordinal del bloque entre los `flexiBlock` del documento (01, 02…). */
+	function computeBlockIndex(): number {
+		const p = getPos();
+		const targetPos = typeof p === 'number' ? p : 0;
+		let index = 0;
+		editor.state.doc.forEach((child, offset) => {
+			if (offset < targetPos && child.type.name === 'flexiBlock') index += 1;
+		});
+		return index;
+	}
+
+	let blockIndex = $state(untrack(() => computeBlockIndex()));
+
+	$effect(() => {
+		const onTransaction = () => {
+			blockIndex = computeBlockIndex();
+		};
+		editor.on('transaction', onTransaction);
+		return () => editor.off('transaction', onTransaction);
+	});
+
 	let errors = $state<Record<string, string>>({});
+	const errorCount = $derived(Object.values(errors).filter(Boolean).length);
+
+	const menuItems = $derived<RowMenuItem[]>([
+		{
+			id: 'remove',
+			icon: 'remove',
+			label: t('fields.remove'),
+			onSelect: () => deleteNode(),
+		},
+	]);
 
 	/**
 	 * Plegado por nodo (paridad con `BlockEditor`): es estado de la vista, no del
@@ -94,37 +129,33 @@
 
 <NodeViewWrapper as="div">
 	<div class="rtf-block" data-selected={selected} data-collapsed={collapsed}>
-		<div class="rtf-block-head" data-drag-handle title={t('fields.dragToReorder')}>
-			<button
-				type="button"
-				class="rtf-block-btn rtf-block-toggle"
-				aria-label={collapsed ? t('fields.expand') : t('fields.collapse')}
-				aria-expanded={!collapsed}
-				onclick={() => (collapsed = !collapsed)}
-			>{collapsed ? '▸' : '▾'}</button>
-			<span class="rtf-block-title">{blockLabel}</span>
-			{#if block && !block.disableBlockName}
-				<input
-					class="rtf-block-name"
-					type="text"
-					value={String(attrs.blockName ?? '')}
-					placeholder={t('fields.blockName')}
+		<CollapsibleRow
+			collapsed={collapsed}
+			{disabled}
+			sortable
+			hasError={errorCount > 0}
+			toggleLabel={collapsed ? t('fields.expand') : t('fields.collapse')}
+			dragLabel={t('fields.dragBlock')}
+			dragTitle={t('fields.dragToReorder')}
+			dragHandleAttrs={{ 'data-drag-handle': '' }}
+			onToggle={() => (collapsed = !collapsed)}
+		>
+			{#snippet header()}
+				<BlockRowHeader
+					index={blockIndex}
+					label={blockLabel}
+					name={String(attrs.blockName ?? '')}
+					placeholder={t('fields.untitled')}
+					disableName={!block || block.disableBlockName === true}
 					{disabled}
-					oninput={(e) => setBlockName((e.currentTarget as HTMLInputElement).value)}
+					{errorCount}
+					onNameInput={setBlockName}
 				/>
-			{/if}
-			<span class="rtf-block-tools">
-				<button
-					type="button"
-					class="rtf-block-btn rtf-block-btn-danger"
-					aria-label={t('fields.delete')}
-					{disabled}
-					onclick={() => deleteNode()}
-				>✕</button>
-			</span>
-		</div>
-		{#if !collapsed}
-			<div class="rtf-block-body">
+			{/snippet}
+			{#snippet actions()}
+				<RowActionsMenu label={t('fields.blockActions')} items={menuItems} {disabled} />
+			{/snippet}
+			{#snippet children()}
 				{#each block?.fields ?? [] as nested, bi (nested.name || `rtf-block-${bi}`)}
 					{#if isFieldRenderable(nested, mode)}
 						<FieldRenderer
@@ -140,92 +171,17 @@
 						/>
 					{/if}
 				{/each}
-			</div>
-		{/if}
+			{/snippet}
+		</CollapsibleRow>
 	</div>
 </NodeViewWrapper>
 
 <style>
 	.rtf-block {
-		display: grid;
-		gap: var(--admin-space-2);
-		margin: var(--admin-space-2) 0;
-		padding: var(--admin-space-2);
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
+		margin: calc(var(--base, 20px) * 0.5) 0;
 	}
 
-	.rtf-block[data-selected='true'] {
+	.rtf-block[data-selected='true'] :global(.fx-row) {
 		border-color: var(--admin-accent);
-	}
-
-	.rtf-block-head {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-		cursor: grab;
-	}
-
-	.rtf-block-title {
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-
-	.rtf-block-tools {
-		margin-inline-start: auto;
-		display: flex;
-		gap: var(--admin-space-1);
-	}
-
-	.rtf-block-btn {
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-		width: 1.6rem;
-		height: 1.6rem;
-		line-height: 1;
-		cursor: pointer;
-	}
-
-	.rtf-block-btn-danger {
-		border-color: var(--theme-error-600);
-		color: var(--theme-error-600);
-	}
-
-	.rtf-block-toggle {
-		flex: 0 0 auto;
-		cursor: pointer;
-	}
-
-	.rtf-block-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	.rtf-block-name {
-		flex: 1 1 auto;
-		field-sizing: content;
-		min-width: 10ch;
-		max-width: 20rem;
-		padding: 0.15rem var(--admin-space-2);
-		font-size: 0.9rem;
-		border: 1px solid var(--admin-border);
-		border-radius: var(--admin-radius-sm);
-		background: var(--admin-bg);
-		color: var(--admin-fg);
-	}
-
-	.rtf-block-name:focus {
-		outline: none;
-		border-color: var(--admin-accent);
-	}
-
-	.rtf-block-body {
-		display: grid;
-		gap: var(--admin-space-2);
-		padding-inline-start: var(--admin-space-4);
-		border-inline-start: 2px solid var(--admin-border);
 	}
 </style>

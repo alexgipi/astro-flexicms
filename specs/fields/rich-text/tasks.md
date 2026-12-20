@@ -2,7 +2,7 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-17
+- **Última actualización:** 2026-12-20
 - **Estado:** contrato implementado de punta a punta (2026-12-17): editor, persistencia, validación, integración con `blocks` (`flexiBlock`), `editor.features` + UI configurable por grupos (`toolbar`/`bubbleMenu`), iconos `tiptap-icons` portados a Svelte con overrides, menú de inserción con botón **+** y slash `/`, y render del documento fuera del Admin (`richTextToHtml`/`RichTextRenderer`). La degradación a textarea queda descartada por contrato (ver R5.6 y Desviaciones).
 
 ## Fase 1 — Modelo de documento (R1.1/R1.2/R2)
@@ -55,7 +55,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Config: `blocks`/`blockReferences` en el tipo + validación de config (`config-helpers.ts`)
 - [x] Validación en servidor: forma del nodo (`doc.ts`), `blockType` ∈ slugs y campos delegados (`validation.ts`)
 - [x] Corrección (2026-12-17): el nodo embebido se llama `flexiBlock`, no `block` — un tipo llamado igual que un grupo reescribe `content: 'block+'` del doc y todo reemplazo a nivel de doc lanza `contentMatchAt on a node with invalid content`. Regresión: `packages/richtext/src/embedded-node.test.ts`; compat en lectura: `normalizeLegacyBlocks` en `RichTextEditor`; context de i18n para el NodeView vía `getAllContexts()`.
-- [x] Plegado del bloque embebido (paridad con `BlockEditor`): toggle ▸/▾ + `aria-expanded` en el header del NodeView, body condicional y estado por nodo en `block-collapsed.ts` (sigue al bloque al reordenarlo y al editar sus campos; no toca el documento). Cubierto por `test/astro/ssr/richtext-field-check.spec.ts`.
+- [x] Plegado del bloque embebido (paridad con `BlockEditor`): toggle + `aria-expanded` en el header del NodeView, body condicional y estado por nodo en `block-collapsed.ts` (sigue al bloque al reordenarlo y al editar sus campos; no toca el documento). El NodeView reutiliza `CollapsibleRow`, `BlockRowHeader` (extraído de `BlockEditor`) y `RowActionsMenu` para tener exactamente los mismos estilos que el campo `blocks`. Cubierto por `test/astro/ssr/richtext-field-check.spec.ts`.
 - [x] Path de campos de bloques embebidos (relationship/upload/etc.): `findFieldByPath` resuelve `richText` + `block`/`content` + `blockReferences`, los endpoints usan el path real y `BlockNodeView` recibe el `path` del campo desde el `FieldRenderer` (sin `richText` hardcodeado). Cubierto por `test/core/unit/rich-text-field-path.unit.spec.ts`, `test/astro/ssr/richtext-field-check.spec.ts` y el caso live de `test/rest-api/endpoints-test.int.spec.ts`.
 - [x] Populate de campos dentro de `group`/`array`/`blocks`/`richText`: `populate()` recorre el árbol de fields, respeta `depth`/`maxDepth`/`select`/`access` y resuelve `relationship`/`upload` dentro de bloques embebidos (también anidados). Evidencia: `test/core/unit/nested-populate.unit.spec.ts`.
 - [x] Draft/serialize de `richText` con bloques: `formatDraftValue`/`serializeDraftValue` normalizan `attrs` de cada `flexiBlock` (incluidos nodos anidados) a IDs/refs usando la meta del bloque, evitando que un doc populado falle validación al guardar. Evidencia: `test/astro/ssr/richtext-field-check.spec.ts`.

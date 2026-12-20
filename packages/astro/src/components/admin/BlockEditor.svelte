@@ -2,6 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { rowKey } from '@flexicms/core/admin/path';
 	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
+	import { countRowErrors } from '@flexicms/core/admin/field-errors';
 	import { rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
 	import type { SerializedFieldFunction } from '@flexicms/core/flexi/field-functions';
 	import type { FormFieldMeta, FormBlocksMeta } from '@flexicms/core/admin/form-meta';
@@ -13,6 +14,7 @@
 	import { moveSortableItem, sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import FieldRenderer from './FieldRenderer.svelte';
 	import CollapsibleRow from './CollapsibleRow.svelte';
+	import BlockRowHeader from './BlockRowHeader.svelte';
 	import RowActionsMenu from './RowActionsMenu.svelte';
 	import RowAddButton from './RowAddButton.svelte';
 	import { rowMenuEntries, type RowMenuItem } from './row-menu';
@@ -68,6 +70,7 @@
 	const rows = $derived(
 		value.map((row) => (typeof row._key === 'string' ? row : { ...row, _key: rowKey() })),
 	);
+	const rowErrorCounts = $derived(rows.map((_, index) => countRowErrors(errors, path, index)));
 	const collapsed = $state<Record<string, boolean>>({});
 	let drawerOpen = $state(false);
 	let insertAfter = $state<number | null>(null);
@@ -268,32 +271,28 @@
 	{#each rows as row, i (row._key as string)}
 		{@const block = findBlock(row.blockType)}
 		{@const rowCollapsed = isCollapsed(row)}
+		{@const rowErrorCount = rowErrorCounts[i] ?? 0}
 		<CollapsibleRow
 			collapsed={rowCollapsed}
 			{disabled}
 			{sortable}
+			hasError={rowErrorCount > 0}
 			toggleLabel={rowCollapsed ? t('fields.expand') : t('fields.collapse')}
 			dragLabel={t('fields.dragBlock')}
 			dragTitle={t('fields.dragToReorder')}
 			onToggle={() => toggle(i)}
 		>
 			{#snippet header()}
-				<div class="be-block-header">
-					<span class="be-block-number">{String(i + 1).padStart(2, '0')}</span>
-					<span class="be-block-pill">{block ? resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug) : String(row.blockType ?? 'bloque')}</span>
-					{#if block && !block.disableBlockName}
-						<span class="be-section-title" data-value={String(row.blockName ?? '')}>
-							<input
-								class="be-name"
-								type="text"
-								value={String(row.blockName ?? '')}
-								placeholder={t('fields.untitled')}
-								disabled={disabled}
-								oninput={(e) => handleRowInput(i, 'blockName', (e.currentTarget as HTMLInputElement).value)}
-							/>
-						</span>
-					{/if}
-				</div>
+				<BlockRowHeader
+					index={i}
+					label={block ? resolveConfiguredLabel(block.label, translation.i18n.language, translation.i18n.fallbackLanguage, block.slug) : String(row.blockType ?? 'bloque')}
+					name={String(row.blockName ?? '')}
+					placeholder={t('fields.untitled')}
+					disableName={!block || block.disableBlockName === true}
+					{disabled}
+					errorCount={rowErrorCount}
+					onNameInput={(value) => handleRowInput(i, 'blockName', value)}
+				/>
 			{/snippet}
 			{#snippet actions()}
 				<RowActionsMenu label={t('fields.blockActions')} items={menuItemsFor(i)} {disabled} />
@@ -372,109 +371,6 @@
 		flex-direction: column;
 		gap: calc(var(--base, 20px) * 0.5);
 		position: relative;
-	}
-
-	.be-block-header {
-		display: inline-flex;
-		align-items: center;
-		gap: 7.5px;
-		width: 100%;
-		max-width: 100%;
-		height: 24px;
-		overflow: hidden;
-	}
-
-	.be-block-number {
-		flex-shrink: 0;
-		font-size: 13px;
-		line-height: 24px;
-		color: var(--theme-elevation-800, #2f2f2f);
-	}
-
-	.be-block-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		flex-shrink: 0;
-		height: 24px;
-		padding: 0 calc(var(--base, 20px) * 0.4);
-		border-radius: 3px;
-		background: var(--theme-elevation-0, #fff);
-		color: var(--theme-elevation-800, #2f2f2f);
-		font-size: 1rem;
-		line-height: 24px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.be-section-title {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		height: 24px;
-		min-width: calc(var(--base, 20px) * 4);
-		max-width: 100%;
-		overflow: hidden;
-		pointer-events: all;
-	}
-
-	.be-section-title::after {
-		content: attr(data-value) ' ';
-		visibility: hidden;
-		display: block;
-		max-width: 100%;
-		width: 100%;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
-		font-size: calc(var(--base, 20px) * 0.625);
-		font-weight: 600;
-		line-height: 24px;
-		padding: 0;
-	}
-
-	.be-name {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		max-width: 100%;
-		min-width: min-content;
-		height: 24px;
-		margin: 0;
-		padding: 0;
-		border: none;
-		border-radius: 0;
-		background-color: transparent;
-		color: var(--theme-elevation-800, #2f2f2f);
-		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
-		font-size: calc(var(--base, 20px) * 0.625);
-		font-weight: 600;
-		line-height: 24px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		resize: none;
-		appearance: none;
-	}
-
-	.be-name::placeholder {
-		color: var(--theme-elevation-450);
-		opacity: 1;
-	}
-
-	.be-name:hover {
-		box-shadow: inset 0 -2px 0 -1px var(--theme-elevation-150, #ddd);
-	}
-
-	.be-name:hover,
-	.be-name:focus {
-		outline: 0;
-	}
-
-	.be-name:focus {
-		box-shadow: none;
 	}
 
 	.be-footer {
