@@ -2,7 +2,7 @@
 
 Brechas entre el contrato de `spec.md` y la implementación actual, más el enfoque para cerrarlas.
 
-- **Última actualización:** 2026-10-13
+- **Última actualización:** 2026-12-19
 - **Estado:** implementado y verificado.
 
 ## Brechas iniciales
@@ -32,5 +32,5 @@ Brechas entre el contrato de `spec.md` y la implementación actual, más el enfo
 - `svelte-sonner` está en las dependencias raíz y `<Toaster position="bottom-right" richColors />` se monta dentro de `DocForm.svelte`.
 - `onMount` muestra el anuncio SSR una sola vez; `toast.success` y `toast.error` cubren el feedback global de formulario y acciones.
 - `fieldErrors` permanece inline y se eliminan los párrafos globales para evitar duplicados.
-- Evidencia: `scripts/ssr-check-docform.ts`, Fase 3 de `tasks.md`, `src/components/admin/DocForm.svelte`.
-- Verificación ejecutada: `pnpm test:ssr`, `pnpm typecheck` y `pnpm build`.
+- Evidencia: `scripts/ssr-check-docform.ts`, Fase 3 de `tasks.md`, `src/components/admin/DocForm.svelte`, `src/components/admin/FieldErrorList.svelte`, `src/components/admin/{TabsField,ArrayEditor,BlockEditor,CollapsibleField,GroupEditor,FieldWrapper,ErrorPill}.svelte` y `packages/core/src/admin/field-errors.ts` (`test/core/unit/field-errors.unit.spec.ts`, 6 tests).
+- Verificación ejecutada: `pnpm test:ssr`, `pnpm typecheck`, `pnpm build` y `pnpm --filter flexicms-test-suite exec vitest run core/unit/field-errors.unit.spec.ts astro/ssr/field-components.spec.ts`.

@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { countGroupErrors } from '@flexicms/core/admin/field-errors';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
 	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import ErrorPill from './ErrorPill.svelte';
 	import { setContext } from 'svelte';
 	const translation = getTranslation();
 
@@ -56,6 +58,7 @@
 	}: Props = $props();
 
 	const isPresentational = !field.name;
+	const errorCount = $derived(countGroupErrors(field, path, basePath, errors));
 
 	// Any group establishes the visual nesting context, even when it is
 	// presentational and its fields share the surrounding data object.
@@ -123,7 +126,7 @@
 </script>
 
 {#if !isPresentational || field.label}
-	<div class="group-field__header">
+	<div class="group-field__header" class:group-field__header--error={errorCount > 0}>
 		<header>
 			<h3 class="group-field__title">
 				<span class="field-label" for="field-{field.name}">
@@ -131,6 +134,7 @@
 				</span>
 			</h3>
 		</header>
+		<ErrorPill count={errorCount} />
 	</div>
 {/if}
 <div class="render-fields render-fields--margins-small">
@@ -171,6 +175,11 @@
         align-items: center;
         gap: 10px;
         display: flex;
+    }
+
+    .group-field__header--error,
+    .group-field__header--error .field-label {
+        color: var(--theme-error-500);
     }
 
     .group-field__header > header {

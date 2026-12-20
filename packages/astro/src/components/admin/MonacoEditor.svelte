@@ -216,6 +216,14 @@
 	.mf.mf-error:hover:not(.mf-disabled),
 	.mf.mf-error:focus-within {
 		border-color: var(--theme-error-500);
+		background-color: var(--theme-error-50);
+	}
+
+	:global(html[data-theme="dark"]) .mf.mf-error,
+	:global(html[data-theme="dark"]) .mf.mf-error:hover:not(.mf-disabled),
+	:global(html[data-theme="dark"]) .mf.mf-error:focus-within {
+		border-color: var(--theme-error-400);
+		background-color: var(--theme-error-100);
 	}
 
 	.mf-disabled {

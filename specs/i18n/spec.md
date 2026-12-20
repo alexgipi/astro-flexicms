@@ -198,6 +198,8 @@ API de consumo prevista:
 | `fields.missingOptions` | Configure `options` for this field. | Configura `options` para este campo. | Configura `options` per a aquest camp. | Configurez `options` pour ce champ. | `FieldRenderer.svelte` |
 | `fields.keepCurrentPassword` | Leave blank to keep the current password | Déjalo vacío para conservar la contraseña actual | Deixa-ho en blanc per mantenir la contrasenya actual | Laissez vide pour conserver le mot de passe actuel | `FieldRenderer.svelte` |
 | `validation.correctErrors` | Please correct the highlighted errors. | Corrige los errores marcados. | Corregeix els errors marcats. | Veuillez corriger les erreurs signalées. | formularios de documento/global |
+| `validation.invalidFields` | The following fields are invalid ({{count}}): | Los siguientes campos no son válidos ({{count}}): | Els següents camps no són vàlids ({{count}}): | Les champs suivants sont invalides ({{count}}) : | `DocForm.svelte` (toast de validación) |
+| `validation.errorsCount` | one: {{count}} Error; other: {{count}} Errors | one: {{count}} error; other: {{count}} errores | one: {{count}} error; other: {{count}} errors | one: {{count}} erreur; other: {{count}} erreurs | `ErrorPill.svelte` |
 | `notifications.saved` | Saved | Guardado | Desat | Enregistré | `DocForm.svelte`, `GlobalView.svelte` |
 | `notifications.draftSaved` | Draft saved | Borrador guardado | Esborrany desat | Brouillon enregistré | formularios con Drafts |
 | `notifications.columnsSaveFailed` | Could not save columns. | No se pudieron guardar las columnas. | No s’han pogut desar les columnes. | Impossible d’enregistrer les colonnes. | `CollectionView.svelte` |

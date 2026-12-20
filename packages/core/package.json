@@ -191,6 +191,11 @@
       "import": "./src/admin/field-access.ts",
       "default": "./src/admin/field-access.ts"
     },
+    "./admin/field-errors": {
+      "types": "./src/admin/field-errors.ts",
+      "import": "./src/admin/field-errors.ts",
+      "default": "./src/admin/field-errors.ts"
+    },
     "./admin/field-form": {
       "types": "./src/admin/field-form.ts",
       "import": "./src/admin/field-form.ts",

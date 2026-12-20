@@ -77,12 +77,25 @@
 	{/if}
 {/snippet}
 
+{#snippet errorContent()}
+	{#if error}
+		<div class="fw-error-wrap">
+			{#if CustomError}
+				<svelte:component this={CustomError} {error} {path} {field} />
+			{:else}
+				<span class="fw-error">{error}</span>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 {#if inline}
-	<div class="fw-row">
+	<div class="fw-row" class:fw-row--error={Boolean(error)}>
 		{@render children?.()}
 		{#if !hideLabel}
 			{@render labelContent()}
 		{/if}
+		{@render errorContent()}
 	</div>
 {:else}
 	{#if !hideLabel}
@@ -90,24 +103,19 @@
 	{/if}
 {/if}
 
-<div class="fw">
+<div class="fw" class:fw--error={Boolean(error)}>
 
 	{#if !inline}
-	    {@render children?.()}
+		<div class="fw-control">
+			{@render children?.()}
+			{@render errorContent()}
+		</div>
 	{/if}
 
 	{#if CustomDescription}
 	    <svelte:component this={CustomDescription} {field} {path} {value} {data} {sibling} {mode} />
 	{:else if visibleDescription}
-	    <span class="fw-description">{visibleDescription}</span>
-	{/if}
-
-	{#if error}
-	    {#if CustomError}
-	        <svelte:component this={CustomError} {error} {path} {field} />
-	    {:else}
-	        <span class="fw-error">{error}</span>
-	    {/if}
+	    <span class="field-description">{visibleDescription}</span>
 	{/if}
 
 	{#if uniqueHint}
@@ -117,7 +125,16 @@
 
 <style>
 
+	.fw {
+		position: relative;
+	}
+
+	.fw-control {
+		position: relative;
+	}
+
 	.fw-row {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--admin-space-2);
@@ -153,14 +170,45 @@
 		color: var(--admin-fg-muted);
 	}
 
-	.fw-description {
-        font-size: 13px;
+	.field-description {
         color: var(--theme-elevation-400);
-        line-height: 20px;
+        margin-top: calc(var(--base) / 4);
+        display: flex;
+	}
+
+	.fw-error-wrap {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 8px);
+		z-index: 3;
+		max-width: 75%;
 	}
 
 	.fw-error {
-		font-size: 0.85rem;
-		color: var(--theme-error-500);
+		position: relative;
+		display: block;
+		margin: 0;
+		padding: 4px 8px;
+		border-radius: 2px;
+		background: var(--theme-error-300);
+		color: var(--theme-error-950);
+		font-family: var(--font-body, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 15px;
+		text-align: left;
+		white-space: normal;
+	}
+
+	.fw-error::after {
+		content: '';
+		position: absolute;
+		right: 10px;
+		bottom: -5px;
+		width: 0;
+		height: 0;
+		border-left: 5px solid transparent;
+		border-right: 5px solid transparent;
+		border-top: 5px solid var(--theme-error-300);
 	}
 </style>

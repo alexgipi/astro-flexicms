@@ -898,3 +898,28 @@ ul, ol {
 .admin-auth-link {
 	margin: 0;
 }
+
+/* Campos con error de validación (parity Payload): el control se pinta en rojo. */
+.fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input, .urf-dropzone, .urf-card, .flexitext, .mf, .cb-box, .rf-circle),
+.fw-row.fw-row--error :is(.cb-box, .rf-circle) {
+	border-color: var(--theme-error-500);
+	background-color: var(--theme-error-50);
+}
+
+html[data-theme="dark"] .fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input, .urf-dropzone, .urf-card, .flexitext, .mf, .cb-box, .rf-circle),
+html[data-theme="dark"] .fw-row.fw-row--error :is(.cb-box, .rf-circle) {
+	border-color: var(--theme-error-400);
+	background-color: var(--theme-error-100);
+}
+
+.fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input):hover,
+.fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input):focus,
+.fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input):focus-within {
+	border-color: var(--theme-error-500);
+}
+
+html[data-theme="dark"] .fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input):hover,
+html[data-theme="dark"] .fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input):focus,
+html[data-theme="dark"] .fw.fw--error :is(.tf-input, .sf-control, .slug-input-wrapper, .rf-selector, .pf-input):focus-within {
+	border-color: var(--theme-error-500);
+}

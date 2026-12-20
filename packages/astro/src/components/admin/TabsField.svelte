@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { FormFieldMeta, FormTabsMeta } from '@flexicms/core/admin/form-meta';
 	import { evalFieldCondition } from '@flexicms/core/admin/field-form';
+	import { countTabErrors } from '@flexicms/core/admin/field-errors';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import ErrorPill from './ErrorPill.svelte';
 	const translation = getTranslation();
 
 	interface Props {
@@ -46,6 +48,9 @@
 	const operation = $derived(mode === 'create' ? 'create' : 'update');
 
 	const visibleTabs = $derived((field.tabs ?? []).filter((tab) => tabVisible(tab)));
+	const tabErrorCounts = $derived(
+		new Map(visibleTabs.map((tab) => [tab, countTabErrors(tab, basePath, errors)] as const)),
+	);
 
 	let active = $state(0);
 
@@ -120,22 +125,33 @@
 <div class="tf">
 	<div class="tf-bar" role="tablist">
 		{#each visibleTabs as tab, i}
+			{@const tabErrorCount = tabErrorCounts.get(tab) ?? 0}
 			<button
 				type="button"
 				role="tab"
 				class="tf-tab"
 				class:tf-tab-active={active === i}
+				class:tf-tab-error={tabErrorCount > 0}
 				aria-selected={active === i}
 				onclick={() => (active = i)}
 			>
-				{resolveConfiguredLabel(tab.label, translation.i18n.language, translation.i18n.fallbackLanguage, tab.name ?? '')}
+				<span class="tf-tab-label"
+					>{resolveConfiguredLabel(tab.label, translation.i18n.language, translation.i18n.fallbackLanguage, tab.name ?? '')}</span
+				>
+				<ErrorPill count={tabErrorCount} circular />
 			</button>
 		{/each}
 	</div>
 	<div class="tf-panels">
 		{#each visibleTabs as tab, i (tab.name || `tab-${i}`)}
+			{@const tabErrorCount = tabErrorCounts.get(tab) ?? 0}
 			<div class="tf-panel" class:tf-panel-active={active === i} hidden={active !== i} role="tabpanel">
 				{#if tab.description}<p class="tf-desc">{tab.description}</p>{/if}
+				{#if tabErrorCount > 0}
+					<div class="tf-panel-errors">
+						<ErrorPill count={tabErrorCount} />
+					</div>
+				{/if}
 				{#each tab.fields ?? [] as nested, j (nested.name || `tf-${i}-${j}`)}
 					{#if isFieldRenderable(nested, mode)}
 						<FieldRenderer
@@ -178,6 +194,9 @@
 	}
 
 	.tf-tab {
+        display: flex;
+        align-items: center;
+        gap: 10px;
         padding: 0 0 20px;
         border: none;
         background: transparent;
@@ -188,6 +207,7 @@
         cursor: pointer;
         opacity: 0.5;
         position: relative;
+        white-space: nowrap;
 
         &::after {
             content: "";
@@ -218,12 +238,27 @@
         }
 	}
 
+	.tf-tab-error {
+        color: var(--theme-error-500);
+        opacity: 1;
+
+        &::after {
+            background: var(--theme-error-500);
+            opacity: 1;
+        }
+	}
+
 	.tf-panels {
         padding: 0 var(--gutter-h);
 	}
 
 	.tf-panel {
 		display: grid;
+	}
+
+	.tf-panel-errors {
+		display: flex;
+		margin-bottom: 10px;
 	}
 
 	.tf-panel[hidden] {

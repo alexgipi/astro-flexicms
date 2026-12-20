@@ -2,7 +2,7 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-13
+- **Última actualización:** 2026-12-19
 - **Estado:** implementado y verificado.
 
 ## Fase 1 — Integración de la librería
@@ -15,8 +15,9 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] Cambiar `Guardado`, `Archivo quitado` y `announce` a toasts de éxito en los flujos que ya mostraban esos mensajes; conservar sin cambios la recarga de `adminThumbnailFunction`.
 - [x] Cambiar el resumen de validación, incompatibilidad de rename/reemplazo y errores de save/delete/remove-upload/duplicate a toasts de error.
+- [x] Listar en el toast de validación los campos inválidos con su ruta de labels (`tab → array N → group → campo`) mediante `describeFieldErrors` (`packages/core/src/admin/field-errors.ts`, `FieldErrorList.svelte`, `test/core/unit/field-errors.unit.spec.ts`).
 - [x] Preservar los textos de `errorFrom` y de errores de carga parcial.
-- [x] Mantener `fieldErrors` inline y no emitir toasts desde validación en vivo.
+- [x] Mantener `fieldErrors` inline (tooltip rojo sobre el control, control pintado y badges por tab/array/bloque/collapsible/group) y no emitir toasts desde validación en vivo.
 - [x] Eliminar los párrafos globales de `announce`, `message` y `error`, sin añadir éxito a delete/duplicate ni alterar sus redirecciones.
 
 ## Fase 3 — Verificación y cierre

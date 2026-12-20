@@ -5,9 +5,12 @@
 		collapsed: boolean;
 		disabled?: boolean;
 		sortable?: boolean;
+		hasError?: boolean;
 		toggleLabel: string;
 		dragLabel: string;
 		dragTitle: string;
+		/** Atributos extra del handle de arrastre (p. ej. `data-drag-handle` en Tiptap). */
+		dragHandleAttrs?: Record<string, string>;
 		onToggle: () => void;
 		header: Snippet;
 		actions?: Snippet;
@@ -18,9 +21,11 @@
 		collapsed,
 		disabled = false,
 		sortable = true,
+		hasError = false,
 		toggleLabel,
 		dragLabel,
 		dragTitle,
+		dragHandleAttrs = undefined,
 		onToggle,
 		header,
 		actions = undefined,
@@ -28,7 +33,7 @@
 	}: Props = $props();
 </script>
 
-<fieldset class={`fx-row${collapsed ? ' fx-row--collapsed' : ''}`} disabled={disabled}>
+<fieldset class={`fx-row${collapsed ? ' fx-row--collapsed' : ''}${hasError ? ' fx-row--error' : ''}`} disabled={disabled}>
 	<div class="fx-head">
 		<button
 			type="button"
@@ -46,6 +51,7 @@
 				disabled={disabled}
 				aria-label={dragLabel}
 				title={dragTitle}
+				{...(dragHandleAttrs ?? {})}
 			>
 				<svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linecap="square" aria-hidden="true">
 					<path d="M7.99999 10.6667C8.36818 10.6667 8.66666 10.3682 8.66666 9.99999C8.66666 9.6318 8.36818 9.33332 7.99999 9.33332C7.63181 9.33332 7.33333 9.6318 7.33333 9.99999C7.33333 10.3682 7.63181 10.6667 7.99999 10.6667Z" />
@@ -114,6 +120,19 @@
 
 	.fx-row:not(:disabled) .fx-head:hover {
 		background: var(--theme-elevation-100, #ebebeb);
+	}
+
+	.fx-row--error {
+		border-color: var(--theme-error-400);
+	}
+
+	.fx-row--error .fx-head {
+		background: var(--theme-error-100);
+		color: var(--theme-error-950);
+	}
+
+	.fx-row--error:not(:disabled) .fx-head:hover {
+		background: var(--theme-error-150);
 	}
 
 	.fx-toggle {

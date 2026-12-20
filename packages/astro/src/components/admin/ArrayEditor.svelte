@@ -2,6 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { rowKey } from '@flexicms/core/admin/path';
 	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
+	import { countErrorsUnderPrefix, countRowErrors } from '@flexicms/core/admin/field-errors';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import {
 		isSerializedFieldFunction,
@@ -18,6 +19,7 @@
 	import CollapsibleRow from './CollapsibleRow.svelte';
 	import RowActionsMenu from './RowActionsMenu.svelte';
 	import RowAddButton from './RowAddButton.svelte';
+	import ErrorPill from './ErrorPill.svelte';
 	import { rowMenuEntries, type RowMenuItem } from './row-menu';
 	import { cloneRow, copyRow as copyRowToClipboard, getRowClipboard } from './row-clipboard.svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
@@ -69,6 +71,8 @@
 	const rows = $derived(
 		value.map((row) => (typeof row._key === 'string' ? row : { ...row, _key: rowKey() })),
 	);
+	const errorCount = $derived(countErrorsUnderPrefix(errors, path));
+	const rowErrorCounts = $derived(rows.map((_, index) => countRowErrors(errors, path, index)));
 	const collapsed = $state<Record<string, boolean>>({});
 
 	function isCollapsed(row: Record<string, unknown>): boolean {
@@ -259,12 +263,13 @@
 		onEnd: onSortEnd,
 	}}
 >
-	<header class="array-field__header">
+	<header class="array-field__header" class:array-field__header--error={errorCount > 0}>
 		<div class="array-field__header-wrap">
 			<div class="array-field__header-content">
 				<h3 class="array-field__title">
 					<span class="array-field__label">{arrayLabel}</span>
 				</h3>
+				<ErrorPill count={errorCount} />
 			</div>
 			{#if rows.length > 0}
 				<div class="ae-bulk">
@@ -291,10 +296,12 @@
 
 	{#each rows as row, i (row._key as string)}
 		{@const rowCollapsed = isCollapsed(row)}
+		{@const rowErrorCount = rowErrorCounts[i] ?? 0}
 		<CollapsibleRow
 			collapsed={rowCollapsed}
 			{disabled}
 			{sortable}
+			hasError={rowErrorCount > 0}
 			toggleLabel={rowCollapsed ? t('fields.expand') : t('fields.collapse')}
 			dragLabel={t('fields.dragRow')}
 			dragTitle={t('fields.dragToReorder')}
@@ -302,7 +309,8 @@
 		>
 			{#snippet header()}
 				<div class="ae-row-header">
-					<span class="ae-row-label">{rowLabelFor(row, i) || `${singular} ${String(i + 1).padStart(2, '0')}`}</span>
+					<span class="ae-row-label" class:ae-row-label--error={rowErrorCount > 0}>{rowLabelFor(row, i) || `${singular} ${String(i + 1).padStart(2, '0')}`}</span>
+					<ErrorPill count={rowErrorCount} />
 				</div>
 			{/snippet}
 			{#snippet actions()}
@@ -380,6 +388,11 @@
 		color: var(--theme-elevation-800, #2f2f2f);
 	}
 
+	.array-field__header--error .array-field__title,
+	.array-field__header--error .array-field__label {
+		color: var(--theme-error-500);
+	}
+
 	.ae-bulk {
 		display: flex;
 		align-items: center;
@@ -423,6 +436,10 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.ae-row-label--error {
+		color: var(--theme-error-950);
 	}
 
 	.ae-footer {

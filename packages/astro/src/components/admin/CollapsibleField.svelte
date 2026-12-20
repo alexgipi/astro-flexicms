@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { countErrorsInFields } from '@flexicms/core/admin/field-errors';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
 	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
+	import ErrorPill from './ErrorPill.svelte';
 	const translation = getTranslation();
 
 	interface Props {
@@ -43,23 +45,28 @@
 	}: Props = $props();
 
 	let open = $state(field.initCollapsed !== true);
+	const errorCount = $derived(countErrorsInFields(field.fields ?? [], basePath, errors));
 </script>
 
 <details
 	class="cf"
 	class:cf-disabled={disabled}
+	class:cf-error={errorCount > 0}
 	open={open}
 	ontoggle={(e) => (open = (e.currentTarget as HTMLDetailsElement).open)}
 >
 	<summary class="cf-summary">
-		<span class="cf-label"
-			>{resolveConfiguredLabel(
-				field.label,
-				translation.i18n.language,
-				translation.i18n.fallbackLanguage,
-				formatFieldLabel(field.name),
-			)}</span
-		>
+		<span class="cf-heading">
+			<span class="cf-label"
+				>{resolveConfiguredLabel(
+					field.label,
+					translation.i18n.language,
+					translation.i18n.fallbackLanguage,
+					formatFieldLabel(field.name),
+				)}</span
+			>
+			<ErrorPill count={errorCount} />
+		</span>
 		<svg
 			class="cf-chevron"
 			viewBox="0 0 20 20"
@@ -112,6 +119,20 @@
 		border-color: var(--theme-elevation-300);
 	}
 
+	.cf-error,
+	.cf-error:hover {
+		border-color: var(--theme-error-400);
+	}
+
+	.cf-error .cf-summary {
+		background: var(--theme-error-100);
+		color: var(--theme-error-950);
+	}
+
+	.cf-error .cf-summary:hover {
+		background: var(--theme-error-150);
+	}
+
 	.cf-summary {
 		display: flex;
 		align-items: center;
@@ -129,6 +150,13 @@
 		cursor: pointer;
 		user-select: none;
 		outline: none;
+	}
+
+	.cf-heading {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
 	}
 
 	.cf-summary::-webkit-details-marker {

@@ -18,6 +18,7 @@
         validationFieldErrorsFromResponse,
         type DraftFmt,
     } from "@flexicms/core/admin/field-form";
+    import { describeFieldErrors } from "@flexicms/core/admin/field-errors";
     import {
         isSerializedFieldFunction,
         rehydrateFieldFunction,
@@ -28,11 +29,13 @@
         FormUploadMeta,
     } from "@flexicms/core/admin/form-meta";
     import type { VariantOptionGroupsBootstrap } from "@flexicms/core/commerce/variant-option-groups";
+    import type { RelationshipTargetsBootstrap } from "../../lib/relationship-targets-server";
     import {
         isFieldDisabled,
         isFieldRenderable,
     } from "@flexicms/core/admin/field-access";
     import FieldRenderer from "./FieldRenderer.svelte";
+    import FieldErrorList from "./FieldErrorList.svelte";
     import ConfirmModal from "./ConfirmModal.svelte";
     import MoreActionsMenu from "./MoreActionsMenu.svelte";
     import FormDrawer from "./FormDrawer.svelte";
@@ -93,6 +96,7 @@
         announce = "",
         generate = {},
         variantOptionsInitial = null,
+        relationshipTargetsInitial = {},
         versionsHref = null,
         versionsCount = 0,
         draftsEnabled = false,
@@ -108,6 +112,7 @@
         lockListURL = "/admin",
         lockDuration = 300,
         embedded = false,
+        initialFile = null,
         onClose = undefined,
         onCreated = undefined,
         onSaved = undefined,
@@ -146,6 +151,8 @@
         announce?: string;
         generate?: Record<string, boolean>;
         variantOptionsInitial?: VariantOptionGroupsBootstrap | null;
+        /** Targets/permiso de crear de relationship resueltos en SSR. */
+        relationshipTargetsInitial?: RelationshipTargetsBootstrap;
         versionsHref?: string | null;
         versionsCount?: number;
         draftsEnabled?: boolean;
@@ -163,6 +170,8 @@
         lockListURL?: string;
         lockDuration?: number;
         embedded?: boolean;
+        /** Archivo preselected (drag & drop desde el campo upload) en create. */
+        initialFile?: File | null;
         onClose?: () => void;
         onCreated?: (doc: Record<string, unknown>, action: string) => void;
         onSaved?: (doc: Record<string, unknown>, action: string) => void;
@@ -205,6 +214,7 @@
     let currentVersionsCount = $state(versionsCount);
     let selectedFiles = $state<File[]>([]);
     let uploadEdits = $state<UploadEdits | null>(null);
+    let initialFileApplied = false;
     let cropDrawer = $state<{
         target: 'selected' | 'current';
         fileName: string;
@@ -336,6 +346,13 @@
         revokePreviewUrl();
     }
 
+    $effect(() => {
+        const file = initialFile;
+        if (initialFileApplied || !file || !upload) return;
+        initialFileApplied = true;
+        untrack(() => setSelectedFiles([file]));
+    });
+
     function openUploadCrop(request: {
         target: 'selected' | 'current';
         fileName: string;
@@ -377,7 +394,6 @@
     let authConfirmPassword = $state("");
     let unlocking = $state(false);
     let autosaveReady = $state(false);
-    let autosaveStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
     let lastSavedAt = $state<string | null>(
         typeof current?.updatedAt === "string" ? current.updatedAt : null,
     );
@@ -1015,6 +1031,7 @@
     // from the editable draft, which stores relationship values as IDs.
     setContext("flexicms:initialData", () => current);
     setContext("flexicms:flushDraft", flushDraft);
+    setContext("flexicms:relationshipTargets", relationshipTargetsInitial);
 
     function refreshJoinDraft(path: string, value: unknown) {
         updateDraftPath(path, value);
@@ -1074,6 +1091,24 @@
             { mode, id: initial?.id, root: draft, event: "onChange" },
             draft,
         );
+    }
+
+    /** Toast de errores de validación con el listado jerárquico de campos. */
+    function showValidationErrors(nextErrors: Record<string, string>) {
+        const entries = describeFieldErrors(fields, nextErrors, {
+            language: translation.i18n.language,
+            fallbackLanguage: translation.i18n.fallbackLanguage,
+            data: draft,
+        });
+        if (entries.length === 0) {
+            toast.error(t("validation.correctFormErrors"));
+            return;
+        }
+        const items = entries.map((entry) => entry.chain.join(" → "));
+        toast.error(t("validation.invalidFields", { count: items.length }), {
+            description: FieldErrorList,
+            componentProps: { items },
+        });
     }
 
     function errorFrom(data: unknown, status: number): string {
@@ -1211,7 +1246,7 @@
             });
             fieldErrors = nextErrors;
             if (Object.keys(nextErrors).length > 0) {
-                toast.error(t('validation.correctFormErrors'));
+                showValidationErrors(nextErrors);
                 return;
             }
         }
@@ -1223,8 +1258,9 @@
         if (shouldValidateAuthPassword) {
             const passwordErrors = authPasswordValidationErrors();
             if (Object.keys(passwordErrors).length > 0) {
-                fieldErrors = { ...fieldErrors, ...passwordErrors };
-                toast.error(t('validation.correctFormErrors'));
+                const nextErrors = { ...fieldErrors, ...passwordErrors };
+                fieldErrors = nextErrors;
+                showValidationErrors(nextErrors);
                 return;
             }
         }
@@ -1252,7 +1288,6 @@
             resolveActiveSave = resolve;
         });
         activeSave = true;
-        if (saveAction === "autosave") autosaveStatus = "saving";
         try {
             const files =
                 mode === "create" && upload?.bulkUpload
@@ -1402,7 +1437,6 @@
             }
             if (saveAction === "autosave") {
                 delete lastFailedAutosaveFingerprints[saveLocale];
-                autosaveStatus = "saved";
             }
             if (upload?.adminThumbnailFunction && !embedded) {
                 window.location.reload();
@@ -1425,7 +1459,6 @@
             const reason = e instanceof Error ? e.message : String(e);
             if (saveAction === "autosave") {
                 lastFailedAutosaveFingerprints[saveLocale] = autosaveInputFingerprint;
-                autosaveStatus = "error";
             } else {
                 toast.error(
                     completedUploads > 0
@@ -1502,8 +1535,9 @@
         if (activeSave || mode !== "edit" || !localizedStatus) return;
         const passwordErrors = authPasswordValidationErrors();
         if (Object.keys(passwordErrors).length > 0) {
-            fieldErrors = { ...fieldErrors, ...passwordErrors };
-            toast.error(t('validation.correctFormErrors'));
+            const nextErrors = { ...fieldErrors, ...passwordErrors };
+            fieldErrors = nextErrors;
+            showValidationErrors(nextErrors);
             return;
         }
         const id = String(initial?.id ?? "");
@@ -1878,11 +1912,20 @@
     >
         <div class="admin-docform-actions" class:gutter--left={!embedded} class:gutter--right={!embedded}>
             <div class="admin-docform-actions__left">
+                {#snippet statusRevertAction()}
+                    {#if mode === "edit" && !trashed && effectiveStatus === "draft" && revertVersionId}
+                        <span class="status-separator" aria-hidden="true">—</span>
+                        <button type="button" class="admin-docform-revert" onclick={revertToPublished} disabled={!canSave || lockDisabled}>
+                            {t('form.revertToPublished')}
+                        </button>
+                    {/if}
+                {/snippet}
                 {#if isGlobal}
                     {#if draftsEnabled}
                         <div>
                             <span class="status-label">{t('form.status')}</span>
                             <span class="status-value">{statusText}</span>
+                            {@render statusRevertAction()}
                         </div>
                         <div aria-live="polite">
                             <span class="status-label">{t('form.lastSaved')}</span>
@@ -1894,6 +1937,7 @@
                         <div>
                             <span class="status-label">{t('form.status')}</span>
                             <span class="status-value">{statusText}</span>
+                            {@render statusRevertAction()}
                         </div>
                     {/if}
                     {#if creatingInitialDraft}
@@ -1915,12 +1959,6 @@
                     <div>
                         <span class="status-label">{t('form.created')}</span> <span class="status-value">{current?.createdAt ? new Date(String(current.createdAt)).toLocaleString(translation.i18n.language) : "-"}</span>
                     </div>
-                    {#if autosaveOptions.enabled && mode === "edit" && !trashed}
-                        <div aria-live="polite">
-                            <span class="status-label">{t('form.autosave')}</span>
-                            <span class="status-value">{autosaveStatus === "saving" ? t('form.saving') : autosaveStatus === "error" ? t('form.saveError') : lastSavedAt ? t('form.savedAt', { time: new Date(lastSavedAt).toLocaleTimeString(translation.i18n.language) }) : t('form.pending')}</span>
-                        </div>
-                    {/if}
                 {/if}
             </div>
 
@@ -1957,11 +1995,6 @@
                     <button type="submit" class="admin-docform-save" disabled={(!canSave && mode === "edit") || activeSave || lockDisabled || publishUnchanged}>
                         {mode === "edit" ? t('form.publishChanges') : t('form.publish')}
                     </button>
-                    {#if mode === "edit" && effectiveStatus === "draft" && revertVersionId}
-                        <button type="button" class="admin-docform-secondary" onclick={revertToPublished} disabled={!canSave || lockDisabled}>
-                            {t('form.revertToPublished')}
-                        </button>
-                    {/if}
                     {#if schedulePublishEnabled && mode === "edit" && canSave}
                         <div class="admin-docform-schedule">
                             <label class="admin-docform-schedule__label" for="schedule-publish-date">
@@ -2510,6 +2543,33 @@
 
         .status-value {
             font-weight: 500;
+        }
+
+        .status-separator {
+            color: var(--theme-elevation-450);
+            margin-inline: 0.35rem;
+        }
+
+        .admin-docform-revert {
+            margin: 0;
+            padding: 0;
+            border: 0;
+            background: none;
+            color: inherit;
+            font: inherit;
+            font-weight: 500;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+            cursor: pointer;
+        }
+
+        .admin-docform-revert:hover:not(:disabled) {
+            color: var(--admin-accent);
+        }
+
+        .admin-docform-revert:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
     }
 

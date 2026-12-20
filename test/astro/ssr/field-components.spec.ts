@@ -137,7 +137,7 @@ describe('field-components: Label/Error/Description en FieldWrapper (R9–R11)',
 		assert.ok(source.includes('{#snippet labelContent()}'), 'un solo snippet de label para inline y no inline');
 		assert.equal(source.match(/\{@render labelContent\(\)\}/g)?.length, 2, 'label se renderiza en ambas ramas sin duplicar el custom');
 		assert.ok(source.includes('{:else if visibleDescription}'), 'Description tiene precedencia y cae al texto estándar');
-		assert.ok(source.includes('<span class="fw-description">{visibleDescription}</span>'), 'fallback de description');
+		assert.ok(source.includes('<span class="field-description">{visibleDescription}</span>'), 'fallback de description');
 		assert.ok(source.includes('<span class="fw-error">{error}</span>'), 'fallback de error');
 		assert.ok(source.includes('<label class="field-label" for={htmlFor}>'), 'fallback de label');
 
