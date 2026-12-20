@@ -5,6 +5,7 @@
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
 	import { sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import { createLatestRequestTracker, mergeJoinRowsWithLatestDocs } from '../../lib/admin/join-refresh';
+	import ColumnsPanel from './ColumnsPanel.svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	const translation = getTranslation();
 	const { t } = translation;
@@ -21,8 +22,15 @@
 		useAsTitle?: string;
 	}
 
+	interface ColumnState extends Column {
+		visible: boolean;
+	}
+
 	let {
 		field,
+		label = '',
+		controlId = undefined,
+		required = false,
 		value,
 		mode,
 		path,
@@ -36,6 +44,9 @@
 		disabled = false,
 	}: {
 		field: FormFieldMeta;
+		label?: string;
+		controlId?: string;
+		required?: boolean;
 		value: unknown;
 		mode: 'create' | 'edit';
 		path: string;
@@ -52,12 +63,40 @@
 	const join = $derived((value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as JoinValue);
 	let optimisticDocs = $state<unknown[] | null>(null);
 	const docs = $derived(optimisticDocs ?? (Array.isArray(join.docs) ? join.docs : []));
-	const columns = $derived(
-		Array.isArray(field.joinColumns) && field.joinColumns.length > 0
+
+	function resolveDefaultColumns(): Column[] {
+		return Array.isArray(field.joinColumns) && field.joinColumns.length > 0
 			? (field.joinColumns as Column[])
-			: [{ name: 'id', label: 'ID' }],
-	);
+			: [{ name: 'id', label: 'ID' }];
+	}
+
+	function buildColumnOrder(): ColumnState[] {
+		const defaults = resolveDefaultColumns();
+		const defaultNames = new Set(defaults.map((col) => col.name));
+		const available = Array.isArray(field.joinAvailableColumns) && field.joinAvailableColumns.length > 0
+			? (field.joinAvailableColumns as Column[])
+			: defaults;
+		const merged: Column[] = [];
+		const seen = new Set<string>();
+		for (const col of [...defaults, ...available]) {
+			if (seen.has(col.name)) continue;
+			seen.add(col.name);
+			merged.push(col);
+		}
+		return merged.map((col) => ({ ...col, visible: defaultNames.has(col.name) }));
+	}
+
+	let columnOrder = $state<ColumnState[]>(buildColumnOrder());
+	const visibleColumns = $derived(columnOrder.filter((col) => col.visible));
+	let columnsPanelOpen = $state(false);
+	let sortColumn = $state<string | null>(null);
+	let sortDirection = $state<'asc' | 'desc'>('asc');
+	const columnsPanelId = $derived(`jf-columns-${path.replace(/\./g, '-')}`);
+
 	const target = $derived(field.relationTo ?? '');
+	const joinTypeLabel = $derived(
+		resolveConfiguredLabel(field.joinTypeLabel, translation.i18n.language, translation.i18n.fallbackLanguage, 'relacionado'),
+	);
 	const parentID = $derived(
 		typeof parentId === 'string' || typeof parentId === 'number' ? String(parentId) : '',
 	);
@@ -119,6 +158,34 @@
 		return () => controller.abort();
 	});
 
+	function toggleColumn(name: string) {
+		const target = columnOrder.find((col) => col.name === name);
+		if (!target) return;
+		if (target.visible && columnOrder.filter((col) => col.visible).length <= 1) return;
+		columnOrder = columnOrder.map((col) =>
+			col.name === name ? { ...col, visible: !col.visible } : col,
+		);
+	}
+
+	function onColumnsReorder(next: { name: string; label: ConfiguredLabel; visible: boolean }[]) {
+		columnOrder = next as ColumnState[];
+	}
+
+	function setSort(name: string, direction: 'asc' | 'desc') {
+		if (sortColumn === name && sortDirection === direction) {
+			sortColumn = null;
+			sortDirection = 'asc';
+			return;
+		}
+		sortColumn = name;
+		sortDirection = direction;
+	}
+
+	function setManualSort() {
+		sortColumn = null;
+		sortDirection = 'asc';
+	}
+
 	function nestedValue(value: unknown, fieldPath: string): unknown {
 		return fieldPath.split('.').filter(Boolean).reduce<unknown>((current, part) => {
 			if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
@@ -163,7 +230,7 @@
 	}
 
 	async function reorderRow(id: string, anchorId: string, position: 'before' | 'after') {
-		if (!manualOrderActive || disabled || reordering || !parentID || !editableIds.includes(id) || id === anchorId) return;
+		if (!manualOrderActive || disabled || reordering || sortColumn !== null || !parentID || !editableIds.includes(id) || id === anchorId) return;
 		const previous = [...docs];
 		const moving = previous.find((doc) => String((doc as Record<string, unknown>).id ?? '') === id);
 		const rest = previous.filter((doc) => String((doc as Record<string, unknown>).id ?? '') !== id);
@@ -188,7 +255,7 @@
 			}
 			optimisticDocs = null;
 			await refreshJoin();
-		reorderMessage = t('notifications.orderUpdated', { position: next.findIndex((doc) => String((doc as Record<string, unknown>).id ?? '') === id) + 1 });
+			reorderMessage = t('notifications.orderUpdated', { position: next.findIndex((doc) => String((doc as Record<string, unknown>).id ?? '') === id) + 1 });
 		} catch (error) {
 			optimisticDocs = previous;
 			onJoinRefresh?.(path, { ...join, docs: previous });
@@ -201,8 +268,8 @@
 	function onJoinSortEnd(event: SortableEvent) {
 		const { oldIndex, newIndex } = event;
 		if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
-		const moving = docs[oldIndex] as Record<string, unknown> | undefined;
-		const anchor = docs[newIndex] as Record<string, unknown> | undefined;
+		const moving = displayedDocs[oldIndex] as Record<string, unknown> | undefined;
+		const anchor = displayedDocs[newIndex] as Record<string, unknown> | undefined;
 		const id = String(moving?.id ?? '');
 		const anchorId = String(anchor?.id ?? '');
 		if (!id || !anchorId) return;
@@ -281,12 +348,77 @@
 		if (Array.isArray(raw)) return raw.map(describe).filter(Boolean).join(', ');
 		return describe(raw);
 	}
+
+	function compareDocs(a: Record<string, unknown>, b: Record<string, unknown>, col: Column): number {
+		const aRaw = a[col.name];
+		const bRaw = b[col.name];
+		if (col.name === 'createdAt' || col.name === 'updatedAt') {
+			const aTime = new Date(String(aRaw)).getTime();
+			const bTime = new Date(String(bRaw)).getTime();
+			if (!Number.isNaN(aTime) && !Number.isNaN(bTime)) return aTime - bTime;
+		}
+		if (typeof aRaw === 'number' && typeof bRaw === 'number') return aRaw - bRaw;
+		return cellText(aRaw, col).localeCompare(cellText(bRaw, col), translation.i18n.language, {
+			numeric: true,
+			sensitivity: 'base',
+		});
+	}
+
+	const displayedDocs = $derived.by(() => {
+		if (!sortColumn) return docs;
+		const col = columnOrder.find((entry) => entry.name === sortColumn) ?? ({
+			name: sortColumn,
+			label: sortColumn,
+			visible: true,
+		} as ColumnState);
+		const direction = sortDirection === 'asc' ? 1 : -1;
+		return [...docs].sort((a, b) =>
+			direction * compareDocs(a as Record<string, unknown>, b as Record<string, unknown>, col),
+		);
+	});
 </script>
 
 <div class="jf">
 	{#if reorderMessage}<p class="jf-reorder-ok" role="status">{reorderMessage}</p>{/if}
 	{#if reorderError}<p class="jf-reorder-error" role="alert">{reorderError}</p>{/if}
 	<span class="jf-sr-only" aria-live="polite">{reorderMessage || reorderError}</span>
+	<div class="jf-header">
+		<h4 class="jf-title">
+			<label class="jf-label" for={controlId}>
+				{label}
+				{#if required}<span class="jf-required">*</span>{/if}
+			</label>
+		</h4>
+		<div class="jf-actions">
+			{#if allowCreate}
+				<button
+					type="button"
+					class="jf-add-new"
+					title={checkingActions ? 'Comprobando permisos…' : canCreateTarget ? t('fields.createRelatedDocument') : 'Sin permiso para crear documentos relacionados'}
+					disabled={checkingActions || !canCreateTarget || !openFormDrawer}
+					onclick={openCreate}
+				>
+					{t('fields.addNew', { label: joinTypeLabel })}
+				</button>
+			{/if}
+			<button
+				type="button"
+				class="jf-columns-toggle"
+				class:jf-columns-toggle--open={columnsPanelOpen}
+				aria-controls={columnsPanelId}
+				aria-expanded={columnsPanelOpen}
+				onclick={() => (columnsPanelOpen = !columnsPanelOpen)}
+			>
+				<span class="jf-pill-label">{t('general.columns')}</span>
+				<span class="jf-pill-icon">
+					<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+				</span>
+			</button>
+		</div>
+	</div>
+	{#if columnsPanelOpen}
+		<ColumnsPanel id={columnsPanelId} columns={columnOrder} ontoggle={toggleColumn} onreorder={onColumnsReorder} />
+	{/if}
 	{#if docs.length === 0}
 		<p class="jf-empty">{t('fields.noResults')}</p>
 	{:else}
@@ -295,52 +427,108 @@
 				<thead>
 					<tr>
 						{#if manualOrderActive}
-						<th class="jf-order-head" scope="col" aria-label={t('fields.manualOrder')} title={t('fields.manualOrder')}>
-								<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="var(--theme-elevation-800)" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+							<th class="jf-order-head" scope="col" aria-label={t('fields.manualOrder')} title={t('fields.manualOrder')}>
+								<div class="jf-sort-header">
+									<div class="jf-sort-buttons">
+										<button
+											type="button"
+											class="jf-sort-button jf-order-sort-button"
+											class:jf-sort-button--active={sortColumn === null}
+											aria-label={`Sort by ${t('fields.manualOrder')} Ascending`}
+											onclick={setManualSort}
+										>
+											<svg class="icon icon--sort" fill="none" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="fill" d="M2.5 13.3333L5.83333 16.6667M5.83333 16.6667L9.16667 13.3333M5.83333 16.6667V3.33333M9.16667 7.08333H17.5M9.16667 10.4167H15M11.6667 13.75H12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+										</button>
+									</div>
+								</div>
 							</th>
 						{/if}
-						{#each columns as col (col.name)}
-			<th>{resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}</th>
+						{#each visibleColumns as col, idx (col.name)}
+							{@const colLabel = resolveConfiguredLabel(col.label, translation.i18n.language, translation.i18n.fallbackLanguage, col.name)}
+							<th scope="col" class:jf-first-data={idx === 0} class:jf-last-data={idx === visibleColumns.length - 1}>
+								<div class="jf-sort-column">
+									<span class="jf-sort-label">{colLabel}</span>
+									<div class="jf-sort-buttons">
+										<button
+											type="button"
+											class="jf-sort-button jf-sort-button--asc"
+											class:jf-sort-button--active={sortColumn === col.name && sortDirection === 'asc'}
+											aria-label={`Sort by ${colLabel} Ascending`}
+											onclick={() => setSort(col.name, 'asc')}
+										>
+											<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+										</button>
+										<button
+											type="button"
+											class="jf-sort-button jf-sort-button--desc"
+											class:jf-sort-button--active={sortColumn === col.name && sortDirection === 'desc'}
+											aria-label={`Sort by ${colLabel} Descending`}
+											onclick={() => setSort(col.name, 'desc')}
+										>
+											<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+										</button>
+									</div>
+								</div>
+							</th>
 						{/each}
 					</tr>
 				</thead>
 				<tbody
 					use:sortableList={{
-						disabled: !manualOrderActive || disabled || checkingActions || reordering,
+						disabled: !manualOrderActive || disabled || checkingActions || reordering || sortColumn !== null,
 						draggable: 'tr.jf-sortable-row',
 						handle: '.jf-drag-handle',
 						onEnd: onJoinSortEnd,
 					}}
 				>
-					{#each docs as doc (String((doc as Record<string, unknown>).id ?? JSON.stringify(doc)))}
+					{#each displayedDocs as doc (String((doc as Record<string, unknown>).id ?? JSON.stringify(doc)))}
+						{@const rowId = String((doc as Record<string, unknown>).id ?? '')}
+						{@const dragDisabled = !manualOrderActive || disabled || checkingActions || reordering || sortColumn !== null || !editableIds.includes(rowId)}
 						<tr
-							class:jf-sortable-row={manualOrderActive && !disabled && !checkingActions && !reordering && editableIds.includes(String((doc as Record<string, unknown>).id ?? ''))}
+							class:jf-sortable-row={!dragDisabled}
 						>
-						{#if manualOrderActive}
-							<td class="jf-order-cell">
-								<span class="jf-drag-handle" aria-hidden="true" title={t('fields.dragToReorder')}>⠿</span>
-							</td>
-						{/if}
-							{#each columns as col, idx (col.name)}
-								<td>
+							{#if manualOrderActive}
+								<td class="jf-order-cell">
+									<button
+										type="button"
+										class="jf-drag-handle"
+										class:jf-drag-handle--disabled={dragDisabled}
+										aria-label={t('fields.dragToReorder')}
+										title={t('fields.dragToReorder')}
+										disabled={dragDisabled}
+									>
+										<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+											<circle cx="8" cy="5.3333" r="0.6667" fill="currentColor"></circle>
+											<circle cx="8" cy="10" r="0.6667" fill="currentColor"></circle>
+											<circle cx="8" cy="14.6667" r="0.6667" fill="currentColor"></circle>
+											<circle cx="12" cy="5.3333" r="0.6667" fill="currentColor"></circle>
+											<circle cx="12" cy="10" r="0.6667" fill="currentColor"></circle>
+											<circle cx="12" cy="14.6667" r="0.6667" fill="currentColor"></circle>
+										</svg>
+									</button>
+								</td>
+							{/if}
+							{#each visibleColumns as col, idx (col.name)}
+								{@const cellValue = cellText((doc as Record<string, unknown>)[col.name], col)}
+								<td class:jf-first-data={idx === 0} class:jf-last-data={idx === visibleColumns.length - 1}>
 									{#if idx === 0}
-										<span class="jf-first-cell">
-											<span class="jf-value">{col.name === 'id' ? `ID: ${cellText((doc as Record<string, unknown>)[col.name], col)}` : cellText((doc as Record<string, unknown>)[col.name], col)}</span>
+										<div class="jf-drawer-link">
+											<span class="jf-value">{col.name === 'id' ? `ID: ${cellValue}` : cellValue}</span>
 											{#if !disabled && parentCollection && parentID && (doc as Record<string, unknown>).id !== undefined && (doc as Record<string, unknown>).id !== null}
 												<button
 													type="button"
 													class="jf-edit"
-													aria-label={`Editar ${cellText((doc as Record<string, unknown>)[col.name], col)}`}
+													aria-label={`Editar ${cellValue}`}
 													title={checkingActions ? 'Comprobando permisos…' : editableIds.includes(String((doc as Record<string, unknown>).id)) ? 'Editar documento' : 'Sin permiso para editar'}
 													disabled={checkingActions || !openFormDrawer || !editableIds.includes(String((doc as Record<string, unknown>).id))}
 													onclick={(event) => openEdit(doc as Record<string, unknown>, event)}
 												>
-													<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2 13.8 5.2M2.5 13.5l2.7-.5 7.7-7.7a1.4 1.4 0 0 0-2-2l-7.7 7.7-.7 2.5Z"/><path d="M8.5 13.5h5"/></svg>
+													<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M9.68531 4.62938H5.2634C4.92833 4.62938 4.60698 4.76248 4.37004 4.99942C4.13311 5.23635 4 5.5577 4 5.89278V14.7366C4 15.0717 4.13311 15.393 4.37004 15.63C4.60698 15.8669 4.92833 16 5.2634 16H14.1072C14.4423 16 14.7636 15.8669 15.0006 15.63C15.2375 15.393 15.3706 15.0717 15.3706 14.7366V10.3147M13.7124 4.39249C13.9637 4.14118 14.3046 4 14.66 4C15.0154 4 15.3562 4.14118 15.6075 4.39249C15.8588 4.6438 16 4.98464 16 5.34004C16 5.69544 15.8588 6.03629 15.6075 6.28759L9.91399 11.9817C9.76399 12.1316 9.57868 12.2413 9.37515 12.3008L7.56027 12.8314C7.50591 12.8472 7.44829 12.8482 7.39344 12.8341C7.33859 12.8201 7.28853 12.7915 7.24849 12.7515C7.20845 12.7115 7.17991 12.6614 7.16586 12.6066C7.15181 12.5517 7.15276 12.4941 7.16861 12.4397L7.69924 10.6249C7.75896 10.4215 7.86888 10.2364 8.01888 10.0866L13.7124 4.39249Z" stroke-linecap="square"></path></svg>
 												</button>
 											{/if}
-										</span>
+										</div>
 									{:else}
-										{cellText((doc as Record<string, unknown>)[col.name], col)}
+										{cellValue}
 									{/if}
 								</td>
 							{/each}
@@ -350,48 +538,147 @@
 			</table>
 		</div>
 	{/if}
-	<div class="jf-footer">
-		<span>
-			{docs.length}
-			{#if join.totalDocs !== undefined}
-				de {join.totalDocs}
-			{:else if join.hasNextPage}
-				o más
-			{/if}
-		</span>
-		{#if join.hasNextPage && target !== ''}
+	{#if join.hasNextPage && target !== ''}
+		<div class="jf-footer">
 			<a class="jf-link" href={`/admin/c/${target}`} target="_blank" rel="noopener noreferrer">{t('fields.viewAll')}</a>
-		{/if}
-		{#if allowCreate}
-			<button
-				type="button"
-				class="jf-create"
-				title={checkingActions ? 'Comprobando permisos…' : canCreateTarget ? 'Crear documento relacionado' : 'Sin permiso para crear documentos relacionados'}
-				disabled={checkingActions || !canCreateTarget || !openFormDrawer}
-				onclick={openCreate}
-			>
-				Nuevo {resolveConfiguredLabel(field.joinTypeLabel, translation.i18n.language, translation.i18n.fallbackLanguage, 'relacionado')}
-			</button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 </div>
 
 <style>
 	.jf {
-		display: grid;
-		gap: var(--admin-space-2);
+		display: block;
+	}
+
+	.jf-header {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 20px;
+		margin: 0 0 20px;
+	}
+
+	.jf-title {
+		margin: 0;
+		font-size: 16px;
+		font-weight: 500;
+		line-height: 20px;
+		letter-spacing: -0.375px;
+		color: var(--theme-elevation-800);
+	}
+
+	.jf-label {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		padding-bottom: 5px;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 20px;
+		color: var(--theme-elevation-800);
+		cursor: default;
+	}
+
+	.jf-required {
+		color: var(--theme-error-500);
+	}
+
+	.jf-actions {
+		display: flex;
+		align-items: center;
+		gap: 20px;
+	}
+
+	.jf-add-new {
+		display: block;
+		height: 22px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 3px;
+		background: transparent;
+		color: var(--theme-elevation-1000);
+		font: inherit;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 22px;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.jf-add-new:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.jf-columns-toggle {
+		display: flex;
+		align-items: center;
+		height: 24px;
+		padding: 0 8px;
+		border: 0;
+		border-radius: 3px;
+		background: var(--theme-elevation-150);
+		color: var(--theme-elevation-800);
+		font: inherit;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 24px;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.jf-columns-toggle:hover {
+		background: var(--theme-elevation-100);
+	}
+
+	.jf-add-new:focus-visible,
+	.jf-columns-toggle:focus-visible,
+	.jf-sort-button:focus-visible,
+	.jf-edit:focus-visible {
+		outline: 2px solid var(--admin-accent);
+		outline-offset: 2px;
+	}
+
+	.jf-pill-label {
+		display: block;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 24px;
+	}
+
+	.jf-pill-icon {
+		display: block;
+		flex: 0 0 18px;
+		width: 18px;
+		height: 18px;
+		cursor: pointer;
+	}
+
+	.jf-pill-icon svg {
+		display: block;
+		width: 18px;
+		height: 18px;
+	}
+
+	.jf-columns-toggle .jf-pill-icon {
+		transition: transform 0.15s ease;
+	}
+
+	.jf-columns-toggle--open .jf-pill-icon {
+		transform: rotate(180deg);
+	}
+
+	.stroke {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1px;
 	}
 
 	.jf-empty {
-		font-size: 0.85rem;
-		color: var(--admin-fg-muted);
 		margin: 0;
-	}
-
-	.jf-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 0.85rem;
+		font-size: 13px;
+		color: var(--theme-elevation-400);
 	}
 
 	.jf-table-wrap {
@@ -399,33 +686,236 @@
 		overflow-x: auto;
 	}
 
+	.jf-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 13px;
+		line-height: 20px;
+	}
+
 	.jf-table th,
 	.jf-table td {
-		padding: var(--admin-space-2) var(--admin-space-3);
+		padding: 6px;
 		text-align: left;
+		vertical-align: middle;
 		border: 1px solid var(--theme-elevation-100);
 	}
 
+	.jf-table th:first-child,
+	.jf-table td:first-child,
+	.jf-table th.jf-first-data,
+	.jf-table td.jf-first-data {
+		padding-left: 12px;
+	}
+
+	.jf-table th:last-child,
+	.jf-table td:last-child,
+	.jf-table th.jf-last-data,
+	.jf-table td.jf-last-data {
+		padding-right: 12px;
+	}
+
 	.jf-table thead th {
-		background: var(--theme-elevation-50);
-		font-weight: 600;
+		color: var(--theme-elevation-400);
+		font-weight: 400;
 		white-space: nowrap;
 	}
 
-	.jf-order-head, .jf-order-cell { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-inline: 0.25rem !important; text-align: center !important; white-space: nowrap; }
-	.jf-order-head svg { display: block; width: 1.25rem; height: 1.25rem; margin-inline: auto; }
-	.jf-sortable-row .jf-drag-handle { cursor: grab; touch-action: none; }
-	.jf-reorder-ok, .jf-reorder-error { margin: 0; font-size: 0.8rem; }
-	.jf-reorder-ok { color: var(--admin-accent); }
-	.jf-reorder-error { color: var(--theme-error-600); }
-	.jf-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-
-	.jf-table tbody tr:nth-child(odd) td {
-		background: var(--theme-elevation-0);
+	.jf-table thead th:first-child {
+		border-top-left-radius: 3px;
 	}
 
-	.jf-table tbody tr:nth-child(even) td {
+	.jf-table thead th:last-child {
+		border-top-right-radius: 3px;
+	}
+
+	.jf-table tbody td {
+		color: var(--theme-elevation-1000);
+	}
+
+	.jf-table tbody tr:nth-child(odd) td {
 		background: var(--theme-elevation-50);
+	}
+
+	.jf-table tbody tr:nth-child(odd) td:first-child {
+		border-top-left-radius: 3px;
+		border-bottom-left-radius: 3px;
+	}
+
+	.jf-table tbody tr:nth-child(odd) td:last-child {
+		border-top-right-radius: 3px;
+		border-bottom-right-radius: 3px;
+	}
+
+	.jf-order-head,
+	.jf-order-cell {
+		width: 44px;
+		min-width: 44px;
+		max-width: 44px;
+		padding: 6px 0 !important;
+		text-align: center !important;
+		white-space: nowrap;
+	}
+
+	.jf-sort-column {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 30px;
+	}
+
+	.jf-sort-header {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 30px;
+	}
+
+	.jf-sort-label {
+		font-weight: 400;
+		color: var(--theme-elevation-400);
+	}
+
+	.jf-sort-buttons {
+		display: flex;
+		align-items: center;
+	}
+
+	.jf-sort-button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 30px;
+		padding: 5px 0;
+		border: 0;
+		background: transparent;
+		color: var(--theme-elevation-1000);
+		opacity: 0.3;
+		cursor: pointer;
+	}
+
+	.jf-sort-button:hover {
+		opacity: 0.6;
+	}
+
+	.jf-sort-button--active {
+		opacity: 0.7;
+	}
+
+	.jf-sort-button svg {
+		display: block;
+		width: 20px;
+		height: 20px;
+	}
+
+	.jf-sort-button--asc svg {
+		transform: rotate(180deg);
+	}
+
+	.jf-drag-handle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--theme-elevation-1000);
+		cursor: grab;
+		touch-action: none;
+	}
+
+	.jf-drag-handle svg {
+		display: block;
+		width: 20px;
+		height: 20px;
+	}
+
+	.jf-drag-handle:disabled,
+	.jf-drag-handle--disabled {
+		opacity: 0.3;
+		cursor: not-allowed;
+	}
+
+	.jf-sortable-row .jf-drag-handle {
+		cursor: grab;
+		touch-action: none;
+	}
+
+	.jf-reorder-ok,
+	.jf-reorder-error {
+		margin: 0 0 10px;
+		font-size: 0.8rem;
+	}
+
+	.jf-reorder-ok {
+		color: var(--admin-accent);
+	}
+
+	.jf-reorder-error {
+		color: var(--theme-error-600);
+	}
+
+	.jf-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	.jf-drawer-link {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.jf-value {
+		display: inline-flex;
+		align-items: center;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.jf-edit {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--theme-elevation-1000);
+		cursor: pointer;
+	}
+
+	.jf-edit svg {
+		display: block;
+		width: 20px;
+		height: 20px;
+	}
+
+	.jf-edit:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.jf-footer {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-3);
+		margin-top: 10px;
+		font-size: 13px;
+		color: var(--theme-elevation-400);
 	}
 
 	.jf-link {
@@ -436,37 +926,4 @@
 	.jf-link:hover {
 		text-decoration: underline;
 	}
-
-	.jf-first-cell { display: inline-flex; align-items: center; gap: var(--admin-space-2); min-width: 0; }
-	.jf-value { display: inline-flex; align-items: center; max-width: 100%; overflow-wrap: anywhere; }
-	.jf-edit { display: inline-grid; place-items: center; flex: 0 0 auto; width: 1.65rem; height: 1.65rem; padding: 0; border: 0; border-radius: var(--admin-radius-sm); background: transparent; color: var(--admin-fg); cursor: pointer; }
-	.jf-edit:hover:not(:disabled) { background: rgb(0 0 0 / 8%); }
-	.jf-edit:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 1px; }
-	.jf-edit svg { width: 0.9rem; height: 0.9rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
-	.jf-edit:disabled { opacity: 0.5; cursor: not-allowed; }
-
-	.jf-footer {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-3);
-		font-size: 0.85rem;
-		color: var(--admin-fg-muted);
-	}
-
-	.jf-create {
-		margin-left: auto;
-		padding: var(--admin-space-2) var(--admin-space-3);
-		border: 0;
-		background: transparent;
-		font: inherit;
-		font-weight: 600;
-		color: var(--admin-accent);
-		cursor: pointer;
-	}
-
-	.jf-create:hover {
-		text-decoration: underline;
-	}
-
-	.jf-create:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: none; }
 </style>

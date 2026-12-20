@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-20
-- **Estado:** ✅ Local API, prefill contextual y Admin sin Type con drawers Edit/create implementados; ⚠️ pendiente QA visual/teclado en navegador (`specs/admin-panel/form-drawer/`).
+- **Última actualización:** 2026-12-20
+- **Estado:** ✅ Local API, prefill contextual, Admin sin Type con drawers Edit/create y paridad visual Payload del campo Join (tabla, column selector y acciones) verificados en navegador; ⚠️ pendiente QA visual/teclado del drawer (`specs/admin-panel/form-drawer/`).
 
 ## Fase 0 — Bloqueante (roadmap Local API)
 
@@ -50,6 +50,15 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Mantener `disableRowTypes` sin efecto visual por compatibilidad; no renderizar Type.
 - [x] Cubrir permisos, create/edit, Drafts y refresh con pruebas API/SSR; actualizar DoD y README.
 
+## Fase 3.3 — Paridad visual Payload del campo Join
+
+- [x] Cabecera con label integrado, acción Add new/Nuevo {target} y botón Columns (pill con chevron).
+- [x] Tabla Payload-style: celdas con tokens de tema, cabecera con sort asc/desc, zebra, primer cell con valor + Edit y sin columna Type.
+- [x] Selector de columnas en pills: todas las columnas disponibles del target (`joinAvailableColumns`), selección/deselección y drag reorder.
+- [x] Joins `orderable`: botón de sort manual en la cabecera de drag handles; al ordenar por un campo los handles quedan `disabled` con cursor `not-allowed`, y al pulsar el botón se vuelve al orden manual.
+- [x] Footer sin número de items; solo enlace "Ver todos" cuando `hasNextPage`.
+- [x] Verificado visualmente en navegador contra el Admin de Payload (tabla y editor de columnas abierto/cerrado).
+
 ## Fase 4 — Verificación
 
 - [x] Un `join` devuelve `{docs, hasNextPage}` (+`totalDocs` con count) en Local API y REST
@@ -59,4 +68,4 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] El formulario hijo iniciado desde Join muestra la relación padre preseleccionada; `pnpm run test:join-create-prefill`, typecheck, SSR y build pasan.
 - [ ] QA visual/teclado del drawer Join en navegador.
 
-> Verificado en `test/local-api/local-api-test.int.spec.ts` (90/90) + `test/fields/joins-test.int.spec.ts` (32/32): shape/parity de Local API y REST, errores 400, formularios relacionados autorizados, prefill/draft bootstrap, Join SSR sin Type, columnas/useAsTitle/sin secrets y aislamiento entre docs. Tipo `join` no persistido y `select:{}` (no se proyecta) siguen cubiertos. QA visual pendiente.
+> Verificado en `test/local-api/local-api-test.int.spec.ts` (90/90) + `test/fields/joins-test.int.spec.ts` (32/32): shape/parity de Local API y REST, errores 400, formularios relacionados autorizados, prefill/draft bootstrap, Join SSR sin Type, columnas/useAsTitle/sin secrets y aislamiento entre docs. Tipo `join` no persistido y `select:{}` (no se proyecta) siguen cubiertos. Paridad visual del campo Join (tabla y selector de columnas) verificada en navegador contra Payload; QA visual/teclado del drawer pendiente.

@@ -126,6 +126,8 @@ export interface FormFieldMeta {
 	joinTypeLabel?: ConfiguredLabel;
 	/** Columnas efectivas de la tabla de `join` (join/admin R5). */
 	joinColumns?: { name: string; label: ConfiguredLabel; useAsTitle?: string }[];
+	/** Todas las columnas de la colección destino disponibles en el selector de columnas del `join`. */
+	joinAvailableColumns?: { name: string; label: ConfiguredLabel; useAsTitle?: string }[];
 	/** Ocultar la columna Type de la tabla de `join` (join/admin R5). */
 	disableRowTypes?: boolean;
 	/** Control "crear relacionado" de `join` (join/admin R5, default `true`). */
@@ -512,7 +514,7 @@ async function blockMeta(
 function resolveJoinMeta(
 	field: CollectionField,
 	config: FlexiCmsConfig,
-): { joinTypeLabel?: ConfiguredLabel; joinColumns: { name: string; label: ConfiguredLabel; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean; orderable?: boolean; manualOrderActive?: boolean } {
+): { joinTypeLabel?: ConfiguredLabel; joinColumns: { name: string; label: ConfiguredLabel; useAsTitle?: string }[]; joinAvailableColumns: { name: string; label: ConfiguredLabel; useAsTitle?: string }[]; disableRowTypes?: boolean; allowCreate?: boolean; orderable?: boolean; manualOrderActive?: boolean } {
 	const joinField = field as { collection?: string; orderable?: boolean; defaultSort?: string; admin?: { defaultColumns?: string[]; allowCreate?: boolean; disableRowTypes?: boolean } };
 	const target = joinField.collection ? config.collections.find((c) => c.slug === joinField.collection) : undefined;
 	const columnName = (name: string) => {
@@ -528,21 +530,22 @@ function resolveJoinMeta(
 		return m;
 	};
 
+	const availableNames = flattenContainerFields(target?.fields ?? [])
+		.filter((f) => !['join', 'ui'].includes(f.type) && f.hidden !== true && !isAuthInternal(f.name))
+		.map((f) => f.name);
+	const fallbackOrder = target?.auth
+		? ['id', 'email', 'username', ...availableNames.filter((n) => !['id', 'email', 'username'].includes(n))]
+		: ['id', ...availableNames.filter((n) => n !== 'id')];
 	const declared =
 		joinField.admin?.defaultColumns ??
 		target?.admin?.defaultColumns ??
-		(() => {
-			const avail = flattenContainerFields(target?.fields ?? [])
-				.filter((f) => !['join', 'ui'].includes(f.type) && f.hidden !== true && !isAuthInternal(f.name))
-				.map((f) => f.name);
-			return target?.auth
-				? ['id', 'email', 'username', ...avail.filter((n) => !['id', 'email', 'username'].includes(n))].slice(0, 5)
-				: ['id', ...avail.filter((n) => n !== 'id')].slice(0, 4);
-		})();
+		(target?.auth ? fallbackOrder.slice(0, 5) : fallbackOrder.slice(0, 4));
+	const allColumnNames = [...new Set([...declared, ...fallbackOrder, 'createdAt', 'updatedAt'])];
 
 	return {
 		...(target ? { joinTypeLabel: target.labels?.singular ?? getDefaultCollectionLabels(target.slug).singular } : {}),
 		joinColumns: declared.map(columnName),
+		joinAvailableColumns: allColumnNames.map(columnName),
 		...(joinField.admin?.disableRowTypes === true ? { disableRowTypes: true } : {}),
 		...(joinField.admin?.allowCreate === false ? { allowCreate: false } : {}),
 		...(joinField.orderable === true ? { orderable: true, manualOrderActive: !joinField.defaultSort } : {}),

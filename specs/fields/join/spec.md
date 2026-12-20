@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/join.md` (Payload)
 - **Ámbito:** campo `join`: relación **inversa** (virtual). En lugar de guardar IDs, consulta la colección que apunta hacia este documento y devuelve los matches. No se persiste.
-- **Última actualización:** 2026-10-20
+- **Última actualización:** 2026-12-20
 - **Prerrequisitos:** `specs/fields/common/spec.md`, `specs/fields/relationship/spec.md` (lado directo), capa de queries + auth, Local API y queries/pagination (parity R5).
 - **Relacionado:** [`../../admin-panel/form-drawer/`](../../admin-panel/form-drawer/) define la integración inline del formulario Admin; [`../../orderable/spec.md`](../../orderable/spec.md) define la extensión de orden manual compartida con Collections.
 
@@ -73,7 +73,9 @@ interface JoinField extends FieldBase {
 
 - Se resuelven los joins server-side en la página de edición (`[collection]/[id].astro`, `resolveJoins` con el user del admin), revalidando `read` del target; 403 → tabla vacía.
 - La tabla no muestra una columna fija **Type**. Sus columnas efectivas son: `join.admin.defaultColumns` → `target.admin.defaultColumns` → fallback del listado (auth: id/email/username+2; resto: id+3), excluyendo join/ui/hidden. `admin.disableRowTypes` queda obsoleto y no controla la presentación.
-- La primera columna de datos muestra el valor (por ejemplo, ID/título) y una acción **Edit** que abre el formulario del documento destino en el drawer. `hasNextPage`/`totalDocs` se muestran con "Ver todos" (listado del target).
+- La primera columna de datos muestra el valor (por ejemplo, ID/título) y una acción **Edit** que abre el formulario del documento destino en el drawer. `hasNextPage`/`totalDocs` se muestran con "Ver todos" (listado del target), sin contador de items en el footer.
+- Presentación parity Payload: la cabecera agrupa el label del campo y las acciones (Add new / Columns); la tabla usa el lenguaje visual de Payload (sort por columna, zebra, bordes y padding por token de tema) y el selector de columnas muestra todas las columnas disponibles del target como pills seleccionables y reordenables.
+- En joins `orderable`, la cabecera de la columna de arrastre es un botón de orden manual (`icon--sort`): al ordenar por otro campo los drag handles quedan deshabilitados (atributo `disabled`, opacidad reducida y cursor `not-allowed`) y al pulsar ese botón se desactiva el sort del campo y se restaura el orden manual. Pulsar de nuevo la flecha activa de un campo también desactiva el sort y restaura el orden manual.
 - `admin.allowCreate` habilita la acción "Nuevo {target}" desde el Join y abre el formulario create en el drawer. Al iniciar la creación desde un documento padre ya guardado, el Admin debe preseleccionar en el formulario hijo el ID de ese padre en el campo de relación indicado por `on`.
 - El Join no persiste una segunda relación: al guardar, la referencia se almacena únicamente en el documento hijo, en el campo `on`. En el ejemplo `product_options.values` (`collection: 'product_option_values', on: 'option'`), el formulario de `product_option_values` recibe `option = product_options.id`.
 - El contexto de creación debe resolverse y validarse en el servidor contra la configuración del Join y la relación de destino; no se debe confiar en un nombre de campo o ID arbitrarios proporcionados por el cliente. Sin ID del padre, no se ofrece la acción de crear desde el Join.
@@ -101,7 +103,7 @@ interface JoinField extends FieldBase {
 - [x] Endpoint/read resuelve los matches con `where`, `defaultLimit`, `defaultSort` y `maxDepth`.
 - [x] Excluido de la API si `hidden` o sin permiso `read` sobre `collection`.
 - [x] Shape `{docs,hasNextPage,totalDocs?}` (R5) + options `joins` en Local API y REST (`?joins[field][prop]`), `joins: false`.
-- [x] Tabla Admin read-only sin Type, con `defaultColumns`, acción Edit y creación en drawer; refresh tras create/edit (detalle en `admin-panel/form-drawer`).
+- [x] Tabla Admin read-only sin Type, con `defaultColumns`, acción Edit y creación en drawer; refresh tras create/edit (detalle en `admin-panel/form-drawer`). Presentación parity Payload: cabecera con Add new/Columns, tabla ordenable y selector de columnas en pills; footer sin contador de items (verificado en navegador).
 - [x] Al crear desde `admin.allowCreate`, preseleccionar server-side la relación `on` del documento hijo con el ID del padre persistido; validar el contexto y mantener una única fuente de verdad.
 
 ## Desviaciones del contrato
