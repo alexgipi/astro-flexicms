@@ -58,7 +58,26 @@ const pages: Collection = {
       type: "blocks",
       label: "Secciones",
       labels: { singular: "Sección", plural: "Secciones" },
-      blockReferences: ["richContent", "imageBlock"],
+      // blockReferences: ["richContent", "imageBlock"],
+      blocks: [
+        {
+          slug: "featuredCategory",
+          fields: [{
+            name: "name",
+            type: "text",
+          }]
+        },
+        {
+          slug: "featuredPost",
+          fields: [{
+            name: "name",
+            type: "text",
+          }]
+        }
+      ],
+      admin: {
+        initCollapsed: true,
+      }
       // filterOptions: ({ siblingData }) =>
       //   siblingData.compact === true ? ["imageBlock"] : true,
     },
@@ -75,7 +94,10 @@ const pages: Collection = {
           name: "label",
           type: "text"
         }
-      ]
+      ],
+      admin: {
+        initCollapsed: true,
+      }
     },
     {
       type: "collapsible",
@@ -152,6 +174,15 @@ const pages: Collection = {
       type: "code",
       label: "Snippet",
       admin: { language: "typescript" },
+    },
+    {
+      name: "featured_image",
+      type: "upload",
+      label: "Featured Image",
+      relationTo: "media",
+      admin: {
+        description: "This image will be used as the featured image for the page.",
+      },
     },
   ],
 };

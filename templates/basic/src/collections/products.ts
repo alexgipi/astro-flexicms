@@ -121,9 +121,9 @@ const products: Collection = {
 			admin: {
 				defaultColumns: ["title", "options", "inventory", "priceInEUR", "active"],
 				condition: (data) => Boolean(data.enableVariants) && Array.isArray(data.variantTypes) && data.variantTypes.length > 0,
-				components: {
-				  beforeInput: ["/src/custom-fields/CreateAllVariants.svelte"]
-  		  }
+				// components: {
+				//   beforeInput: ["/src/custom-fields/CreateAllVariants.svelte"]
+  		//   }
 			},
 		},
 		{

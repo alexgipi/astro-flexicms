@@ -167,7 +167,7 @@ const posts: Collection = {
       relationTo: "media",
       maxDepth: 1,
       displayPreview: true,
-      filterOptions: { mimeType: { equals: "image/png" } },
+      // filterOptions: { mimeType: { equals: "image/png" } },
     },
     {
       type: "row",
@@ -183,7 +183,7 @@ const posts: Collection = {
       label: "Sección auxiliar",
       admin: { initCollapsed: true },
       fields: [
-        { name: "aux_title", type: "text", label: "Título auxiliar" },
+        { name: "aux_title", type: "text", label: "Título auxiliar", required: true },
         { name: "aux_note", type: "textarea", label: "Nota auxiliar" },
       ],
     },
@@ -195,7 +195,7 @@ const posts: Collection = {
           name: "seo",
           label: "SEO",
           fields: [
-            { name: "seo_title", type: "text", label: "Título SEO" },
+            { name: "seo_title", type: "text", label: "Título SEO", required: true },
             { name: "seo_desc", type: "textarea", label: "Descripción SEO" },
           ],
         },
