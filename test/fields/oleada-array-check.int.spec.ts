@@ -99,11 +99,22 @@ describe('oleada array: draft del cliente', () => {
 		>;
 		expect(draft.length).toBe(1);
 		expect(typeof draft[0]._key).toBe('string');
+		expect(typeof draft[0].id).toBe('string');
 		expect(draft[0].url).toBe('/a.jpg');
 
 		const serialized = serializeDraftValue(meta, draft) as Array<Record<string, unknown>>;
 		expect('_key' in serialized[0]).toBe(false);
-		expect(serialized[0]).toEqual({ url: '/a.jpg', alt: 'A', caption: '' });
+		expect(serialized[0]).toEqual({ id: draft[0].id, url: '/a.jpg', alt: 'A', caption: '' });
+	});
+
+	it('conserva el id de fila existente al formatear y serializar', async () => {
+		const meta = await toNestedFieldMeta(sanitizedGallery);
+		const draft = formatDraftValue(meta, [{ id: 'row-fixed', url: '/a.jpg', alt: 'A' }], 'edit', fmt, false) as Array<
+			Record<string, unknown>
+		>;
+		expect(draft[0].id).toBe('row-fixed');
+		const serialized = serializeDraftValue(meta, draft) as Array<Record<string, unknown>>;
+		expect(serialized[0].id).toBe('row-fixed');
 	});
 
 	it('reporta errores de cliente por path (gallery.0.url)', async () => {

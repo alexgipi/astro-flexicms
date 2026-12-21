@@ -41,8 +41,14 @@ export interface ClientAdminField {
 	isClearable?: boolean;
 	/** Select con búsqueda (select/spec R2; UI pendiente). */
 	isSearchable?: boolean;
-	/** Estado inicial de las filas de `array` (array/spec R2). */
+	/** Estado inicial de las filas existentes de `array`/`blocks` (array/spec R2). */
 	initCollapsed?: boolean;
+	/** Estado inicial de las filas nuevas de `array`/`blocks` (default `false`). */
+	insertCollapsed?: boolean;
+	/** Estado inicial de los bloques existentes en `richText` (default `false`). */
+	initBlocksCollapsed?: boolean;
+	/** Estado inicial de los bloques nuevos en `richText` (default `false`). */
+	insertBlocksCollapsed?: boolean;
 	/** Permitir reordenar filas de `array` (array/spec R2, default `true`). */
 	isSortable?: boolean;
 	/** Texto del botón "añadir fila" de `array` (array/spec R2). */
@@ -145,6 +151,8 @@ export interface ClientBlockConfig {
 	disableBlockName?: boolean;
 	/** `admin.group` (R3). */
 	group?: string;
+	/** Override del estado inicial del bloque al cargar (solo init). */
+	initCollapsed?: boolean;
 	fields: ClientField[];
 }
 
@@ -166,6 +174,9 @@ const ADMIN_WHITELIST = [
 	'isClearable',
 	'isSearchable',
 	'initCollapsed',
+	'insertCollapsed',
+	'initBlocksCollapsed',
+	'insertBlocksCollapsed',
 	'isSortable',
 	'addRowLabel',
 	'defaultColumns',
@@ -354,6 +365,7 @@ export function toClientField(field: CollectionField): ClientField {
 				if (block.labels && (block.labels.singular || block.labels.plural)) cb.labels = block.labels;
 				if (block.admin?.disableBlockName === true) cb.disableBlockName = true;
 				if (block.admin?.group !== undefined) cb.group = block.admin.group;
+				if (block.admin?.initCollapsed !== undefined) cb.initCollapsed = block.admin.initCollapsed;
 				return cb;
 			});
 		}

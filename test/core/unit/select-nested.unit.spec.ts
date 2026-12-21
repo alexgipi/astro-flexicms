@@ -265,6 +265,29 @@ it("exclude en blocks quita el campo sin tocar blockType", () => {
   ]);
 });
 
+it("include anidado conserva el id estructural de filas de array y blocks", () => {
+  const doc = {
+    ...buildDoc(),
+    gallery: [
+      { id: "g-1", url: "u1", alt: "a1", caption: "c1" },
+      { id: "g-2", url: "u2", alt: "a2", caption: "c2" },
+    ],
+    layout: [
+      { id: "b-1", blockType: "quote", text: "cita", author: "autor" },
+      { id: "b-2", blockType: "cta", title: "CTA", url: "https://example.test" },
+    ],
+  };
+  const out = projectNested(doc, { gallery: { alt: true }, layout: { text: true } }, fields);
+  assert.deepEqual(out.gallery, [
+    { id: "g-1", alt: "a1" },
+    { id: "g-2", alt: "a2" },
+  ]);
+  assert.deepEqual(out.layout, [
+    { id: "b-1", blockType: "quote", text: "cita" },
+    { id: "b-2", blockType: "cta" },
+  ]);
+});
+
 it("json es hoja: su sub-select no recorta", () => {
   const out = projectNested(buildDoc(), { metadata: { secret: true } }, fields);
   assert.deepEqual(out.metadata, { secret: "s", other: "o" });

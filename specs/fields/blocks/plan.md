@@ -2,7 +2,7 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-16
+- **Última actualización:** 2026-12-20
 - **Estado:** Núcleo implementado y verificado (Fases 1–5 y 7, incluida persistencia de arrays vacíos) y Fase 6 resuelta desde `../rich-text/` (G6: nodo `block` embebido, 2026-12-16). Pendiente: validación manual de la UI.
 - **Prioridad:** campo prioritario (decisión usuario 2026-09-18).
 - **Prerrequisitos satisfechos:** infraestructura común (`common/` Fases 1–3) y `../array/` (motor de filas reutilizado).
@@ -12,6 +12,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 Está implementado el núcleo de `blocks`:
 
 - `Block` y `BlocksField` están tipados y validados.
+- Cada bloque lleva un `id` UUID persistido, estable en edición/reordenación y regenerado al duplicar/pegar (mismo contrato en `flexiBlock` de `richText`).
 - Persistencia y casting funcionan con JSONB en PostgreSQL y arrays en Mongo.
 - `FieldRenderer` permite renderizar campos anidados por path.
 - `BlockEditor` soporta añadir, quitar, duplicar, colapsar y reordenar bloques.

@@ -96,6 +96,12 @@ export interface FormFieldMeta {
 	maxRows?: number;
 	/** `admin.initCollapsed` (array/spec R2). */
 	initCollapsed?: boolean;
+	/** `admin.insertCollapsed` (array/blocks: estado inicial de items nuevos). */
+	insertCollapsed?: boolean;
+	/** `admin.initBlocksCollapsed` (richText: estado inicial de bloques existentes). */
+	initBlocksCollapsed?: boolean;
+	/** `admin.insertBlocksCollapsed` (richText: estado inicial de bloques nuevos). */
+	insertBlocksCollapsed?: boolean;
 	/** `admin.width` (row/spec R1.3): ancho porcentual dentro de la fila. */
 	width?: number;
 	/** `admin.position`: columna del formulario de colección; omitido equivale a `main`. */
@@ -152,6 +158,8 @@ export interface FormBlocksMeta {
 	disableBlockName?: boolean;
 	/** `admin.group`. */
 	group?: string;
+	/** Override del estado inicial del bloque al cargar (solo init). */
+	initCollapsed?: boolean;
 	fields: FormFieldMeta[];
 }
 
@@ -346,6 +354,7 @@ export async function toNestedFieldMeta(
 		withScalars.minRows = arrayField.minRows;
 		withScalars.maxRows = arrayField.maxRows;
 		withScalars.initCollapsed = client.admin?.initCollapsed;
+		withScalars.insertCollapsed = client.admin?.insertCollapsed;
 		withScalars.isSortable = client.admin?.isSortable;
 		withScalars.addRowLabel = client.admin?.addRowLabel;
 		withScalars.rowLabel = client.admin?.rowLabel;
@@ -430,6 +439,7 @@ export async function toNestedFieldMeta(
 		withScalars.minRows = blocksField.minRows;
 		withScalars.maxRows = blocksField.maxRows;
 		withScalars.initCollapsed = client.admin?.initCollapsed;
+		withScalars.insertCollapsed = client.admin?.insertCollapsed;
 		withScalars.isSortable = client.admin?.isSortable;
 		const refs = (field as { blockReferences?: string[] }).blockReferences;
 		if (Array.isArray(refs) && refs.length > 0) withScalars.blockReferences = refs;
@@ -450,6 +460,8 @@ export async function toNestedFieldMeta(
 			const refs = (field as { blockReferences?: string[] }).blockReferences;
 			if (Array.isArray(refs) && refs.length > 0) withScalars.blockReferences = refs;
 		}
+		withScalars.initBlocksCollapsed = client.admin?.initBlocksCollapsed;
+		withScalars.insertBlocksCollapsed = client.admin?.insertBlocksCollapsed;
 	}
 	if (field.type === 'join' && config) {
 		Object.assign(withScalars, resolveJoinMeta(field, config));
@@ -501,6 +513,7 @@ async function blockMeta(
 	if (block.labels && (block.labels.singular || block.labels.plural)) meta.labels = block.labels;
 	if (block.admin?.disableBlockName === true) meta.disableBlockName = true;
 	if (block.admin?.group !== undefined) meta.group = block.admin.group;
+	if (block.admin?.initCollapsed !== undefined) meta.initCollapsed = block.admin.initCollapsed;
 	return meta;
 }
 

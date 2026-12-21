@@ -51,6 +51,7 @@ import { draftsEnabled, injectDraftStatusField } from './versions/status';
 import { latestVersionSnapshot, versionsTableName } from './versions/store';
 import { injectOrderFields } from './orderable';
 import { wrapLocalizedDefaults } from './localization/fields';
+import { ensureRowIds } from './row-ids';
 import { applyFieldDefaults, type DefaultValueArgs } from './validation';
 import { parseSortParam } from './parse-sort';
 
@@ -334,17 +335,41 @@ export function globalBootstrapData(
 		req: args.req as DefaultValueArgs['req'],
 	});
 	if (fields.some((field) => field.name === '_status')) defaults._status = 'draft';
-	return {
+	const data: Record<string, unknown> = {
 		...wrapLocalizedDefaults(globalWithSlugLocks, defaults, config),
 		...saved,
 		globalType: global.slug,
 	};
+	ensureRowIds(globalWithSlugLocks.fields, data, config);
+	return data;
 }
 
 /** El warning anti-mix (R5.2) se emite una sola vez por proceso. */
 let antiMixWarned = false;
 
-export async function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig()) {
+/**
+ * Memoiza el schema sync por objeto de config: las páginas del Admin llaman a
+ * `ensureSchema()` en cada render y no debe repetirse la introspección de
+ * tablas/columnas/índices en cada petición. Un reload de config en dev crea un
+ * objeto nuevo (`fresh`), que vuelve a ejecutar el sync; un fallo no queda
+ * cacheado y se reintenta en la siguiente llamada.
+ */
+const ensuredSchemaPromises = new WeakMap<FlexiCmsConfig, Promise<void>>();
+
+export function ensureSchema(config: FlexiCmsConfig = getFlexicmsConfig()): Promise<void> {
+	const cached = ensuredSchemaPromises.get(config);
+	if (cached) return cached;
+	const promise = runEnsureSchema(config);
+	ensuredSchemaPromises.set(config, promise);
+	promise.catch(() => {
+		if (ensuredSchemaPromises.get(config) === promise) {
+			ensuredSchemaPromises.delete(config);
+		}
+	});
+	return promise;
+}
+
+async function runEnsureSchema(config: FlexiCmsConfig) {
 	const errors = validateConfigFromConfig(config);
 	if (errors.length > 0) {
 		throw new Error(`Configuración de flexicms inválida:\n${errors.map((e) => `  - ${e}`).join('\n')}`);

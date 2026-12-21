@@ -65,6 +65,7 @@ export interface Posts {
   coords?: [number, number];
   meta?: SharedMeta;
   items?: {
+    id: string;
     qty?: number;
   }[];
   blocks?: PostsBlocksCopy[];
@@ -90,6 +91,7 @@ export interface SharedMeta {
  * via the `definition` "PostsBlocksCopy".
  */
 export interface PostsBlocksCopy {
+  id: string;
   body?: string;
   blockType: "copy";
   blockName?: string;

@@ -37,6 +37,9 @@ export function createBlockExtension(
 	mode: 'create' | 'edit',
 	adminContext?: ReturnType<typeof getAllContexts>,
 	path = '',
+	initBlocksCollapsed = false,
+	getErrors: () => Record<string, string> = () => ({}),
+	getSubmittedErrors: () => Record<string, string> = () => ({}),
 ) {
 	const fieldNames = new Set<string>();
 	for (const block of blocks) {
@@ -52,11 +55,12 @@ export function createBlockExtension(
 		inline: false,
 
 		addOptions() {
-			return { blocks, mode, path };
+			return { blocks, mode, path, initBlocksCollapsed, getErrors, getSubmittedErrors };
 		},
 
 		addAttributes() {
 			const attrs: Record<string, { default: unknown }> = {
+				id: { default: null },
 				blockType: { default: null },
 				blockName: { default: '' },
 			};

@@ -2,7 +2,7 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-16
+- **Última actualización:** 2026-12-20
 - **Estado:** Implementado y verificado (Fases 1–5 y regresión de arrays vacíos). Comparte el motor de filas con `blocks`.
 
 ## Fase 1 — Tipos y config (requiere common Fase 1)
@@ -16,7 +16,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 2 — Renderizador anidado (requiere common Fase 3, compartido con blocks)
 
 - [x] `FieldWrapper` recursivo con path por fila (`gallery.0.url`) — `FieldRenderer.svelte`
-- [x] Clave estable de fila para el render (id efímero en cliente, `_key` no persistida)
+- [x] Clave estable de fila para el render (id persistido + `_key` efímera en cliente)
+- [x] `id` persistido por fila (UUID) con generación/estabilidad/deduplicación en servidor y Admin — `test/core/unit/row-ids.unit.spec.ts`, `test/core/integration/row-ids.int.spec.ts`
 
 ## Fase 3 — Validación
 
@@ -26,7 +27,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 4 — Editor de filas (UI compartida con blocks)
 
 - [x] Añadir/quitar/duplicar filas — `ArrayEditor.svelte`
-- [x] Reordenar (`isSortable`), colapsar (`initCollapsed`)
+- [x] Reordenar (`isSortable`), colapsar (`initCollapsed` para filas existentes e `insertCollapsed` para altas nuevas; default `false`)
 - [x] Labels singular/plural y `addRowLabel`
 - [x] `admin.rowLabel`: label de fila por nombre de campo o función serializada `(row, index) => string`; serialización en `toClientField` (tipo `condition`/`validate`), copia en `FormFieldMeta.rowLabel`, resolución + fallback en `ArrayEditor.svelte` (`rowLabelFor`), demo en `flexicms.config.ts` (gallery → `rowLabel: "alt"`)
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { rowKey } from '@flexicms/core/admin/path';
-	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
+	import { rowId, rowKey } from '@flexicms/core/admin/path';
+	import { effectiveFields, formatDraftValue, refreshNestedRowIds } from '@flexicms/core/admin/field-form';
 	import { countErrorsUnderPrefix, countRowErrors } from '@flexicms/core/admin/field-errors';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import {
@@ -66,6 +66,7 @@
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);
 	const defaultCollapsed = $derived(field.initCollapsed === true);
+	const insertCollapsed = $derived(field.insertCollapsed === true);
 	const clipboard = $derived(getRowClipboard());
 
 	const rows = $derived(
@@ -91,7 +92,7 @@
 	}
 
 	function blankRow(): Record<string, unknown> {
-		const row: Record<string, unknown> = { _key: rowKey() };
+		const row: Record<string, unknown> = { _key: rowKey(), id: rowId() };
 		for (const nested of effectiveFields(field.fields ?? [])) {
 			row[nested.name] = formatDraftValue(nested, undefined, mode, {
 				stringify: (v) => String(v ?? ''),
@@ -103,13 +104,17 @@
 
 	function addRow() {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
-		commit([...rows, blankRow()]);
+		const row = blankRow();
+		collapsed[String(row._key)] = insertCollapsed;
+		commit([...rows, row]);
 	}
 
 	function addRowBelow(index: number) {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
+		const row = blankRow();
+		collapsed[String(row._key)] = insertCollapsed;
 		const next = [...rows];
-		next.splice(index + 1, 0, blankRow());
+		next.splice(index + 1, 0, row);
 		commit(next);
 	}
 
@@ -120,7 +125,9 @@
 
 	function duplicateRow(index: number) {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
-		const copy = { ...cloneRow(rows[index]), _key: rowKey() };
+		const copy = { ...cloneRow(rows[index]), _key: rowKey(), id: rowId() };
+		refreshNestedRowIds(field.fields ?? [], copy);
+		collapsed[String(copy._key)] = insertCollapsed;
 		const next = [...rows];
 		next.splice(index + 1, 0, copy);
 		commit(next);
@@ -138,7 +145,10 @@
 			...blankRow(),
 			...cloneRow(clipboard.row),
 			_key: rowKey(),
+			id: rowId(),
 		};
+		refreshNestedRowIds(field.fields ?? [], pasted);
+		collapsed[String(pasted._key)] = insertCollapsed;
 		const next = [...rows];
 		next.splice(index, 1, pasted);
 		commit(next);

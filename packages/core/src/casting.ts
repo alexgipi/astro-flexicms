@@ -342,12 +342,15 @@ function castUploadValue(field: CollectionField, value: FieldValue): unknown {
 
 /**
  * Castea una fila de `array` (todos los `fields` declarados) o un ítem de
- * `blocks` (solo los `fields` de su bloque, preservando `blockType`/`blockName`
- * y filtrando extras como `_key`). Un `blockType` desconocido deja el ítem con
- * solo su `blockType`/`blockName` para que la validación lo rechace (R1.3/R4.3).
+ * `blocks` (solo los `fields` de su bloque, preservando `id`, `blockType`/
+ * `blockName` y filtrando extras como `_key`). Un `blockType` desconocido deja
+ * el ítem con solo su `id`/`blockType`/`blockName` para que la validación lo rechace (R1.3/R4.3).
  */
 function castRow(field: CollectionField, item: Record<string, unknown>, codes?: LocaleCodes): Record<string, unknown> {
 	const row: Record<string, unknown> = {};
+	if (typeof item.id === 'string' && item.id.trim() !== '') {
+		row.id = item.id;
+	}
 	if (field.type === 'array') {
 		const rowFields = flattenContainerFields((field as CollectionField & { fields?: CollectionField[] }).fields ?? []);
 		for (const rowField of rowFields) {

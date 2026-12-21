@@ -1,11 +1,20 @@
+import { collectRichTextBlocks } from '@flexicms/richtext/server';
 import type { CollectionField, ValidateContext } from '../flexi/types';
 import { isSerializedFieldFunction, rehydrateFieldFunction } from '../flexi/field-functions';
 import type { SerializedFieldFunction } from '../flexi/field-functions';
 import { formatFieldLabel, resolveConfiguredLabel } from '../flexi/labels';
 import { defaultValidateType } from '../validation';
-import type { FormFieldMeta, FormTabsMeta } from './form-meta';
-import { rowKey } from './path';
+import type { FormBlocksMeta, FormFieldMeta, FormTabsMeta } from './form-meta';
+import { rowId, rowKey } from './path';
 import { resolveBlocks } from '../flexi/blocks';
+
+function isValidRowId(value: unknown): value is string {
+	return typeof value === 'string' && value.trim() !== '';
+}
+
+function normalizedRowId(value: unknown): string {
+	return isValidRowId(value) ? value : rowId();
+}
 
 /** Divide el árbol raíz en columnas visuales sin aplanar ni reordenar contenedores. */
 export function partitionFormFieldsByPosition(fields: readonly FormFieldMeta[]): {
@@ -360,7 +369,7 @@ export function formatDraftValue(
 			return raw === null || raw === undefined
 				? raw ?? null
 				: mapRichTextBlocks(field, raw, (block, attrs) => {
-						const out: Record<string, unknown> = { ...attrs };
+						const out: Record<string, unknown> = { ...attrs, id: normalizedRowId(attrs.id) };
 						for (const nested of effectiveFields(block.fields ?? [])) {
 							const name = fieldName(nested);
 							if (name === '_key' || name === 'blockType' || name === 'blockName') continue;
@@ -423,6 +432,9 @@ export function preserveDraftKeys(
 			if (sameBlockType && typeof previousBlock?._key === 'string') {
 				reconciled._key = previousBlock._key;
 			}
+			if (!isValidRowId(reconciled.id) && isValidRowId(previousBlock?.id)) {
+				reconciled.id = previousBlock.id;
+			}
 			for (const nested of effectiveFields(block?.fields ?? [])) {
 				const name = fieldName(nested);
 				reconciled[name] = preserveDraftKeys(
@@ -447,6 +459,7 @@ function reconcileDraftRow(
 	const previous = isDraftRecord(previousRow) ? previousRow : undefined;
 	const reconciled: Record<string, unknown> = { ...row };
 	if (typeof previous?._key === 'string') reconciled._key = previous._key;
+	if (!isValidRowId(reconciled.id) && isValidRowId(previous?.id)) reconciled.id = previous.id;
 	for (const nested of nestedFields) {
 		const name = fieldName(nested);
 		reconciled[name] = preserveDraftKeys(nested, previous?.[name], row[name]);
@@ -458,6 +471,68 @@ function isDraftRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Regenera los `id` de todas las filas anidadas (array, blocks y bloques
+ * embebidos de richText) dentro de `container`. Se usa al duplicar o pegar una
+ * fila para que la copia no comparta IDs con el original.
+ */
+export function refreshNestedRowIds(
+	fields: readonly (CollectionField | FormFieldMeta)[],
+	container: Record<string, unknown>,
+): void {
+	for (const field of effectiveFields(fields)) {
+		const name = fieldName(field);
+		if (!name || !Object.hasOwn(container, name)) continue;
+		const value = container[name];
+		if (value === null || value === undefined) continue;
+		if (field.type === 'array') {
+			if (!Array.isArray(value)) continue;
+			const nestedFields = (field as { fields?: (CollectionField | FormFieldMeta)[] }).fields ?? [];
+			for (const row of value) {
+				if (!isDraftRecord(row)) continue;
+				row.id = rowId();
+				refreshNestedRowIds(nestedFields, row);
+			}
+			continue;
+		}
+		if (field.type === 'blocks') {
+			if (!Array.isArray(value)) continue;
+			const blocks = (field as FormFieldMeta).blocks ?? [];
+			for (const row of value) {
+				if (!isDraftRecord(row)) continue;
+				row.id = rowId();
+				const block = blocks.find((candidate) => candidate.slug === String(row.blockType ?? ''));
+				if (block) refreshNestedRowIds(block.fields ?? [], row);
+			}
+			continue;
+		}
+		if (field.type === 'richText') {
+			refreshRichTextRowIds((field as FormFieldMeta).blocks ?? [], value);
+			continue;
+		}
+		if (field.type === 'group' && isDraftRecord(value)) {
+			refreshNestedRowIds((field as { fields?: (CollectionField | FormFieldMeta)[] }).fields ?? [], value);
+		}
+	}
+}
+
+function refreshRichTextRowIds(blocks: readonly FormBlocksMeta[], node: unknown): void {
+	if (Array.isArray(node)) {
+		for (const item of node) refreshRichTextRowIds(blocks, item);
+		return;
+	}
+	if (!isDraftRecord(node)) return;
+	if (node.type === 'flexiBlock' && isDraftRecord(node.attrs)) {
+		const attrs = node.attrs;
+		attrs.id = rowId();
+		const block = blocks.find((candidate) => candidate.slug === String(attrs.blockType ?? ''));
+		if (block) refreshNestedRowIds(block.fields, attrs);
+	}
+	if (Array.isArray(node.content)) {
+		for (const child of node.content) refreshRichTextRowIds(blocks, child);
+	}
+}
+
 function formatArrayRow(
 	field: { fields?: (CollectionField | FormFieldMeta)[] },
 	row: unknown,
@@ -467,7 +542,7 @@ function formatArrayRow(
 ): Record<string, unknown> | null {
 	if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
 	const source = row as Record<string, unknown>;
-	const out: Record<string, unknown> = { _key: (source._key as string) ?? rowKey() };
+	const out: Record<string, unknown> = { id: normalizedRowId(source.id), _key: (source._key as string) ?? rowKey() };
 	for (const nested of effectiveFields(field.fields ?? [])) {
 		const name = fieldName(nested);
 		out[name] = formatDraftValue(nested, source[name], mode, fmt, applyDefaults);
@@ -484,7 +559,7 @@ function formatBlockRow(
 ): Record<string, unknown> | null {
 	if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
 	const source = row as Record<string, unknown>;
-	const out: Record<string, unknown> = { _key: (source._key as string) ?? rowKey() };
+	const out: Record<string, unknown> = { id: normalizedRowId(source.id), _key: (source._key as string) ?? rowKey() };
 	const blockType = source.blockType;
 	const block = (field.blocks ?? []).find((b) => b.slug === String(blockType ?? ''));
 	for (const nested of effectiveFields(block?.fields ?? [])) {
@@ -577,7 +652,7 @@ const out: Record<string, unknown> = {};
 		case 'richText':
 			if (raw === null || raw === undefined) return null;
 			return mapRichTextBlocks(field, raw, (block, attrs) => {
-				const out: Record<string, unknown> = { ...attrs };
+				const out: Record<string, unknown> = { ...attrs, id: normalizedRowId(attrs.id) };
 				for (const nested of effectiveFields(block.fields ?? [])) {
 					const name = fieldName(nested);
 					if (name === '_key' || name === 'blockType' || name === 'blockName') continue;
@@ -597,7 +672,7 @@ function serializeArrayRow(
 ): Record<string, unknown> | null {
 	if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
 	const source = row as Record<string, unknown>;
-	const out: Record<string, unknown> = {};
+	const out: Record<string, unknown> = { id: normalizedRowId(source.id) };
 	for (const nested of effectiveFields(field.fields ?? [])) {
 		const name = fieldName(nested);
 		if (name === '_key') continue;
@@ -613,7 +688,7 @@ function serializeBlockRow(
 ): Record<string, unknown> | null {
 	if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
 	const source = row as Record<string, unknown>;
-	const out: Record<string, unknown> = {};
+	const out: Record<string, unknown> = { id: normalizedRowId(source.id) };
 	const blockType = String(source.blockType ?? '');
 	const block = (field.blocks ?? []).find((b) => b.slug === blockType);
 	if (blockType !== '') out.blockType = blockType;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { rowKey } from '@flexicms/core/admin/path';
-	import { effectiveFields, formatDraftValue } from '@flexicms/core/admin/field-form';
+	import { rowId, rowKey } from '@flexicms/core/admin/path';
+	import { effectiveFields, formatDraftValue, refreshNestedRowIds } from '@flexicms/core/admin/field-form';
 	import { countRowErrors } from '@flexicms/core/admin/field-errors';
 	import { rehydrateFieldFunction } from '@flexicms/core/flexi/field-functions';
 	import type { SerializedFieldFunction } from '@flexicms/core/flexi/field-functions';
@@ -63,7 +63,7 @@
 	const minRows = $derived(field.minRows ?? 0);
 	const maxRows = $derived(field.maxRows);
 	const sortable = $derived(field.isSortable !== false);
-	const defaultCollapsed = $derived(field.initCollapsed === true);
+	const insertCollapsed = $derived(field.insertCollapsed === true);
 	const blocks = $derived<FormBlocksMeta[]>(field.blocks ?? []);
 	const clipboard = $derived(getRowClipboard());
 
@@ -108,6 +108,8 @@
 
 	function isCollapsed(row: Record<string, unknown>): boolean {
 		const key = String(row._key ?? '');
+		const block = findBlock(row.blockType);
+		const defaultCollapsed = block?.initCollapsed ?? (field.initCollapsed === true);
 		return collapsed[key] ?? defaultCollapsed;
 	}
 
@@ -127,7 +129,7 @@
 	};
 
 	function blankBlock(block: FormBlocksMeta): Record<string, unknown> {
-		const row: Record<string, unknown> = { _key: rowKey(), blockType: block.slug };
+		const row: Record<string, unknown> = { _key: rowKey(), id: rowId(), blockType: block.slug };
 		if (!block.disableBlockName) row.blockName = '';
 		for (const nested of effectiveFields(block.fields)) {
 			row[nested.name] = formatDraftValue(nested, undefined, mode, fmt, false);
@@ -154,9 +156,11 @@
 		if (maxRows !== undefined && rows.length >= maxRows) return;
 		const block = blocks.find((b) => b.slug === slug);
 		if (!block) return;
+		const row = blankBlock(block);
+		collapsed[String(row._key)] = insertCollapsed;
 		const next = [...rows];
 		const at = insertAfter === null ? next.length : Math.min(insertAfter + 1, next.length);
-		next.splice(at, 0, blankBlock(block));
+		next.splice(at, 0, row);
 		commit(next);
 		drawerOpen = false;
 		insertAfter = null;
@@ -169,7 +173,10 @@
 
 	function duplicateBlock(index: number) {
 		if (maxRows !== undefined && rows.length >= maxRows) return;
-		const copy = { ...cloneRow(rows[index]), _key: rowKey() };
+		const copy = { ...cloneRow(rows[index]), _key: rowKey(), id: rowId() };
+		const copyBlock = findBlock(copy.blockType);
+		if (copyBlock) refreshNestedRowIds(copyBlock.fields, copy);
+		collapsed[String(copy._key)] = insertCollapsed;
 		const next = [...rows];
 		next.splice(index + 1, 0, copy);
 		commit(next);
@@ -189,7 +196,10 @@
 			...blankBlock(block),
 			...cloneRow(clipboard.row),
 			_key: rowKey(),
+			id: rowId(),
 		};
+		refreshNestedRowIds(block.fields, pasted);
+		collapsed[String(pasted._key)] = insertCollapsed;
 		const next = [...rows];
 		next.splice(index, 1, pasted);
 		commit(next);

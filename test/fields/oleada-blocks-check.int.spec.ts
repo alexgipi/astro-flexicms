@@ -169,14 +169,29 @@ describe('oleada blocks: draft del cliente', () => {
 
 		expect(draft.length).toBe(2);
 		expect(typeof draft[0]._key).toBe('string');
+		expect(typeof draft[0].id).toBe('string');
 		expect(draft[0].blockType).toBe('quote');
 		expect('blockName' in draft[0]).toBe(false);
 
 		const serialized = serializeDraftValue(meta, draft) as Array<Record<string, unknown>>;
 		expect('_key' in serialized[0]).toBe(false);
-		expect(serialized[0]).toEqual({ blockType: 'quote', text: 'Hola', author: 'A' });
+		expect(serialized[0]).toEqual({ id: draft[0].id, blockType: 'quote', text: 'Hola', author: 'A' });
 		expect(serialized[1].blockType).toBe('cta');
 		expect(serialized[1].button_label).toBe('');
+	});
+
+	it('conserva el id de bloque existente al formatear y serializar', async () => {
+		const meta = await toNestedFieldMeta(sanitizedLayout);
+		const draft = formatDraftValue(
+			meta,
+			[{ id: 'block-fixed', blockType: 'quote', blockName: 'C', text: 'Hola', author: 'A' }],
+			'edit',
+			fmt,
+			false,
+		) as Array<Record<string, unknown>>;
+		expect(draft[0].id).toBe('block-fixed');
+		const serialized = serializeDraftValue(meta, draft) as Array<Record<string, unknown>>;
+		expect(serialized[0].id).toBe('block-fixed');
 	});
 
 	it('reporta errores de cliente por path (layout.0.text)', async () => {

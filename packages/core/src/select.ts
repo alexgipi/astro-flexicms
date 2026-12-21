@@ -25,8 +25,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isNestedSelect = (value: boolean | SelectType | undefined): value is SelectType =>
 	isRecord(value);
 
-/** Claves estructurales de un item de `blocks` (identifican el tipo del bloque). */
-const BLOCK_STRUCTURAL_KEYS = new Set(['blockType', 'blockName']);
+/** Claves estructurales de un item de `blocks` (id persistido + tipo del bloque). */
+const BLOCK_STRUCTURAL_KEYS = new Set(['id', 'blockType', 'blockName']);
+const ARRAY_STRUCTURAL_KEYS = new Set(['id']);
 
 /**
  * ¿El `select` (de este nivel) está en modo include? Basta una hoja `true`, esté
@@ -196,7 +197,7 @@ function projectValue(value: unknown, nested: SelectType, field: FlattenedField)
 		if (!Array.isArray(value)) return value;
 		const sub = (field as { fields?: CollectionField[] }).fields ?? [];
 		// Cada fila conserva su posición aunque quede vacía (índices del Admin).
-		return value.map((item) => (isRecord(item) ? projectRecord(item, nested, sub) : item));
+		return value.map((item) => (isRecord(item) ? projectRecord(item, nested, sub, ARRAY_STRUCTURAL_KEYS) : item));
 	}
 	if (field.type === 'blocks') {
 		if (!Array.isArray(value)) return value;

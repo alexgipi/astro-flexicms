@@ -46,6 +46,7 @@ import { sendVerificationEmail } from '../auth/email';
 import { findInvalidRelations, globalBootstrapData } from '../collections';
 import { getFlexicmsConfig } from '../collections';
 import { buildRecord, buildPatch, emptyValue, normalizeArrayFieldValues } from '../casting';
+import { ensureRowIds, stripRowIds } from '../row-ids';
 import { flattenContainerFields, flattenFieldPaths } from '../layout';
 import { findCustomIDField, hasCustomID, validateCustomIDValue } from '../custom-id';
 import { applyFieldDefaults, validateFieldsData } from '../validation';
@@ -1361,6 +1362,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	if (uploadFile) Object.assign(record, uploadMetadata(uploadFile));
 	applyFieldDefaults(collection.fields, record, { user: options.user ?? null, req: options.req });
 	normalizeArrayFieldValues(collection.fields, record, config, true);
+	ensureRowIds(collection.fields, record, config);
 	applySlugAutogenerate(collection, record, { flagInBody: new Set(Object.keys(writeBody)) });
 
 	await runFieldHooks('beforeValidate', {
@@ -1392,6 +1394,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		flexicms,
 	});
 	normalizeArrayFieldValues(collection.fields, record, config, true);
+	ensureRowIds(collection.fields, record, config);
 	try {
 		record = await assignOrderKeys({
 			db: config.db,
@@ -1739,12 +1742,13 @@ async function readDuplicateSource(
 	overlay: Record<string, unknown>,
 	config: FlexiCmsConfig,
 ): Promise<Record<string, unknown>> {
-	const source = await db.get(collection.slug, id);
-	if (!source) throw notFoundError();
-	const merged: Record<string, unknown> = { ...source };
-	for (const key of DUPLICATE_RESET_FIELDS) delete merged[key];
-	for (const definition of getOrderRankDefinitions(config, collection.slug)) delete merged[definition.field];
-	return { ...merged, ...overlay };
+	const found = await db.get(collection.slug, id);
+	if (!found) throw notFoundError();
+	const source = structuredClone(found) as Record<string, unknown>;
+	stripRowIds(collection.fields, source, config);
+	for (const key of DUPLICATE_RESET_FIELDS) delete source[key];
+	for (const definition of getOrderRankDefinitions(config, collection.slug)) delete source[definition.field];
+	return { ...source, ...overlay };
 }
 
 /**
@@ -1797,7 +1801,9 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 	const localization = resolveLocaleContext(config, options);
 	// Vista al locale activo para hooks/sufijos; `rawRow` conserva los mapas por
 	// locale para el merge de persistencia (R7.5: duplicar copia todos los locales).
-	const rawRow: Record<string, unknown> = { ...row };
+	// Las filas/bloques de la copia reciben IDs nuevos, no los del origen.
+	const rawRow = structuredClone(row) as Record<string, unknown>;
+	stripRowIds(collection.fields, rawRow, config);
 	const base: Record<string, unknown> = resolveLocalizedDoc(collection, rawRow, localization, config);
 	for (const key of DUPLICATE_RESET_FIELDS) delete base[key];
 	for (const definition of getOrderRankDefinitions(config, collection.slug)) delete base[definition.field];
@@ -1813,6 +1819,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		overrideAccess: override,
 		flexicms,
 	});
+	ensureRowIds(collection.fields, base, config);
 
 	// Con ID custom no hay UUID ni autoincrement: el hook `beforeDuplicate`
 	// (o `beforeChange`, si se delegara a create) debe aportar un ID nuevo.
@@ -1890,9 +1897,11 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 			config,
 			{ reqs: [options.req, ctx.req], disableTransaction: options.disableTransaction },
 			async (tx) => {
+				const persistData = mergeLocalizedWrite(collection, rawRow, writeBody, localization, config);
+				ensureRowIds(collection.fields, persistData, config);
 				const created = await tx.create(collection.slug, {
 					...(hasCustomID(collection) ? {} : { id: randomUUID() }),
-					...mergeLocalizedWrite(collection, rawRow, writeBody, localization, config),
+					...persistData,
 				});
 				await saveVersionSnapshot({
 					db: tx,
@@ -2012,7 +2021,8 @@ async function updateByIdOperation(
 	// `restore` limpia el sello de papelera. `deletedAt` no es un campo declarado
 	// de la colección (lo inyecta el esquema), así que `buildPatch` no puede
 	// escribirlo: sin esta inyección el documento seguiría en el trash (S16).
-	if (restore) patchData = { ...patchData, deletedAt: null };
+		if (restore) patchData = { ...patchData, deletedAt: null };
+		ensureRowIds(collection.fields, patchData, config);
 
 	// El access `update` no aplica a un restore: la acción se rige por `delete`
 	// y `restoreOperation` ya la resolvió antes de entrar al pipeline.
@@ -2118,6 +2128,7 @@ async function updateByIdOperation(
 		flexicms,
 	});
 	normalizeArrayFieldValues(collection.fields, patchData, config);
+	ensureRowIds(collection.fields, patchData, config);
 	try {
 		patchData = await assignChangedJoinOrderKeys({
 			db: config.db,
@@ -2440,6 +2451,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		writeBody = { ...writeBody, _status: 'draft' };
 	}
 	const patchData = buildPatch(collection, writeBody, localization?.codes);
+	ensureRowIds(collection.fields, patchData, config);
 
 	if (!override) {
 		const updateResolution = await resolveAccess({
@@ -2535,6 +2547,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					flexicms,
 				});
 				normalizeArrayFieldValues(collection.fields, perRow, config);
+				ensureRowIds(collection.fields, perRow, config);
 				perRow = await assignChangedJoinOrderKeys({
 					db,
 					config,
@@ -3088,6 +3101,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		: rawExisting;
 	if (existing) normalizeArrayFieldValues(global.fields, existing, config);
 	let data = buildPatch(global, inputData, localization?.codes);
+	ensureRowIds(global.fields, data, config);
 	applySlugAutogenerate(global, data, {
 		flagInBody: new Set(Object.keys(inputData)),
 		existing: existing ?? undefined,
@@ -3178,6 +3192,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	await runGlobalTransform(global.hooks?.beforeChange, changeArgs, 'data');
 	data = changeArgs.data;
 	normalizeArrayFieldValues(global.fields, data, config);
+	ensureRowIds(global.fields, data, config);
 
 	await applyStatusAllLocales(global, 'global', data, rawExisting ?? undefined, options, config, localization);
 	// localization/spec R6.4/R6.5 + versions V4.5: `_status: 'published'`, un

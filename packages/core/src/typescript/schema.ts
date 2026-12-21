@@ -186,6 +186,15 @@ function referenceSchema(field: CollectionField & { relationTo?: string | string
 	return field.hasMany === true ? { type: 'array', items: base } : base;
 }
 
+function withRowId(shape: TypeScriptJsonSchema): TypeScriptJsonSchema {
+	const properties: Record<string, TypeScriptJsonSchema> = {
+		id: { type: 'string' },
+		...(shape.properties ?? {}),
+	};
+	const required = ['id', ...(shape.required ?? []).filter((name) => name !== 'id')];
+	return object(properties, required);
+}
+
 function blockSchemas(field: CollectionField & { blocks?: unknown; blockReferences?: string[] }, ctx: BuildContext, ownerName: string): TypeScriptJsonSchema[] {
 	const blocks = resolveBlocks(field as CollectionField, ctx.config);
 	if (blocks.length === 0) return [];
@@ -193,7 +202,7 @@ function blockSchemas(field: CollectionField & { blocks?: unknown; blockReferenc
 		const explicit = (block as { interfaceName?: string }).interfaceName;
 		const fieldName = (field as { name?: string }).name ?? 'block';
 		const name = uniqueName(explicit ?? pascalCase(`${ownerName}-${fieldName}-${block.slug}`), ctx);
-		const shape = fieldObjectSchema(block.fields, ctx, name);
+		const shape = withRowId(fieldObjectSchema(block.fields, ctx, name));
 		const properties = shape.properties ?? {};
 		const required = [...(shape.required ?? [])];
 		properties.blockType = { type: 'string', enum: [block.slug] };
@@ -263,7 +272,7 @@ function fieldSchema(field: CollectionField, ctx: BuildContext, ownerName: strin
 		}
 		case 'array': {
 			const itemName = (field as { interfaceName?: string }).interfaceName;
-			const itemShape = fieldObjectSchema((field as { fields: CollectionField[] }).fields, ctx, ownerName);
+			const itemShape = withRowId(fieldObjectSchema((field as { fields: CollectionField[] }).fields, ctx, ownerName));
 			const item = itemName ? (() => {
 				const name = uniqueName(itemName, ctx);
 				ctx.definitions[name] = itemShape;

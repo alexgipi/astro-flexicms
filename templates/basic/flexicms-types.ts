@@ -99,6 +99,7 @@ export interface Pages {
  * via the `definition` "PagesSectionsRichContent".
  */
 export interface PagesSectionsRichContent {
+  id: string;
   content: string;
   style?: "body" | "highlight";
   blockType: "richContent";
@@ -109,6 +110,7 @@ export interface PagesSectionsRichContent {
  * via the `definition` "PagesSectionsImageBlock".
  */
 export interface PagesSectionsImageBlock {
+  id: string;
   url: string;
   alt?: string;
   caption?: string;
@@ -141,6 +143,7 @@ export interface Posts {
   prop_id?: string;
   prop_active?: boolean;
   gallery?: {
+    id: string;
     url: string;
     alt?: string;
     caption?: string;
@@ -188,6 +191,7 @@ export interface Media {
  * via the `definition` "PostsLayoutQuote".
  */
 export interface PostsLayoutQuote {
+  id: string;
   text: string;
   author?: string;
   blockType: "quote";
@@ -197,6 +201,7 @@ export interface PostsLayoutQuote {
  * via the `definition` "PostsLayoutCta".
  */
 export interface PostsLayoutCta {
+  id: string;
   title: string;
   button_label?: string;
   url?: string;

@@ -31,6 +31,13 @@ export function setPathValue(root: Record<string, unknown>, path: string, value:
 	current[segments[segments.length - 1]] = value;
 }
 
+/** Genera un id de fila persistido (UUID; mismo criterio que el `id` de documentos). */
+export function rowId(): string {
+	return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+		? crypto.randomUUID()
+		: `row_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** Genera una clave efímera estable por fila (no se persiste; array/spec R4). */
 export function rowKey(): string {
 	return typeof crypto !== 'undefined' && 'randomUUID' in crypto

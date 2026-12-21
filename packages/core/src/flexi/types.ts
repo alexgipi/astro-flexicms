@@ -569,6 +569,14 @@ export interface PointFieldType extends FieldBase {
 	type: 'point';
 }
 
+/** Opciones admin específicas de `type: 'richText'` (rich-text/spec R6). */
+export interface RichTextAdminOptions {
+	/** Estado inicial de los `flexiBlock` existentes al cargar (default `false`). */
+	initBlocksCollapsed?: boolean;
+	/** Estado inicial de un `flexiBlock` recién insertado (default `false`). */
+	insertBlocksCollapsed?: boolean;
+}
+
 /** `type: 'richText'` (R10, `../rich-text/`). Integra bloques embebidos (R6). */
 export interface RichTextFieldType extends FieldBase {
 	type: 'richText';
@@ -578,6 +586,7 @@ export interface RichTextFieldType extends FieldBase {
 	blockReferences?: string[];
 	/** Schema del editor y UI configurable (R5.7–R5.10): features, toolbar, bubbleMenu, iconos e insertMenu. */
 	editor?: RichTextEditorConfig;
+	admin?: AdminField & RichTextAdminOptions;
 }
 
 /** Opciones admin de un bloque (blocks/spec R3). `images`/custom components fuera de scope. */
@@ -586,6 +595,8 @@ export interface BlockAdminOptions {
 	disableBlockName?: boolean;
 	/** Agrupa bloques en el drawer de añadir (R3). */
 	group?: string;
+	/** Override del estado inicial del bloque al cargar (solo init, nunca insert). */
+	initCollapsed?: boolean;
 }
 
 /** Config de un bloque dentro de `blocks`/`richText` (R10, `../blocks/`). */
@@ -618,8 +629,10 @@ export interface ArrayLabels {
 export type RowLabelFunction = (row: Record<string, unknown>, index: number) => string;
 
 export interface ArrayAdminOptions {
-	/** Estado inicial de las filas (array/spec R2). */
+	/** Estado inicial de las filas existentes al cargar (array/spec R2). */
 	initCollapsed?: boolean;
+	/** Estado inicial de las filas nuevas al insertar (array/spec R2, default `false`). */
+	insertCollapsed?: boolean;
 	/** Permitir reordenar filas (array/spec R2, default `true`). */
 	isSortable?: boolean;
 	/** Texto del botón "añadir fila" (array/spec R2). */
@@ -646,8 +659,10 @@ export interface ArrayFieldType extends FieldBase {
 }
 
 export interface BlocksAdminOptions {
-	/** Estado inicial de los bloques colapsados (blocks/spec R2, default `false`). */
+	/** Estado inicial de los bloques existentes al cargar (blocks/spec R2, default `false`). */
 	initCollapsed?: boolean;
+	/** Estado inicial de los bloques nuevos al insertar (blocks/spec R2, default `false`). */
+	insertCollapsed?: boolean;
 	/** Permitir reordenar bloques (blocks/spec R2, default `true`). */
 	isSortable?: boolean;
 }

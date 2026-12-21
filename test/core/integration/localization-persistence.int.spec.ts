@@ -104,8 +104,12 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 	const rawCreated = await adapter.get('posts', created.id as string);
 	assert.deepEqual(rawCreated?.title, { es: 'Hola' }, 'R5.3: el campo localized persiste como objeto por locale');
 	assert.equal(rawCreated?.body, 'cuerpo');
-	assert.deepEqual(rawCreated?.tags, [{ label: { es: 'etiqueta' } }], 'R5.4: subcampo localized dentro de array no localizado persiste por locale');
-	assert.deepEqual(rawCreated?.sections, { es: [{ blockType: 'copy', content: 'contenido' }] }, 'R5.4: el contenedor blocks localizado persiste el set completo por locale');
+	const createdTags = rawCreated?.tags as Array<Record<string, unknown>>;
+	assert.ok(typeof createdTags[0]?.id === 'string');
+	assert.deepEqual(createdTags, [{ id: createdTags[0].id, label: { es: 'etiqueta' } }], 'R5.4: subcampo localized dentro de array no localizado persiste por locale');
+	const createdSections = rawCreated?.sections as { es: Array<Record<string, unknown>> };
+	assert.ok(typeof createdSections.es[0]?.id === 'string');
+	assert.deepEqual(createdSections, { es: [{ id: createdSections.es[0].id, blockType: 'copy', content: 'contenido' }] }, 'R5.4: el contenedor blocks localizado persiste el set completo por locale');
 	assert.deepEqual(rawCreated?.meta, { es: { seo: 'busca' } }, 'R5.4: el group localizado persiste por locale');
 
 	// R7.5 — update en es preserva el valor de en; update en en preserva es.
@@ -131,7 +135,8 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 	const allRead = await flexicms.findByID({ collection: 'posts', id: created.id as string, locale: 'all' });
 	assert.deepEqual(allRead?.title, { es: 'Hola editado', en: 'Hello' });
 	const starRead = await flexicms.findByID({ collection: 'posts', id: created.id as string, locale: '*' });
-	assert.deepEqual(starRead?.sections, { es: [{ blockType: 'copy', content: 'contenido' }] }, "'*' equivale a 'all'");
+	const sectionEsRow = createdSections.es[0];
+	assert.deepEqual(starRead?.sections, { es: [{ id: sectionEsRow.id, blockType: 'copy', content: 'contenido' }] }, "'*' equivale a 'all'");
 
 	// Escritura de mapa completo (semántica de locale 'all' / restore de versión).
 	await flexicms.update({
@@ -147,7 +152,9 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 		data: { tags: [{ label: 'tag one' }] },
 	});
 	raw = await adapter.get('posts', created.id as string);
-	assert.deepEqual(raw?.tags, [{ label: { es: 'etiqueta', en: 'tag one' } }], 'el subcampo conserva el locale anterior de la fila en la misma posición');
+	const updatedTags = raw?.tags as Array<Record<string, unknown>>;
+	assert.ok(typeof updatedTags[0]?.id === 'string');
+	assert.deepEqual(updatedTags, [{ id: updatedTags[0].id, label: { es: 'etiqueta', en: 'tag one' } }], 'el subcampo conserva el locale anterior de la fila en la misma posición');
 
 	// Contenedor localizado: escribir otro locale crea una entrada nueva del mapa.
 	await flexicms.update({
@@ -155,9 +162,12 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 		data: { sections: [{ blockType: 'copy', content: 'content' }], meta: { seo: 'search' } },
 	});
 	raw = await adapter.get('posts', created.id as string);
-	assert.deepEqual(raw?.sections, {
-		es: [{ blockType: 'copy', content: 'contenido' }],
-		en: [{ blockType: 'copy', content: 'content' }],
+	const updatedSections = raw?.sections as { es: Array<Record<string, unknown>>; en: Array<Record<string, unknown>> };
+	assert.ok(typeof updatedSections.es[0]?.id === 'string');
+	assert.ok(typeof updatedSections.en[0]?.id === 'string');
+	assert.deepEqual(updatedSections, {
+		es: [{ id: updatedSections.es[0].id, blockType: 'copy', content: 'contenido' }],
+		en: [{ id: updatedSections.en[0].id, blockType: 'copy', content: 'content' }],
 	}, 'el set localizado de en no pisa el de es');
 	assert.deepEqual(raw?.meta, { es: { seo: 'busca' }, en: { seo: 'search' } });
 
@@ -184,8 +194,8 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 
 	// R5.4 en versiones: contenedores localizados presentes en el snapshot.
 	assert.deepEqual(snapshot.sections, {
-		es: [{ blockType: 'copy', content: 'contenido' }],
-		en: [{ blockType: 'copy', content: 'content' }],
+		es: [{ id: updatedSections.es[0].id, blockType: 'copy', content: 'contenido' }],
+		en: [{ id: updatedSections.en[0].id, blockType: 'copy', content: 'content' }],
 	}, 'el snapshot preserva los sets localizados completos');
 
 	// duplicate copia todos los locales del origen.

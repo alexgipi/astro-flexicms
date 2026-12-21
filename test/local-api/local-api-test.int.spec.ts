@@ -693,7 +693,7 @@ describe('local API: select anidado en contenedores', () => {
 		const rows = included.gallery as Array<Record<string, unknown>>;
 		expect(Array.isArray(rows)).toBe(true);
 		expect(rows.length).toBe(2);
-		expect(rows.every((row) => Object.keys(row).join(',') === 'alt' && String(row.alt).startsWith('a'))).toBe(true);
+		expect(rows.every((row) => Object.keys(row).sort().join(',') === 'alt,id' && String(row.alt).startsWith('a') && typeof row.id === 'string')).toBe(true);
 
 		const excluded = (await flexicms.findByID({
 			collection: 'posts',
@@ -701,10 +701,10 @@ describe('local API: select anidado en contenedores', () => {
 			select: { gallery: { caption: false } },
 		})) as Record<string, unknown>;
 		const excludedRows = excluded.gallery as Array<Record<string, unknown>>;
-		expect(excludedRows.every((row) => !('caption' in row) && row.url !== undefined && row.alt !== undefined)).toBe(true);
+		expect(excludedRows.every((row) => !('caption' in row) && row.url !== undefined && row.alt !== undefined && typeof row.id === 'string')).toBe(true);
 	});
 
-	it('blocks conserva blockType y solo los campos pedidos del bloque', async () => {
+	it('blocks conserva id, blockType y solo los campos pedidos del bloque', async () => {
 		const selected = (await flexicms.findByID({
 			collection: 'posts',
 			id: nestedId,
@@ -712,6 +712,8 @@ describe('local API: select anidado en contenedores', () => {
 		})) as Record<string, unknown>;
 		const blocks = selected.layout as Array<Record<string, unknown>>;
 		expect(blocks.length).toBe(2);
+		expect(typeof blocks[0]?.id).toBe('string');
+		expect(typeof blocks[1]?.id).toBe('string');
 		expect(blocks[0]?.blockType).toBe('quote');
 		expect(blocks[0]?.text).toBe('cita');
 		expect('author' in (blocks[0] ?? {})).toBe(false);
@@ -769,7 +771,7 @@ describe('local API: select anidado en populate', () => {
 			const addresses = populatedUser?.addresses as Array<Record<string, unknown>>;
 
 			expect(Array.isArray(addresses)).toBe(true);
-			expect(Object.keys(addresses[0] ?? {}).join(',')).toBe('city');
+			expect(Object.keys(addresses[0] ?? {}).sort().join(',')).toBe('city,id');
 			expect(Object.keys(populatedUser ?? {}).sort().join(',')).toBe('addresses,id');
 		} finally {
 			await flexicms.updateGlobal({

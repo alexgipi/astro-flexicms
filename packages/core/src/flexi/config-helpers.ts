@@ -1106,6 +1106,9 @@ export function validateFieldConfig(
 		if (!Array.isArray(arrayField.fields) || arrayField.fields.length === 0) {
 			errors.push(`${owner}.${field.name}: type 'array' requiere 'fields' (array no vacío)`);
 		} else {
+			if (flattenContainerFields(arrayField.fields).some((rowField) => rowField.name === 'id')) {
+				errors.push(`${owner}.${field.name}: 'id' está reservado para las filas de un array`);
+			}
 			for (const rowField of arrayField.fields) {
 				validateFieldConfig(
 					`${owner}.${field.name}`,
@@ -1166,6 +1169,9 @@ export function validateFieldConfig(
 					errors.push(`${owner}.${field.name}.blocks.${block.slug}: 'admin.group' debe ser string`);
 				}
 				const blockFields = Array.isArray(block.fields) ? block.fields : [];
+				if (flattenContainerFields(blockFields).some((blockField) => blockField.name === 'id')) {
+					errors.push(`${owner}.${field.name}.blocks.${block.slug}: 'id' está reservado para las filas de un bloque`);
+				}
 				for (const blockField of blockFields) {
 					validateFieldConfig(
 						`${owner}.${field.name}.${block.slug}`,
@@ -1224,6 +1230,9 @@ export function validateFieldConfig(
 				}
 				seen.add(block.slug);
 				const blockFields = Array.isArray(block.fields) ? block.fields : [];
+				if (flattenContainerFields(blockFields).some((blockField) => blockField.name === 'id')) {
+					errors.push(`${owner}.${field.name}.${block.slug}: 'id' está reservado para las filas de un bloque`);
+				}
 				for (const blockField of blockFields) {
 					validateFieldConfig(
 						`${owner}.${field.name}.${block.slug}`,

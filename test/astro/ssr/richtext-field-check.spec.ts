@@ -86,7 +86,7 @@ assert.doesNotMatch(extension, /name:\s*'block',/);
 assert.match(extension, /atom:\s*true/);
 assert.match(extension, /draggable:\s*true/);
 assert.match(extension, /SvelteNodeViewRenderer\(BlockNodeView,\s*adminContext \? \{ context: adminContext \} : undefined\)/);
-assert.match(extension, /addOptions\(\)\s*\{\s*return\s*\{\s*blocks,\s*mode,\s*path\s*\}/);
+assert.match(extension, /addOptions\(\)\s*\{\s*return\s*\{\s*blocks,\s*mode,\s*path,\s*initBlocksCollapsed,\s*getErrors,\s*getSubmittedErrors\s*\}/);
 
 // El NodeView reutiliza el editor de bloques del Admin (R6.1): los campos del
 // bloque se montan con el mismo FieldRenderer que usa BlockEditor, y escribir
@@ -316,6 +316,7 @@ const POPULATED_RICH_DOC = {
 		{
 			type: 'flexiBlock',
 			attrs: {
+				id: 'blk-1',
 				blockType: 'imageBlock',
 				media_file_relationship: MEDIA_REF,
 				media_file_upload: MEDIA_REF,
@@ -328,6 +329,7 @@ const POPULATED_RICH_DOC = {
 				{
 					type: 'flexiBlock',
 					attrs: {
+						id: 'blk-2',
 						blockType: 'imageBlock',
 						media_file_relationship: MEDIA_REF,
 						media_file_upload: MEDIA_REF,
@@ -344,6 +346,7 @@ const DRAFT_RICH_DOC = {
 		{
 			type: 'flexiBlock',
 			attrs: {
+				id: 'blk-1',
 				blockType: 'imageBlock',
 				media_file_relationship: 'media-1',
 				media_file_upload: 'media-1',
@@ -356,6 +359,7 @@ const DRAFT_RICH_DOC = {
 				{
 					type: 'flexiBlock',
 					attrs: {
+						id: 'blk-2',
 						blockType: 'imageBlock',
 						media_file_relationship: 'media-1',
 						media_file_upload: 'media-1',
@@ -369,6 +373,22 @@ const DRAFT_RICH_DOC = {
 assert.deepEqual(formatDraftValue(RICH_BLOCKS_FIELD, POPULATED_RICH_DOC, 'edit', FMT, false), DRAFT_RICH_DOC);
 assert.deepEqual(serializeDraftValue(RICH_BLOCKS_FIELD, DRAFT_RICH_DOC), DRAFT_RICH_DOC);
 assert.deepEqual(serializeDraftValue(RICH_BLOCKS_FIELD, POPULATED_RICH_DOC), DRAFT_RICH_DOC);
+
+// Un bloque legacy sin id recibe uno estable en draft y se conserva al serializar.
+const NO_ID_RICH_DOC = {
+	type: 'doc',
+	content: [{ type: 'flexiBlock', attrs: { blockType: 'imageBlock', caption: 'Sin id' } }],
+};
+const noIdDraft = formatDraftValue(RICH_BLOCKS_FIELD, NO_ID_RICH_DOC, 'edit', FMT, false) as {
+	content: Array<{ attrs: Record<string, unknown> }>;
+};
+const generatedId = noIdDraft.content[0].attrs.id;
+assert.equal(typeof generatedId, 'string');
+assert.ok(generatedId && String(generatedId).length > 0);
+const noIdSerialized = serializeDraftValue(RICH_BLOCKS_FIELD, NO_ID_RICH_DOC) as {
+	content: Array<{ attrs: Record<string, unknown> }>;
+};
+assert.equal(typeof noIdSerialized.content[0].attrs.id, 'string');
 
 // ── Normalización: vacío es null, ausente es null ────────────────────────────────
 

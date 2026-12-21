@@ -11,6 +11,11 @@
   "types": "./src/index.ts",
   "exports": {
     "./package.json": "./package.json",
+    "./row-ids": {
+      "types": "./src/row-ids.ts",
+      "import": "./src/row-ids.ts",
+      "default": "./src/row-ids.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts",
