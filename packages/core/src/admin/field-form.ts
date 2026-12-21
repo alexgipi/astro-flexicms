@@ -89,6 +89,25 @@ export function effectiveFields(fields: readonly (CollectionField | FormFieldMet
 	return out;
 }
 
+/**
+ * Datos que ve el `label` dinámico de un `collapsible`: solo el contenido del
+ * collapsible (los campos declarados dentro de él, aplanando contenedores
+ * transparentes), extraídos del objeto padre (`sibling`), nunca el documento
+ * completo. Los grupos/tabs con `name` se incluyen como su clave en ese padre.
+ */
+export function collapsibleContentData(
+	fields: readonly FormFieldMeta[] | undefined,
+	holder: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+	const source = holder ?? {};
+	const content: Record<string, unknown> = {};
+	for (const nested of effectiveFields(fields ?? [])) {
+		if (!nested.name) continue;
+		content[nested.name] = source[nested.name];
+	}
+	return content;
+}
+
 /** `true` si el campo es un contenedor visual sin valor propio. */
 function isUnnamedLayout(f: CollectionField | FormFieldMeta): boolean {
 	const field = f as { type?: string; name?: string };

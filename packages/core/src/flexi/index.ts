@@ -21,8 +21,10 @@ export {
 	formatFieldLabel,
 	getDefaultCollectionLabels,
 	resolveConfiguredLabel,
+	resolveFieldLabel,
 	resolveCollectionLabels,
 } from './labels';
+export type { ResolveFieldLabelArgs } from './labels';
 export type { FlexiCms } from '../local-api/types';
 
 export type {
@@ -42,6 +44,7 @@ export type {
 	Field,
 	FieldBase,
 	ConfiguredLabel,
+	FieldLabelFunction,
 	CollectionLabels,
 	JoinFieldType,
 	AdminField,

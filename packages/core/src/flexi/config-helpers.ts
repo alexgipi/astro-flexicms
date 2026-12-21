@@ -963,7 +963,12 @@ export function validateFieldConfig(
 ): void {
 	const fieldName = (field as { name?: string }).name ?? `<${field.type}>`;
 	const configuredLabel = (field as { label?: unknown }).label;
-	if (configuredLabel !== undefined && !isConfiguredLabel(configuredLabel)) {
+	const allowsFunctionLabel = field.type === 'collapsible';
+	if (
+		configuredLabel !== undefined &&
+		!isConfiguredLabel(configuredLabel) &&
+		!(allowsFunctionLabel && typeof configuredLabel === 'function')
+	) {
 		errors.push(`${owner}.${fieldName}: 'label' debe ser un string no vacío o un mapa de idioma a string`);
 	}
 	// localization/spec R5: `localized` solo en data fields con persistencia propia.
@@ -1292,8 +1297,12 @@ export function validateFieldConfig(
 				);
 			}
 		}
-		if (field.type === 'collapsible' && !isConfiguredLabel(containerField.label)) {
-			errors.push(`${owner}.collapsible: requiere 'label' (string no vacío o mapa de idioma a string)`);
+		if (
+			field.type === 'collapsible' &&
+			!isConfiguredLabel(containerField.label) &&
+			typeof containerField.label !== 'function'
+		) {
+			errors.push(`${owner}.collapsible: requiere 'label' (string no vacío, mapa de idioma a string o función)`);
 		}
 		return;
 	}

@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/fields/overview.md` y `docs/fields/*` (Payload)
 - **Ámbito:** infraestructura transversal de campos: modelo de tipos, opciones comunes por capa (BD, servidor, admin/cliente), labels del Admin localizables, contrato de serialización config→admin, `condition`, `validate`, `defaultValue`, y `hooks`/`access`.
-- **Última actualización:** 2026-12-16
-- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin). `admin.position` main/sidebar está implementado y verificado en `../../admin-panel/field-sidebar/`. `localized` de valores de contenido está implementado en `../../configuration/localization/` (F1–F2: persistencia por locale, contenedores y casting). `admin.components.{Field,beforeInput,afterInput,Cell,Label,Error,Description}` está implementado en `../../custom-components/field-components/` (2026-12-16; antes en R9 como fuera de scope); solo queda el QA visual del ejemplo en esa spec. Pendientes transversales: layout (`width`), `virtual`, `Filter`/`Diff` y blocks/Lexical de `admin.components.*`, y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
+- **Última actualización:** 2026-12-20
+- **Estado:** infraestructura común implementada (23 tipos, labels de campo localizables para el Admin, `condition`/`validate`/`defaultValue`, hooks de campo y `access` recursivo con reflejo en el Admin; `label` dinámico `({ data, path })` en `collapsible`, ver `../collapsible/` R1.1). `admin.position` main/sidebar está implementado y verificado en `../../admin-panel/field-sidebar/`. `localized` de valores de contenido está implementado en `../../configuration/localization/` (F1–F2: persistencia por locale, contenedores y casting). `admin.components.{Field,beforeInput,afterInput,Cell,Label,Error,Description}` está implementado en `../../custom-components/field-components/` (2026-12-16; antes en R9 como fuera de scope); solo queda el QA visual del ejemplo en esa spec. Pendientes transversales: layout (`width`), `virtual`, `Filter`/`Diff` y blocks/Lexical de `admin.components.*`, y `condition`/`validate` anidados. `richText` ya tiene editor y persistencia; le quedan validación, MongoDB, `editor.features` y la integración con `blocks` (ver R10).
 
 ## Contexto
 
@@ -59,7 +59,7 @@ type Field =
 | BD | `unique` | Índice único a nivel de BD. |
 | BD / validación | `required` | Afecta validación (server + cliente) y el esquema de BD. |
 | Campo | `name` | Clave del campo; requerida en todos los data fields. |
-| Admin / cliente | `label` | String or language-code-to-string map; default `name`. The Admin resolves the active language, configured fallback language, then the field name. |
+| Admin / cliente | `label` | String or language-code-to-string map; default `name`. The Admin resolves the active language, configured fallback language, then the field name. En `collapsible` admite además función serializada `({ data, path }) => ConfiguredLabel` (`../collapsible/` R1.1). |
 | Admin / cliente | `defaultValue` (plano) | Valor por defecto estático; se aplica en `create` (server) y como prefill del form (cliente). |
 | Admin / cliente | `admin` | `description`, `condition`, `readOnly`, `hidden`, `disabled`, `width`, `position`, `style`, `className` + opciones por tipo. |
 | Cliente + server | `validate` | Función serializada a string; se ejecuta en cliente (onChange/submit) y server (create/update). |
@@ -73,7 +73,7 @@ La posición `admin.position?: 'main' | 'sidebar'` del formulario de colección 
 
 - **R3.1** `sanitizeFields(fields): Field[]` materializa defaults (`label ??= name`, `required ??= false`, `index ??= false`, `unique ??= false`) y valida la config (reutiliza reglas de `validateConfig`).
 - **R3.2** `toClientField(field): ClientField` devuelve un objeto 100% JSON-serializable (whitelist de props) que se pasa al Admin. El Admin **nunca** recibe `hooks`/`access` ni valores no serializables.
-- **R3.3** Las funciones `condition`, `validate` y `defaultValue` (formato función) se serializan con `fn.toString()`; en el cliente se rehidratan con `new Function('return (' + source + ')')()`.
+- **R3.3** Las funciones `condition`, `validate`, `defaultValue` (formato función) y `label` de `collapsible` se serializan con `fn.toString()`; en el cliente se rehidratan con `new Function('return (' + source + ')')()`.
 - **R3.4** La generación de `slug` se resuelve en el servidor; el `slugify` configurado también viaja serializado al Admin para que el botón Regenerar use la misma función (`../slug/spec.md` R6).
 - **R3.5** `unique` puede ser **efectivo** y distinto del declarado: `disableUnique` en `slug` lo anula (`../slug/spec.md` R4bis). `toClientField` expone el valor efectivo, no el declarado.
 

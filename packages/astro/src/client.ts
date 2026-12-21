@@ -2,4 +2,4 @@
 export { getTranslation, provideTranslation, ADMIN_I18N_CHANGE_EVENT } from './svelte-i18n.svelte';
 export type { AdminTranslationContext } from './svelte-i18n.svelte';
 export type { AdminI18nClientConfig } from './i18n';
-export { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+export { resolveConfiguredLabel, resolveFieldLabel } from '@flexicms/core/flexi/labels';

@@ -90,6 +90,8 @@ export interface ClientField {
 	name: string;
 	type: FieldType;
 	label: ConfiguredLabel;
+	/** Label dinámico serializado (`collapsible`): `(args: { data, path }) => ConfiguredLabel`. */
+	labelFunction?: SerializedFieldFunction | null;
 	required: boolean;
 	unique?: boolean;
 	hasMany?: boolean;
@@ -251,12 +253,19 @@ export function sanitizeFields(fields: readonly CollectionField[]): CollectionFi
 /** Copia solo las props serializables de un campo hacia el Admin (R3.2). */
 export function toClientField(field: CollectionField): ClientField {
 	const fieldName = (field as { name?: string }).name;
+	const rawLabel = field.label;
+	const staticLabel = typeof rawLabel === 'function' ? undefined : rawLabel;
 	const client: ClientField = {
 		name: fieldName ?? '',
 		type: field.type,
-		label: field.label ?? formatFieldLabel(fieldName ?? ''),
+		// Un label función viaja serializado en `labelFunction`; `label` queda como
+		// fallback estático (vacío en collapsible porque no tiene `name`).
+		label: staticLabel ?? formatFieldLabel(fieldName ?? ''),
 		required: field.required === true,
 	};
+	if (typeof rawLabel === 'function') {
+		client.labelFunction = serializeFieldFunction(rawLabel);
+	}
 
 	if (effectiveUnique(field)) client.unique = true;
 	if (field.hasMany === true) client.hasMany = true;

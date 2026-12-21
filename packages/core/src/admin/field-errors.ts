@@ -1,5 +1,7 @@
+import { collectRichTextBlocks, type RichTextDoc } from '@flexicms/richtext/server';
 import type { ConfiguredLabel } from '../flexi/types';
-import { formatFieldLabel, resolveConfiguredLabel } from '../flexi/labels';
+import { formatFieldLabel, resolveConfiguredLabel, resolveFieldLabel } from '../flexi/labels';
+import { collapsibleContentData } from './field-form';
 import type { FormBlocksMeta, FormFieldMeta, FormTabsMeta } from './form-meta';
 
 type ErrorMap = Record<string, string | undefined>;
@@ -180,7 +182,15 @@ export function describeFieldErrors(
 				continue;
 			}
 			if (field.type === 'collapsible') {
-				const label = labelText(field.label, field.name, language, fallbackLanguage);
+				const label = resolveFieldLabel({
+					label: field.label,
+					labelFunction: field.labelFunction,
+					data: collapsibleContentData(field.fields, holder),
+					path: basePath,
+					language,
+					fallbackLanguage,
+					fallback: formatFieldLabel(field.name),
+				});
 				walk(field.fields ?? [], basePath, label ? [...chain, label] : chain, holder);
 				continue;
 			}

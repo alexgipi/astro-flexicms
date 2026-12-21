@@ -118,6 +118,17 @@ export type FieldType =
 /** Label de configuración: literal o traducciones indexadas por idioma. */
 export type ConfiguredLabel = string | Record<string, string>;
 
+/**
+ * Label dinámico de un campo (solo `collapsible` en V1): recibe el contenido del
+ * collapsible (sus campos, no el documento completo) y el path del contenedor;
+ * devuelve un string o un mapa localizado. Debe ser una función autocontenida
+ * porque se serializa con `fn.toString()` hacia el Admin.
+ */
+export type FieldLabelFunction = (args: {
+	data: Record<string, any>;
+	path: string;
+}) => ConfiguredLabel;
+
 /** Labels identificativos de una colección, singular y plural. */
 export interface CollectionLabels {
 	singular?: ConfiguredLabel;
@@ -733,9 +744,9 @@ export interface RowFieldType extends Omit<FieldBase, 'name' | 'localized'> {
 }
 
 /** `type: 'collapsible'` (R10, `../collapsible/`). Solo presentación: transparente a datos (collapsible/spec R1.2), sin `name`. Sin `localized` (R5). */
-export interface CollapsibleFieldType extends Omit<FieldBase, 'name' | 'localized'> {
+export interface CollapsibleFieldType extends Omit<FieldBase, 'name' | 'localized' | 'label'> {
 	type: 'collapsible';
-	label: ConfiguredLabel;
+	label: ConfiguredLabel | FieldLabelFunction;
 	fields: Field[];
 	admin?: AdminField & CollapsibleAdminOptions;
 }

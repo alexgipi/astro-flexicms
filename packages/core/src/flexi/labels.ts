@@ -1,8 +1,13 @@
-import type { CollectionLabels, ConfiguredLabel } from './types';
+import type { CollectionLabels, ConfiguredLabel, FieldLabelFunction } from './types';
+import {
+	isSerializedFieldFunction,
+	rehydrateFieldFunction,
+	type SerializedFieldFunction,
+} from './field-functions';
 
 /** Resolves a configured label without tying Core to the Admin translation runtime. */
 export function resolveConfiguredLabel(
-	label: ConfiguredLabel | undefined,
+	label: ConfiguredLabel | FieldLabelFunction | undefined,
 	language: string,
 	fallbackLanguage: string,
 	fallback: string,
@@ -10,6 +15,58 @@ export function resolveConfiguredLabel(
 	if (typeof label === 'string') return label;
 	if (!label || typeof label !== 'object') return fallback;
 	return label[language] ?? label[fallbackLanguage] ?? fallback;
+}
+
+export interface ResolveFieldLabelArgs {
+	/** Label estático configurado (o ya resuelto como fallback en la meta). */
+	label?: ConfiguredLabel | FieldLabelFunction;
+	/** Función de label serializada que viaja al Admin (`collapsible`). */
+	labelFunction?: SerializedFieldFunction | null;
+	/** Draft actual del documento para evaluar el label dinámico. */
+	data?: Record<string, unknown> | null;
+	/** Path del contenedor del campo para evaluar el label dinámico. */
+	path?: string;
+	language: string;
+	fallbackLanguage: string;
+	fallback: string;
+}
+
+/** Caché de funciones rehidratadas por código fuente (evita recompilar en cada tecla). */
+const labelFunctionCache = new Map<string, FieldLabelFunction | null>();
+
+function rehydrateLabelFunction(serialized: SerializedFieldFunction): FieldLabelFunction | null {
+	const source = serialized.__flexicmsFn;
+	if (labelFunctionCache.has(source)) return labelFunctionCache.get(source) ?? null;
+	const fn = rehydrateFieldFunction<FieldLabelFunction>(serialized);
+	labelFunctionCache.set(source, fn);
+	return fn;
+}
+
+/**
+ * Resuelve el label visible de un campo: evalúa `labelFunction` con `{ data, path }`
+ * cuando existe (con fallback seguro si lanza o devuelve vacío) y aplica la
+ * resolución i18n del Admin al resultado. Un label dinámico puede devolver
+ * string o mapa de idiomas.
+ */
+export function resolveFieldLabel(args: ResolveFieldLabelArgs): string {
+	const { label, language, fallbackLanguage, fallback } = args;
+	if (isSerializedFieldFunction(args.labelFunction)) {
+		const fn = rehydrateLabelFunction(args.labelFunction);
+		if (fn) {
+			try {
+				const dynamic = fn({ data: args.data ?? {}, path: args.path ?? '' });
+				if (dynamic !== undefined && dynamic !== null) {
+					const resolved = resolveConfiguredLabel(dynamic, language, fallbackLanguage, '');
+					if (resolved.trim() !== '') return resolved;
+				}
+			} catch (error) {
+				if ((import.meta as any).env?.DEV) {
+					console.warn('FlexiCMS: no se pudo evaluar el label dinámico del campo', error);
+				}
+			}
+		}
+	}
+	return resolveConfiguredLabel(label, language, fallbackLanguage, fallback);
 }
 
 function humanizeSlug(slug: string): string {

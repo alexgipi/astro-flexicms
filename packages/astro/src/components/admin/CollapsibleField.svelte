@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { countErrorsInFields } from '@flexicms/core/admin/field-errors';
+	import { collapsibleContentData } from '@flexicms/core/admin/field-form';
 	import { isFieldDisabled, isFieldRenderable } from '@flexicms/core/admin/field-access';
-	import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+	import { formatFieldLabel, resolveFieldLabel } from '@flexicms/core/flexi/labels';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import FieldRenderer from './FieldRenderer.svelte';
 	import ErrorPill from './ErrorPill.svelte';
@@ -46,6 +47,19 @@
 
 	let open = $state(field.initCollapsed !== true);
 	const errorCount = $derived(countErrorsInFields(field.fields ?? [], basePath, errors));
+	/** `data` del label dinámico: solo los campos contenidos en este collapsible. */
+	const contentData = $derived(collapsibleContentData(field.fields, sibling));
+	const label = $derived(
+		resolveFieldLabel({
+			label: field.label,
+			labelFunction: field.labelFunction,
+			data: contentData,
+			path: basePath,
+			language: translation.i18n.language,
+			fallbackLanguage: translation.i18n.fallbackLanguage,
+			fallback: formatFieldLabel(field.name),
+		}),
+	);
 </script>
 
 <details
@@ -57,14 +71,7 @@
 >
 	<summary class="cf-summary">
 		<span class="cf-heading">
-			<span class="cf-label"
-				>{resolveConfiguredLabel(
-					field.label,
-					translation.i18n.language,
-					translation.i18n.fallbackLanguage,
-					formatFieldLabel(field.name),
-				)}</span
-			>
+			<span class="cf-label">{label}</span>
 			<ErrorPill count={errorCount} />
 		</span>
 		<svg

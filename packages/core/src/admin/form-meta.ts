@@ -22,6 +22,8 @@ export interface FormFieldMeta {
 	name: string;
 	type: FieldType;
 	label: ConfiguredLabel;
+	/** Label dinámico serializado de `collapsible`: recibe `{ data, path }` en el Admin. */
+	labelFunction?: SerializedFieldFunction | null;
 	required: boolean;
 	unique?: boolean;
 	hasMany?: boolean;
@@ -294,6 +296,7 @@ export async function toNestedFieldMeta(
 		name: fieldName,
 		type: field.type,
 		label: client.label,
+		labelFunction: client.labelFunction,
 		required: client.required,
 		unique: client.unique && true,
 		hasMany: client.hasMany,
@@ -532,9 +535,11 @@ function resolveJoinMeta(
 	const target = joinField.collection ? config.collections.find((c) => c.slug === joinField.collection) : undefined;
 	const columnName = (name: string) => {
 		const f = flattenContainerFields(target?.fields ?? []).find((x) => x.name === name);
+		const rawLabel = f?.label;
+		const staticLabel = typeof rawLabel === 'function' ? undefined : rawLabel;
 		const m: { name: string; label: ConfiguredLabel; useAsTitle?: string } = {
 			name,
-			label: f?.label ?? (name === 'id' ? 'ID' : formatFieldLabel(name)),
+			label: staticLabel ?? (name === 'id' ? 'ID' : formatFieldLabel(name)),
 		};
 		if (f && (f.type === 'relationship' || f.type === 'upload') && typeof f.relationTo === 'string') {
 			const related = config.collections.find((c) => c.slug === f.relationTo);
