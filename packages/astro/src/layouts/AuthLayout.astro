@@ -2,7 +2,10 @@
 import "../styles/admin.css";
 import {
     getAdminI18nPageContext,
+    getAdminI18nClientConfig,
     getAdminI18nTextAttributes,
+    serializeAdminI18nResources,
+    ADMIN_I18N_RESOURCES_ELEMENT_ID,
     LANGUAGE_KEY,
 } from "../i18n";
 import type { TranslationKey } from "@flexicms/translations";
@@ -24,6 +27,11 @@ const adminTheme = resolveAdminThemeFromRequest(
     Astro.cookies,
     Astro.request.headers,
 );
+const adminI18nClientConfig = getAdminI18nClientConfig(
+    Astro.cookies.get(LANGUAGE_KEY)?.value,
+    flexicmsConfig,
+    Astro.locals,
+);
 const visibleTitle = titleKey ? t(titleKey) : title;
 const pageTitle = visibleTitle
     ? `${visibleTitle} · ${flexicmsConfig.name}`
@@ -40,6 +48,12 @@ const pageTitle = visibleTitle
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script
+            is:inline
+            type="application/json"
+            id={ADMIN_I18N_RESOURCES_ELEMENT_ID}
+            set:html={serializeAdminI18nResources(adminI18nClientConfig)}
+        ></script>
         <AdminThemeInit />
         <title
             {...(titleKey ? getAdminI18nTextAttributes(titleKey) : {})}

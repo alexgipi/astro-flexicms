@@ -7,6 +7,8 @@ import {
     getAdminI18nConfig,
     getAdminConfiguredLabelAttributes,
     getAdminI18nLocalizedVariableAttributes,
+    serializeAdminI18nResources,
+    ADMIN_I18N_RESOURCES_ELEMENT_ID,
     LANGUAGE_KEY,
 } from "../i18n";
 import type { TranslationKey } from "@flexicms/translations";
@@ -181,6 +183,12 @@ const pageTitle = visibleTitle
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script
+            is:inline
+            type="application/json"
+            id={ADMIN_I18N_RESOURCES_ELEMENT_ID}
+            set:html={serializeAdminI18nResources(adminI18nClientConfig)}
+        ></script>
         <AdminThemeInit />
         <title
             {...(titleKey

@@ -10,7 +10,10 @@ import {
 	getAdminI18nConfig,
 	getAdminI18nPageContext,
 	getAdminI18nTextAttributes,
+	getAdminI18nLanguageResources,
 	resolveAdminLanguage,
+	serializeAdminI18nResources,
+	ADMIN_I18N_RESOURCES_ELEMENT_ID,
 } from '@flexicms/astro/i18n';
 import { PUT as savePreference } from '../../../packages/astro/src/pages/api/admin/preferences';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
@@ -63,6 +66,49 @@ it('accepts a custom language dictionary and uses it for SSR', () => {
 	assert.equal(createAdminTranslator('de', config)('navigation.dashboard'), 'Dashboard');
 });
 
+it('omits i18n resources from serialized island props and serializes them once for layouts', () => {
+	const config = makeConfig({ supportedLanguages: { es } });
+	const clientConfig = getAdminI18nClientConfig('es', config, {});
+	assert.ok(clientConfig.resources.es);
+	assert.equal(Object.keys(clientConfig).includes('resources'), false);
+	const props = JSON.stringify(clientConfig);
+	assert.equal(props.includes('"resources"'), false);
+	assert.equal(props.includes('"translation"'), false);
+
+	const serialized = serializeAdminI18nResources(clientConfig);
+	assert.ok(serialized.includes('"es"'));
+	assert.equal(JSON.parse(serialized).es.admin.notFound.length > 0, true);
+	assert.equal(serialized.includes('</script>'), false);
+	assert.equal(serialized.includes('<'), false);
+
+	const adminLayout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
+	const authLayout = readFileSync('../packages/astro/src/layouts/AuthLayout.astro', 'utf8');
+	const clientI18n = readFileSync('../packages/astro/src/svelte-i18n.svelte.ts', 'utf8');
+	for (const layout of [adminLayout, authLayout]) {
+		assert.ok(layout.includes('serializeAdminI18nResources('));
+		assert.ok(layout.includes('id={ADMIN_I18N_RESOURCES_ELEMENT_ID}'));
+	}
+	assert.equal(ADMIN_I18N_RESOURCES_ELEMENT_ID, 'flexicms-admin-i18n-resources');
+	assert.ok(clientI18n.includes('getElementById(ADMIN_I18N_RESOURCES_ELEMENT_ID)'));
+});
+
+it('el HTML solo incrusta idioma activo y fallback; el resto se carga bajo demanda', () => {
+	const de = { admin: { notFound: 'Nicht gefunden' } };
+	const config = makeConfig({ supportedLanguages: { es, de } });
+	const clientConfig = getAdminI18nClientConfig('es', config, {});
+	const serialized = serializeAdminI18nResources(clientConfig);
+	const parsed = JSON.parse(serialized) as Record<string, unknown>;
+	assert.ok(parsed.es);
+	assert.ok(parsed.en);
+	assert.equal('de' in parsed, false);
+	assert.equal(serialized.includes('Nicht gefunden'), false);
+	assert.ok(getAdminI18nLanguageResources('de', config));
+	assert.equal(getAdminI18nLanguageResources('fr', config), undefined);
+
+	const clientI18n = readFileSync('../packages/astro/src/svelte-i18n.svelte.ts', 'utf8');
+	assert.ok(clientI18n.includes('/api/admin/i18n/${encodeURIComponent(nextLanguage)}'));
+});
+
 it('creates request-isolated client config while keeping fallback out of the selector', () => {
 	const config = makeConfig({ supportedLanguages: { es } });
 	const locals = {};
@@ -73,6 +119,8 @@ it('creates request-isolated client config while keeping fallback out of the sel
 	assert.ok(clientConfig.resources.es);
 	assert.equal(getAdminI18nClientConfig('es', config, locals).instanceId, clientConfig.instanceId);
 	assert.notEqual(getAdminI18nClientConfig('es', config, {}).instanceId, clientConfig.instanceId);
+	// La mezcla de diccionarios se memoiza por configuración (no se reconstruye por petición).
+	assert.equal(getAdminI18nClientConfig('en', config, {}).resources, clientConfig.resources);
 });
 
 it('persists only enabled UI languages in an anonymous cookie', async () => {

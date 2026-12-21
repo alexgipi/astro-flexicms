@@ -6,6 +6,9 @@ import type { AdminI18nConfig, AdminTranslationDictionary, Collection, FlexiCmsC
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
 import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
 import flexicmsConfig from '@flexicms/config';
+import { ADMIN_I18N_RESOURCES_ELEMENT_ID } from './admin-i18n-constants';
+
+export { ADMIN_I18N_RESOURCES_ELEMENT_ID };
 
 const BUILTIN_RESOURCES: Record<string, TranslationDictionary> = { en };
 const DEFAULT_SUPPORTED_LANGUAGES: Record<string, AdminTranslationDictionary> = { en };
@@ -44,7 +47,14 @@ function invalidConfig(message: string): never {
 	throw new Error(`[flexicms:admin:i18n] ${message}`);
 }
 
+const resolvedI18nCache = new WeakMap<object, ResolvedAdminI18n>();
+const mergedResourcesCache = new WeakMap<ResolvedAdminI18n, Record<string, TranslationDictionary>>();
+
 export function getAdminI18nConfig(config: FlexiCmsConfig | undefined | null): ResolvedAdminI18n {
+	if (config && typeof config === 'object') {
+		const cached = resolvedI18nCache.get(config);
+		if (cached) return cached;
+	}
 	const i18n: AdminI18nConfig = config?.admin?.i18n ?? {};
 	const fallbackLanguage = i18n.fallbackLanguage ?? DEFAULT_FALLBACK_LANGUAGE;
 	const supportedLanguages = i18n.supportedLanguages ?? { ...DEFAULT_SUPPORTED_LANGUAGES };
@@ -71,52 +81,21 @@ export function getAdminI18nConfig(config: FlexiCmsConfig | undefined | null): R
 	if (!BUILTIN_RESOURCES[fallbackLanguage] && !supportedLanguages[fallbackLanguage]) {
 		invalidConfig(`fallbackLanguage "${fallbackLanguage}" must have a resolvable translation dictionary`);
 	}
-	return {
+	const resolved: ResolvedAdminI18n = {
 		fallbackLanguage,
 		supportedLanguages: supportedLanguages as Record<string, AdminTranslationDictionary>,
 		translations: translations as Record<string, Record<string, unknown>>,
 	};
+	if (config && typeof config === 'object') {
+		resolvedI18nCache.set(config, resolved);
+	}
+	return resolved;
 }
 
-export function resolveAdminLanguage(cookieValue: unknown, config: FlexiCmsConfig | undefined | null): string {
-	const { fallbackLanguage, supportedLanguages } = getAdminI18nConfig(config);
-	if (typeof cookieValue === 'string' && Object.hasOwn(supportedLanguages, cookieValue)) {
-		return cookieValue;
-	}
-	return fallbackLanguage;
-}
-
-export function createAdminTranslator(language: string, config: FlexiCmsConfig | undefined | null) {
-	const { fallbackLanguage, supportedLanguages, translations } = getAdminI18nConfig(config);
-	const lang = Object.hasOwn(supportedLanguages, language) ? language : fallbackLanguage;
-	const resources: Record<string, TranslationDictionary> = {};
-	for (const [code, dictionary] of Object.entries(supportedLanguages)) {
-		const builtIn = BUILTIN_RESOURCES[code];
-		const base = builtIn ? mergeTranslations(builtIn, dictionary as any) : dictionary;
-		resources[code] = mergeTranslations(base as any, translations[code] as any) as TranslationDictionary;
-	}
-	if (!resources[fallbackLanguage]) {
-		const fallback = BUILTIN_RESOURCES[fallbackLanguage] ?? supportedLanguages[fallbackLanguage];
-		resources[fallbackLanguage] = mergeTranslations(
-			fallback as any,
-			translations[fallbackLanguage] as any,
-		) as TranslationDictionary;
-	}
-	return createTranslator({
-		language: lang,
-		fallbackLanguage,
-		translations: resources,
-	});
-}
-
-/** Serializable, request-scoped state used to initialize each hydrated Svelte root. */
-export function getAdminI18nClientConfig(
-	cookieValue: unknown,
-	config: FlexiCmsConfig | undefined | null,
-	locals: object,
-): AdminI18nClientConfig {
-	const resolved = getAdminI18nConfig(config);
-	const language = resolveAdminLanguage(cookieValue, config);
+/** Mezcla built-in + overrides una sola vez por configuración resuelta. */
+function getMergedResources(resolved: ResolvedAdminI18n): Record<string, TranslationDictionary> {
+	const cached = mergedResourcesCache.get(resolved);
+	if (cached) return cached;
 	const resources: Record<string, TranslationDictionary> = {};
 	for (const [code, dictionary] of Object.entries(resolved.supportedLanguages)) {
 		const builtIn = BUILTIN_RESOURCES[code];
@@ -130,15 +109,86 @@ export function getAdminI18nClientConfig(
 			resolved.translations[resolved.fallbackLanguage] as any,
 		) as TranslationDictionary;
 	}
+	mergedResourcesCache.set(resolved, resources);
+	return resources;
+}
+
+export function resolveAdminLanguage(cookieValue: unknown, config: FlexiCmsConfig | undefined | null): string {
+	const { fallbackLanguage, supportedLanguages } = getAdminI18nConfig(config);
+	if (typeof cookieValue === 'string' && Object.hasOwn(supportedLanguages, cookieValue)) {
+		return cookieValue;
+	}
+	return fallbackLanguage;
+}
+
+export function createAdminTranslator(language: string, config: FlexiCmsConfig | undefined | null) {
+	const resolved = getAdminI18nConfig(config);
+	const { fallbackLanguage, supportedLanguages } = resolved;
+	const lang = Object.hasOwn(supportedLanguages, language) ? language : fallbackLanguage;
+	return createTranslator({
+		language: lang,
+		fallbackLanguage,
+		translations: getMergedResources(resolved),
+	});
+}
+
+/** Serializable, request-scoped state used to initialize each hydrated Svelte root. */
+export function getAdminI18nClientConfig(
+	cookieValue: unknown,
+	config: FlexiCmsConfig | undefined | null,
+	locals: object,
+): AdminI18nClientConfig {
+	const resolved = getAdminI18nConfig(config);
+	const language = resolveAdminLanguage(cookieValue, config);
+	const resources = getMergedResources(resolved);
 	const requestLocals = locals as { __flexicmsAdminI18nInstanceId?: string };
 	requestLocals.__flexicmsAdminI18nInstanceId ??= globalThis.crypto.randomUUID();
-	return {
+	const clientConfig = {
 		language,
 		fallbackLanguage: resolved.fallbackLanguage,
-		resources,
 		availableLanguages: Object.keys(resolved.supportedLanguages),
 		instanceId: requestLocals.__flexicmsAdminI18nInstanceId,
-	};
+	} as AdminI18nClientConfig;
+	// `resources` se conserva accesible para el SSR de las islas, pero no se
+	// enumera: Astro serializa las props de cada isla con JSON.stringify y, si
+	// fuese enumerable, repetiría todos los diccionarios en el HTML por isla.
+	// El layout lo incrusta una sola vez con `serializeAdminI18nResources` y el
+	// cliente lo lee de ahí (`svelte-i18n.svelte.ts`).
+	Object.defineProperty(clientConfig, 'resources', {
+		value: resources,
+		enumerable: false,
+		writable: false,
+	});
+	return clientConfig;
+}
+
+/**
+ * Serializa los diccionarios de Admin para el script JSON del layout. Solo
+ * incluye el idioma activo y el fallback (los demás se piden bajo demanda con
+ * `setLanguage` al endpoint `/api/admin/i18n/[language]`), reduciendo el HTML
+ * del Admin en cada navegación.
+ */
+export function serializeAdminI18nResources(config: AdminI18nClientConfig): string {
+	const selected: Record<string, TranslationDictionary> = {};
+	for (const language of [config.language, config.fallbackLanguage]) {
+		const dictionary = config.resources[language];
+		if (dictionary) selected[language] = dictionary;
+	}
+	return JSON.stringify(selected)
+		.replace(/</g, '\\u003c')
+		.replace(/\u2028/g, '\\u2028')
+		.replace(/\u2029/g, '\\u2029');
+}
+
+/** Diccionario mezclado de un idioma habilitado (para carga bajo demanda en cliente). */
+export function getAdminI18nLanguageResources(
+	language: string,
+	config: FlexiCmsConfig | undefined | null,
+): TranslationDictionary | undefined {
+	const resolved = getAdminI18nConfig(config);
+	if (!Object.hasOwn(resolved.supportedLanguages, language)) return undefined;
+	const resources = getMergedResources(resolved);
+	return Object.hasOwn(resources, language) ? resources[language] : undefined;
 }
 
 export function getAdminI18nPageContext(cookieValue: unknown, config: FlexiCmsConfig | undefined | null) {

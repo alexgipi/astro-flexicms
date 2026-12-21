@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import CollectionView from './CollectionView.svelte';
+	import { tick, type Component } from 'svelte';
 	import { getTranslation } from '../../svelte-i18n.svelte';
 	import { DEFAULT_LIMIT } from '@flexicms/core/pagination';
 	import type { CollectionLabels, ConfiguredLabel, FieldType } from '@flexicms/core/flexi/types';
@@ -65,6 +64,19 @@
 	}: Props = $props();
 	const { t } = getTranslation();
 	let panel: HTMLElement | undefined = $state();
+	/** CollectionView (tabla/grid completa) se carga solo al abrir el picker. */
+	let PickerView = $state<Component<any> | null>(null);
+
+	$effect(() => {
+		if (!open || !target || PickerView) return;
+		void import('./CollectionView.svelte')
+			.then((module) => {
+				PickerView = module.default;
+			})
+			.catch((error) => {
+				console.error('[flexicms] No se pudo cargar el selector de documentos', error);
+			});
+	});
 
 	$effect(() => {
 		if (!open || typeof document === 'undefined') return;
@@ -99,44 +111,48 @@
 			aria-label={label}
 			tabindex="-1"
 		>
-			<CollectionView
-				slug={target.slug}
-				labels={target.labels}
-				uploadEnabled={true}
-				draftsEnabled={target.draftsEnabled}
-				uploadThumbnailSize={target.uploadThumbnailSize}
-				fields={target.fields}
-				defaultColumns={target.defaultColumns}
-				relatedUseAsTitle={target.relatedUseAsTitle ?? {}}
-				initialDocs={[]}
-				initialTotalDocs={0}
-				initialTotalPages={1}
-				initialHasPrevPage={false}
-				initialHasNextPage={false}
-				initialPage={1}
-				initialLimit={DEFAULT_LIMIT}
-				initialSearch=""
-				initialNotFound=""
-				initialColumns={null}
-				initialView="list"
-				canCreate={target.canCreate}
-				canTrash={target.canTrash}
-				canDeletePermanently={target.canDeletePermanently}
-				trashEnabled={target.trashEnabled}
-				trashView={false}
-				picker={true}
-				pickerMultiple={multiple}
-				pickedIds={selectedIds}
-				{fetchDocs}
-				autoLoad={true}
-				manageUrl={false}
-				{onpick}
-				{onunpick}
-				{onpickmany}
-				{onunpickmany}
-				{oncreate}
-				onclose={onclose}
-			/>
+			{#if PickerView}
+				<PickerView
+					slug={target.slug}
+					labels={target.labels}
+					uploadEnabled={true}
+					draftsEnabled={target.draftsEnabled}
+					uploadThumbnailSize={target.uploadThumbnailSize}
+					fields={target.fields}
+					defaultColumns={target.defaultColumns}
+					relatedUseAsTitle={target.relatedUseAsTitle ?? {}}
+					initialDocs={[]}
+					initialTotalDocs={0}
+					initialTotalPages={1}
+					initialHasPrevPage={false}
+					initialHasNextPage={false}
+					initialPage={1}
+					initialLimit={DEFAULT_LIMIT}
+					initialSearch=""
+					initialNotFound=""
+					initialColumns={null}
+					initialView="list"
+					canCreate={target.canCreate}
+					canTrash={target.canTrash}
+					canDeletePermanently={target.canDeletePermanently}
+					trashEnabled={target.trashEnabled}
+					trashView={false}
+					picker={true}
+					pickerMultiple={multiple}
+					pickedIds={selectedIds}
+					{fetchDocs}
+					autoLoad={true}
+					manageUrl={false}
+					{onpick}
+					{onunpick}
+					{onpickmany}
+					{onunpickmany}
+					{oncreate}
+					onclose={onclose}
+				/>
+			{:else}
+				<div class="upd-loading" aria-busy="true"></div>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -159,6 +175,10 @@
 		border: 0;
 		background: rgb(0 0 0 / 12%);
 		cursor: default;
+	}
+
+	.upd-loading {
+		min-height: 120px;
 	}
 
 	.upd-panel {

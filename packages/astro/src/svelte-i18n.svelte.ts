@@ -3,10 +3,36 @@ import { createTranslator, getLanguageName } from '@flexicms/translations';
 import type { TranslationDictionary, TranslationKey, TranslationVariables } from '@flexicms/translations';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
 import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+import { ADMIN_I18N_RESOURCES_ELEMENT_ID } from './admin-i18n-constants';
 import type { AdminI18nClientConfig } from './i18n.js';
 
 const ADMIN_I18N_CONTEXT = Symbol('flexicms-admin-i18n');
 export const ADMIN_I18N_CHANGE_EVENT = 'flexicms:admin-language-change';
+
+let cachedClientResources: Record<string, TranslationDictionary> | undefined;
+
+/**
+ * En SSR las islas reciben `config.resources` (prop no enumerable). En cliente
+ * Astro no lo serializa en las props; los diccionarios se leen una vez del
+ * script JSON que el layout incrusta (`ADMIN_I18N_RESOURCES_ELEMENT_ID`).
+ */
+function resolveResources(config: AdminI18nClientConfig): Record<string, TranslationDictionary> {
+	const own = (config as { resources?: Record<string, TranslationDictionary> }).resources;
+	if (own) return own;
+	if (cachedClientResources) return cachedClientResources;
+	if (typeof document !== 'undefined') {
+		const element = document.getElementById(ADMIN_I18N_RESOURCES_ELEMENT_ID);
+		if (element?.textContent) {
+			try {
+				cachedClientResources = JSON.parse(element.textContent) as Record<string, TranslationDictionary>;
+				return cachedClientResources;
+			} catch {
+				// JSON inválido: se degrada a diccionario vacío.
+			}
+		}
+	}
+	return {};
+}
 
 interface LanguageChangeDetail {
 	language: string;
@@ -31,11 +57,12 @@ export function provideTranslation(config?: AdminI18nClientConfig): AdminTransla
 		throw new Error('[flexicms:admin:i18n] provideTranslation() requires an Admin i18n config at the Svelte root');
 	}
 	const currentConfig = config;
+	const resources = resolveResources(currentConfig);
 	let language = $state(currentConfig.language);
 	let translator = $derived(createTranslator({
 		language,
 		fallbackLanguage: currentConfig.fallbackLanguage,
-		translations: currentConfig.resources as Record<string, TranslationDictionary>,
+		translations: resources,
 	}));
 	const languages = currentConfig.availableLanguages.map((code) => ({
 		code,
@@ -47,7 +74,7 @@ export function provideTranslation(config?: AdminI18nClientConfig): AdminTransla
 		const activeTranslator = createTranslator({
 			language: nextLanguage,
 			fallbackLanguage: currentConfig.fallbackLanguage,
-			translations: currentConfig.resources as Record<string, TranslationDictionary>,
+			translations: resources,
 		});
 		const root = document.documentElement;
 		if (root.dataset.flexicmsI18nInstance !== currentConfig.instanceId) return;
@@ -111,8 +138,7 @@ export function provideTranslation(config?: AdminI18nClientConfig): AdminTransla
 		}
 	}
 
-	function setLanguage(nextLanguage: string): boolean {
-		if (!currentConfig.availableLanguages.includes(nextLanguage) || nextLanguage === language) return false;
+	function applyLanguage(nextLanguage: string): boolean {
 		language = nextLanguage;
 		if (typeof document !== 'undefined') {
 			updateMarkedMarkup(nextLanguage);
@@ -129,6 +155,34 @@ export function provideTranslation(config?: AdminI18nClientConfig): AdminTransla
 				// The current page remains updated even when persistence is unavailable.
 			});
 		}
+		return true;
+	}
+
+	async function loadLanguageResources(nextLanguage: string): Promise<boolean> {
+		if (resources[nextLanguage]) return true;
+		try {
+			const response = await fetch(`/api/admin/i18n/${encodeURIComponent(nextLanguage)}`, {
+				headers: { Accept: 'application/json' },
+			});
+			if (!response.ok) return false;
+			const payload = (await response.json()) as { resources?: TranslationDictionary };
+			if (!payload.resources || typeof payload.resources !== 'object') return false;
+			resources[nextLanguage] = payload.resources;
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	function setLanguage(nextLanguage: string): boolean {
+		if (!currentConfig.availableLanguages.includes(nextLanguage) || nextLanguage === language) return false;
+		if (resources[nextLanguage]) return applyLanguage(nextLanguage);
+		// El layout solo incrusta el idioma activo y el fallback; el resto se
+		// carga bajo demanda y se aplica al terminar (sin recargar la página).
+		void loadLanguageResources(nextLanguage).then((loaded) => {
+			if (!loaded || !currentConfig.availableLanguages.includes(nextLanguage)) return;
+			applyLanguage(nextLanguage);
+		});
 		return true;
 	}
 
