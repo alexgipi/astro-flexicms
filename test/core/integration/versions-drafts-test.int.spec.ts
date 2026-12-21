@@ -66,7 +66,7 @@ const config = {
 	}, {
 		slug: 'validated-articles', labels: { singular: 'Validated Article', plural: 'Validated Articles' },
 		fields: [{ name: 'title', type: 'text', required: true }],
-		versions: { drafts: { validate: true } },
+		versions: { drafts: { validate: true, autosave: true } },
 	}, {
 		slug: 'block-pages', labels: { singular: 'Block Page', plural: 'Block Pages' },
 		fields: [
@@ -126,6 +126,18 @@ assert.deepEqual(normalizedLegacyPage?.items, [], 'legacy array JSONB objects ar
 await assert.rejects(
 	() => flexicms.create({ collection: 'validated-articles', data: {}, draft: true }),
 	'draft validation remains enabled when configured',
+);
+const validatedDraft = await flexicms.create({ collection: 'validated-articles', data: { title: 'valid' }, draft: true });
+const validatedAutosave = await flexicms.update({
+	collection: 'validated-articles',
+	id: validatedDraft.id as string,
+	data: { title: '' },
+	autosave: true,
+});
+assert.equal(validatedAutosave._status, 'draft', 'autosave never applies field validation, even with drafts.validate: true');
+await assert.rejects(
+	() => flexicms.update({ collection: 'validated-articles', id: validatedDraft.id as string, data: { title: '' }, draft: true }),
+	'explicit draft saves keep drafts.validate behavior',
 );
 
 const created = await flexicms.create({ collection: 'articles', data: { title: 'initial' }, draft: true });

@@ -24,6 +24,7 @@ it('RichText: compilación, wiring del editor y bubble menu', async () => {
 const adminDir = resolve('../packages/astro/src/components/admin');
 const fieldPath = resolve(adminDir, 'RichText/field/RichTextField.svelte');
 const editorPath = resolve(adminDir, 'RichText/editor/RichTextEditor.svelte');
+const editorRuntimePath = resolve(adminDir, 'RichText/editor/RichTextEditorRuntime.svelte');
 const rendererPath = resolve(adminDir, 'FieldRenderer.svelte');
 
 const IGNORED_WARNINGS = ['a11y_no_noninteractive_element_interactions'];
@@ -44,7 +45,8 @@ async function compileComponent(path: string, name: string) {
 }
 
 const field = await compileComponent(fieldPath, 'RichTextField');
-const editor = await compileComponent(editorPath, 'RichTextEditor');
+const editorWrapper = await compileComponent(editorPath, 'RichTextEditor');
+const editor = await compileComponent(editorRuntimePath, 'RichTextEditorRuntime');
 const renderer = await readFile(rendererPath, 'utf8');
 
 // ── R6: bloques embebidos ──────────────────────────────────────────────────────
@@ -59,6 +61,7 @@ const extension = await readFile(extensionPath, 'utf8');
 // para cada componente: cada import relativo debe apuntar a un archivo real.
 for (const [source, dir] of [
 	[field, resolve(adminDir, 'RichText/field')],
+	[editorWrapper, resolve(adminDir, 'RichText/editor')],
 	[editor, resolve(adminDir, 'RichText/editor')],
 	[nodeView, resolve(adminDir, 'RichText/editor/components')],
 	[extension, resolve(adminDir, 'RichText/editor/extensions')],
@@ -94,23 +97,39 @@ assert.match(extension, /addOptions\(\)\s*\{\s*return\s*\{\s*blocks,\s*mode,\s*p
 assert.match(nodeView, /<FieldRenderer/);
 assert.match(nodeView, /updateAttributes\(\{\s*\[fieldName\]:\s*value\s*\}\)/);
 assert.match(nodeView, /deleteNode\(\)/);
-assert.match(nodeView, /data-drag-handle/);
+// En richText el bloque no es una fila de un campo `blocks`: no lleva handle de
+// arrastre propio (lo arrastra el DragHandle del editor) ni número ordinal.
+assert.doesNotMatch(nodeView, /data-drag-handle/);
+assert.doesNotMatch(nodeView, /dragHandleAttrs/);
+// El índice del bloque es el número de nodo dentro del `content` del documento
+// (todos los nodos, 0-based) y es la base de su path de campos/errores
+// (`<campo>.block.<indicesNodo>.<campoBloque>`), igual que en el toast.
+assert.match(nodeView, /let nodePath = \$state<number\[\]>\(untrack\(\(\) => computeBlockNodePath\(\)\)\)/);
+assert.match(nodeView, /if \(childPos === targetPos && child\.type\.name === 'flexiBlock'\)/);
+assert.match(nodeView, /const nodePathKey = \$derived\(nodePath\.join\('\.'\)\)/);
+assert.match(nodeView, /block\.\$\{nodePathKey\}/);
+assert.match(nodeView, /countErrorsUnderPrefix\(allErrors, blockPath\)/);
+assert.doesNotMatch(nodeView, /let errors = \$state/);
+assert.doesNotMatch(nodeView, /validateFieldMeta/);
 // Plegado por nodo (paridad con `BlockEditor`): toggle en el header y body
 // condicional. Es estado de vista — no va en attrs ni dispara el PATCH. El
 // estado vive en una WeakMap por Node de ProseMirror en un módulo aparte: al
 // mover un bloque, ProseMirror recrea el NodeView, y en Svelte 5 el `<script>`
 // del componente se ejecuta por instancia (un WeakMap allí no se comparte).
-assert.match(nodeView, /import \{ isBlockCollapsed, setBlockCollapsed \} from '\.\/block-collapsed'/);
+assert.match(nodeView, /import \{[\s\S]*?isBlockCollapsed[\s\S]*?\} from '\.\/block-collapsed'/);
 assert.doesNotMatch(nodeView, /new WeakMap/);
-assert.match(nodeView, /let collapsed = \$state\(untrack\(\(\) => isBlockCollapsed\(node\)\)\)/);
+assert.match(nodeView, /consumeInsertedBlockState\(\)/);
+assert.match(nodeView, /isBlockCollapsed\(node, defaultCollapsed\)/);
+assert.match(nodeView, /defaultCollapsed = \$derived\(block\?\.initCollapsed \?\? initBlocksCollapsed\)/);
 // El `$effect` mantiene el mapa compartido sincronizado con el nodo actual; si el
 // nodo prop cambia (editar un campo o el blockName crea un Node nuevo) conserva el
 // plegado y re-registra la clave nueva.
 const collapsedState = await readFile(resolve(adminDir, 'RichText/editor/components/block-collapsed.ts'), 'utf8');
 assert.match(collapsedState, /const collapsedNodes = new WeakMap<object, boolean>\(\)/);
-assert.match(collapsedState, /export function isBlockCollapsed\(node: object\): boolean/);
+assert.match(collapsedState, /export function isBlockCollapsed\(node: object, defaultCollapsed = false\): boolean/);
 assert.match(collapsedState, /export function setBlockCollapsed\(node: object, collapsed: boolean\): void/);
-assert.match(nodeView, /if \(node !== currentNode\) \{[\s\S]*?setBlockCollapsed\(previous, false\);/);
+assert.match(collapsedState, /export function withInsertedBlockState/);
+assert.match(nodeView, /if \(node !== currentNode\) \{[\s\S]*?clearBlockCollapsed\(previous\);/);
 assert.match(nodeView, /setBlockCollapsed\(node, collapsed\)/);
 // Paridad visual con `BlockEditor`: reutiliza la misma fila plegable, header y
 // menú de acciones (mismos estilos que el campo `blocks`).
@@ -119,7 +138,15 @@ assert.match(nodeView, /import BlockRowHeader from '\.\.\/\.\.\/\.\.\/BlockRowHe
 assert.match(nodeView, /import RowActionsMenu from '\.\.\/\.\.\/\.\.\/RowActionsMenu\.svelte'/);
 assert.match(nodeView, /<CollapsibleRow/);
 assert.match(nodeView, /hasError=\{errorCount > 0\}/);
-assert.match(nodeView, /dragHandleAttrs=\{\{ 'data-drag-handle': '' \}\}/);
+assert.match(nodeView, /sortable=\{false\}/);
+// El header no muestra número a la izquierda; el número de nodo va a la
+// derecha del todo (antes del menú de acciones/more) y solo si el error viene
+// de submit/servidor (toast).
+assert.match(nodeView, /index=\{nodePath\[0\] \?\? 0\}/);
+assert.match(nodeView, /showNumber=\{false\}/);
+assert.doesNotMatch(nodeView, /numberLabel=\{nodeNumberLabel\}|errorIndexLabel=\{errorIndexLabel\}/);
+assert.match(nodeView, /\{#snippet actions\(\)\}[\s\S]*?\{#if errorIndexLabel\}[\s\S]*?<RowActionsMenu/);
+assert.match(nodeView, /errorCount > 0 && countErrorsUnderPrefix\(submittedErrors, blockPath\) > 0/);
 assert.match(nodeView, /toggleLabel=\{collapsed \? t\('fields\.expand'\) : t\('fields\.collapse'\)\}/);
 assert.match(nodeView, /onToggle=\{\(\) => \(collapsed = !collapsed\)\}/);
 assert.match(nodeView, /\{#snippet children\(\)\}[\s\S]*?<FieldRenderer/);
@@ -131,25 +158,54 @@ assert.match(nodeView, /extension\.options/);
 // (no de un `richText` hardcodeado), para que relationship/upload resuelvan el
 // field aunque el campo se llame distinto o esté anidado.
 assert.match(nodeView, /\(extension\.options as \{ path\?: string \}\)\.path/);
-assert.match(nodeView, /path=\{`\$\{fieldPath \? `\$\{fieldPath\}\.` : ''\}block\.\$\{pos\}\.\$\{nested\.name \?\? ''\}`\}/);
+assert.match(nodeView, /path=\{`\$\{blockPath\}\.\$\{nested\.name \?\? ''\}`\}/);
 assert.doesNotMatch(nodeView, /path=\{`richText\.block\./);
+// Errores compartidos del DocForm: la extensión recibe un getter reactivo y el
+// NodeView lee `allErrors` (selección de bloque, pill y campos) del mapa global.
+assert.match(nodeView, /\(extension\.options as \{ getErrors\?: \(\) => Record<string, string> \}\)\.getErrors/);
+assert.match(nodeView, /const allErrors = \$derived\(getErrors\?\.\(\) \?\? \{\}\);/);
+assert.match(nodeView, /\(extension\.options as \{ getSubmittedErrors\?: \(\) => Record<string, string> \}\)\.getSubmittedErrors/);
+assert.match(nodeView, /errors=\{allErrors\}/);
 
 // El editor registra la extensión solo con bloques declarados e inserta con el
 // shape de una fila de blocks (blockType + blockName? + campos). El nodo del
 // editor es `flexiBlock`: llamarlo `block` colisiona con el grupo homónimo del
 // doc de Tiptap y rompe el schema (regression de `embedded-node.test.ts`).
-assert.match(editor, /createBlockExtension\(blocks,\s*mode,\s*adminContext,\s*path\)/);
+assert.match(editor, /const getBlockErrors = \(\) => errors;/);
+assert.match(editor, /const getBlockSubmittedErrors = \(\) => submittedErrors;/);
+assert.match(editor, /createBlockExtension\(\s*blocks,\s*mode,\s*adminContext,\s*path,\s*initBlocksCollapsed,\s*getBlockErrors,\s*getBlockSubmittedErrors,?\s*\)/);
 assert.match(editor, /const adminContext = getAllContexts\(\)/);
+assert.match(editor, /withInsertedBlockState\(insertBlocksCollapsed,/);
 assert.match(editor, /insertContent\(\{\s*type:\s*'flexiBlock',\s*attrs:\s*blankBlock\(block\)\s*\}\)/);
 // Los documentos guardados con el nombre original se renombran al montar.
 assert.match(editor, /normalizeLegacyBlocks/);
 assert.match(editor, /next\.type === 'block'/);
 
+// El chunk de Tiptap/ProseMirror se carga en cliente al acercarse al viewport
+// (no entra en el bundle inicial de FieldRenderer).
+assert.match(editorWrapper, /import\('\.\/RichTextEditorRuntime\.svelte'\)/);
+assert.match(editorWrapper, /new IntersectionObserver/);
+assert.match(editorWrapper, /<Runtime \{\.\.\.props\} \/>/);
+
 // El campo reenvía los bloques, el mode y el path desde el renderer.
 assert.match(field, /<RichTextEditor[\s\S]*?\{blocks\}/);
+assert.match(field, /<RichTextEditor[\s\S]*?\{initBlocksCollapsed\}/);
+assert.match(field, /<RichTextEditor[\s\S]*?\{insertBlocksCollapsed\}/);
 assert.match(field, /<RichTextEditor[\s\S]*?\{mode\}/);
 assert.match(field, /<RichTextEditor[\s\S]*?\{path\}/);
-assert.match(renderer, /<RichTextField[\s\S]*?\{path\}[\s\S]*?blocks=\{field\.blocks \?\? \[\]\}/);
+assert.match(field, /<RichTextEditor[\s\S]*?\{errors\}/);
+assert.match(field, /<RichTextEditor[\s\S]*?\{submittedErrors\}/);
+assert.match(renderer, /flexicms:submittedErrors/);
+assert.match(renderer, /<RichTextField[\s\S]*?\{path\}[\s\S]*?\{errors\}[\s\S]*?\{submittedErrors\}[\s\S]*?blocks=\{field\.blocks \?\? \[\]\}/);
+// Los bloques del richText NO se validan todos en vivo al cambiar el documento:
+// los errores se calculan con `collectErrors` al publicar/guardar; el campo que
+// se está editando dentro de un bloque sí valida en vivo con su FieldRenderer
+// (solo en ese bloque).
+assert.doesNotMatch(renderer, /collectRichTextBlockErrors|validateRichText|validateOnInput/);
+assert.doesNotMatch(nodeView, /validateOnInput/);
+assert.match(nodeView, /errors=\{allErrors\}/);
+assert.match(renderer, /initBlocksCollapsed=\{field\.initBlocksCollapsed === true\}/);
+assert.match(renderer, /insertBlocksCollapsed=\{field\.insertBlocksCollapsed === true\}/);
 
 // El vocabulario persistido lleva `flexiBlock` (y no `block`): el nombre del
 // nodo es contrato (R2.3/R2.4) y no puede coincidir con el grupo del doc.

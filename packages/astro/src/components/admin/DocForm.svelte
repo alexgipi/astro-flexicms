@@ -389,6 +389,13 @@
     let draft = $state<Record<string, unknown>>(initDraft());
     let autogen = $state<Record<string, boolean>>(initAutogen());
     let fieldErrors = $state<Record<string, string>>({});
+    /**
+     * Subconjunto de `fieldErrors` originado por una validación de submit (toast
+     * general) o por errores de campo del servidor. Los índices de bloque del
+     * richText solo se muestran cuando el error pertenece a este mapa; los
+     * errores en vivo no muestran número porque no hay toast al que asociarlos.
+     */
+    let submittedErrors = $state<Record<string, string>>({});
     let changePassword = $state(mode === "create");
     let authPassword = $state("");
     let authConfirmPassword = $state("");
@@ -1022,11 +1029,13 @@
         }
         draft = next;
         fieldErrors[path] = "";
+        delete submittedErrors[path];
     }
 
     // Context makes the general custom-field update API available even when a
     // custom component is rendered inside a nested field editor.
     setContext("flexicms:updateDraftPath", updateDraftPath);
+    setContext("flexicms:submittedErrors", () => submittedErrors);
     // Keep the populated server document available to custom fields separately
     // from the editable draft, which stores relationship values as IDs.
     setContext("flexicms:initialData", () => current);
@@ -1236,7 +1245,11 @@
                     ? { ...field, required: mode === "create" || changePassword }
                     : field,
             );
-        const skipClientValidation = draftsEnabled && !draftsValidate && (saveAction === "draft" || saveAction === "autosave");
+        // El autosave nunca valida ni muestra errores (es una escritura de fondo):
+        // la validación se aplica en publicar/guardar explícito y al editar.
+        const skipClientValidation =
+            saveAction === "autosave" ||
+            (draftsEnabled && !draftsValidate && saveAction === "draft");
         if (!skipClientValidation) {
             const nextErrors = collectErrors(toValidate, validationDraft, {
                 mode,
@@ -1245,6 +1258,7 @@
                 event: "submit",
             });
             fieldErrors = nextErrors;
+            submittedErrors = nextErrors;
             if (Object.keys(nextErrors).length > 0) {
                 showValidationErrors(nextErrors);
                 return;
@@ -1260,6 +1274,7 @@
             if (Object.keys(passwordErrors).length > 0) {
                 const nextErrors = { ...fieldErrors, ...passwordErrors };
                 fieldErrors = nextErrors;
+                submittedErrors = nextErrors;
                 showValidationErrors(nextErrors);
                 return;
             }
@@ -1288,6 +1303,7 @@
             resolveActiveSave = resolve;
         });
         activeSave = true;
+        let notifiedServerFieldErrors = false;
         try {
             const files =
                 mode === "create" && upload?.bulkUpload
@@ -1345,7 +1361,12 @@
                     }
                     if (saveAction !== "autosave") {
                         const serverFieldErrors = validationFieldErrorsFromResponse(data);
-                        if (Object.keys(serverFieldErrors).length > 0) fieldErrors = serverFieldErrors;
+                        if (Object.keys(serverFieldErrors).length > 0) {
+                            fieldErrors = serverFieldErrors;
+                            submittedErrors = serverFieldErrors;
+                            notifiedServerFieldErrors = true;
+                            showValidationErrors(serverFieldErrors);
+                        }
                     }
                     throw new Error(errorFrom(data, res.status));
                 }
@@ -1459,7 +1480,7 @@
             const reason = e instanceof Error ? e.message : String(e);
             if (saveAction === "autosave") {
                 lastFailedAutosaveFingerprints[saveLocale] = autosaveInputFingerprint;
-            } else {
+            } else if (!notifiedServerFieldErrors) {
                 toast.error(
                     completedUploads > 0
                         ? t('notifications.fileUploadPartial', { reason, count: completedUploads })
@@ -1537,6 +1558,7 @@
         if (Object.keys(passwordErrors).length > 0) {
             const nextErrors = { ...fieldErrors, ...passwordErrors };
             fieldErrors = nextErrors;
+            submittedErrors = nextErrors;
             showValidationErrors(nextErrors);
             return;
         }

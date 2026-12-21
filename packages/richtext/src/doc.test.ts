@@ -345,8 +345,8 @@ describe('nodo flexiBlock (R6: bloques embebidos)', () => {
 			],
 		});
 		expect(found).toEqual([
-			{ attrs: { blockType: 'a' }, path: 'content[1]' },
-			{ attrs: { blockType: 'b' }, path: 'content[2].content[0]' },
+			{ attrs: { blockType: 'a' }, path: 'content[1]', nodePath: [1] },
+			{ attrs: { blockType: 'b' }, path: 'content[2].content[0]', nodePath: [2, 0] },
 		]);
 	});
 

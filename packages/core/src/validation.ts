@@ -498,17 +498,19 @@ export function validateFieldsData(
 			// nodo y el blockType permitido ya los rechazó defaultValidateType.
 			const resolved = resolveBlocks(field);
 			if (resolved.length === 0) continue;
-			for (const found of collectRichTextBlocks(value as { type: 'doc'; content?: unknown[] })) {
-				const block = resolved.find((b) => b.slug === String(found.attrs.blockType ?? ''));
+			const found = collectRichTextBlocks(value as { type: 'doc'; content?: unknown[] });
+			for (const entry of found) {
+				const block = resolved.find((b) => b.slug === String(entry.attrs.blockType ?? ''));
 				if (!block) continue;
-				const blockErrors = validateFieldsData(block.fields, found.attrs, {
+				const nodeIndex = entry.nodePath.join('.');
+				const blockErrors = validateFieldsData(block.fields, entry.attrs, {
 					...args,
 					data: args.data,
-					siblingData: found.attrs,
-					path: `${field.name}.${found.path}`,
+					siblingData: entry.attrs,
+					path: `${field.name}.block.${nodeIndex}`,
 				});
 				for (const err of blockErrors) {
-					errors.push({ field: `${field.name}.${found.path}.${err.field}`, message: err.message });
+					errors.push({ field: `${field.name}.block.${nodeIndex}.${err.field}`, message: err.message });
 				}
 			}
 		}

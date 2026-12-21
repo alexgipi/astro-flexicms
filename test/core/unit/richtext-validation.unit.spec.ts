@@ -123,7 +123,7 @@ it('los campos del bloque embebido se validan con las reglas del bloque', () => 
 	};
 	const errors = validateFieldsData([f], { richBody: doc }, { data: { richBody: doc }, operation: 'create' });
 	expect(errors).toHaveLength(1);
-	expect(errors[0].field).toBe('richBody.content[0].text');
+	expect(errors[0].field).toBe('richBody.block.0.text');
 	expect(errors[0].message).toContain('obligatorio');
 });
 

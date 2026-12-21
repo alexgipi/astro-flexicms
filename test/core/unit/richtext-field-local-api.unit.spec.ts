@@ -270,7 +270,7 @@ async function main(): Promise<void> {
 			const errors = (error as { errors?: { field: string; message: string }[] }).errors ?? [];
 			return (
 				(error as { name?: string }).name === 'ValidationError' &&
-				errors.some((e) => e.field === 'richBody.content[0].quoteText' && /obligatorio/.test(e.message))
+				errors.some((e) => e.field === 'richBody.block.0.quoteText' && /obligatorio/.test(e.message))
 			);
 		},
 	);

@@ -231,27 +231,30 @@ function validateBlockNode(node: Record<string, unknown>, path: string): true | 
 /**
  * Los bloques embebidos de un documento (R6): los `attrs` de cada nodo
  * `flexiBlock`, con el path dentro del documento (`content[3]`,
- * `content[1].content[0]`), para que core valide cada bloque con las reglas del
- * campo `blocks` — mismo `blockType` permitido y mismos campos. El documento ya
- * validó su forma (`validateRichTextDoc`), así que aquí no se re-comprueba nada.
+ * `content[1].content[0]`) y los índices de nodo (`[3]`, `[1, 0]`, 0-based en
+ * cada nivel), para que core valide cada bloque con las reglas del campo
+ * `blocks` — mismo `blockType` permitido y mismos campos — y le asigne el
+ * número de nodo del richText. El documento ya validó su forma
+ * (`validateRichTextDoc`), así que aquí no se re-comprueba nada.
  */
 export function collectRichTextBlocks(
 	doc: RichTextDoc | null | undefined,
-): Array<{ attrs: Record<string, unknown>; path: string }> {
-	const found: Array<{ attrs: Record<string, unknown>; path: string }> = [];
-	const visit = (nodes: unknown[], prefix: string): void => {
+): Array<{ attrs: Record<string, unknown>; path: string; nodePath: number[] }> {
+	const found: Array<{ attrs: Record<string, unknown>; path: string; nodePath: number[] }> = [];
+	const visit = (nodes: unknown[], prefix: string, indices: number[]): void => {
 		for (let i = 0; i < nodes.length; i += 1) {
 			const node = nodes[i];
 			if (typeof node !== 'object' || node === null || Array.isArray(node)) continue;
 			const record = node as Record<string, unknown>;
 			const nodePath = `${prefix}[${i}]`;
+			const nextIndices = [...indices, i];
 			if (record.type === 'flexiBlock' && typeof record.attrs === 'object' && record.attrs !== null && !Array.isArray(record.attrs)) {
-				found.push({ attrs: record.attrs as Record<string, unknown>, path: nodePath });
+				found.push({ attrs: record.attrs as Record<string, unknown>, path: nodePath, nodePath: nextIndices });
 			}
-			if (Array.isArray(record.content)) visit(record.content, `${nodePath}.content`);
+			if (Array.isArray(record.content)) visit(record.content, `${nodePath}.content`, nextIndices);
 		}
 	};
-	if (doc && Array.isArray(doc.content)) visit(doc.content, 'content');
+	if (doc && Array.isArray(doc.content)) visit(doc.content, 'content', []);
 	return found;
 }
 

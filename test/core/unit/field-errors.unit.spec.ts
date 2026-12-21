@@ -136,17 +136,17 @@ describe('field-errors: descripción jerárquica para el toast', () => {
 			{ language: 'es', fallbackLanguage: 'en' },
 		);
 		expect(entries.map((entry) => entry.chain.join(' → '))).toEqual([
-			'Hero → Links 1 → Link → Label',
+			'Hero → Links 01 → Link → Label',
 			'SEO → Título SEO',
 			'Dirección → Ciudad',
-			'Galería 1 → URL',
+			'Galería 01 → URL',
 		]);
 	});
 
 	it('añade errores no resueltos al final sin duplicar', () => {
 		const entries = describeFieldErrors(fields, { 'gallery.0.url': 'Required', unknown_field: 'X' }, { language: 'en' });
 		expect(entries.map((entry) => entry.chain.join(' → '))).toEqual([
-			'Galería 1 → URL',
+			'Galería 01 → URL',
 			'unknown_field',
 		]);
 	});

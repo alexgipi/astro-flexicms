@@ -130,6 +130,10 @@
     const getInitialData = getContext<
         (() => Record<string, unknown> | null) | undefined
     >("flexicms:initialData");
+    const getSubmittedErrors = getContext<
+        (() => Record<string, string>) | undefined
+    >("flexicms:submittedErrors");
+    const submittedErrors = $derived(getSubmittedErrors?.() ?? {});
     const flushDraft = getContext<(() => Promise<void>) | undefined>(
         "flexicms:flushDraft",
     );
@@ -180,6 +184,20 @@
 
     function emit(newValue: unknown) {
         oninput(path, newValue);
+        // Al editar en vivo, el error deja de estar asociado a la validación de
+        // submit (toast): los índices de bloque solo tienen sentido mientras se
+        // muestra ese toast. En richText cualquier cambio limpia el origen submit
+        // de los bloques de ese campo.
+        const submitted = getSubmittedErrors?.();
+        if (submitted) {
+            delete submitted[path];
+            if (field.type === "richText") {
+                const prefix = `${path}.block.`;
+                for (const key of Object.keys(submitted)) {
+                    if (key.startsWith(prefix)) delete submitted[key];
+                }
+            }
+        }
         // Valida el campo (live override o default de tipo) y, si es array, cada fila.
         errors[path] = liveValidate
             ? (liveValidate(path, field, newValue) ?? "")
@@ -697,8 +715,12 @@
                             {path}
                             {value}
                             {disabled}
+                            {errors}
+                            {submittedErrors}
                             blocks={field.blocks ?? []}
                             editor={field.editor}
+                            initBlocksCollapsed={field.initBlocksCollapsed === true}
+                            insertBlocksCollapsed={field.insertBlocksCollapsed === true}
                             {mode}
                             placeholder={resolveConfiguredLabel(
                                 field.placeholder,

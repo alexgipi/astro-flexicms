@@ -87,7 +87,12 @@ function collectErrorPathsInFields(
 			continue;
 		}
 		const path = joinPath(basePath, field.name);
-		if (field.type === 'group' || field.type === 'array' || field.type === 'blocks') {
+		if (
+			field.type === 'group' ||
+			field.type === 'array' ||
+			field.type === 'blocks' ||
+			field.type === 'richText'
+		) {
 			const dot = `${path}.`;
 			eachError(errors, (errorPath) => {
 				if (errorPath === path || errorPath.startsWith(dot)) out.add(errorPath);
@@ -238,7 +243,7 @@ export function describeFieldErrors(
 				const rawRows = holder[field.name];
 				for (const index of collectRowIndices(errors, fieldPath)) {
 					const rowPath = joinPath(fieldPath, String(index));
-					const rowChain = [...chain, `${arrayLabel} ${index + 1}`];
+					const rowChain = [...chain, `${arrayLabel} ${String(index + 1).padStart(2, '0')}`];
 					push(rowPath, rowChain);
 					const rowValue = Array.isArray(rawRows) ? rawRows[index] : undefined;
 					walk(
@@ -257,7 +262,7 @@ export function describeFieldErrors(
 				const rawRows = holder[field.name];
 				for (const index of collectRowIndices(errors, fieldPath)) {
 					const rowPath = joinPath(fieldPath, String(index));
-					const rowChain = [...chain, `${blockFieldLabel} ${index + 1}`];
+					const rowChain = [...chain, `${blockFieldLabel} ${String(index + 1).padStart(2, '0')}`];
 					push(rowPath, rowChain);
 					const rowValue = Array.isArray(rawRows) ? rawRows[index] : undefined;
 					const rowHolder = isRecord(rowValue) ? rowValue : {};
@@ -268,6 +273,55 @@ export function describeFieldErrors(
 					const candidates = matched.length > 0 ? matched : blocks;
 					for (const block of candidates) {
 						walk(block.fields ?? [], rowPath, rowChain, rowHolder);
+					}
+				}
+				continue;
+			}
+
+			if (field.type === 'richText') {
+				push(fieldPath, nextChain);
+				const blockFieldLabel = label || formatFieldLabel(field.name) || field.name;
+				const prefix = `${fieldPath}.block.`;
+				const nodeKeys = new Set<string>();
+				eachError(errors, (errorPath) => {
+					if (!errorPath.startsWith(prefix)) return;
+					const match = errorPath.slice(prefix.length).match(/^(\d+(?:\.\d+)*)(?:\.|$)/);
+					if (match) nodeKeys.add(match[1]);
+				});
+				const rawDoc = holder[field.name];
+				const found = isRecord(rawDoc) ? collectRichTextBlocks(rawDoc as unknown as RichTextDoc) : [];
+				const parseNodePath = (key: string) => key.split('.').map((part) => Number(part));
+				const compareNodePaths = (a: string, b: string) => {
+					const pa = parseNodePath(a);
+					const pb = parseNodePath(b);
+					for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+						const diff = (pa[i] ?? -1) - (pb[i] ?? -1);
+						if (diff !== 0) return diff;
+					}
+					return 0;
+				};
+				for (const nodeKey of [...nodeKeys].sort(compareNodePaths)) {
+					const blockPath = joinPath(fieldPath, `block.${nodeKey}`);
+					// El número visible es el del nodo en el documento (1-based),
+					// contando todos los nodos; un bloque anidado conserva su camino
+					// de índices (`3.1`).
+					const nodeLabel = parseNodePath(nodeKey)
+						.map((part, depth) => (depth === 0 ? String(part + 1).padStart(2, '0') : String(part + 1)))
+						.join('.');
+					const fieldNodeChain = [...chain, `${blockFieldLabel} ${nodeLabel}`];
+					push(blockPath, fieldNodeChain);
+					const foundBlock = found.find((entry) => entry.nodePath.join('.') === nodeKey);
+					const blockHolder = foundBlock?.attrs ?? {};
+					const blockType =
+						typeof blockHolder.blockType === 'string' ? blockHolder.blockType : '';
+					const blocks: readonly FormBlocksMeta[] = field.blocks ?? [];
+					const matched = blocks.filter((block) => block.slug === blockType);
+					const candidates = matched.length > 0 ? matched : blocks;
+					// Mismo patrón que el campo `blocks` (`Secciones 1 → Contenido`):
+					// el label del campo + número de nodo identifica el bloque, sin
+					// añadir el label del tipo de bloque como nivel extra.
+					for (const block of candidates) {
+						walk(block.fields ?? [], blockPath, fieldNodeChain, blockHolder);
 					}
 				}
 				continue;

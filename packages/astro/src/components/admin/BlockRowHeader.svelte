@@ -3,7 +3,9 @@
 
 	interface Props {
 		/** Índice de la fila/bloque en la lista (0-based): se muestra como 01, 02… */
-		index: number;
+		index?: number;
+		/** Mostrar el número ordinal (en un `flexiBlock` dentro de richText no aplica). */
+		showNumber?: boolean;
 		label: string;
 		name?: string;
 		placeholder?: string;
@@ -14,7 +16,8 @@
 	}
 
 	let {
-		index,
+		index = 0,
+		showNumber = true,
 		label,
 		name = '',
 		placeholder = '',
@@ -26,7 +29,9 @@
 </script>
 
 <div class="be-block-header">
-	<span class="be-block-number">{String(index + 1).padStart(2, '0')}</span>
+	{#if showNumber}
+		<span class="be-block-number">{String(index + 1).padStart(2, '0')}</span>
+	{/if}
 	<span class="be-block-pill">{label}</span>
 	{#if !disableName}
 		<span class="be-section-title" data-value={name}>

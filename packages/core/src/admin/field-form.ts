@@ -793,6 +793,33 @@ export function validateFieldMeta(
 }
 
 /**
+ * Valida los campos de los bloques embebidos (`flexiBlock`) de un `richText`
+ * con las mismas reglas que una fila de `blocks`. El path de cada campo es
+ * `<path>.block.<indicesNodo>.<campo>`, donde los índices (0-based en cada
+ * nivel) son los del nodo dentro del `content` del richText: cuentan todos los
+ * nodos (párrafos, listas, headings…), no solo bloques. Un bloque top-level en
+ * el nodo 3 tiene path `...block.2.campo`; uno anidado en `...block.2.0.campo`.
+ */
+export function collectRichTextBlockErrors(
+	field: CollectionField | FormFieldMeta,
+	value: unknown,
+	path: string,
+	args: CollectErrorsArgs,
+): Record<string, string> {
+	const errors: Record<string, string> = {};
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return errors;
+	const blocks = (field as FormFieldMeta).blocks ?? [];
+	if (blocks.length === 0) return errors;
+	const found = collectRichTextBlocks(value as { type: 'doc'; content?: unknown[] });
+	for (const entry of found) {
+		const block = blocks.find((b) => b.slug === String(entry.attrs.blockType ?? ''));
+		if (!block) continue;
+		walkFields(block.fields, entry.attrs, `${path}.block.${entry.nodePath.join('.')}`, args, errors);
+	}
+	return errors;
+}
+
+/**
  * Recorre el árbol de campos (arrays recursivamente) validando por path
  * (`gallery`, `gallery.0.url`). Devuelve `Record<path, mensaje>`.
  */
@@ -902,6 +929,9 @@ function walkFields(
 					walkFields(block.fields, item as Record<string, unknown>, `${path}.${index}`, args, out);
 				});
 			}
+		}
+		if (field.type === 'richText' && !out[path]) {
+			Object.assign(out, collectRichTextBlockErrors(field, value, path, args));
 		}
 	}
 }

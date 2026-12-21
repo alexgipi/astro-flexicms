@@ -14,6 +14,14 @@
 		blocks?: FormBlocksMeta[];
 		/** R5.7–R5.10: config del editor propagada desde FormFieldMeta.editor. */
 		editor?: RichTextEditorConfig;
+		/** Errores por path del formulario (incluye `<path>.block.<n>.<campo>`). */
+		errors?: Record<string, string>;
+		/** Errores originados por validación de submit/servidor (asociados al toast). */
+		submittedErrors?: Record<string, string>;
+		/** Bloques existentes colapsados al cargar (admin.initBlocksCollapsed). */
+		initBlocksCollapsed?: boolean;
+		/** Bloques nuevos colapsados al insertar (admin.insertBlocksCollapsed). */
+		insertBlocksCollapsed?: boolean;
 		mode?: 'create' | 'edit';
 		oninput?: (raw: unknown) => void;
 	}
@@ -26,6 +34,10 @@
 		path = '',
 		blocks = [],
 		editor = undefined,
+		errors = {},
+		submittedErrors = {},
+		initBlocksCollapsed = false,
+		insertBlocksCollapsed = false,
 		mode = 'edit',
 		oninput = undefined,
 	}: Props = $props();
@@ -55,11 +67,15 @@
 		{placeholder}
 		{path}
 		{blocks}
+		{errors}
+		{submittedErrors}
 		features={editor?.features}
 		toolbar={editor?.toolbar}
 		bubbleMenu={editor?.bubbleMenu}
 		icons={editor?.icons}
 		insertMenu={editor?.insertMenu}
+		{initBlocksCollapsed}
+		{insertBlocksCollapsed}
 		{mode}
 		onupdate={handleUpdate}
 	/>

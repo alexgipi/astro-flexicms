@@ -1425,9 +1425,11 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const validationRecord = localization
 		? resolveLocalizedDoc(collection, record, validationLocaleView(localization), config)
 		: record;
-	// Drafts con `drafts.validate: false`: las validaciones de campos se aplican
-	// al publicar; el autosave/borrador no debe rechazar contenido en edición.
-	const skipDraftValidation = draftMode.isDraft && record._status !== 'published' && !draftMode.validate;
+	// Drafts con `drafts.validate: false` o autosave: las validaciones de campos
+	// se aplican en guardados explícitos/publicación; el autosave nunca rechaza
+	// contenido en edición.
+	const skipDraftValidation =
+		draftMode.isDraft && record._status !== 'published' && (!draftMode.validate || draftMode.autosave);
 	const validationErrors = skipDraftValidation
 		? []
 		: validateFieldsData(collection.fields, validationRecord, {
@@ -2200,9 +2202,11 @@ async function updateByIdOperation(
 	const validationPatch = localization
 		? resolveLocalizedDoc(collection, patchData, validationLocaleView(localization), config)
 		: patchData;
-	// Drafts con `drafts.validate: false`: las validaciones de campos se aplican
-	// al publicar; el autosave/borrador no debe rechazar contenido en edición.
-	const skipDraftValidation = draftMode.isDraft && patchData._status !== 'published' && !draftMode.validate;
+	// Drafts con `drafts.validate: false` o autosave: las validaciones de campos
+	// se aplican en guardados explícitos/publicación; el autosave nunca rechaza
+	// contenido en edición.
+	const skipDraftValidation =
+		draftMode.isDraft && patchData._status !== 'published' && (!draftMode.validate || draftMode.autosave);
 	const validationErrors = orderOnlyField || skipDraftValidation ? [] : validateFieldsData(collection.fields, validationPatch, {
 		data: { ...existing, ...validationPatch },
 		siblingData: { ...existing, ...validationPatch },
@@ -2560,7 +2564,8 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 				const validationPerRow = localization
 					? resolveLocalizedDoc(collection, perRow, validationLocaleView(localization), config)
 					: perRow;
-				const skipDraftValidation = draftMode.isDraft && perRow._status !== 'published' && !draftMode.validate;
+				const skipDraftValidation =
+					draftMode.isDraft && perRow._status !== 'published' && (!draftMode.validate || draftMode.autosave);
 				const vErrors = skipDraftValidation ? [] : validateFieldsData(collection.fields, validationPerRow, {
 					data: validationPerRow,
 					operation: 'update',
@@ -3148,9 +3153,11 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	const validationData = localization
 		? resolveLocalizedDoc(global, data, validationLocaleView(localization), config)
 		: data;
-	// Drafts con `drafts.validate: false`: las validaciones de campos se aplican
-	// al publicar; el autosave/borrador no debe rechazar contenido en edición.
-	const skipDraftValidation = draftMode.isDraft && data._status !== 'published' && !draftMode.validate;
+	// Drafts con `drafts.validate: false` o autosave: las validaciones de campos
+	// se aplican en guardados explícitos/publicación; el autosave nunca rechaza
+	// contenido en edición.
+	const skipDraftValidation =
+		draftMode.isDraft && data._status !== 'published' && (!draftMode.validate || draftMode.autosave);
 	const validationErrors = skipDraftValidation
 		? []
 		: validateFieldsData(global.fields, validationData, {
