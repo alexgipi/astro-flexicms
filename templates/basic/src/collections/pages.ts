@@ -51,30 +51,38 @@ const pages: Collection = {
       unique: true,
     },
     { name: "body", type: "textarea", label: "Body" },
-    { name: "rich_body", type: "richText", label: "Rich body", blockReferences: ["richContent", "imageBlock"] },
+    {
+      name: "rich_body",
+      type: "richText",
+      label: "Rich body",
+      blockReferences: ["richContent", "imageBlock"],
+      admin: {
+        initBlocksCollapsed: true,
+      }
+    },
     { name: "compact", type: "checkbox", label: "Diseño compacto" },
     {
       name: "sections",
       type: "blocks",
       label: "Secciones",
       labels: { singular: "Sección", plural: "Secciones" },
-      // blockReferences: ["richContent", "imageBlock"],
-      blocks: [
-        {
-          slug: "featuredCategory",
-          fields: [{
-            name: "name",
-            type: "text",
-          }]
-        },
-        {
-          slug: "featuredPost",
-          fields: [{
-            name: "name",
-            type: "text",
-          }]
-        }
-      ],
+      blockReferences: ["richContent", "imageBlock"],
+      // blocks: [
+      //   {
+      //     slug: "featuredCategory",
+      //     fields: [{
+      //       name: "name",
+      //       type: "text",
+      //     }]
+      //   },
+      //   {
+      //     slug: "featuredPost",
+      //     fields: [{
+      //       name: "name",
+      //       type: "text",
+      //     }]
+      //   }
+      // ],
       admin: {
         initCollapsed: true,
       }
@@ -88,7 +96,8 @@ const pages: Collection = {
       fields: [
         {
           name: "href",
-          type: "text"
+          type: "text",
+          required:true,
         },
         {
           name: "label",
@@ -101,7 +110,10 @@ const pages: Collection = {
     },
     {
       type: "collapsible",
-      label: "Sección auxiliar",
+      label: ({ data }) => data?.aux_title || {
+        es: "Contenido auxiliar",
+        en: "Auxiliar content"
+      },
       admin: { initCollapsed: true },
       fields: [
         { name: "aux_title", type: "text", label: "Título auxiliar" },
