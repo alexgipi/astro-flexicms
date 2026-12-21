@@ -7,6 +7,7 @@ import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getRuntimeFlexicmsConfig } from './runtime-config';
 import { isHiddenAdminResourcePath } from './lib/admin-navigation';
+import { compressResponse } from './lib/http-compression';
 
 function applyCors(response: Response, request: Request, config: FlexiCmsConfig): Response {
 	const origin = request.headers.get('origin');
@@ -42,11 +43,22 @@ function isApiPath(pathname: string): boolean {
  * `/api/flexicms-jobs/*`). Tratarlos como slug de colección los-devuelve un
  * 404 `Unknown collection` antes de que lleguen a su handler.
  */
-export const RESERVED_API_PREFIXES = new Set(['access', 'admin', 'globals', 'flexicms', 'flexicms-jobs']);
+export const RESERVED_API_PREFIXES = new Set(['access', 'admin', 'flexicms', 'flexicms-assets', 'flexicms-jobs', 'globals']);
 
 export const onRequest = defineMiddleware(async (context, next) => {
-	const config = getRuntimeFlexicmsConfig();
+	const response = (await handleRequest(context, next)) as Response;
+	return compressResponse(context.request, response);
+});
+
+const handleRequest = defineMiddleware(async (context, next) => {
 	const { pathname } = context.url;
+
+	// Assets estáticos self-hosted (Monaco min/vs): públicos y numerosos, no
+	// deben resolver sesión ni pasar por CORS de la API (la compresión sí los
+	// envuelve porque `onRequest` comprime la respuesta de este handler).
+	if (isApiPath(pathname) && pathname.split('/')[2] === 'flexicms-assets') return next();
+
+	const config = getRuntimeFlexicmsConfig();
 
 	// Admin paths: resolve admin user
 	if (isAdminPath(pathname)) {

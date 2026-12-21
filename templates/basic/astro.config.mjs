@@ -10,9 +10,8 @@ import flexicmsConfig from './flexicms.config';
 
 // https://astro.build/config
 export default defineConfig({
-  prefetch: {
-      prefetchAll: true
-  },
+  // Sin `prefetchAll`: el Admin tiene muchos enlaces y precargar todas las
+  // páginas del sidebar añade peticiones innecesarias tras el load.
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   integrations: [svelte(), flexicms({ config: flexicmsConfig })],
