@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { editor as MonacoEditorApi } from 'monaco-editor';
-	import { adminMonacoTheme, loadMonaco, type MonacoApi } from '../../lib/monaco-client';
+	import {
+		adminMonacoTheme,
+		configureMonacoLanguage,
+		loadMonaco,
+		type MonacoApi,
+	} from '../../lib/monaco-client';
 
 	interface Props {
 		value?: string;
@@ -28,8 +33,9 @@
 	const BORDER = 2;
 
 	let container: HTMLDivElement;
-	let height = $state(MIN_HEIGHT);
+	let height = $state(measure(typeof value === 'string' ? value : ''));
 	let ready = $state(false);
+	let started = $state(false);
 	let monacoRef: MonacoApi | null = null;
 	let editor: MonacoEditorApi.IStandaloneCodeEditor | undefined;
 	let model: MonacoEditorApi.ITextModel | undefined;
@@ -79,14 +85,15 @@
 		return observer;
 	}
 
-	onMount(() => {
-		let disposed = false;
-		let themeObserver: MutationObserver | undefined;
-		let menuObserver: MutationObserver | undefined;
+	let disposed = false;
+	let themeObserver: MutationObserver | undefined;
+	let menuObserver: MutationObserver | undefined;
+	let intersectionObserver: IntersectionObserver | undefined;
 
-		(async () => {
+	async function initEditor() {
 			try {
-				const monaco = await loadMonaco();
+				const initialLanguage = normalizeLanguage(language);
+				const monaco = await loadMonaco(initialLanguage);
 				if (disposed || !container) return;
 
 				monacoRef = monaco;
@@ -94,7 +101,7 @@
 				lastKnown = initial;
 				height = measure(initial);
 
-				model = monaco.editor.createModel(initial, normalizeLanguage(language));
+				model = monaco.editor.createModel(initial, initialLanguage);
 				editor = monaco.editor.create(container, {
 					model,
 					theme: adminMonacoTheme(),
@@ -145,10 +152,36 @@
 			} catch (error) {
 				console.error('[flexicms] No se pudo cargar Monaco Editor', error);
 			}
-		})();
+		}
+
+	// Lazy mount: no descargar Monaco (editor + workers) hasta que el campo se
+	// acerca al viewport o el usuario interactúa con él. Evita cargar ~10 MB
+	// en formularios largos con campos code/json fuera de pantalla.
+	function start() {
+		if (started || disposed) return;
+		started = true;
+		intersectionObserver?.disconnect();
+		intersectionObserver = undefined;
+		void initEditor();
+	}
+
+	onMount(() => {
+		disposed = false;
+		if (typeof IntersectionObserver === 'undefined') {
+			start();
+		} else {
+			intersectionObserver = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) start();
+				},
+				{ rootMargin: '200px 0px' },
+			);
+			intersectionObserver.observe(container);
+		}
 
 		return () => {
 			disposed = true;
+			intersectionObserver?.disconnect();
 			themeObserver?.disconnect();
 			menuObserver?.disconnect();
 			editor?.dispose();
@@ -174,6 +207,7 @@
 		if (!ready || !editor || !model || !monacoRef) return;
 		const nextLanguage = normalizeLanguage(language);
 		if (model.getLanguageId() !== nextLanguage) {
+			configureMonacoLanguage(monacoRef, nextLanguage);
 			monacoRef.editor.setModelLanguage(model, nextLanguage);
 		}
 	});
@@ -185,7 +219,13 @@
 	class:mf-disabled={disabled}
 	class:mf-error={error}
 	class:mf-ready={ready}
+	class:mf-pending={!started}
 	style:height={`${height}px`}
+	tabindex={!ready && !disabled ? 0 : undefined}
+	role={!ready ? 'textbox' : undefined}
+	aria-label={label}
+	onfocusin={start}
+	onpointerdown={start}
 	bind:this={container}
 ></div>
 

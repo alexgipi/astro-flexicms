@@ -1,12 +1,33 @@
+import type * as MonacoModule from 'monaco-editor';
+import { MONACO_VS_BASE } from './monaco-constants';
+
 /**
  * Carga perezosa de Monaco Editor (solo navegador).
  *
- * Los workers se importan con `?worker` únicamente cuando se monta el editor,
- * de modo que el render SSR de Astro nunca evalúa el módulo de Monaco.
+ * Usa el build preempaquetado `min/vs` de monaco-editor con su `loader.js`
+ * AMD, servido por la integración en `MONACO_VS_BASE` (igual que Payload carga
+ * `min/vs` desde CDN, pero self-hosted). Así el navegador descarga solo los
+ * chunks minificados que necesita el lenguaje del campo, en vez de todo el
+ * árbol ESM sin empaquetar que Vite sirve en dev. Los workers se cargan de
+ * forma perezosa desde `editor.main` según el lenguaje del modelo.
  */
-export type MonacoApi = typeof import('monaco-editor');
+export type MonacoApi = typeof MonacoModule;
+
+interface AmdRequire {
+	config(options: { paths: Record<string, string> }): void;
+	(deps: string[], onLoad: (module: MonacoApi) => void, onError?: (error: unknown) => void): void;
+}
+
+declare global {
+	interface Window {
+		require?: AmdRequire;
+		define?: unknown;
+	}
+}
 
 let monacoPromise: Promise<MonacoApi> | null = null;
+let loaderPromise: Promise<AmdRequire> | null = null;
+let typescriptDefaultsConfigured = false;
 
 export function adminMonacoTheme(): 'flexicms-dark' | 'flexicms-light' {
 	if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') {
@@ -36,7 +57,7 @@ function defineThemes(monaco: MonacoApi): void {
 		colors: {
 			'editor.background': '#ffffff',
 			'editor.lineHighlightBackground': '#00000000',
-			'editor.lineHighlightBorder': '#00000000',
+			'editorLineHighlightBorder': '#00000000',
 			'editorGutter.background': '#ffffff',
 			'editorLineNumber.foreground': '#8d8d8d',
 			'editorLineNumber.activeForeground': '#1f2328',
@@ -44,9 +65,20 @@ function defineThemes(monaco: MonacoApi): void {
 	});
 }
 
-function configureLanguageFeatures(monaco: MonacoApi): void {
+/**
+ * Ajustes de TS/JS bajo demanda: solo se aplican la primera vez que un editor
+ * usa un lenguaje `javascript`/`typescript`. `setEagerModelSync(false)` evita
+ * que el worker de TypeScript se inicialice de forma anticipada; los
+ * diagnósticos/completions siguen disponibles cuando el usuario interactúa
+ * con el editor.
+ */
+export function configureMonacoLanguage(monaco: MonacoApi, language: string): void {
+	if (language !== 'javascript' && language !== 'typescript') return;
+	if (typescriptDefaultsConfigured) return;
 	const ts = monaco.typescript;
-	ts.typescriptDefaults.setEagerModelSync(true);
+	if (!ts) return;
+	typescriptDefaultsConfigured = true;
+	ts.typescriptDefaults.setEagerModelSync(false);
 	ts.typescriptDefaults.setCompilerOptions({
 		allowNonTsExtensions: true,
 		allowSyntheticDefaultImports: true,
@@ -57,7 +89,7 @@ function configureLanguageFeatures(monaco: MonacoApi): void {
 		skipLibCheck: true,
 		target: ts.ScriptTarget.ESNext,
 	});
-	ts.javascriptDefaults.setEagerModelSync(true);
+	ts.javascriptDefaults.setEagerModelSync(false);
 	ts.javascriptDefaults.setCompilerOptions({
 		allowNonTsExtensions: true,
 		allowJs: true,
@@ -72,44 +104,66 @@ function configureLanguageFeatures(monaco: MonacoApi): void {
 	});
 }
 
-async function configureWorkers(): Promise<void> {
-	if (typeof self === 'undefined') return;
-	const scope = self as typeof self & { MonacoEnvironment?: unknown };
-	if (scope.MonacoEnvironment) return;
+function loadAmdLoader(): Promise<AmdRequire> {
+	if (typeof window === 'undefined') {
+		return Promise.reject(new Error('Monaco editor is only available in the browser'));
+	}
+	if (loaderPromise) return loaderPromise;
 
-	const [editorWorker, jsonWorker, cssWorker, htmlWorker, tsWorker] = await Promise.all([
-		import('monaco-editor/editor/editor.worker.js?worker'),
-		import('monaco-editor/language/json/json.worker.js?worker'),
-		import('monaco-editor/language/css/css.worker.js?worker'),
-		import('monaco-editor/language/html/html.worker.js?worker'),
-		import('monaco-editor/language/typescript/ts.worker.js?worker'),
-	]);
-
-	scope.MonacoEnvironment = {
-		getWorker(_workerId: string, label: string) {
-			if (label === 'json') return new jsonWorker.default();
-			if (label === 'css' || label === 'scss' || label === 'less') return new cssWorker.default();
-			if (label === 'html' || label === 'handlebars' || label === 'razor') {
-				return new htmlWorker.default();
+	loaderPromise = new Promise<AmdRequire>((resolve, reject) => {
+		const script = document.createElement('script');
+		script.src = `${MONACO_VS_BASE}/loader.js`;
+		script.async = true;
+		script.onload = () => {
+			const amdRequire = window.require;
+			if (!amdRequire || typeof amdRequire.config !== 'function') {
+				loaderPromise = null;
+				reject(new Error('Monaco AMD loader no disponible'));
+				return;
 			}
-			if (label === 'typescript' || label === 'javascript') return new tsWorker.default();
-			return new editorWorker.default();
-		},
-	};
+			amdRequire.config({ paths: { vs: MONACO_VS_BASE } });
+			resolve(amdRequire);
+		};
+		script.onerror = () => {
+			loaderPromise = null;
+			reject(new Error('No se pudo cargar Monaco AMD loader'));
+		};
+		document.head.appendChild(script);
+	});
+
+	return loaderPromise;
 }
 
-export function loadMonaco(): Promise<MonacoApi> {
+function loadMonacoRuntime(): Promise<MonacoApi> {
 	if (typeof window === 'undefined') {
 		return Promise.reject(new Error('Monaco editor is only available in the browser'));
 	}
 	if (!monacoPromise) {
 		monacoPromise = (async () => {
-			await configureWorkers();
-			const monaco = await import('monaco-editor');
+			const amdRequire = await loadAmdLoader();
+			const monaco = await new Promise<MonacoApi>((resolve, reject) => {
+				amdRequire(
+					['vs/editor/editor.main'],
+					(module) => resolve(module),
+					(error) => reject(error),
+				);
+			});
 			defineThemes(monaco);
-			configureLanguageFeatures(monaco);
 			return monaco;
 		})();
+		monacoPromise.catch(() => {
+			monacoPromise = null;
+		});
 	}
 	return monacoPromise;
+}
+
+/**
+ * Carga Monaco y, si el lenguaje del campo es JS/TS, aplica los defaults de
+ * TypeScript/JavaScript (sin forzar el worker hasta que haga falta).
+ */
+export async function loadMonaco(language?: string): Promise<MonacoApi> {
+	const monaco = await loadMonacoRuntime();
+	if (language) configureMonacoLanguage(monaco, language);
+	return monaco;
 }

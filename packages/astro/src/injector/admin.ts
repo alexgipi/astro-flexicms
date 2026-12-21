@@ -32,4 +32,9 @@ export function injectAdminRoutes(injectRoute: InjectRoute) {
 
   r('/admin/hello', '../pages/hello.astro');
   r('/admin/spike', '../pages/admin/index.astro');
+
+  // Assets de Monaco (build min/vs con loader.js AMD), self-hosted bajo /api
+  // para que los middlewares de consumidores no los reescriban; el middleware
+  // de FlexiCMS sale antes de resolver sesión para el prefijo flexicms-assets.
+  r('/api/flexicms-assets/monaco/vs/[...path]', '../pages/api/flexicms-assets/monaco/vs/[...path].ts');
 }

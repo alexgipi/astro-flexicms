@@ -12,7 +12,9 @@
 
 	let {
 		value = $bindable(''),
-		language = 'javascript',
+		// Payload-parity: sin `admin.language`, el campo code es texto plano (no
+		// arranca el worker de TypeScript). Configura `admin.language` por campo.
+		language = 'plaintext',
 		disabled = false,
 		error = false,
 		id = undefined,
@@ -20,4 +22,4 @@
 	}: Props = $props();
 </script>
 
-<MonacoEditor {id} bind:value language={language || 'javascript'} {disabled} {error} {oninput} />
+<MonacoEditor {id} bind:value language={language || 'plaintext'} {disabled} {error} {oninput} />

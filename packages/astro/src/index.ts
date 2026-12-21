@@ -10,6 +10,7 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { injectAdminRoutes } from './injector/admin';
 import { injectApiRoutes } from './injector/api';
 import { watchFlexicmsConfig } from './dev-config-reload';
+import { precompressMonacoAssets } from './lib/monaco-assets-server';
 import { startAutoRun } from './jobs/auto-run';
 import type { AutoRunController } from './jobs/auto-run';
 
@@ -37,6 +38,9 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
   let serverClosing = false;
   // Timers de `autoRun` del dev server; se reinician al recargar la config (HMR).
   let autoRun: AutoRunController | null = null;
+  // Precompresión Brotli 11 de `monaco-editor/min/vs` en segundo plano (mismos
+  // tamaños que el CDN de Payload); se espera al terminar el build.
+  let monacoWarmup: Promise<void> | null = null;
 
   return {
     name: '@flexicms/astro',
@@ -67,11 +71,8 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             resolve: {
               alias,
             },
-            optimizeDeps: {
-              // Monaco se importa dinámicamente desde el Admin; declararlo evita
-              // que Vite lo descubra tarde y sirva un 504 "Outdated Optimize Dep".
-              include: ['monaco-editor'],
-            },
+            // Monaco se carga en runtime con su loader AMD desde `min/vs`
+            // servido por `/flexicms-assets/monaco/vs/*`; no pasa por Vite.
             // live-preview: paquete workspace con fuente .ts (runes de Svelte en
             // el subpath /svelte). En dev SSR debe procesarlo Vite; si se
             // externalizara, Node cargaría el .ts en crudo y fallaría.
@@ -84,7 +85,12 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
         injectAdminRoutes(injectRoute);
         injectApiRoutes(injectRoute);
 
+        monacoWarmup ??= precompressMonacoAssets().catch(() => undefined);
+
         addMiddleware({ entrypoint: new URL('./middleware.ts', import.meta.url), order: 'pre' });
+      },
+      'astro:build:done': async () => {
+        if (monacoWarmup) await monacoWarmup;
       },
       'astro:server:setup': async ({ server }) => {
         // queues/spec F4: arranque en servidor persistente (dev). Se reinicia
