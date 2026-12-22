@@ -390,26 +390,29 @@
             />
         {/each}
         {#if CustomComponent}
-            <CustomComponent
-                {field}
-                {path}
-                {value}
-                {initialValue}
-                {data}
-                {initialData}
-                {sibling}
-                {errors}
-                {mode}
-                {id}
-                {disabled}
-                {draftsEnabled}
-                {flushDraft}
-                {onJoinRefresh}
-                oninput={handleCustomInput}
-            />
+            <div data-field-path={path}>
+                <CustomComponent
+                    {field}
+                    {path}
+                    {value}
+                    {initialValue}
+                    {data}
+                    {initialData}
+                    {sibling}
+                    {errors}
+                    {mode}
+                    {id}
+                    {disabled}
+                    {draftsEnabled}
+                    {flushDraft}
+                    {onJoinRefresh}
+                    oninput={handleCustomInput}
+                />
+            </div>
         {:else}
             <div
                 class="fr field-type field-type--{field.type}"
+                data-field-path={path}
                 class:field-type--group--top-level={field.type === "group" &&
                     !withinGroup}
                 class:field-type--group--within-group={field.type === "group" &&

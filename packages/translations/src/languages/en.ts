@@ -65,6 +65,9 @@ const en = {
 		reasoning: 'Reasoning',
 		showErrorDetails: 'Show details',
 		hideErrorDetails: 'Hide details',
+		chatMentions: 'Fields',
+		chatRemoveReference: 'Remove reference',
+		chatNoMatchingFields: 'No matching fields',
 	},
 	account: {
 		settingsTitle: 'FlexiCMS Settings',

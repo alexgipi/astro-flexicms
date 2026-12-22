@@ -1,13 +1,19 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import {
+        AI_DEFAULTS,
         adminSetFormFieldsTool,
         type AdminChatDescriptor,
         type AiChatContext,
+        type AiFieldContext,
+        type AiFieldReference,
     } from "@flexicms/ai";
     import {
         ChatPanel,
         createFlexiChat,
         type ChatLabels,
+        type ChatMentionItem,
+        type ChatReference,
     } from "@flexicms/ai-ui";
     import type { AdminI18nClientConfig } from "../../../i18n";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
@@ -16,7 +22,9 @@
         bridgeChatContext,
         getDocFormBridge,
         hasDocFormBridge,
+        subscribeDocFormBridge,
     } from "../../../lib/admin-docform-bridge";
+    import { buildFieldReference } from "../../../lib/admin-form-context";
 
     let {
         i18n,
@@ -27,6 +35,178 @@
     } = $props();
 
     const { t } = provideTranslation(i18n);
+
+    interface SelectedFieldRef {
+        path: string;
+        label: string;
+        fieldType?: string;
+    }
+
+    interface TurnFieldContext {
+        fields?: AiFieldContext[];
+        activeField?: AiFieldReference;
+        fieldRefs?: AiFieldReference[];
+    }
+
+    const ACTIVE_REF_ID_PREFIX = "active:";
+
+    let bridgeFields = $state<AiFieldContext[]>([]);
+    let selectedRefs = $state<SelectedFieldRef[]>([]);
+    let activeFieldPath = $state<string | null>(null);
+    let activeFieldDismissed = $state(false);
+    let turnFieldContext: TurnFieldContext | null = null;
+
+    const fieldByPath = $derived(new Map(bridgeFields.map((field) => [field.path, field])));
+    const activeReference = $derived.by((): ChatReference | null => {
+        if (!activeFieldPath || activeFieldDismissed) return null;
+        if (selectedRefs.some((ref) => ref.path === activeFieldPath)) return null;
+        const field = fieldByPath.get(activeFieldPath);
+        const label = field?.label ?? activeFieldPath;
+        return { id: `${ACTIVE_REF_ID_PREFIX}${activeFieldPath}`, label };
+    });
+    const references = $derived<ChatReference[]>([
+        ...(activeReference ? [activeReference] : []),
+        ...selectedRefs.map((ref) => ({ id: ref.path, label: ref.label })),
+    ]);
+
+    function readBridgeFields(): AiFieldContext[] {
+        try {
+            return getDocFormBridge()?.getFields?.() ?? [];
+        } catch {
+            return [];
+        }
+    }
+
+    function refreshBridgeState() {
+        if (!hasDocFormBridge()) {
+            bridgeFields = [];
+            activeFieldPath = null;
+            activeFieldDismissed = false;
+            selectedRefs = [];
+            return;
+        }
+        const fields = readBridgeFields();
+        bridgeFields = fields;
+        const active = getDocFormBridge()?.getActiveField?.();
+        if (active && active !== activeFieldPath) {
+            activeFieldPath = active;
+            activeFieldDismissed = false;
+        }
+        if (fields.length > 0) {
+            const paths = new Set(fields.map((field) => field.path));
+            if (selectedRefs.some((ref) => !paths.has(ref.path))) {
+                selectedRefs = selectedRefs.filter((ref) => paths.has(ref.path));
+            }
+        }
+    }
+
+    function handleDocumentFocusIn(event: FocusEvent) {
+        if (!hasDocFormBridge()) return;
+        const target = event.target as Element | null;
+        const holder =
+            target && typeof target.closest === "function"
+                ? target.closest("[data-field-path]")
+                : null;
+        const holderPath = holder?.getAttribute("data-field-path") ?? undefined;
+        const path = holderPath ?? getDocFormBridge()?.getActiveField?.();
+        if (!path) return;
+        const changed = path !== activeFieldPath;
+        activeFieldPath = path;
+        if (holder || changed) activeFieldDismissed = false;
+    }
+
+    onMount(() => {
+        refreshBridgeState();
+        const unsubscribe = subscribeDocFormBridge(() => refreshBridgeState());
+        document.addEventListener("focusin", handleDocumentFocusIn, true);
+        return () => {
+            unsubscribe();
+            document.removeEventListener("focusin", handleDocumentFocusIn, true);
+        };
+    });
+
+    function mentionItems(query: string): ChatMentionItem[] {
+        const normalized = query.trim().toLowerCase();
+        return bridgeFields
+            .filter((field) => !selectedRefs.some((ref) => ref.path === field.path))
+            .filter((field) => {
+                if (!normalized) return true;
+                const label = (field.label ?? "").toLowerCase();
+                return label.includes(normalized) || field.path.toLowerCase().includes(normalized);
+            })
+            .slice(0, 20)
+            .map((field) => ({
+                id: field.path,
+                label: field.label ?? field.path,
+                hint: field.path,
+            }));
+    }
+
+    function addFieldReference(item: ChatMentionItem) {
+        const field = fieldByPath.get(item.id);
+        if (!field) return;
+        if (selectedRefs.some((ref) => ref.path === field.path)) return;
+        if (selectedRefs.length >= AI_DEFAULTS.maxFieldRefs) return;
+        selectedRefs = [
+            ...selectedRefs,
+            {
+                path: field.path,
+                label: field.label ?? field.path,
+                fieldType: field.type,
+            },
+        ];
+    }
+
+    function removeReference(id: string) {
+        if (id.startsWith(ACTIVE_REF_ID_PREFIX)) {
+            activeFieldDismissed = true;
+            return;
+        }
+        selectedRefs = selectedRefs.filter((ref) => ref.path !== id);
+    }
+
+    function buildTurnFieldContext(): TurnFieldContext {
+        const bridge = getDocFormBridge();
+        if (!bridge || !hasDocFormBridge()) return {};
+        const fields = readBridgeFields();
+        const fieldMap = new Map(fields.map((field) => [field.path, field]));
+        const fieldRefs: AiFieldReference[] = [];
+        for (const selected of selectedRefs) {
+            const field = fieldMap.get(selected.path);
+            const value = bridge.getFieldValue?.(selected.path);
+            fieldRefs.push(
+                buildFieldReference({
+                    path: selected.path,
+                    label: field?.label ?? selected.label,
+                    fieldType: field?.type ?? selected.fieldType,
+                    value,
+                }),
+            );
+        }
+        const currentActivePath = bridge.getActiveField?.() ?? activeFieldPath ?? undefined;
+        let activeField: AiFieldReference | undefined;
+        if (
+            currentActivePath &&
+            !activeFieldDismissed &&
+            !selectedRefs.some((ref) => ref.path === currentActivePath)
+        ) {
+            const field = fieldMap.get(currentActivePath);
+            const value = bridge.getFieldValue?.(currentActivePath);
+            if (field || value !== undefined) {
+                activeField = buildFieldReference({
+                    path: currentActivePath,
+                    label: field?.label ?? currentActivePath,
+                    fieldType: field?.type,
+                    value,
+                });
+            }
+        }
+        return {
+            ...(fields.length > 0 ? { fields } : {}),
+            ...(activeField ? { activeField } : {}),
+            ...(fieldRefs.length > 0 ? { fieldRefs } : {}),
+        };
+    }
 
     function currentContext(): AiChatContext {
         if (typeof window === "undefined") return {};
@@ -58,6 +238,9 @@
         const bridgeContext = bridgeChatContext();
         if (bridgeContext) {
             Object.assign(context, bridgeContext);
+        }
+        if (turnFieldContext) {
+            Object.assign(context, turnFieldContext);
         }
         return context;
     }
@@ -98,6 +281,9 @@
         reasoning: t("general.reasoning"),
         showErrorDetails: t("general.showErrorDetails"),
         hideErrorDetails: t("general.hideErrorDetails"),
+        removeReference: t("general.chatRemoveReference"),
+        mentions: t("general.chatMentions"),
+        noMentions: t("general.chatNoMatchingFields"),
     });
 </script>
 
@@ -112,6 +298,10 @@
         error={chat.error}
         suggestions={descriptor.suggestions}
         {labels}
+        {references}
+        mentionItems={mentionItems}
+        onremoveReference={removeReference}
+        onmentionselect={addFieldReference}
         onsend={(text) => {
             void (async () => {
                 const bridge = getDocFormBridge();
@@ -120,6 +310,9 @@
                 } catch {
                     // Si el autosave falla, el chat sigue con el último borrador persistido.
                 }
+                refreshBridgeState();
+                turnFieldContext = buildTurnFieldContext();
+                selectedRefs = [];
                 await chat.sendMessage({ text });
             })();
         }}

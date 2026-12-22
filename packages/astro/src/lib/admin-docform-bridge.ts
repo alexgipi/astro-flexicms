@@ -1,4 +1,8 @@
-import { AI_DEFAULTS, type AiChatContext } from '@flexicms/ai';
+import {
+	AI_DEFAULTS,
+	type AiChatContext,
+	type AiFieldContext,
+} from '@flexicms/ai';
 
 /**
  * Puerto del `updateDraftPath` de DocForm hacia la isla AdminChat (R4.10/R10.3).
@@ -17,6 +21,22 @@ export interface DocFormBridge {
 	getLocale?: () => string | undefined;
 	/** Persiste el borrador pendiente antes de una operación externa (chat). */
 	flushDraft?: () => Promise<void> | void;
+	/** Esquema compacto de campos editables del formulario (R13.1). */
+	getFields?: () => AiFieldContext[];
+	/** Valor actual del draft en un path (R13.1). */
+	getFieldValue?: (path: string) => unknown;
+	/** Último campo editable enfocado dentro del formulario (R13.1). */
+	getActiveField?: () => string | undefined;
+	/** Revisión global de ediciones del usuario en el draft (R13.1/R14.2). */
+	getRevision?: () => number;
+	/** Revisión de usuario de un path concreto del draft (R13.1/R14.2). */
+	getFieldRevision?: (path: string) => number;
+	/**
+	 * Marca el inicio/fin de una escritura aplicada por la IA para que no
+	 * cuente como edición de usuario en las revisiones (R13.1).
+	 */
+	beginAiWrites?: () => void;
+	endAiWrites?: () => void;
 }
 
 type Listener = (active: boolean) => void;
@@ -99,6 +119,7 @@ export function applyFormFieldChanges(
 		}
 	}
 	const snapshot = bridge.snapshot?.();
+	bridge.beginAiWrites?.();
 	try {
 		for (const change of normalized) {
 			const result = bridge.updateDraftPath(change.path, change.value);
@@ -109,6 +130,8 @@ export function applyFormFieldChanges(
 	} catch (error) {
 		if (bridge.restore) bridge.restore(snapshot);
 		throw error;
+	} finally {
+		bridge.endAiWrites?.();
 	}
 	return { applied: normalized.length };
 }

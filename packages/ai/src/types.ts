@@ -66,6 +66,23 @@ export interface DefineClientToolOptions<Input extends z.ZodType = z.ZodType> {
 	scope: AiScope;
 }
 
+/** Resumen compacto de un campo editable del formulario abierto (R13.1/R13.2). */
+export interface AiFieldContext {
+	path: string;
+	label?: string;
+	type: string;
+	localized?: boolean;
+	hasMany?: boolean;
+}
+
+/** Referencia a un campo del formulario con su valor resuelto al enviar (R13.2). */
+export interface AiFieldReference {
+	path: string;
+	label?: string;
+	fieldType?: string;
+	value?: unknown;
+}
+
 /** Contexto de conversación permitido en el body del endpoint (R5.3). */
 export interface AiChatContext {
 	collection?: string;
@@ -75,6 +92,12 @@ export interface AiChatContext {
 	url?: string;
 	/** `true` cuando hay un DocForm/GlobalView montado en el Admin (R4.10). */
 	formMounted?: boolean;
+	/** Esquema compacto de campos del formulario montado (R13.2). */
+	fields?: AiFieldContext[];
+	/** Campo enfocado actualmente en el formulario, con su valor del draft (R13.2). */
+	activeField?: AiFieldReference;
+	/** Campos referenciados explícitamente en el chat, con valor del draft (R13.2). */
+	fieldRefs?: AiFieldReference[];
 }
 
 /** Body del endpoint de chat (R5.3). */
@@ -239,7 +262,37 @@ export const AI_DEFAULTS = {
 	contentMaxLimit: 20,
 	contentMaxDepth: 2,
 	maxChanges: 50,
+	/** Límites del contexto de campo (R13.2). */
+	maxContextFields: 200,
+	maxFieldRefs: 10,
+	maxFieldRefChars: 2000,
 } as const;
+
+/**
+ * Serializa un valor de campo a texto compacto y acotado para el contexto del
+ * modelo (R13.2). Los strings se conservan tal cual; objetos/arrays se
+ * serializan a JSON; el resultado se trunca a `maxChars` con elipsis.
+ */
+export function serializeAiFieldValue(
+	value: unknown,
+	maxChars: number = AI_DEFAULTS.maxFieldRefChars,
+): string | undefined {
+	if (value === undefined) return undefined;
+	let text: string;
+	if (typeof value === 'string') text = value;
+	else if (value === null) text = 'null';
+	else if (typeof value === 'number' || typeof value === 'boolean') text = String(value);
+	else {
+		try {
+			text = JSON.stringify(value) ?? String(value);
+		} catch {
+			text = String(value);
+		}
+	}
+	if (text.length <= maxChars) return text;
+	const limit = Math.max(0, maxChars - 1);
+	return `${text.slice(0, limit)}…`;
+}
 
 export interface ResolvedAiLimits {
 	maxSteps: number;

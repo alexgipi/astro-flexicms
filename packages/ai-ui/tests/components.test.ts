@@ -62,6 +62,30 @@ describe('ai-ui: componentes Svelte 5 compilables', () => {
 		assert.ok(composer.includes('stopLabel'));
 	});
 
+	it('ChatPanel/ChatComposer exponen referencias @campo y picker de menciones (R13.3)', () => {
+		const component = (file: string) =>
+			readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8');
+		const panel = component('ChatPanel.svelte');
+		const composer = component('ChatComposer.svelte');
+		assert.ok(panel.includes('references = []'));
+		assert.ok(panel.includes('mentionItems'));
+		assert.ok(panel.includes('onremoveReference'));
+		assert.ok(panel.includes('onmentionselect'));
+		assert.ok(panel.includes('resolvedLabels.removeReference'));
+		assert.ok(composer.includes("from '../mentions'"));
+		assert.ok(composer.includes('detectMentionTrigger'));
+		assert.ok(composer.includes('stripMentionTrigger'));
+		assert.ok(composer.includes('role="listbox"'));
+		assert.ok(composer.includes('role="option"'));
+		assert.ok(composer.includes('aria-selected'));
+		assert.ok(composer.includes('fc-chat-reference'));
+		assert.ok(composer.includes('onremoveReference?.(reference.id)'));
+		assert.ok(composer.includes('onmentionselect?.(item)'));
+		assert.ok(composer.includes("event.key === 'ArrowDown'"));
+		assert.ok(composer.includes("event.key === 'ArrowUp'"));
+		assert.ok(composer.includes("event.key === 'Escape'"));
+	});
+
 	it('ChatPanel conserva tokens --fc-chat-* y no depende del Admin ni de translations', () => {
 		const dir = new URL('../src/', import.meta.url);
 		for (const file of [

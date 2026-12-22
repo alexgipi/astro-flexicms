@@ -7,6 +7,8 @@ export { default as ChatComposer } from './components/ChatComposer.svelte';
 export { createFlexiChat } from './createFlexiChat';
 export { executeClientToolHandler } from './client-tools';
 export { renderMarkdown } from './markdown';
+export { detectMentionTrigger, stripMentionTrigger } from './mentions';
+export type { ChatMentionItem, ChatMentionSource, ChatReference } from './mentions';
 export {
 	DEFAULT_CHAT_LABELS,
 	getToolPartName,

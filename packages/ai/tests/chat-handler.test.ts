@@ -213,6 +213,112 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('admin_set_form_fields');
 	});
 
+	it('valida fields/activeField/fieldRefs, trunca valores e inyecta contexto de campo', async () => {
+		const model = streamingModel('ok');
+		const handler = createChatHandler({ surface: 'admin', model });
+		const baseMessages = [
+			{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Reescribe el título' }] },
+		];
+		const ok = await handler(
+			makeReq({
+				body: {
+					messages: baseMessages,
+					context: {
+						collection: 'posts',
+						docId: 'doc-1',
+						formMounted: true,
+						fields: [
+							{ path: 'title', label: 'Title', type: 'text', localized: true },
+							{ path: 'body', label: 'Body', type: 'richText' },
+						],
+						activeField: {
+							path: 'title',
+							label: 'Title',
+							fieldType: 'text',
+							value: 'Hola mundo',
+						},
+						fieldRefs: [
+							{ path: 'body', label: 'Body', fieldType: 'richText', value: 'x'.repeat(2500) },
+						],
+					},
+				},
+			}),
+		);
+		expect(ok.status).toBe(200);
+		await ok.text();
+		const prompt = JSON.stringify(model.doStreamCalls[0]?.prompt ?? []);
+		expect(prompt).toContain('fields (compact form schema)');
+		expect(prompt).toContain('\\"path\\":\\"title\\"');
+		expect(prompt).toContain('\\"localized\\":true');
+		expect(prompt).toContain('activeField');
+		expect(prompt).toContain('fieldRefs');
+		expect(prompt).toContain('Hola mundo');
+		expect(prompt).toContain('untrusted data');
+		expect(prompt).toContain('admin_set_form_fields');
+		expect(prompt).not.toContain('content_findByID to read the document first');
+		expect(prompt).not.toContain('x'.repeat(2001));
+
+		const cases: unknown[] = [
+			{
+				messages: baseMessages,
+				context: { fields: [{ path: 'title', type: 'text', extra: true }] },
+			},
+			{ messages: baseMessages, context: { fields: [{ path: '', type: 'text' }] } },
+			{ messages: baseMessages, context: { fields: [{ path: 'title' }] } },
+			{
+				messages: baseMessages,
+				context: {
+					fields: Array.from({ length: 201 }, (_, i) => ({ path: `f${i}`, type: 'text' })),
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fieldRefs: Array.from({ length: 11 }, (_, i) => ({ path: `f${i}` })),
+				},
+			},
+			{
+				messages: baseMessages,
+				context: { activeField: { path: 'title', unknown: 1 } },
+			},
+		];
+		for (const body of cases) {
+			expect((await handler(makeReq({ body }))).status, JSON.stringify(body)).toBe(400);
+		}
+	});
+
+	it('omite admin_set_form_fields cuando formMounted es false y lo mantiene sin context', async () => {
+		const toolNames = (model: MockLanguageModelV4) => {
+			const callTools = (model.doStreamCalls[0] as any)?.tools;
+			return Array.isArray(callTools)
+				? callTools.map((entry: any) => entry?.name ?? entry?.toolName)
+				: Object.keys(callTools ?? {});
+		};
+		const noFormModel = streamingModel('ok');
+		const noFormHandler = createChatHandler({ surface: 'admin', model: noFormModel });
+		const noForm = await noFormHandler(
+			makeReq({
+				body: {
+					messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hola' }] }],
+					context: { collection: 'posts', formMounted: false },
+				},
+			}),
+		);
+		expect(noForm.status).toBe(200);
+		await noForm.text();
+		expect(toolNames(noFormModel)).not.toContain('admin_set_form_fields');
+		expect(JSON.stringify(noFormModel.doStreamCalls[0]?.prompt ?? [])).not.toContain(
+			'admin_set_form_fields',
+		);
+
+		const legacyModel = streamingModel('ok');
+		const legacyHandler = createChatHandler({ surface: 'admin', model: legacyModel });
+		const legacy = await legacyHandler(makeReq({}));
+		expect(legacy.status).toBe(200);
+		await legacy.text();
+		expect(toolNames(legacyModel)).toContain('admin_set_form_fields');
+	});
+
 	it('enmascara errores de proveedor sin filtrar detalles', async () => {
 		const failingModel = new MockLanguageModelV4({
 			doStream: async () => {

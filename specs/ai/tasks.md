@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-22
-- **Estado:** F0–F8 implementadas y verificadas (2026-12-21); F9–F12 pendientes (optimización de contexto, edición contextual, poda de historial y telemetría de uso, 2026-12-22).
+- **Estado:** F0–F9 implementadas y verificadas (2026-12-22); F10–F12 pendientes (edición contextual/concurrencia, poda de historial y telemetría de uso, 2026-12-22).
 
 ## Fase 0 — Contrato y registro
 
@@ -88,14 +88,14 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 9 — Contexto de campo y referencias `@campo`
 
-- [ ] Ampliar `DocFormBridge` (`packages/astro/src/lib/admin-docform-bridge.ts`) con `getFields()` (paths efectivos con labels/tipos/localized/hasMany, misma notación que `updateDraftPath`, sin sistema/`join`/`ui`), `getFieldValue(path)`, `getActiveField()` (último campo editable enfocado) y `getRevision()`/`getFieldRevision(path)`; las escrituras de `applyFormFieldChanges` no avanzan la revisión de usuario y el desregistro limpia metadatos.
-- [ ] `DocForm.svelte`: registrar los nuevos métodos del puente a partir de los campos efectivos y el draft reactivo; seguimiento de foco de campos editables (limpiar al salir del formulario) y contadores de revisión.
-- [ ] `@flexicms/ai`: tipos `AiFieldContext`/`AiFieldReference`; `AiChatContext` con `fields`/`activeField`/`fieldRefs`; `AI_DEFAULTS` con `maxContextFields: 200`, `maxFieldRefs: 10`, `maxFieldRefChars: 2000`.
-- [ ] `createChatHandler`: extender `validateContext` (forma estricta, `400` con claves/tipos inválidos o conteos excedidos, truncado de valores a `maxFieldRefChars`), admitir `formMounted` en el esquema y omitir `admin_set_form_fields` (definición y validación) cuando `context.formMounted === false`; `buildContextInstructions` incluye esquema compacto + valores referenciados como datos no confiables e instruye a usar `admin_set_form_fields` sin `content_findByID` cuando ya hay contexto.
-- [ ] `@flexicms/ai-ui`: `references` (chips removibles con `onremoveReference`) y origen opcional de menciones en el composer (`@` al inicio/tras espacio, popup filtrable con teclado, selección → `onmentionselect` que adjunta chip sin insertar texto); sin origen de menciones conserva el comportamiento actual; accesibilidad y tests.
-- [ ] `AdminChat.svelte`: `mentionItems` desde los campos del puente (label/path), chip preadjunto de campo activo removible, resolución al enviar de `fields`/`activeField`/`fieldRefs` leyendo el draft actual, limpieza de chips tras enviar; `activeField` automático si se envía sin referencias.
-- [ ] Tests: puente ampliado (campos/paths/valores/foco/revisión), validación de contexto (válido, inválido, exceso, truncado), picker/chips de `ai-ui`, resolución al enviar con valor editado, omisión de `admin_set_form_fields` con `formMounted: false` y anuncio sin `context`.
-- [ ] Evidencia: `pnpm test:ai` + tests SSR/UI correspondientes + typechecks.
+- [x] Ampliar `DocFormBridge` (`packages/astro/src/lib/admin-docform-bridge.ts`) con `getFields()` (paths efectivos con labels/tipos/localized/hasMany, misma notación que `updateDraftPath`, sin sistema/`join`/`ui`), `getFieldValue(path)`, `getActiveField()` (último campo editable enfocado) y `getRevision()`/`getFieldRevision(path)`; las escrituras de `applyFormFieldChanges` no avanzan la revisión de usuario y el desregistro limpia metadatos.
+- [x] `DocForm.svelte`: registrar los nuevos métodos del puente a partir de los campos efectivos y el draft reactivo; seguimiento de foco de campos editables (`data-field-path`; el campo activo se conserva mientras el formulario siga montado y se limpia al desmontarlo) y contadores de revisión.
+- [x] `@flexicms/ai`: tipos `AiFieldContext`/`AiFieldReference`; `AiChatContext` con `fields`/`activeField`/`fieldRefs`; `AI_DEFAULTS` con `maxContextFields: 200`, `maxFieldRefs: 10`, `maxFieldRefChars: 2000`; helper `serializeAiFieldValue`.
+- [x] `createChatHandler`: extender `validateContext` (forma estricta, `400` con claves/tipos inválidos o conteos excedidos, truncado de valores a `maxFieldRefChars`), admitir `formMounted` en el esquema y omitir `admin_set_form_fields` (definición y validación) cuando `context.formMounted === false`; `buildContextInstructions` incluye esquema compacto + valores referenciados como datos no confiables e instruye a usar `admin_set_form_fields` sin `content_findByID` cuando ya hay contexto.
+- [x] `@flexicms/ai-ui`: `references` (chips removibles con `onremoveReference`) y origen opcional de menciones en el composer (`@` al inicio/tras espacio, popup filtrable con teclado, selección → `onmentionselect` que adjunta chip sin insertar texto) con `mentions.ts` (`detectMentionTrigger`/`stripMentionTrigger`); sin origen de menciones conserva el comportamiento actual; accesibilidad y tests.
+- [x] `AdminChat.svelte`: `mentionItems` desde los campos del puente (label/path), chip preadjunto de campo activo removible, resolución al enviar de `fields`/`activeField`/`fieldRefs` leyendo el draft actual, limpieza de chips tras enviar; `activeField` automático si se envía sin referencias.
+- [x] Tests: puente ampliado (campos/paths/valores/foco/revisión), validación de contexto (válido, inválido, exceso, truncado), picker/chips de `ai-ui`, resolución al enviar con valor editado, omisión de `admin_set_form_fields` con `formMounted: false` y anuncio sin `context`.
+- [x] Evidencia: `pnpm test:ai` (ai 37, ai-ui 19, plugin-ai 9, suite 19 incluidos `admin-chat.spec.ts` y `ai/`) + `pnpm --filter @flexicms/{ai,ai-ui,astro} typecheck` + `pnpm --filter @flexicms/translations test` (11) + `pnpm --dir templates/basic typecheck`.
 
 ## Fase 10 — Edición contextual, concurrencia y salidas mínimas
 

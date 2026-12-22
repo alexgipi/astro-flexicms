@@ -56,6 +56,9 @@ const fr = {
 		reasoning: 'Raisonnement',
 		showErrorDetails: 'Afficher les détails',
 		hideErrorDetails: 'Masquer les détails',
+		chatMentions: 'Champs',
+		chatRemoveReference: 'Retirer la référence',
+		chatNoMatchingFields: 'Aucun champ correspondant',
 	},
 	account: {
 		settingsTitle: 'Paramètres FlexiCMS',

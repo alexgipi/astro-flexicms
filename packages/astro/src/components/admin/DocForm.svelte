@@ -67,6 +67,10 @@
     import { createLivePreviewEmitter, type LivePreviewEmitter } from "../../lib/live-preview-emitter";
     import { registerDocFormBridge } from "../../lib/admin-docform-bridge";
     import { validateFormFieldPath } from "../../lib/admin-form-path";
+    import {
+        collectFormFieldContexts,
+        readDraftPathValue,
+    } from "../../lib/admin-form-context";
     import LivePreview from "./LivePreview/LivePreview.svelte";
     import LivePreviewToggler from "./LivePreview/LivePreviewToggler.svelte";
 
@@ -994,6 +998,41 @@
         );
     }
 
+    // R13.1: revisión de ediciones del usuario para el contexto de campo y la
+    // guarda de concurrencia de la IA (las escrituras de la IA no la avanzan).
+    let userRevision = 0;
+    const fieldUserRevisions = new Map<string, number>();
+    let aiWriteDepth = 0;
+    let activeFieldPath: string | undefined;
+
+    function pathsOverlap(a: string, b: string): boolean {
+        return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+    }
+
+    function markUserEdit(path: string) {
+        if (aiWriteDepth > 0) return;
+        userRevision += 1;
+        fieldUserRevisions.set(path, userRevision);
+    }
+
+    function getFieldUserRevision(path: string): number {
+        let revision = 0;
+        for (const [editedPath, editedRevision] of fieldUserRevisions) {
+            if (pathsOverlap(editedPath, path) && editedRevision > revision) {
+                revision = editedRevision;
+            }
+        }
+        return revision;
+    }
+
+    function handleFieldsFocusIn(event: FocusEvent) {
+        const target = event.target as Element | null;
+        if (!target || typeof target.closest !== "function") return;
+        const holder = target.closest("[data-field-path]");
+        const path = holder?.getAttribute("data-field-path") ?? undefined;
+        if (path) activeFieldPath = path;
+    }
+
     function updateDraftPath(path: string, value: unknown) {
         const parts = path.split(".").filter(Boolean);
         if (parts.length === 0) return;
@@ -1032,6 +1071,7 @@
         draft = next;
         fieldErrors[path] = "";
         delete submittedErrors[path];
+        markUserEdit(path);
     }
 
     // Context makes the general custom-field update API available even when a
@@ -1042,7 +1082,7 @@
     // de la isla AdminChat (las islas Svelte no comparten contexto). Se registra
     // solo en cliente y se libera al desmontar.
     onMount(() => {
-        return registerDocFormBridge({
+        const unregister = registerDocFormBridge({
             updateDraftPath: (path, value) => {
                 updateDraftPath(path, value);
             },
@@ -1059,7 +1099,27 @@
             },
             getLocale: () => activeLocale || undefined,
             flushDraft,
+            getFields: () =>
+                collectFormFieldContexts(
+                    fields,
+                    translation.i18n.language,
+                    translation.i18n.fallbackLanguage,
+                ),
+            getFieldValue: (path) => readDraftPathValue(draft, path),
+            getActiveField: () => activeFieldPath,
+            getRevision: () => userRevision,
+            getFieldRevision: getFieldUserRevision,
+            beginAiWrites: () => {
+                aiWriteDepth += 1;
+            },
+            endAiWrites: () => {
+                aiWriteDepth = Math.max(0, aiWriteDepth - 1);
+            },
         });
+        return () => {
+            activeFieldPath = undefined;
+            unregister();
+        };
     });
     setContext("flexicms:submittedErrors", () => submittedErrors);
     // Keep the populated server document available to custom fields separately
@@ -2114,6 +2174,7 @@
                         : undefined}
                     oninput={(path, value) => {
                         draft[path] = value;
+                        markUserEdit(path);
                         if (upload && path === "filename")
                             filenameEdited = true;
                     }}
@@ -2122,7 +2183,11 @@
             {/if}
         {/snippet}
 
-        <fieldset class="admin-docform-readonly" disabled={trashed || lockDisabled}>
+        <fieldset
+            class="admin-docform-readonly"
+            disabled={trashed || lockDisabled}
+            onfocusin={handleFieldsFocusIn}
+        >
             <div
                 class="admin-docform-fields-layout"
                 class:has-sidebar={hasRenderableSidebarFields}
@@ -2149,6 +2214,7 @@
                                     hideUniqueHint={true}
                                     oninput={(path, value) => {
                                         draft[path] = value;
+                                        markUserEdit(path);
                                     }}
                                     {liveValidate}
                                 />

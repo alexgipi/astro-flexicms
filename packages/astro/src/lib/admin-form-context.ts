@@ -1,0 +1,169 @@
+import {
+	AI_DEFAULTS,
+	serializeAiFieldValue,
+	type AiFieldContext,
+	type AiFieldReference,
+} from '@flexicms/ai';
+import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+import { effectiveFields } from '@flexicms/core/admin/field-form';
+import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+
+const FORBIDDEN_PATH_NAMES = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', '_status']);
+const FORBIDDEN_FIELD_TYPES = new Set(['join', 'ui']);
+const MAX_LABEL_CHARS = 300;
+
+function isAllowedField(field: FormFieldMeta): boolean {
+	if (!field.name) return false;
+	if (FORBIDDEN_PATH_NAMES.has(field.name)) return false;
+	if (FORBIDDEN_FIELD_TYPES.has(field.type)) return false;
+	return true;
+}
+
+function resolveContextLabel(
+	field: FormFieldMeta,
+	language: string | undefined,
+	fallbackLanguage: string | undefined,
+): string {
+	const resolvedLanguage = language ?? 'en';
+	const label = resolveConfiguredLabel(
+		field.label,
+		resolvedLanguage,
+		fallbackLanguage ?? resolvedLanguage,
+		formatFieldLabel(field.name ?? ''),
+	);
+	return label.length > MAX_LABEL_CHARS ? label.slice(0, MAX_LABEL_CHARS) : label;
+}
+
+function collectFields(
+	fields: readonly FormFieldMeta[],
+	prefix: string,
+	language: string | undefined,
+	fallbackLanguage: string | undefined,
+	maxFields: number,
+	out: AiFieldContext[],
+): void {
+	for (const field of effectiveFields(fields)) {
+		if (out.length >= maxFields) return;
+		if (!isAllowedField(field)) continue;
+		const path = prefix ? `${prefix}.${field.name}` : field.name;
+		if (field.type === 'group') {
+			const nestedFields = (field.fields ?? []) as FormFieldMeta[];
+			const before = out.length;
+			collectFields(nestedFields, path, language, fallbackLanguage, maxFields, out);
+			// Un grupo vacío o solo con campos no editables sigue siendo un path válido.
+			if (out.length === before && out.length < maxFields) {
+				out.push(buildFieldContext(field, path, language, fallbackLanguage));
+			}
+			continue;
+		}
+		out.push(buildFieldContext(field, path, language, fallbackLanguage));
+	}
+}
+
+function buildFieldContext(
+	field: FormFieldMeta,
+	path: string,
+	language: string | undefined,
+	fallbackLanguage: string | undefined,
+): AiFieldContext {
+	return {
+		path,
+		label: resolveContextLabel(field, language, fallbackLanguage),
+		type: field.type,
+		...(field.localized === true ? { localized: true } : {}),
+		...(field.hasMany === true ? { hasMany: true } : {}),
+	};
+}
+
+/**
+ * Resumen compacto de los campos editables del formulario (R13.1/R13.2): misma
+ * notación de paths que `updateDraftPath`, layouts transparentes omitidos,
+ * `group`/tab con nombre incluido en el path de sus hijos, y `array`/`blocks`/
+ * `richText` como path contenedor (sin expandir filas). Se excluyen campos de
+ * sistema, `join` y `ui`, y se acota al máximo de `AI_DEFAULTS.maxContextFields`.
+ */
+export function collectFormFieldContexts(
+	fields: readonly FormFieldMeta[],
+	language?: string,
+	fallbackLanguage?: string,
+	maxFields: number = AI_DEFAULTS.maxContextFields,
+): AiFieldContext[] {
+	const out: AiFieldContext[] = [];
+	const limit = Math.max(0, Math.min(maxFields, AI_DEFAULTS.maxContextFields));
+	collectFields(fields, '', language, fallbackLanguage, limit, out);
+	return out;
+}
+
+/** Lee un path punteado (con índices numéricos para arrays) del draft actual. */
+export function readDraftPathValue(draft: unknown, path: string): unknown {
+	if (typeof path !== 'string' || path.trim() === '') return undefined;
+	let current: unknown = draft;
+	for (const segment of path.split('.')) {
+		if (current === null || current === undefined) return undefined;
+		if (Array.isArray(current)) {
+			if (!/^\d+$/.test(segment)) return undefined;
+			const index = Number(segment);
+			if (!Number.isInteger(index) || index < 0 || index >= current.length) return undefined;
+			current = current[index];
+		} else if (typeof current === 'object') {
+			current = (current as Record<string, unknown>)[segment];
+		} else {
+			return undefined;
+		}
+	}
+	return current;
+}
+
+function collectRichTextText(value: unknown, out: string[]): void {
+	if (typeof value === 'string') {
+		if (value.trim() !== '') out.push(value.trim());
+		return;
+	}
+	if (Array.isArray(value)) {
+		for (const item of value) collectRichTextText(item, out);
+		return;
+	}
+	if (!value || typeof value !== 'object') return;
+	const node = value as Record<string, unknown>;
+	if (typeof node.text === 'string' && node.text.trim() !== '') out.push(node.text.trim());
+	for (const key of ['content', 'children']) {
+		if (key in node) collectRichTextText(node[key], out);
+	}
+}
+
+/**
+ * Convierte el valor de un campo en texto compacto para el contexto del modelo:
+ * `richText` se extrae como texto plano y el resto se serializa/trunca con
+ * `serializeAiFieldValue` (R13.2).
+ */
+export function compactFieldContextValue(
+	fieldType: string | undefined,
+	value: unknown,
+	maxChars: number = AI_DEFAULTS.maxFieldRefChars,
+): string | undefined {
+	if (value === undefined) return undefined;
+	if (fieldType === 'richText') {
+		const parts: string[] = [];
+		collectRichTextText(value, parts);
+		const text = parts.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+		if (text !== '') return serializeAiFieldValue(text, maxChars);
+	}
+	return serializeAiFieldValue(value, maxChars);
+}
+
+/** Construye una referencia de campo con su valor actual compactado. */
+export function buildFieldReference(input: {
+	path: string;
+	label?: string;
+	fieldType?: string;
+	value?: unknown;
+	maxChars?: number;
+}): AiFieldReference {
+	const value = compactFieldContextValue(input.fieldType, input.value, input.maxChars);
+	return {
+		path: input.path,
+		...(input.label ? { label: input.label } : {}),
+		...(input.fieldType ? { fieldType: input.fieldType } : {}),
+		...(value !== undefined ? { value } : {}),
+	};
+}

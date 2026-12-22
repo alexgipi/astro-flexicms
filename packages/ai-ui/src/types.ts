@@ -49,6 +49,9 @@ export interface ChatLabels {
 	reasoning: string;
 	showErrorDetails: string;
 	hideErrorDetails: string;
+	removeReference: string;
+	mentions: string;
+	noMentions: string;
 }
 
 export const DEFAULT_CHAT_LABELS: ChatLabels = {
@@ -66,6 +69,9 @@ export const DEFAULT_CHAT_LABELS: ChatLabels = {
 	reasoning: 'Reasoning',
 	showErrorDetails: 'Show details',
 	hideErrorDetails: 'Hide details',
+	removeReference: 'Remove reference',
+	mentions: 'Fields',
+	noMentions: 'No matching fields',
 };
 
 export type ResolvedChatLabels = ChatLabels;

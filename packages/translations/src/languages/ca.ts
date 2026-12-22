@@ -56,6 +56,9 @@ const ca = {
 		reasoning: 'Raonament',
 		showErrorDetails: 'Mostra els detalls',
 		hideErrorDetails: 'Amaga els detalls',
+		chatMentions: 'Camps',
+		chatRemoveReference: 'Treure referència',
+		chatNoMatchingFields: 'Cap camp coincideix',
 	},
 	account: {
 		settingsTitle: 'Configuració de FlexiCMS',

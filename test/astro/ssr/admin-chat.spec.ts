@@ -11,8 +11,18 @@ import {
 	registerDocFormBridge,
 } from '../../../packages/astro/src/lib/admin-docform-bridge';
 import { validateFormFieldPath } from '../../../packages/astro/src/lib/admin-form-path';
+import {
+	buildFieldReference,
+	collectFormFieldContexts,
+	compactFieldContextValue,
+	readDraftPathValue,
+} from '../../../packages/astro/src/lib/admin-form-context';
 import { PUT as savePreference } from '../../../packages/astro/src/pages/api/admin/preferences';
-import { adminSetFormFieldsTool, isCompatibleAdminChatDescriptor } from '@flexicms/ai';
+import {
+	adminSetFormFieldsTool,
+	isCompatibleAdminChatDescriptor,
+	serializeAiFieldValue,
+} from '@flexicms/ai';
 
 const adminFormFields: FormFieldMeta[] = [
 	{ name: 'title', type: 'text', label: 'Title', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
@@ -195,6 +205,204 @@ describe('admin_set_form_fields: contrato y paths del formulario', () => {
 	});
 });
 
+describe('contexto de campo y referencias @campo (F9)', () => {
+	it('resume campos editables con paths de updateDraftPath y respeta el límite', () => {
+		const fields: FormFieldMeta[] = [
+			{ name: 'title', type: 'text', label: 'Título', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+			{
+				name: 'layout',
+				type: 'row',
+				label: 'Row',
+				required: false,
+				allowedCreate: true,
+				allowedUpdate: true,
+				allowedRead: true,
+				fields: [
+					{ name: 'slug', type: 'text', label: 'Slug', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true, localized: true },
+				],
+			} as any,
+			{
+				name: 'seo',
+				type: 'group',
+				label: 'SEO',
+				required: false,
+				allowedCreate: true,
+				allowedUpdate: true,
+				allowedRead: true,
+				fields: [
+					{ name: 'title', type: 'text', label: 'SEO title', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+					{ name: 'description', type: 'textarea', label: 'Description', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+				],
+			},
+			{
+				name: 'tabs',
+				type: 'tabs',
+				label: 'Tabs',
+				required: false,
+				allowedCreate: true,
+				allowedUpdate: true,
+				allowedRead: true,
+				tabs: [
+					{
+						label: 'Main',
+						fields: [
+							{ name: 'subtitle', type: 'text', label: 'Subtitle', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+						],
+					},
+					{
+						name: 'meta',
+						label: 'Meta',
+						fields: [
+							{ name: 'keywords', type: 'text', label: 'Keywords', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true, hasMany: true },
+						],
+					},
+				],
+			} as any,
+			{
+				name: 'gallery',
+				type: 'array',
+				label: 'Gallery',
+				required: false,
+				allowedCreate: true,
+				allowedUpdate: true,
+				allowedRead: true,
+				fields: [
+					{ name: 'url', type: 'text', label: 'URL', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+				],
+			},
+			{ name: 'rich', type: 'richText', label: 'Rich', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+			{ name: 'joined', type: 'join', label: 'Joined', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+			{ name: 'note', type: 'ui', label: 'Note', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+			{ name: '_status', type: 'text', label: 'Status', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+		];
+		const contexts = collectFormFieldContexts(fields, 'en', 'en');
+		assert.deepEqual(
+			contexts.map((entry) => entry.path),
+			['title', 'slug', 'seo.title', 'seo.description', 'subtitle', 'meta.keywords', 'gallery', 'rich'],
+		);
+		const byPath = new Map(contexts.map((entry) => [entry.path, entry]));
+		assert.equal(byPath.get('title')?.label, 'Título');
+		assert.equal(byPath.get('slug')?.localized, true);
+		assert.equal(byPath.get('gallery')?.type, 'array');
+		assert.equal(byPath.get('meta.keywords')?.hasMany, true);
+		assert.equal(byPath.get('joined'), undefined);
+		assert.equal(byPath.get('note'), undefined);
+		assert.equal(byPath.get('_status'), undefined);
+		assert.equal(collectFormFieldContexts(fields, 'en', 'en', 2).length, 2);
+		assert.equal(collectFormFieldContexts(fields, 'en', 'en', 10_000).length, contexts.length);
+	});
+
+	it('lee el draft, compacta richText, trunca valores y construye referencias', () => {
+		assert.equal(readDraftPathValue(sampleDraft, 'seo.title'), 'Old SEO');
+		assert.equal(readDraftPathValue(sampleDraft, 'gallery.1.url'), 'b');
+		assert.equal(readDraftPathValue(sampleDraft, 'content.0.heading'), 'Hola');
+		assert.equal(readDraftPathValue(sampleDraft, 'gallery.url'), undefined);
+		assert.equal(readDraftPathValue(sampleDraft, 'missing.path'), undefined);
+		assert.equal(readDraftPathValue(null, 'title'), undefined);
+
+		const rich = {
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{ type: 'text', text: 'Hola' },
+						{ type: 'text', text: 'mundo' },
+					],
+				},
+			],
+		};
+		assert.equal(compactFieldContextValue('richText', rich), 'Hola\nmundo');
+		assert.equal(compactFieldContextValue('text', 'abc'), 'abc');
+		assert.equal(compactFieldContextValue('text', 'abcdefgh', 5), 'abcd…');
+		assert.equal(compactFieldContextValue('text', undefined), undefined);
+		assert.equal(serializeAiFieldValue({ a: 1 }, 100), '{"a":1}');
+		assert.equal(serializeAiFieldValue('x'.repeat(30), 10), `${'x'.repeat(9)}…`);
+
+		assert.deepEqual(
+			buildFieldReference({
+				path: 'seo.description',
+				label: 'Description',
+				fieldType: 'textarea',
+				value: 'Keep',
+			}),
+			{
+				path: 'seo.description',
+				label: 'Description',
+				fieldType: 'textarea',
+				value: 'Keep',
+			},
+		);
+		const truncated = buildFieldReference({
+			path: 'body',
+			fieldType: 'text',
+			value: 'y'.repeat(2500),
+			maxChars: 20,
+		});
+		assert.equal((truncated.value as string).length, 20);
+	});
+
+	it('las escrituras de la IA no avanzan la revisión de usuario y cierran el marcador en error', () => {
+		let draft = structuredClone(sampleDraft);
+		let revision = 0;
+		let aiDepth = 0;
+		const unregister = registerDocFormBridge({
+			updateDraftPath(path, value) {
+				if (aiDepth === 0) revision += 1;
+				const parts = path.split('.');
+				let current: any = draft;
+				for (let index = 0; index < parts.length - 1; index++) {
+					const part = parts[index];
+					current = current[part] ?? (current[part] = /^\d+$/.test(parts[index + 1]) ? [] : {});
+				}
+				current[parts[parts.length - 1]] = value;
+			},
+			validatePath: (path) => validateFormFieldPath(adminFormFields, draft, path),
+			getFields: () => collectFormFieldContexts(adminFormFields, 'en', 'en'),
+			getFieldValue: (path) => readDraftPathValue(draft, path),
+			getActiveField: () => 'title',
+			getRevision: () => revision,
+			getFieldRevision: () => revision,
+			beginAiWrites: () => {
+				aiDepth += 1;
+			},
+			endAiWrites: () => {
+				aiDepth = Math.max(0, aiDepth - 1);
+			},
+		});
+		try {
+			const bridge = getDocFormBridge();
+			assert.equal(bridge?.getFields?.().length, 6);
+			assert.equal(bridge?.getFieldValue?.('seo.title'), 'Old SEO');
+			assert.equal(bridge?.getActiveField?.(), 'title');
+			assert.equal(bridge?.getRevision?.(), 0);
+
+			applyFormFieldChanges([{ path: 'title', value: 'IA' }]);
+			assert.equal(draft.title, 'IA');
+			assert.equal(revision, 0, 'la escritura de la IA no cuenta como edición de usuario');
+			assert.equal(aiDepth, 0);
+
+			assert.throws(
+				() =>
+					applyFormFieldChanges([
+						{ path: 'seo.title', value: 'IA SEO' },
+						{ path: 'gallery.9.url', value: 'bad' },
+					]),
+				/Unknown form field path/,
+			);
+			assert.equal(aiDepth, 0, 'endAiWrites se ejecuta también si el lote falla');
+			assert.equal(draft.seo.title, 'Old SEO');
+			assert.equal(revision, 0);
+
+			bridge?.updateDraftPath('title', 'Usuario');
+			assert.equal(revision, 1);
+		} finally {
+			unregister();
+		}
+		assert.equal(hasDocFormBridge(), false);
+	});
+});
+
 describe('shell del Admin y shell/chat condicional', () => {
 	it('AdminLayout renderiza 3 columnas solo con descriptor compatible y sesión, cerrado por defecto', () => {
 		const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
@@ -232,6 +440,19 @@ describe('shell del Admin y shell/chat condicional', () => {
 		assert.ok(chat.includes('descriptor.endpoint'));
 		assert.ok(chat.includes('chat.addToolApprovalResponse'));
 		assert.ok(chat.includes('t("general.stopGeneration")'));
+		assert.ok(chat.includes('buildTurnFieldContext'));
+		assert.ok(chat.includes('activeField'));
+		assert.ok(chat.includes('fieldRefs'));
+		assert.ok(chat.includes('mentionItems'));
+		assert.ok(chat.includes('onmentionselect={addFieldReference}'));
+		assert.ok(chat.includes('onremoveReference={removeReference}'));
+		assert.ok(chat.includes('maxFieldRefs'));
+		assert.ok(chat.includes('buildFieldReference'));
+		assert.ok(chat.includes('getFieldValue?.('));
+		assert.ok(chat.includes('getActiveField?.()'));
+		assert.ok(chat.includes('subscribeDocFormBridge'));
+		assert.ok(chat.includes('data-field-path'));
+		assert.ok(chat.includes('t("general.chatRemoveReference")'));
 
 		assert.ok(toggle.includes('CHAT_OPEN_KEY'));
 		assert.ok(toggle.includes('syncAdminChatShell(chatOpen)'));
@@ -249,7 +470,19 @@ describe('shell del Admin y shell/chat condicional', () => {
 		assert.ok(docForm.includes('updateDraftPath: (path, value) =>'));
 		assert.ok(docForm.includes('getLocale: () => activeLocale || undefined'));
 		assert.ok(docForm.includes('flushDraft,'));
-		const onMountBlock = docForm.match(/onMount\(\(\) => \{\s*return registerDocFormBridge\([\s\S]*?\n    \}\);/);
+		assert.ok(docForm.includes('getFields: () =>'));
+		assert.ok(docForm.includes('collectFormFieldContexts('));
+		assert.ok(docForm.includes('getFieldValue: (path) => readDraftPathValue(draft, path)'));
+		assert.ok(docForm.includes('getActiveField: () => activeFieldPath'));
+		assert.ok(docForm.includes('getRevision: () => userRevision'));
+		assert.ok(docForm.includes('getFieldRevision: getFieldUserRevision'));
+		assert.ok(docForm.includes('beginAiWrites: () =>'));
+		assert.ok(docForm.includes('endAiWrites: () =>'));
+		assert.ok(docForm.includes('markUserEdit(path)'));
+		assert.ok(docForm.includes('onfocusin={handleFieldsFocusIn}'));
+		const fieldRenderer = readFileSync('../packages/astro/src/components/admin/FieldRenderer.svelte', 'utf8');
+		assert.ok(fieldRenderer.includes('data-field-path={path}'));
+		const onMountBlock = docForm.match(/onMount\(\(\) => \{\s*const unregister = registerDocFormBridge\([\s\S]*?\n    \}\);/);
 		assert.ok(onMountBlock, 'el puente se registra en onMount y su return libera el registro');
 		compile(docForm, { filename: 'DocForm.svelte', generate: 'server' });
 		const globalView = readFileSync('../packages/astro/src/components/admin/GlobalView.svelte', 'utf8');

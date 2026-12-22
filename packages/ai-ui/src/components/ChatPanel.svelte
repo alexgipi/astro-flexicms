@@ -9,6 +9,7 @@
 		type ChatToolSnippet,
 		type FlexiChatStatus,
 	} from '../types';
+	import type { ChatMentionItem, ChatMentionSource, ChatReference } from '../mentions';
 	import ChatComposer from './ChatComposer.svelte';
 	import ChatHeader from './ChatHeader.svelte';
 	import ChatMessages from './ChatMessages.svelte';
@@ -28,6 +29,10 @@
 		onstop = undefined,
 		onapprove = undefined,
 		onsuggestion = undefined,
+		references = [],
+		mentionItems = undefined,
+		onremoveReference = undefined,
+		onmentionselect = undefined,
 		tool = undefined,
 		approval = undefined,
 		markdown = true,
@@ -46,6 +51,10 @@
 		onstop?: () => void;
 		onapprove?: (approvalId: string, approved: boolean) => void;
 		onsuggestion?: (text: string) => void;
+		references?: ChatReference[];
+		mentionItems?: ChatMentionSource;
+		onremoveReference?: (id: string) => void;
+		onmentionselect?: (item: ChatMentionItem) => void;
 		tool?: ChatToolSnippet;
 		approval?: ChatApprovalSnippet;
 		/** Renderiza Markdown en mensajes del asistente (default true). */
@@ -155,8 +164,15 @@
 		disabled={disabled || busy}
 		{busy}
 		stopLabel={resolvedLabels.stop}
+		{references}
+		{mentionItems}
+		removeReferenceLabel={resolvedLabels.removeReference}
+		mentionsLabel={resolvedLabels.mentions}
+		noMentionsLabel={resolvedLabels.noMentions}
 		{onsend}
 		onstop={busy ? onstop : undefined}
+		{onremoveReference}
+		{onmentionselect}
 	/>
 </section>
 
