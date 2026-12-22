@@ -31,6 +31,7 @@ import {
 	type AiBlockContext,
 	type AiChatContext,
 	type AiFieldContext,
+	type AiFieldOption,
 	type AiFieldReference,
 	type AiHistoryOptions,
 } from '../types';
@@ -207,8 +208,18 @@ function isAllowedOrigin(req: FlexiCmsRequest): boolean {
 	return Array.isArray(req.config?.cors) && req.config.cors.includes(origin);
 }
 
-const FIELD_CONTEXT_KEYS = new Set(['path', 'label', 'type', 'localized', 'hasMany', 'blocks']);
+const FIELD_CONTEXT_KEYS = new Set([
+	'path',
+	'label',
+	'type',
+	'localized',
+	'hasMany',
+	'options',
+	'blocks',
+]);
 const BLOCK_CONTEXT_KEYS = new Set(['slug', 'label', 'fields']);
+const FIELD_OPTION_KEYS = new Set(['value', 'label']);
+const MAX_CONTEXT_OPTION_VALUE_CHARS = 500;
 const FIELD_REFERENCE_KEYS = new Set(['path', 'label', 'fieldType', 'value']);
 const MAX_CONTEXT_PATH_CHARS = 500;
 const MAX_CONTEXT_LABEL_CHARS = 300;
@@ -246,6 +257,31 @@ function validateContextPath(value: unknown): string | null {
 		return null;
 	}
 	return value;
+}
+
+function validateFieldOptions(raw: unknown): AiFieldOption[] | null {
+	if (!Array.isArray(raw) || raw.length > AI_DEFAULTS.maxFieldOptions) return null;
+	const options: AiFieldOption[] = [];
+	for (const entry of raw) {
+		if (!isPlainContextObject(entry)) return null;
+		for (const key of Object.keys(entry)) {
+			if (!FIELD_OPTION_KEYS.has(key)) return null;
+		}
+		if (
+			typeof entry.value !== 'string' ||
+			entry.value === '' ||
+			entry.value.length > MAX_CONTEXT_OPTION_VALUE_CHARS
+		) {
+			return null;
+		}
+		const label = readContextOptionalString(entry.label, MAX_CONTEXT_LABEL_CHARS);
+		if (label === null) return null;
+		options.push({
+			value: entry.value,
+			...(label !== undefined ? { label } : {}),
+		});
+	}
+	return options;
 }
 
 function validateBlockContext(
@@ -305,6 +341,12 @@ function validateFieldContext(
 	if (raw.localized !== undefined && typeof raw.localized !== 'boolean') return null;
 	if (raw.hasMany !== undefined && typeof raw.hasMany !== 'boolean') return null;
 	if (!consumeContextFieldBudget(budget)) return null;
+	let options: AiFieldOption[] | undefined;
+	if (raw.options !== undefined) {
+		const validatedOptions = validateFieldOptions(raw.options);
+		if (!validatedOptions) return null;
+		options = validatedOptions;
+	}
 	let blocks: AiBlockContext[] | undefined;
 	if (raw.blocks !== undefined) {
 		if (raw.type !== 'blocks' || !Array.isArray(raw.blocks)) return null;
@@ -321,6 +363,7 @@ function validateFieldContext(
 		...(label !== undefined ? { label } : {}),
 		...(raw.localized === true ? { localized: true } : {}),
 		...(raw.hasMany === true ? { hasMany: true } : {}),
+		...(options && options.length > 0 ? { options } : {}),
 		...(blocks && blocks.length > 0 ? { blocks } : {}),
 	};
 }
@@ -484,12 +527,14 @@ function buildContextInstructions(
 						? ' To modify them use admin_set_form_fields with the exact paths above.'
 						: ''),
 			);
-			const hasBlocksField = context.fields?.some(
-				(field) => field.type === 'blocks' || (field.blocks?.length ?? 0) > 0,
-			);
-			if (hasBlocksField) {
+			if (context.fields && fieldsHaveBlocks(context.fields)) {
 				output.push(
 					'Fields with type "blocks" include a "blocks" array listing the allowed block definitions (slug, label and fields) that can be added; the current value of a referenced/active blocks field is an array of block objects with "blockType" plus field values. Use both to answer which blocks a field has or to add/fill a block. When writing a blocks field with admin_set_form_fields, preserve the existing "id" of each block you keep; a new block may omit "id".',
+				);
+			}
+			if (context.fields && fieldsHaveOptions(context.fields)) {
+				output.push(
+					'Fields with an "options" array (select/radio) list the allowed values and optional labels from the collection/global schema; use those exact values when answering which options exist or when writing the field. Do not ask the user to look up the collection configuration.',
 				);
 			}
 		} else if (hasTarget) {
@@ -518,6 +563,26 @@ function buildContextInstructions(
 		}
 	}
 	return output.join('\n');
+}
+
+function fieldsHaveBlocks(fields: readonly AiFieldContext[]): boolean {
+	for (const field of fields) {
+		if (field.type === 'blocks' || (field.blocks?.length ?? 0) > 0) return true;
+		for (const block of field.blocks ?? []) {
+			if (fieldsHaveBlocks(block.fields)) return true;
+		}
+	}
+	return false;
+}
+
+function fieldsHaveOptions(fields: readonly AiFieldContext[]): boolean {
+	for (const field of fields) {
+		if ((field.options?.length ?? 0) > 0) return true;
+		for (const block of field.blocks ?? []) {
+			if (fieldsHaveOptions(block.fields)) return true;
+		}
+	}
+	return false;
 }
 
 function toolInputSchemas(tools: AiConfiguredTool[]): Record<string, { inputSchema: any }> {

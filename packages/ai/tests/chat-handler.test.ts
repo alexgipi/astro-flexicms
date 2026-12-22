@@ -231,6 +231,15 @@ describe('createChatHandler: auth, límites y errores', () => {
 							{ path: 'title', label: 'Title', type: 'text', localized: true },
 							{ path: 'body', label: 'Body', type: 'richText' },
 							{
+								path: 'type',
+								label: 'Type',
+								type: 'select',
+								options: [
+									{ value: 'lowImpact', label: 'Low Impact' },
+									{ value: 'featured' },
+								],
+							},
+							{
 								path: 'sections',
 								label: 'Sections',
 								type: 'blocks',
@@ -270,6 +279,9 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('Do not use content_update/content_create/content_updateGlobal');
 		expect(prompt).toContain('allowed block definitions');
 		expect(prompt).toContain('\\"slug\\":\\"hero\\"');
+		expect(prompt).toContain('options');
+		expect(prompt).toContain('lowImpact');
+		expect(prompt).toContain('Do not ask the user to look up the collection configuration');
 		expect(prompt).not.toContain('content_findByID to read the document first');
 		expect(prompt).not.toContain('x'.repeat(2001));
 
@@ -328,6 +340,42 @@ describe('createChatHandler: auth, límites y errores', () => {
 							path: 'sections',
 							type: 'blocks',
 							blocks: Array.from({ length: 210 }, () => ({ slug: 'hero', fields: [] })),
+						},
+					],
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [{ path: 'type', type: 'select', options: 'nope' }],
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [{ path: 'type', type: 'select', options: [{ label: 'No value' }] }],
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [
+						{
+							path: 'type',
+							type: 'select',
+							options: [{ value: 'x', extra: true }],
+						},
+					],
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [
+						{
+							path: 'type',
+							type: 'select',
+							options: Array.from({ length: 101 }, (_, i) => ({ value: `v${i}` })),
 						},
 					],
 				},

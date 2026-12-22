@@ -3,6 +3,7 @@ import {
 	serializeAiFieldValue,
 	type AiBlockContext,
 	type AiFieldContext,
+	type AiFieldOption,
 	type AiFieldReference,
 } from '@flexicms/ai';
 import type { FormBlocksMeta, FormFieldMeta } from '@flexicms/core/admin/form-meta';
@@ -117,18 +118,42 @@ function collectFields(
 	}
 }
 
+function collectFieldOptions(field: FormFieldMeta): AiFieldOption[] | undefined {
+	if (!Array.isArray(field.options) || field.options.length === 0) return undefined;
+	const options: AiFieldOption[] = [];
+	for (const option of field.options.slice(0, AI_DEFAULTS.maxFieldOptions)) {
+		if (!option || typeof option !== 'object') continue;
+		if (typeof option.value !== 'string' || option.value === '') continue;
+		const value =
+			option.value.length > MAX_LABEL_CHARS
+				? `${option.value.slice(0, MAX_LABEL_CHARS - 1)}…`
+				: option.value;
+		const rawLabel = typeof option.label === 'string' ? option.label : '';
+		const label =
+			rawLabel && rawLabel !== option.value
+				? rawLabel.length > MAX_LABEL_CHARS
+					? `${rawLabel.slice(0, MAX_LABEL_CHARS - 1)}…`
+					: rawLabel
+				: undefined;
+		options.push({ value, ...(label !== undefined ? { label } : {}) });
+	}
+	return options.length > 0 ? options : undefined;
+}
+
 function buildFieldContext(
 	field: FormFieldMeta,
 	path: string,
 	language: string | undefined,
 	fallbackLanguage: string | undefined,
 ): AiFieldContext {
+	const options = collectFieldOptions(field);
 	return {
 		path,
 		label: resolveContextLabel(field, language, fallbackLanguage),
 		type: field.type,
 		...(field.localized === true ? { localized: true } : {}),
 		...(field.hasMany === true ? { hasMany: true } : {}),
+		...(options ? { options } : {}),
 	};
 }
 

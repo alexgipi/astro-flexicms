@@ -28,6 +28,20 @@ import {
 const adminFormFields: FormFieldMeta[] = [
 	{ name: 'title', type: 'text', label: 'Title', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
 	{
+		name: 'type',
+		type: 'select',
+		label: 'Type',
+		required: false,
+		allowedCreate: true,
+		allowedUpdate: true,
+		allowedRead: true,
+		options: [
+			{ label: 'Low Impact', value: 'lowImpact' },
+			{ label: 'Featured', value: 'featured' },
+			{ label: 'same', value: 'same' },
+		],
+	},
+	{
 		name: 'seo',
 		type: 'group',
 		label: 'SEO',
@@ -66,6 +80,16 @@ const adminFormFields: FormFieldMeta[] = [
 				label: 'Hero',
 				fields: [
 					{ name: 'heading', type: 'text', label: 'Heading', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+					{
+						name: 'variant',
+						type: 'select',
+						label: 'Variant',
+						required: false,
+						allowedCreate: true,
+						allowedUpdate: true,
+						allowedRead: true,
+						options: [{ label: 'Big', value: 'big' }],
+					},
 				],
 			},
 		],
@@ -300,8 +324,22 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 			{
 				slug: 'hero',
 				label: 'Hero',
-				fields: [{ path: 'heading', label: 'Heading', type: 'text' }],
+				fields: [
+					{ path: 'heading', label: 'Heading', type: 'text' },
+					{
+						path: 'variant',
+						label: 'Variant',
+						type: 'select',
+						options: [{ value: 'big', label: 'Big' }],
+					},
+				],
 			},
+		]);
+		const typeField = contexts.find((entry) => entry.path === 'type');
+		assert.deepEqual(typeField?.options, [
+			{ value: 'lowImpact', label: 'Low Impact' },
+			{ value: 'featured', label: 'Featured' },
+			{ value: 'same' },
 		]);
 		assert.equal(
 			compactFieldContextValue('blocks', [
@@ -424,7 +462,7 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 		});
 		try {
 			const bridge = getDocFormBridge();
-			assert.equal(bridge?.getFields?.().length, 6);
+			assert.equal(bridge?.getFields?.().length, 7);
 			assert.equal(bridge?.getFieldValue?.('seo.title'), 'Old SEO');
 			assert.equal(bridge?.getActiveField?.(), 'title');
 			assert.equal(bridge?.getRevision?.(), 0);
@@ -472,6 +510,16 @@ describe('normalización de valores aplicados por la IA y autosave', () => {
 						label: 'Hero',
 						fields: [
 							{ name: 'heading', type: 'text', label: 'Heading', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+							{
+								name: 'variant',
+								type: 'select',
+								label: 'Variant',
+								required: false,
+								allowedCreate: true,
+								allowedUpdate: true,
+								allowedRead: true,
+								options: [{ label: 'Big', value: 'big' }],
+							},
 						],
 					},
 				],

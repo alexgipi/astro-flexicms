@@ -36,6 +36,7 @@ export type {
 	AiChatRequestBody,
 	AiClientToolDefinition,
 	AiFieldContext,
+	AiFieldOption,
 	AiFieldReference,
 	AiHistoryOptions,
 	AiScope,

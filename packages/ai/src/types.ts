@@ -73,6 +73,12 @@ export interface AiBlockContext {
 	fields: AiFieldContext[];
 }
 
+/** Opción permitida de un campo `select`/`radio` (R13.2). */
+export interface AiFieldOption {
+	value: string;
+	label?: string;
+}
+
 /** Resumen compacto de un campo editable del formulario abierto (R13.1/R13.2). */
 export interface AiFieldContext {
 	path: string;
@@ -80,6 +86,8 @@ export interface AiFieldContext {
 	type: string;
 	localized?: boolean;
 	hasMany?: boolean;
+	/** Opciones permitidas en campos `select`/`radio`. */
+	options?: AiFieldOption[];
 	/** Solo en campos `blocks`: bloques permitidos y sus campos. */
 	blocks?: AiBlockContext[];
 }
@@ -276,6 +284,7 @@ export const AI_DEFAULTS = {
 	maxContextFields: 200,
 	maxFieldRefs: 10,
 	maxFieldRefChars: 2000,
+	maxFieldOptions: 100,
 } as const;
 
 /**
