@@ -1,10 +1,11 @@
 import {
 	AI_DEFAULTS,
 	serializeAiFieldValue,
+	type AiBlockContext,
 	type AiFieldContext,
 	type AiFieldReference,
 } from '@flexicms/ai';
-import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+import type { FormBlocksMeta, FormFieldMeta } from '@flexicms/core/admin/form-meta';
 import { effectiveFields } from '@flexicms/core/admin/field-form';
 import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 
@@ -19,19 +20,55 @@ function isAllowedField(field: FormFieldMeta): boolean {
 	return true;
 }
 
+interface FieldContextBudget {
+	remaining: number;
+}
+
+function resolveLabelText(
+	label: FormFieldMeta['label'],
+	fallback: string,
+	language: string | undefined,
+	fallbackLanguage: string | undefined,
+): string {
+	const resolvedLanguage = language ?? 'en';
+	const text = resolveConfiguredLabel(
+		label,
+		resolvedLanguage,
+		fallbackLanguage ?? resolvedLanguage,
+		fallback,
+	);
+	return text.length > MAX_LABEL_CHARS ? text.slice(0, MAX_LABEL_CHARS) : text;
+}
+
 function resolveContextLabel(
 	field: FormFieldMeta,
 	language: string | undefined,
 	fallbackLanguage: string | undefined,
 ): string {
-	const resolvedLanguage = language ?? 'en';
-	const label = resolveConfiguredLabel(
-		field.label,
-		resolvedLanguage,
-		fallbackLanguage ?? resolvedLanguage,
-		formatFieldLabel(field.name ?? ''),
-	);
-	return label.length > MAX_LABEL_CHARS ? label.slice(0, MAX_LABEL_CHARS) : label;
+	return resolveLabelText(field.label, formatFieldLabel(field.name ?? ''), language, fallbackLanguage);
+}
+
+function collectBlockContexts(
+	blocks: readonly FormBlocksMeta[],
+	language: string | undefined,
+	fallbackLanguage: string | undefined,
+	budget: FieldContextBudget,
+): AiBlockContext[] {
+	const out: AiBlockContext[] = [];
+	for (const block of blocks) {
+		if (budget.remaining <= 0) break;
+		if (typeof block?.slug !== 'string' || block.slug.trim() === '') continue;
+		if (budget.remaining <= 0) break;
+		budget.remaining -= 1;
+		const fields: AiFieldContext[] = [];
+		collectFields(block.fields ?? [], '', language, fallbackLanguage, budget, fields);
+		out.push({
+			slug: block.slug,
+			label: resolveLabelText(block.label, block.slug, language, fallbackLanguage),
+			fields,
+		});
+	}
+	return out;
 }
 
 function collectFields(
@@ -39,21 +76,37 @@ function collectFields(
 	prefix: string,
 	language: string | undefined,
 	fallbackLanguage: string | undefined,
-	maxFields: number,
+	budget: FieldContextBudget,
 	out: AiFieldContext[],
 ): void {
 	for (const field of effectiveFields(fields)) {
-		if (out.length >= maxFields) return;
+		if (budget.remaining <= 0) return;
 		if (!isAllowedField(field)) continue;
 		const path = prefix ? `${prefix}.${field.name}` : field.name;
 		if (field.type === 'group') {
 			const nestedFields = (field.fields ?? []) as FormFieldMeta[];
 			const before = out.length;
-			collectFields(nestedFields, path, language, fallbackLanguage, maxFields, out);
+			collectFields(nestedFields, path, language, fallbackLanguage, budget, out);
 			// Un grupo vacío o solo con campos no editables sigue siendo un path válido.
-			if (out.length === before && out.length < maxFields) {
+			if (out.length === before && budget.remaining > 0) {
+				budget.remaining -= 1;
 				out.push(buildFieldContext(field, path, language, fallbackLanguage));
 			}
+			continue;
+		}
+		if (budget.remaining <= 0) return;
+		budget.remaining -= 1;
+		if (field.type === 'blocks') {
+			const blocks = collectBlockContexts(
+				field.blocks ?? [],
+				language,
+				fallbackLanguage,
+				budget,
+			);
+			out.push({
+				...buildFieldContext(field, path, language, fallbackLanguage),
+				...(blocks.length > 0 ? { blocks } : {}),
+			});
 			continue;
 		}
 		out.push(buildFieldContext(field, path, language, fallbackLanguage));
@@ -90,7 +143,7 @@ export function collectFormFieldContexts(
 ): AiFieldContext[] {
 	const out: AiFieldContext[] = [];
 	const limit = Math.max(0, Math.min(maxFields, AI_DEFAULTS.maxContextFields));
-	collectFields(fields, '', language, fallbackLanguage, limit, out);
+	collectFields(fields, '', language, fallbackLanguage, { remaining: limit }, out);
 	return out;
 }
 
@@ -136,12 +189,29 @@ function collectRichTextText(value: unknown, out: string[]): void {
  * `richText` se extrae como texto plano y el resto se serializa/trunca con
  * `serializeAiFieldValue` (R13.2).
  */
+function compactBlocksValue(value: unknown): unknown {
+	if (!Array.isArray(value)) return value;
+	return value.map((item) => {
+		if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+		const compact: Record<string, unknown> = {};
+		for (const [key, entry] of Object.entries(item as Record<string, unknown>)) {
+			// El id de fila/uuid interno no aporta al modelo y ocupa tokens.
+			if (key === 'id') continue;
+			compact[key] = entry;
+		}
+		return compact;
+	});
+}
+
 export function compactFieldContextValue(
 	fieldType: string | undefined,
 	value: unknown,
 	maxChars: number = AI_DEFAULTS.maxFieldRefChars,
 ): string | undefined {
 	if (value === undefined) return undefined;
+	if (fieldType === 'blocks') {
+		return serializeAiFieldValue(compactBlocksValue(value), maxChars);
+	}
 	if (fieldType === 'richText') {
 		const parts: string[] = [];
 		collectRichTextText(value, parts);

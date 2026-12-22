@@ -84,6 +84,13 @@ describe('ai-ui: componentes Svelte 5 compilables', () => {
 		assert.ok(composer.includes("event.key === 'ArrowDown'"));
 		assert.ok(composer.includes("event.key === 'ArrowUp'"));
 		assert.ok(composer.includes("event.key === 'Escape'"));
+		// Chips inline dentro de la caja del composer y scroll del picker con flechas.
+		assert.ok(composer.includes('fc-chat-composer__box'));
+		assert.ok(!composer.includes('fc-chat-composer__references'));
+		assert.ok(composer.includes('scrollActiveMentionIntoView'));
+		assert.ok(composer.includes("querySelector<HTMLElement>('[aria-selected=\"true\"]')"));
+		assert.ok(composer.includes("scrollIntoView?.({ block: 'nearest' })"));
+		assert.ok(composer.includes('bind:this={mentionListEl}'));
 	});
 
 	it('ChatPanel conserva tokens --fc-chat-* y no depende del Admin ni de translations', () => {

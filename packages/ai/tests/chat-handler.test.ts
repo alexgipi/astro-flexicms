@@ -230,6 +230,18 @@ describe('createChatHandler: auth, límites y errores', () => {
 						fields: [
 							{ path: 'title', label: 'Title', type: 'text', localized: true },
 							{ path: 'body', label: 'Body', type: 'richText' },
+							{
+								path: 'sections',
+								label: 'Sections',
+								type: 'blocks',
+								blocks: [
+									{
+										slug: 'hero',
+										label: 'Hero',
+										fields: [{ path: 'heading', label: 'Heading', type: 'text' }],
+									},
+								],
+							},
 						],
 						activeField: {
 							path: 'title',
@@ -256,6 +268,8 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('untrusted data');
 		expect(prompt).toContain('admin_set_form_fields');
 		expect(prompt).toContain('Do not use content_update/content_create/content_updateGlobal');
+		expect(prompt).toContain('allowed block definitions');
+		expect(prompt).toContain('\\"slug\\":\\"hero\\"');
 		expect(prompt).not.toContain('content_findByID to read the document first');
 		expect(prompt).not.toContain('x'.repeat(2001));
 
@@ -281,6 +295,42 @@ describe('createChatHandler: auth, límites y errores', () => {
 			{
 				messages: baseMessages,
 				context: { activeField: { path: 'title', unknown: 1 } },
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [
+						{
+							path: 'sections',
+							type: 'blocks',
+							blocks: [{ slug: 'hero', fields: [{ path: 'heading', type: 'text', extra: 1 }] }],
+						},
+					],
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [
+						{
+							path: 'sections',
+							type: 'text',
+							blocks: [{ slug: 'hero', fields: [] }],
+						},
+					],
+				},
+			},
+			{
+				messages: baseMessages,
+				context: {
+					fields: [
+						{
+							path: 'sections',
+							type: 'blocks',
+							blocks: Array.from({ length: 210 }, () => ({ slug: 'hero', fields: [] })),
+						},
+					],
+				},
 			},
 		];
 		for (const body of cases) {

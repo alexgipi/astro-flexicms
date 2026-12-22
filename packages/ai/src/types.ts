@@ -66,6 +66,13 @@ export interface DefineClientToolOptions<Input extends z.ZodType = z.ZodType> {
 	scope: AiScope;
 }
 
+/** Bloque permitido en un campo `blocks`, con sus campos editables (R13.2). */
+export interface AiBlockContext {
+	slug: string;
+	label?: string;
+	fields: AiFieldContext[];
+}
+
 /** Resumen compacto de un campo editable del formulario abierto (R13.1/R13.2). */
 export interface AiFieldContext {
 	path: string;
@@ -73,6 +80,8 @@ export interface AiFieldContext {
 	type: string;
 	localized?: boolean;
 	hasMany?: boolean;
+	/** Solo en campos `blocks`: bloques permitidos y sus campos. */
+	blocks?: AiBlockContext[];
 }
 
 /** Referencia a un campo del formulario con su valor resuelto al enviar (R13.2). */

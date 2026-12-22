@@ -292,6 +292,57 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 		assert.equal(collectFormFieldContexts(fields, 'en', 'en', 10_000).length, contexts.length);
 	});
 
+	it('incluye los bloques permitidos y sus campos en el contexto de un campo blocks', () => {
+		const contexts = collectFormFieldContexts(adminFormFields, 'en', 'en');
+		const content = contexts.find((entry) => entry.path === 'content');
+		assert.deepEqual(content?.blocks, [
+			{
+				slug: 'hero',
+				label: 'Hero',
+				fields: [{ path: 'heading', label: 'Heading', type: 'text' }],
+			},
+		]);
+		assert.equal(
+			compactFieldContextValue('blocks', [
+				{ id: 'row-uuid', blockType: 'hero', heading: 'Hola' },
+				{ id: 'row-uuid-2', blockType: 'hero', heading: 'Adiós' },
+			]),
+			'[{"blockType":"hero","heading":"Hola"},{"blockType":"hero","heading":"Adiós"}]',
+		);
+		// El presupuesto compartido acota también los campos anidados de bloques.
+		const bigBlocks = [
+			{
+				name: 'sections',
+				type: 'blocks',
+				label: 'Sections',
+				required: false,
+				allowedCreate: true,
+				allowedUpdate: true,
+				allowedRead: true,
+				blocks: [
+					{
+						slug: 'hero',
+						label: 'Hero',
+						fields: [
+							{ name: 'heading', type: 'text', label: 'Heading', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+						],
+					},
+					{
+						slug: 'gallery',
+						label: 'Gallery',
+						fields: [
+							{ name: 'images', type: 'text', label: 'Images', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+						],
+					},
+				],
+			},
+		] as FormFieldMeta[];
+		const limited = collectFormFieldContexts(bigBlocks, 'en', 'en', 3);
+		assert.equal(limited.length, 1);
+		assert.equal(limited[0].blocks?.length, 1);
+		assert.equal(limited[0].blocks?.[0]?.slug, 'hero');
+	});
+
 	it('lee el draft, compacta richText, trunca valores y construye referencias', () => {
 		assert.equal(readDraftPathValue(sampleDraft, 'seo.title'), 'Old SEO');
 		assert.equal(readDraftPathValue(sampleDraft, 'gallery.1.url'), 'b');

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import {
 		detectMentionTrigger,
 		stripMentionTrigger,
@@ -42,6 +43,7 @@
 	} = $props();
 
 	let editor: HTMLDivElement | undefined = $state();
+	let mentionListEl: HTMLDivElement | undefined = $state();
 	let hasText = $state(false);
 	let mentionOpen = $state(false);
 	let mentionQuery = $state('');
@@ -98,6 +100,18 @@
 		refreshMentions();
 	}
 
+	async function scrollActiveMentionIntoView() {
+		await tick();
+		const active = mentionListEl?.querySelector<HTMLElement>('[aria-selected="true"]');
+		active?.scrollIntoView?.({ block: 'nearest' });
+	}
+
+	function handleBoxMousedown(event: MouseEvent) {
+		if (event.target !== event.currentTarget) return;
+		event.preventDefault();
+		editor?.focus();
+	}
+
 	function selectMention(item: ChatMentionItem) {
 		if (!editor) return;
 		onmentionselect?.(item);
@@ -141,6 +155,7 @@
 				if (mentionList.length > 0) {
 					event.preventDefault();
 					mentionIndex = (mentionIndex + 1) % mentionList.length;
+					void scrollActiveMentionIntoView();
 				}
 				return;
 			}
@@ -148,6 +163,7 @@
 				if (mentionList.length > 0) {
 					event.preventDefault();
 					mentionIndex = (mentionIndex - 1 + mentionList.length) % mentionList.length;
+					void scrollActiveMentionIntoView();
 				}
 				return;
 			}
@@ -200,7 +216,12 @@
 
 <footer class="fc-chat-composer" onfocusout={handleFocusOut}>
 	{#if mentionOpen}
-		<div class="fc-chat-composer__mentions" role="listbox" aria-label={mentionsLabel}>
+		<div
+			class="fc-chat-composer__mentions"
+			role="listbox"
+			aria-label={mentionsLabel}
+			bind:this={mentionListEl}
+		>
 			{#if mentionList.length === 0}
 				<div class="fc-chat-composer__mentions-empty">{noMentionsLabel}</div>
 			{:else}
@@ -225,8 +246,8 @@
 		</div>
 	{/if}
 
-	{#if references.length > 0}
-		<div class="fc-chat-composer__references">
+	<div class="fc-chat-composer__row">
+		<div class="fc-chat-composer__box" onmousedown={handleBoxMousedown}>
 			{#each references as reference (reference.id)}
 				<span class="fc-chat-reference">
 					<span class="fc-chat-reference__label">{reference.label}</span>
@@ -235,30 +256,30 @@
 						class="fc-chat-reference__remove"
 						aria-label={`${removeReferenceLabel}: ${reference.label}`}
 						title={removeReferenceLabel}
-						onclick={() => onremoveReference?.(reference.id)}
+						onclick={(event) => {
+							event.stopPropagation();
+							onremoveReference?.(reference.id);
+						}}
 					>
 						<span aria-hidden="true">×</span>
 					</button>
 				</span>
 			{/each}
+			<div
+				class="fc-chat-composer__input"
+				bind:this={editor}
+				contenteditable={inputDisabled ? 'false' : 'true'}
+				role="textbox"
+				aria-multiline="true"
+				aria-label={placeholder}
+				aria-disabled={inputDisabled}
+				data-placeholder={placeholder}
+				spellcheck="true"
+				oninput={handleInput}
+				onkeydown={handleKeydown}
+				onpaste={handlePaste}
+			></div>
 		</div>
-	{/if}
-
-	<div class="fc-chat-composer__row">
-		<div
-			class="fc-chat-composer__input"
-			bind:this={editor}
-			contenteditable={inputDisabled ? 'false' : 'true'}
-			role="textbox"
-			aria-multiline="true"
-			aria-label={placeholder}
-			aria-disabled={inputDisabled}
-			data-placeholder={placeholder}
-			spellcheck="true"
-			oninput={handleInput}
-			onkeydown={handleKeydown}
-			onpaste={handlePaste}
-		></div>
 
 		{#if busy && onstop}
 			<button
@@ -371,10 +392,26 @@
 		font-size: 12px;
 	}
 
-	.fc-chat-composer__references {
+	.fc-chat-composer__box {
 		display: flex;
+		flex: 1 1 auto;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 6px;
+		box-sizing: border-box;
+		min-width: 0;
+		min-height: 44px;
+		max-height: 160px;
+		padding: 8px 10px;
+		overflow-y: auto;
+		border-radius: var(--fc-chat-composer-radius, 12px);
+		background: var(--fc-chat-input-bg, #f6f8fa);
+		color: var(--fc-chat-input-fg, #1f2328);
+		scrollbar-width: thin;
+	}
+
+	.fc-chat-composer__box:focus-within {
+		box-shadow: 0 0 0 1px var(--fc-chat-accent, #2c67c5);
 	}
 
 	.fc-chat-reference {
@@ -419,15 +456,15 @@
 	}
 
 	.fc-chat-composer__input {
-		flex: 1 1 auto;
+		flex: 1 1 96px;
 		box-sizing: border-box;
-		min-width: 0;
-		min-height: 44px;
-		max-height: 160px;
-		padding: 12px 14px;
+		min-width: 48px;
+		min-height: 26px;
+		max-height: 120px;
+		padding: 2px 4px;
 		overflow-y: auto;
-		border-radius: var(--fc-chat-composer-radius, 12px);
-		background: var(--fc-chat-input-bg, #f6f8fa);
+		border-radius: 4px;
+		background: transparent;
 		color: var(--fc-chat-input-fg, #1f2328);
 		font-family: var(--fc-chat-font, inherit);
 		font-size: var(--fc-chat-font-size, 13px);
@@ -436,10 +473,6 @@
 		overflow-wrap: anywhere;
 		scrollbar-width: thin;
 		white-space: pre-wrap;
-	}
-
-	.fc-chat-composer__input:focus-visible {
-		box-shadow: 0 0 0 1px var(--fc-chat-accent, #2c67c5);
 	}
 
 	.fc-chat-composer__input:empty::before {

@@ -32,6 +32,7 @@ export type {
 	AiAssistantLimits,
 	AiAssistantSurface,
 	AiChatContext,
+	AiBlockContext,
 	AiChatRequestBody,
 	AiClientToolDefinition,
 	AiFieldContext,

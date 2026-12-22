@@ -28,6 +28,7 @@ import {
 	serializeAiFieldValue,
 	type AiAssistantLimits,
 	type AiAssistantSurface,
+	type AiBlockContext,
 	type AiChatContext,
 	type AiFieldContext,
 	type AiFieldReference,
@@ -206,11 +207,23 @@ function isAllowedOrigin(req: FlexiCmsRequest): boolean {
 	return Array.isArray(req.config?.cors) && req.config.cors.includes(origin);
 }
 
-const FIELD_CONTEXT_KEYS = new Set(['path', 'label', 'type', 'localized', 'hasMany']);
+const FIELD_CONTEXT_KEYS = new Set(['path', 'label', 'type', 'localized', 'hasMany', 'blocks']);
+const BLOCK_CONTEXT_KEYS = new Set(['slug', 'label', 'fields']);
 const FIELD_REFERENCE_KEYS = new Set(['path', 'label', 'fieldType', 'value']);
 const MAX_CONTEXT_PATH_CHARS = 500;
 const MAX_CONTEXT_LABEL_CHARS = 300;
 const MAX_CONTEXT_FIELD_TYPE_CHARS = 64;
+const MAX_CONTEXT_BLOCK_DEPTH = 4;
+
+interface ContextFieldBudget {
+	remaining: number;
+}
+
+function consumeContextFieldBudget(budget: ContextFieldBudget): boolean {
+	if (budget.remaining <= 0) return false;
+	budget.remaining -= 1;
+	return true;
+}
 
 function isPlainContextObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -235,8 +248,46 @@ function validateContextPath(value: unknown): string | null {
 	return value;
 }
 
-function validateFieldContext(raw: unknown): AiFieldContext | null {
-	if (!isPlainContextObject(raw)) return null;
+function validateBlockContext(
+	raw: unknown,
+	budget: ContextFieldBudget,
+	depth: number,
+): AiBlockContext | null {
+	if (depth > MAX_CONTEXT_BLOCK_DEPTH || !isPlainContextObject(raw)) return null;
+	for (const key of Object.keys(raw)) {
+		if (!BLOCK_CONTEXT_KEYS.has(key)) return null;
+	}
+	if (
+		typeof raw.slug !== 'string' ||
+		raw.slug.trim() === '' ||
+		raw.slug !== raw.slug.trim() ||
+		raw.slug.length > 128
+	) {
+		return null;
+	}
+	const label = readContextOptionalString(raw.label, MAX_CONTEXT_LABEL_CHARS);
+	if (label === null) return null;
+	if (!consumeContextFieldBudget(budget)) return null;
+	if (!Array.isArray(raw.fields)) return null;
+	const fields: AiFieldContext[] = [];
+	for (const entry of raw.fields) {
+		const validated = validateFieldContext(entry, budget, depth + 1);
+		if (!validated) return null;
+		fields.push(validated);
+	}
+	return {
+		slug: raw.slug,
+		...(label !== undefined ? { label } : {}),
+		fields,
+	};
+}
+
+function validateFieldContext(
+	raw: unknown,
+	budget: ContextFieldBudget,
+	depth = 0,
+): AiFieldContext | null {
+	if (depth > MAX_CONTEXT_BLOCK_DEPTH || !isPlainContextObject(raw)) return null;
 	for (const key of Object.keys(raw)) {
 		if (!FIELD_CONTEXT_KEYS.has(key)) return null;
 	}
@@ -253,12 +304,24 @@ function validateFieldContext(raw: unknown): AiFieldContext | null {
 	if (label === null) return null;
 	if (raw.localized !== undefined && typeof raw.localized !== 'boolean') return null;
 	if (raw.hasMany !== undefined && typeof raw.hasMany !== 'boolean') return null;
+	if (!consumeContextFieldBudget(budget)) return null;
+	let blocks: AiBlockContext[] | undefined;
+	if (raw.blocks !== undefined) {
+		if (raw.type !== 'blocks' || !Array.isArray(raw.blocks)) return null;
+		blocks = [];
+		for (const rawBlock of raw.blocks) {
+			const validated = validateBlockContext(rawBlock, budget, depth + 1);
+			if (!validated) return null;
+			blocks.push(validated);
+		}
+	}
 	return {
 		path,
 		type: raw.type,
 		...(label !== undefined ? { label } : {}),
 		...(raw.localized === true ? { localized: true } : {}),
 		...(raw.hasMany === true ? { hasMany: true } : {}),
+		...(blocks && blocks.length > 0 ? { blocks } : {}),
 	};
 }
 
@@ -309,9 +372,10 @@ function validateContext(context: unknown): AiChatContext | undefined | 'invalid
 			result.formMounted = value;
 		} else if (key === 'fields') {
 			if (!Array.isArray(value) || value.length > AI_DEFAULTS.maxContextFields) return 'invalid';
+			const budget: ContextFieldBudget = { remaining: AI_DEFAULTS.maxContextFields };
 			const fields: AiFieldContext[] = [];
 			for (const entry of value) {
-				const validated = validateFieldContext(entry);
+				const validated = validateFieldContext(entry, budget, 0);
 				if (!validated) return 'invalid';
 				fields.push(validated);
 			}
@@ -420,6 +484,14 @@ function buildContextInstructions(
 						? ' To modify them use admin_set_form_fields with the exact paths above.'
 						: ''),
 			);
+			const hasBlocksField = context.fields?.some(
+				(field) => field.type === 'blocks' || (field.blocks?.length ?? 0) > 0,
+			);
+			if (hasBlocksField) {
+				output.push(
+					'Fields with type "blocks" include a "blocks" array listing the allowed block definitions (slug, label and fields) that can be added; the current value of a referenced/active blocks field is an array of block objects with "blockType" plus field values. Use both to answer which blocks a field has or to add/fill a block.',
+				);
+			}
 		} else if (hasTarget) {
 			output.push(
 				'Use the available content_* tools with that collection and docId (for example content_findByID to read the document first or content_update to modify it).',
