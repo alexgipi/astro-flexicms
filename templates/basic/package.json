@@ -19,6 +19,9 @@
   "dependencies": {
     "@astrojs/node": "^11.1.5",
     "@astrojs/svelte": "^9.0.1",
+    "@ai-sdk/groq": "4.0.100",
+    "@flexicms/ai": "workspace:*",
+    "@flexicms/ai-ui": "workspace:*",
     "@flexicms/astro": "workspace:*",
     "@flexicms/cli": "workspace:*",
     "@flexicms/core": "workspace:*",
@@ -26,6 +29,7 @@
     "@flexicms/email-nodemailer": "workspace:*",
     "@flexicms/email-resend": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
+    "@flexicms/plugin-ai": "workspace:*",
     "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/richtext": "workspace:*",
@@ -53,7 +57,8 @@
     "sortablejs": "^1.15.7",
     "svelte": "^5.57.0",
     "svelte-sonner": "^1.2.1",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "zod": "^4.6.7"
   },
   "allowScripts": {
     "esbuild": true

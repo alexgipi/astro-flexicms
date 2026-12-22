@@ -36,8 +36,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// Las rutas reales del storefront leen borradores cuando llegan con
 	// `?draft=true` desde el funnel; también necesitan la sesión resuelta.
 	const wantsDraftMode = context.url.searchParams.get('draft') === 'true';
+	// Superficie web del asistente AI (modo staff): solo con sesión de admin.
+	const isStaffChatRoute = websitePath === '/staff/chat';
 
-	if (isAccountRoute || isStoreAuthPage || isPreviewRoute || wantsDraftMode) {
+	if (isAccountRoute || isStoreAuthPage || isPreviewRoute || wantsDraftMode || isStaffChatRoute) {
 		const userCollection = getCollection('users');
 		if (userCollection?.auth) {
 			const resolution = await resolveRequestUser(

@@ -8,6 +8,10 @@ import { postgresAdapter } from "@flexicms/db/postgres";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";
+import { aiPlugin } from "@flexicms/plugin-ai";
+import { groq } from "@ai-sdk/groq";
+import { contentTools } from "@flexicms/ai/server";
+import { setThemeColorsTool } from "./src/ai/client-tools";
 import { en } from "@flexicms/translations/languages/en";
 import { es } from "@flexicms/translations/languages/es";
 import { ca } from "@flexicms/translations/languages/ca";
@@ -33,6 +37,51 @@ if (!flexicmsSecret) {
   throw new Error("FLEXICMS_SECRET is required; set it in your .env file or deployment environment.");
 }
 
+// AI (spec specs/ai/): opt-in por variable de entorno. Sin GROQ_API_KEY el
+// plugin no se activa y el build funciona sin claves. Admin y web usan el
+// mismo proveedor (Groq).
+const aiAssistants: NonNullable<NonNullable<Parameters<typeof aiPlugin>[0]>["assistants"]> = {};
+if (process.env.GROQ_API_KEY) {
+  const model = groq(process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b");
+
+  aiAssistants.admin = {
+    model,
+    instructions:
+      "Eres el asistente interno de FlexiCMS. Usa las tools content_* para consultar y editar contenido respetando los permisos del administrador.",
+    tools: contentTools({
+      collections: ["posts", "pages"],
+      globals: ["site_settings"],
+      operations: ["find", "findByID", "count", "update", "getGlobal"],
+    }),
+    limits: { maxSteps: 6, requestsPerMinute: 20, maxInputChars: 4000 },
+    ui: {
+      suggestions: [
+        "Lista los últimos posts",
+        "Resume el contenido de la página de inicio",
+      ],
+    },
+  };
+
+  aiAssistants.site = {
+    model,
+    instructions:
+      "Eres un asistente de edición visual para personal del sitio. Puedes consultar contenido permitido y aplicar cambios visuales con set_theme_colors.",
+    tools: [
+      ...contentTools({
+        collections: ["posts", "pages"],
+        globals: ["site_settings"],
+        operations: ["find", "findByID", "count", "getGlobal"],
+        scope: "site",
+      }),
+      setThemeColorsTool,
+    ],
+    limits: { maxSteps: 4, requestsPerMinute: 10, maxInputChars: 2000 },
+  };
+}
+
+/** La superficie web de ejemplo solo se muestra si el asistente site está configurado. */
+export const siteAiEnabled = Boolean(aiAssistants.site);
+
 export default defineConfig({
   name: "FlexiCMS",
   admin: {
@@ -56,7 +105,7 @@ export default defineConfig({
       collections: ["pages"],
     },
     components: {
-      header: "/src/admin-custom-components/CustomHeader.svelte",
+      // header: "/src/admin-custom-components/CustomHeader.svelte",
       // Nav: "/src/admin-custom-components/Nav/Nav.svelte",
       actions: [
         "/src/admin-custom-components/HeaderActions.svelte",
@@ -107,7 +156,10 @@ export default defineConfig({
   defaultDepth: 2,
   plugins: [
     // messagesPlugin(),
-    stripePlugin({})
+    stripePlugin({}),
+    ...(aiAssistants.admin || aiAssistants.site
+      ? [aiPlugin({ assistants: aiAssistants })]
+      : []),
   ],
   blocks: [
     {
