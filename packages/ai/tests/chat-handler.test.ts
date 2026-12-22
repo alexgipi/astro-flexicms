@@ -282,6 +282,8 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('options');
 		expect(prompt).toContain('lowImpact');
 		expect(prompt).toContain('Do not ask the user to look up the collection configuration');
+		expect(prompt).toContain('inline @field mentions');
+		expect(prompt).toContain('answer only about that mentioned field');
 		expect(prompt).not.toContain('content_findByID to read the document first');
 		expect(prompt).not.toContain('x'.repeat(2001));
 

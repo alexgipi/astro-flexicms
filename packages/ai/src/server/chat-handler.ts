@@ -527,6 +527,15 @@ function buildContextInstructions(
 						? ' To modify them use admin_set_form_fields with the exact paths above.'
 						: ''),
 			);
+			if (hasFieldRefs) {
+				output.push(
+					'The user message contains inline @field mentions; fieldRefs lists their exact paths, labels and current values. When the user asks about a mentioned field (for example "which options does @Type have?"), answer only about that mentioned field using its entry in fields (including its options/blocks) and fieldRefs; do not enumerate other fields unless the user asks for them.',
+				);
+			} else if (hasActiveField) {
+				output.push(
+					'No explicit @field mention is present: if the user says "this field", interpret it as activeField above and focus your answer on that field.',
+				);
+			}
 			if (context.fields && fieldsHaveBlocks(context.fields)) {
 				output.push(
 					'Fields with type "blocks" include a "blocks" array listing the allowed block definitions (slug, label and fields) that can be added; the current value of a referenced/active blocks field is an array of block objects with "blockType" plus field values. Use both to answer which blocks a field has or to add/fill a block. When writing a blocks field with admin_set_form_fields, preserve the existing "id" of each block you keep; a new block may omit "id".',

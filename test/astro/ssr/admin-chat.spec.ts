@@ -661,8 +661,10 @@ describe('shell del Admin y shell/chat condicional', () => {
 		assert.ok(chat.includes('activeField'));
 		assert.ok(chat.includes('fieldRefs'));
 		assert.ok(chat.includes('mentionItems'));
-		assert.ok(chat.includes('onmentionselect={addFieldReference}'));
-		assert.ok(chat.includes('onremoveReference={removeReference}'));
+		assert.ok(chat.includes('onsend={(text, references = [])'));
+		assert.ok(chat.includes('buildTurnFieldContext(references)'));
+		assert.ok(!chat.includes('onmentionselect={addFieldReference}'));
+		assert.ok(!chat.includes('onremoveReference={removeReference}'));
 		assert.ok(chat.includes('maxFieldRefs'));
 		assert.ok(chat.includes('buildFieldReference'));
 		assert.ok(chat.includes('getFieldValue?.('));

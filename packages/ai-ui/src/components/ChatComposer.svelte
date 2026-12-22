@@ -2,7 +2,6 @@
 	import { tick } from 'svelte';
 	import {
 		detectMentionTrigger,
-		stripMentionTrigger,
 		type ChatMentionItem,
 		type ChatMentionSource,
 		type ChatReference,
@@ -14,32 +13,24 @@
 		disabled = false,
 		busy = false,
 		stopLabel = 'Stop',
-		references = [],
 		mentionItems = undefined,
-		removeReferenceLabel = 'Remove reference',
 		mentionsLabel = 'Fields',
 		noMentionsLabel = 'No matching fields',
 		onsend = undefined,
 		onstop = undefined,
-		onremoveReference = undefined,
-		onmentionselect = undefined,
 	}: {
 		placeholder?: string;
 		sendLabel?: string;
 		disabled?: boolean;
 		busy?: boolean;
 		stopLabel?: string;
-		/** Chips de campos referenciados adjuntos al mensaje (R13.3). */
-		references?: ChatReference[];
 		/** Origen de menciones `@`; sin él el composer no muestra picker. */
 		mentionItems?: ChatMentionSource;
-		removeReferenceLabel?: string;
 		mentionsLabel?: string;
 		noMentionsLabel?: string;
-		onsend?: (text: string) => void;
+		/** Texto plano con las menciones serializadas como `@Label` y sus referencias. */
+		onsend?: (text: string, references?: ChatReference[]) => void;
 		onstop?: () => void;
-		onremoveReference?: (id: string) => void;
-		onmentionselect?: (item: ChatMentionItem) => void;
 	} = $props();
 
 	let editor: HTMLDivElement | undefined = $state();
@@ -51,11 +42,14 @@
 	let mentionIndex = $state(0);
 
 	const inputDisabled = $derived(disabled || busy);
+	const MENTION_SELECTOR = '.fc-chat-mention';
+
+	function normalizeText(text: string): string {
+		return text.replace(/\u00a0/g, ' ').replace(/\r\n/g, '\n');
+	}
 
 	function readRawText(): string {
-		return (editor?.innerText ?? editor?.textContent ?? '')
-			.replace(/\u00a0/g, ' ')
-			.replace(/\r\n/g, '\n');
+		return normalizeText(editor?.innerText ?? editor?.textContent ?? '');
 	}
 
 	function readText(): string {
@@ -73,12 +67,68 @@
 		mentionIndex = 0;
 	}
 
+	function getEditorSelection(): Selection | null {
+		if (typeof window === 'undefined' || !editor) return null;
+		const selection = window.getSelection();
+		if (!selection || selection.rangeCount === 0) return null;
+		const range = selection.getRangeAt(0);
+		if (!editor.contains(range.startContainer)) return null;
+		return selection;
+	}
+
+	/** Texto del editor desde el inicio hasta el cursor (para detectar `@` en cualquier posición). */
+	function textBeforeCaret(): string | null {
+		if (!editor) return null;
+		const selection = getEditorSelection();
+		if (!selection) return null;
+		const range = selection.getRangeAt(0);
+		const before = document.createRange();
+		before.selectNodeContents(editor);
+		before.setEnd(range.startContainer, range.startOffset);
+		return normalizeText(before.toString());
+	}
+
+	/** Crea un Range entre dos offsets de texto dentro del editor (incluye menciones). */
+	function rangeFromTextOffsets(carrier: HTMLElement, start: number, end: number): Range | null {
+		const walker = document.createTreeWalker(carrier, NodeFilter.SHOW_TEXT);
+		let position = 0;
+		let startNode: Text | null = null;
+		let startOffset = 0;
+		let endNode: Text | null = null;
+		let endOffset = 0;
+		let node: Node | null;
+		while ((node = walker.nextNode())) {
+			const textNode = node as Text;
+			const length = textNode.data.length;
+			if (!startNode && start >= position && start <= position + length) {
+				startNode = textNode;
+				startOffset = start - position;
+			}
+			if (!endNode && end >= position && end <= position + length) {
+				endNode = textNode;
+				endOffset = end - position;
+			}
+			if (startNode && endNode) break;
+			position += length;
+		}
+		if (!startNode || !endNode) return null;
+		const range = document.createRange();
+		range.setStart(startNode, startOffset);
+		range.setEnd(endNode, endOffset);
+		return range;
+	}
+
 	function refreshMentions() {
 		if (!mentionItems || inputDisabled) {
 			closeMentions();
 			return;
 		}
-		const trigger = detectMentionTrigger(readRawText());
+		const before = textBeforeCaret();
+		if (before === null) {
+			closeMentions();
+			return;
+		}
+		const trigger = detectMentionTrigger(before);
 		if (!trigger) {
 			closeMentions();
 			return;
@@ -106,46 +156,124 @@
 		active?.scrollIntoView?.({ block: 'nearest' });
 	}
 
-	function handleBoxMousedown(event: MouseEvent) {
-		if (event.target !== event.currentTarget) return;
-		event.preventDefault();
-		editor?.focus();
+	function createMentionElement(item: ChatMentionItem): HTMLElement {
+		const mention = document.createElement('span');
+		mention.className = 'fc-chat-mention';
+		mention.contentEditable = 'false';
+		mention.dataset.mentionId = item.id;
+		mention.dataset.mentionLabel = item.label;
+		mention.textContent = `@${item.label}`;
+		return mention;
 	}
 
 	function selectMention(item: ChatMentionItem) {
 		if (!editor) return;
-		onmentionselect?.(item);
-		const next = stripMentionTrigger(readRawText());
-		editor.textContent = next;
+		const selection = getEditorSelection();
+		if (!selection) {
+			closeMentions();
+			return;
+		}
+		const before = textBeforeCaret() ?? '';
+		const trigger = detectMentionTrigger(before);
+		const range = trigger
+			? rangeFromTextOffsets(editor, trigger.start, trigger.end)
+			: selection.getRangeAt(0).cloneRange();
+		if (!range) {
+			closeMentions();
+			return;
+		}
+		range.deleteContents();
+		range.collapse(true);
+		const mention = createMentionElement(item);
+		range.insertNode(mention);
+		const caret = document.createRange();
+		caret.setStartAfter(mention);
+		caret.collapse(true);
+		selection.removeAllRanges();
+		selection.addRange(caret);
+		editor.focus();
 		closeMentions();
 		syncHasText();
-		editor.focus();
+	}
+
+	function collectMentionReferences(): ChatReference[] {
+		if (!editor) return [];
+		const refs: ChatReference[] = [];
+		const seen = new Set<string>();
+		for (const node of Array.from(editor.querySelectorAll<HTMLElement>(MENTION_SELECTOR))) {
+			const id = node.dataset.mentionId ?? '';
+			if (!id || seen.has(id)) continue;
+			seen.add(id);
+			const label =
+				node.dataset.mentionLabel ?? (node.textContent ?? '').replace(/^@/, '');
+			refs.push({ id, label });
+		}
+		return refs;
+	}
+
+	function mentionSibling(node: Node, direction: -1 | 1): HTMLElement | null {
+		let current: Node | null = node;
+		while (current && current !== editor) {
+			let sibling = direction === -1 ? current.previousSibling : current.nextSibling;
+			while (
+				sibling &&
+				sibling.nodeType === Node.TEXT_NODE &&
+				(sibling.textContent ?? '') === ''
+			) {
+				sibling = direction === -1 ? sibling.previousSibling : sibling.nextSibling;
+			}
+			if (sibling) {
+				return sibling instanceof HTMLElement && sibling.classList.contains('fc-chat-mention')
+					? sibling
+					: null;
+			}
+			if (current.parentNode === editor) return null;
+			current = current.parentNode;
+		}
+		return null;
+	}
+
+	function adjacentMention(direction: -1 | 1): HTMLElement | null {
+		if (!editor) return null;
+		const selection = getEditorSelection();
+		if (!selection) return null;
+		const range = selection.getRangeAt(0);
+		if (!range.collapsed) return null;
+		const container = range.startContainer;
+		const offset = range.startOffset;
+		if (container.nodeType === Node.TEXT_NODE) {
+			const textNode = container as Text;
+			if (direction === -1 && offset === 0) return mentionSibling(textNode, -1);
+			if (direction === 1 && offset === textNode.data.length) return mentionSibling(textNode, 1);
+			return null;
+		}
+		if (container === editor) {
+			const sibling = editor.childNodes[direction === -1 ? offset - 1 : offset];
+			return sibling instanceof HTMLElement && sibling.classList.contains('fc-chat-mention')
+				? sibling
+				: null;
+		}
+		if (container instanceof HTMLElement) {
+			if (direction === -1 && offset === 0) return mentionSibling(container, -1);
+			if (direction === 1 && offset >= container.childNodes.length) {
+				return mentionSibling(container, 1);
+			}
+		}
+		return null;
+	}
+
+	function removeMention(node: HTMLElement) {
 		const selection = window.getSelection();
+		const range = document.createRange();
+		range.selectNode(node);
+		range.deleteContents();
+		range.collapse(true);
 		if (selection) {
-			const range = document.createRange();
-			range.selectNodeContents(editor);
-			range.collapse(false);
 			selection.removeAllRanges();
 			selection.addRange(range);
 		}
-	}
-
-	function handleFocusOut(event: FocusEvent) {
-		if (!mentionOpen) return;
-		const root = event.currentTarget as HTMLElement | null;
-		const next = event.relatedTarget as Node | null;
-		if (!root || !next || !root.contains(next)) closeMentions();
-	}
-
-	function submit() {
-		if (inputDisabled || !editor) return;
-		const text = readText();
-		if (!text) return;
-		onsend?.(text);
-		editor.textContent = '';
-		hasText = false;
-		closeMentions();
-		editor.focus();
+		editor?.focus();
+		syncHasText();
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -182,6 +310,18 @@
 				closeMentions();
 			}
 		}
+		if (
+			(event.key === 'Backspace' || event.key === 'Delete') &&
+			!mentionOpen &&
+			event.shiftKey === false
+		) {
+			const mention = adjacentMention(event.key === 'Backspace' ? -1 : 1);
+			if (mention) {
+				event.preventDefault();
+				removeMention(mention);
+				return;
+			}
+		}
 		if (event.key !== 'Enter' || event.shiftKey) return;
 		event.preventDefault();
 		submit();
@@ -211,6 +351,34 @@
 		if (!text) return;
 		insertPlainText(text);
 		syncHasText();
+		refreshMentions();
+	}
+
+	function submit() {
+		if (inputDisabled || !editor) return;
+		const text = readText();
+		const references = collectMentionReferences();
+		if (!text) return;
+		onsend?.(text, references);
+		editor.textContent = '';
+		hasText = false;
+		closeMentions();
+		editor.focus();
+	}
+
+	function handleMentionMousedown(event: MouseEvent) {
+		const target = event.target as HTMLElement | null;
+		const mention = target?.closest?.('.fc-chat-mention') as HTMLElement | null;
+		if (!mention) return;
+		event.preventDefault();
+		removeMention(mention);
+	}
+
+	function handleFocusOut(event: FocusEvent) {
+		if (!mentionOpen) return;
+		const root = event.currentTarget as HTMLElement | null;
+		const next = event.relatedTarget as Node | null;
+		if (!root || !next || !root.contains(next)) closeMentions();
 	}
 </script>
 
@@ -247,39 +415,22 @@
 	{/if}
 
 	<div class="fc-chat-composer__row">
-		<div class="fc-chat-composer__box" onmousedown={handleBoxMousedown}>
-			{#each references as reference (reference.id)}
-				<span class="fc-chat-reference">
-					<span class="fc-chat-reference__label">{reference.label}</span>
-					<button
-						type="button"
-						class="fc-chat-reference__remove"
-						aria-label={`${removeReferenceLabel}: ${reference.label}`}
-						title={removeReferenceLabel}
-						onclick={(event) => {
-							event.stopPropagation();
-							onremoveReference?.(reference.id);
-						}}
-					>
-						<span aria-hidden="true">×</span>
-					</button>
-				</span>
-			{/each}
-			<div
-				class="fc-chat-composer__input"
-				bind:this={editor}
-				contenteditable={inputDisabled ? 'false' : 'true'}
-				role="textbox"
-				aria-multiline="true"
-				aria-label={placeholder}
-				aria-disabled={inputDisabled}
-				data-placeholder={placeholder}
-				spellcheck="true"
-				oninput={handleInput}
-				onkeydown={handleKeydown}
-				onpaste={handlePaste}
-			></div>
-		</div>
+		<div
+			class="fc-chat-composer__input"
+			bind:this={editor}
+			contenteditable={inputDisabled ? 'false' : 'true'}
+			role="textbox"
+			aria-multiline="true"
+			aria-label={placeholder}
+			aria-disabled={inputDisabled}
+			data-placeholder={placeholder}
+			spellcheck="true"
+			oninput={handleInput}
+			onkeydown={handleKeydown}
+			onpaste={handlePaste}
+			onmousedown={handleMentionMousedown}
+			onclick={() => refreshMentions()}
+		></div>
 
 		{#if busy && onstop}
 			<button
@@ -392,79 +543,16 @@
 		font-size: 12px;
 	}
 
-	.fc-chat-composer__box {
-		display: flex;
+	.fc-chat-composer__input {
 		flex: 1 1 auto;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
 		box-sizing: border-box;
 		min-width: 0;
 		min-height: 44px;
 		max-height: 160px;
-		padding: 8px 10px;
+		padding: 12px 14px;
 		overflow-y: auto;
 		border-radius: var(--fc-chat-composer-radius, 12px);
 		background: var(--fc-chat-input-bg, #f6f8fa);
-		color: var(--fc-chat-input-fg, #1f2328);
-		scrollbar-width: thin;
-	}
-
-	.fc-chat-composer__box:focus-within {
-		box-shadow: 0 0 0 1px var(--fc-chat-accent, #2c67c5);
-	}
-
-	.fc-chat-reference {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		max-width: 100%;
-		padding: 3px 4px 3px 8px;
-		border: 1px solid var(--fc-chat-border, #ddd);
-		border-radius: 999px;
-		background: var(--fc-chat-input-bg, #f6f8fa);
-		color: var(--fc-chat-fg, #1f2328);
-		font-size: 12px;
-	}
-
-	.fc-chat-reference__label {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.fc-chat-reference__remove {
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		padding: 0;
-		border: none;
-		border-radius: 50%;
-		background: transparent;
-		color: var(--fc-chat-muted, #59636e);
-		font: inherit;
-		line-height: 1;
-		cursor: pointer;
-	}
-
-	.fc-chat-reference__remove:hover,
-	.fc-chat-reference__remove:focus-visible {
-		background: var(--fc-chat-code-bg, rgba(127, 127, 127, 0.14));
-		color: var(--fc-chat-fg, #1f2328);
-		outline: none;
-	}
-
-	.fc-chat-composer__input {
-		flex: 1 1 96px;
-		box-sizing: border-box;
-		min-width: 48px;
-		min-height: 26px;
-		max-height: 120px;
-		padding: 2px 4px;
-		overflow-y: auto;
-		border-radius: 4px;
-		background: transparent;
 		color: var(--fc-chat-input-fg, #1f2328);
 		font-family: var(--fc-chat-font, inherit);
 		font-size: var(--fc-chat-font-size, 13px);
@@ -473,6 +561,22 @@
 		overflow-wrap: anywhere;
 		scrollbar-width: thin;
 		white-space: pre-wrap;
+	}
+
+	.fc-chat-composer__input:focus-visible {
+		box-shadow: 0 0 0 1px var(--fc-chat-accent, #2c67c5);
+	}
+
+	.fc-chat-composer__input :global(.fc-chat-mention) {
+		display: inline-block;
+		padding: 0 6px;
+		margin: 0 1px;
+		border-radius: 999px;
+		background: var(--fc-chat-code-bg, rgba(127, 127, 127, 0.14));
+		color: var(--fc-chat-fg, #1f2328);
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
 	}
 
 	.fc-chat-composer__input:empty::before {
