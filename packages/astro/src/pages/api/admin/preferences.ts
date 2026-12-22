@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from '@flexicms/core/collections';
 import { jsonError } from '@flexicms/core/api/errors';
-import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, isAdminThemePreference, sanitizeCollectionView, LIVE_PREVIEW_KEY_PREFIX, livePreviewKey, isLivePreviewKey, sanitizeLivePreview } from '@flexicms/core/preferences';
+import { collectionViewKey, columnsKey, isCollectionViewKey, isColumnsKey, sanitizeColumns, SIDEBAR_KEY, NAV_OPEN_KEY, CHAT_OPEN_KEY, LANGUAGE_KEY, LOCALE_KEY, ADMIN_THEME_KEY, isAdminThemePreference, sanitizeCollectionView, LIVE_PREVIEW_KEY_PREFIX, livePreviewKey, isLivePreviewKey, sanitizeLivePreview } from '@flexicms/core/preferences';
 import { localeCodes } from '@flexicms/core/localization/resolve';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getAdminI18nConfig } from '../../../i18n';
@@ -79,11 +79,11 @@ export const PUT: APIRoute = async ({ request, cookies, session }) => {
 		});
 	}
 
-	if (key === NAV_OPEN_KEY) {
+	if (key === NAV_OPEN_KEY || key === CHAT_OPEN_KEY) {
 		if (value !== true && value !== false) {
 			return jsonError('value debe ser true o false', 400);
 		}
-		cookies.set(NAV_OPEN_KEY, JSON.stringify(value), {
+		cookies.set(key, JSON.stringify(value), {
 			path: '/',
 			maxAge: 60 * 60 * 24 * 365,
 		});

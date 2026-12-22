@@ -1,0 +1,135 @@
+import { AI_DEFAULTS, type AiChatContext } from '@flexicms/ai';
+
+/**
+ * Puerto del `updateDraftPath` de DocForm hacia la isla AdminChat (R4.10/R10.3).
+ * Las islas Svelte no comparten contexto: DocForm registra su función al montar
+ * y la libera al desmontar; sin puente activo la tool devuelve error seguro.
+ */
+export interface DocFormBridge {
+	updateDraftPath: (path: string, value: unknown) => boolean | void;
+	/** Valida un path contra los campos y el draft actuales del formulario. */
+	validatePath?: (path: string) => boolean;
+	/** Snapshot/restore del draft para aplicar un lote de cambios atómicamente. */
+	snapshot?: () => unknown;
+	restore?: (snapshot: unknown) => void;
+	document?: { collection?: string; global?: string; id?: string };
+	/** Locale de contenido activo en el formulario (para tools localized). */
+	getLocale?: () => string | undefined;
+	/** Persiste el borrador pendiente antes de una operación externa (chat). */
+	flushDraft?: () => Promise<void> | void;
+}
+
+type Listener = (active: boolean) => void;
+
+let currentBridge: DocFormBridge | null = null;
+const listeners = new Set<Listener>();
+
+function notify(active: boolean): void {
+	for (const listener of listeners) {
+		try {
+			listener(active);
+		} catch {
+			// un listener no debe romper el montaje del formulario
+		}
+	}
+}
+
+export function registerDocFormBridge(bridge: DocFormBridge): () => void {
+	currentBridge = bridge;
+	notify(true);
+	return () => {
+		if (currentBridge === bridge) {
+			currentBridge = null;
+			notify(false);
+		}
+	};
+}
+
+export function getDocFormBridge(): DocFormBridge | null {
+	return currentBridge;
+}
+
+export function hasDocFormBridge(): boolean {
+	return currentBridge !== null;
+}
+
+/**
+ * Aplica `changes` sobre el formulario montado de forma atómica (R4.10):
+ * valida todos los paths antes de mutar y delega cada escritura en el
+ * `updateDraftPath` real de DocForm (sin duplicar la lógica de paths).
+ */
+export function applyFormFieldChanges(
+	changes: Array<{ path: string; value: unknown }>,
+): { applied: number } {
+	const bridge = currentBridge;
+	if (!bridge) {
+		throw new Error('No document form is currently open.');
+	}
+	if (!Array.isArray(changes) || changes.length === 0) {
+		throw new Error('changes must be a non-empty list.');
+	}
+	if (changes.length > AI_DEFAULTS.maxChanges) {
+		throw new Error(`changes cannot exceed ${AI_DEFAULTS.maxChanges} items.`);
+	}
+	const normalized: Array<{ path: string; value: unknown }> = [];
+	for (const change of changes) {
+		if (!change || typeof change !== 'object' || Array.isArray(change)) {
+			throw new Error('Invalid change entry.');
+		}
+		const { path, value } = change;
+		if (typeof path !== 'string' || path.trim() === '') {
+			throw new Error('Invalid form field path.');
+		}
+		if (!Object.prototype.hasOwnProperty.call(change, 'value')) {
+			throw new Error('Change value is required.');
+		}
+		if (bridge.validatePath && !bridge.validatePath(path)) {
+			throw new Error(`Unknown form field path "${path}".`);
+		}
+		normalized.push({ path, value });
+	}
+	// Si el puente no expone validación (p. ej. mocks mínimos), se exige al
+	// menos una forma de path válida.
+	if (!bridge.validatePath) {
+		for (const change of normalized) {
+			const segments = change.path.split('.');
+			if (segments.some((segment) => segment === '')) {
+				throw new Error(`Unknown form field path "${change.path}".`);
+			}
+		}
+	}
+	const snapshot = bridge.snapshot?.();
+	try {
+		for (const change of normalized) {
+			const result = bridge.updateDraftPath(change.path, change.value);
+			if (result === false) {
+				throw new Error(`Unknown form field path "${change.path}".`);
+			}
+		}
+	} catch (error) {
+		if (bridge.restore) bridge.restore(snapshot);
+		throw error;
+	}
+	return { applied: normalized.length };
+}
+
+export function subscribeDocFormBridge(listener: Listener): () => void {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+
+/** Contexto de chat con los datos del formulario montado, si los hay. */
+export function bridgeChatContext(): AiChatContext | undefined {
+	const bridge = currentBridge;
+	if (!bridge) return undefined;
+	const locale = bridge.getLocale?.();
+	return {
+		formMounted: true,
+		...(bridge.document?.collection ? { collection: bridge.document.collection } : {}),
+		...(bridge.document?.global ? { global: bridge.document.global } : {}),
+		...(bridge.document?.id ? { docId: bridge.document.id } : {}),
+		...(locale ? { locale } : {}),
+	};
+}

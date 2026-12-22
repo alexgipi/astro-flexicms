@@ -1,0 +1,33 @@
+{
+  "name": "@flexicms/plugin-ai",
+  "version": "0.0.1",
+  "description": "FlexiCMS configuration plugin for admin/site AI assistants",
+  "type": "module",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@flexicms/ai": "workspace:*",
+    "@flexicms/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "ai": "7.1.16"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "ai": "7.1.16",
+    "vitest": "^5.0.2",
+    "zod": "^4.6.7"
+  }
+}

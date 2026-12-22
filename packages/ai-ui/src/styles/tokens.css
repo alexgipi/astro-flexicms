@@ -1,0 +1,31 @@
+/*
+ * Tokens disponibles del chat de `@flexicms/ai-ui`.
+ *
+ * Todos los componentes usan `var(--fc-chat-*, fallback)`, así que importar
+ * este archivo es opcional: sirve como punto de partida para sobrescribir el
+ * tema desde el host (Admin, web pública, etc.).
+ */
+.fc-chat {
+  --fc-chat-bg: transparent;
+  --fc-chat-fg: #1f2328;
+  --fc-chat-muted: #59636e;
+  --fc-chat-border: #ddd;
+  --fc-chat-accent: #2c67c5;
+  --fc-chat-accent-fg: #ffffff;
+  --fc-chat-input-bg: #f6f8fa;
+  --fc-chat-input-fg: #1f2328;
+  --fc-chat-user-bubble-bg: #2c67c5;
+  --fc-chat-user-bubble-fg: #ffffff;
+  --fc-chat-assistant-bubble-bg: #f6f8fa;
+  --fc-chat-assistant-bubble-fg: #1f2328;
+  --fc-chat-reasoning-bg: transparent;
+  --fc-chat-reasoning-fg: #59636e;
+  --fc-chat-reasoning-border: #ddd;
+  --fc-chat-code-bg: rgba(127, 127, 127, 0.14);
+  --fc-chat-loading-dot: var(--fc-chat-accent, #2c67c5);
+  --fc-chat-radius: 12px;
+  --fc-chat-composer-radius: 12px;
+  --fc-chat-font: inherit;
+  --fc-chat-font-size: 13px;
+  --fc-chat-header-height: 56px;
+}

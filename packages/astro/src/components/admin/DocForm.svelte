@@ -65,6 +65,8 @@
         type DocumentEntity,
     } from "../../lib/admin/document-endpoints";
     import { createLivePreviewEmitter, type LivePreviewEmitter } from "../../lib/live-preview-emitter";
+    import { registerDocFormBridge } from "../../lib/admin-docform-bridge";
+    import { validateFormFieldPath } from "../../lib/admin-form-path";
     import LivePreview from "./LivePreview/LivePreview.svelte";
     import LivePreviewToggler from "./LivePreview/LivePreviewToggler.svelte";
 
@@ -1035,6 +1037,30 @@
     // Context makes the general custom-field update API available even when a
     // custom component is rendered inside a nested field editor.
     setContext("flexicms:updateDraftPath", updateDraftPath);
+
+    // R4.10/R10.3: puente explícito para la client tool `admin_set_form_fields`
+    // de la isla AdminChat (las islas Svelte no comparten contexto). Se registra
+    // solo en cliente y se libera al desmontar.
+    onMount(() => {
+        return registerDocFormBridge({
+            updateDraftPath: (path, value) => {
+                updateDraftPath(path, value);
+            },
+            validatePath: (path) => validateFormFieldPath(fields, draft, path),
+            snapshot: () => draft,
+            restore: (snapshot) => {
+                if (snapshot && typeof snapshot === "object") {
+                    draft = snapshot as Record<string, unknown>;
+                }
+            },
+            document: {
+                ...(isGlobal ? { global: slug } : { collection: slug }),
+                ...(initial?.id !== undefined ? { id: String(initial.id) } : {}),
+            },
+            getLocale: () => activeLocale || undefined,
+            flushDraft,
+        });
+    });
     setContext("flexicms:submittedErrors", () => submittedErrors);
     // Keep the populated server document available to custom fields separately
     // from the editable draft, which stores relationship values as IDs.

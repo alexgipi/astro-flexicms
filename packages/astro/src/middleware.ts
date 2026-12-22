@@ -43,7 +43,7 @@ function isApiPath(pathname: string): boolean {
  * `/api/flexicms-jobs/*`). Tratarlos como slug de colección los-devuelve un
  * 404 `Unknown collection` antes de que lleguen a su handler.
  */
-export const RESERVED_API_PREFIXES = new Set(['access', 'admin', 'flexicms', 'flexicms-assets', 'flexicms-jobs', 'globals']);
+export const RESERVED_API_PREFIXES = new Set(['access', 'admin', 'ai', 'flexicms', 'flexicms-assets', 'flexicms-jobs', 'globals']);
 
 export const onRequest = defineMiddleware(async (context, next) => {
 	const response = (await handleRequest(context, next)) as Response;

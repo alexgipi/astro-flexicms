@@ -3,6 +3,7 @@ import { flattenContainerFields } from './layout';
 
 export const SIDEBAR_KEY = 'flexicms-admin-sidebar';
 export const NAV_OPEN_KEY = 'flexicms-admin-nav-open';
+export const CHAT_OPEN_KEY = 'flexicms-admin-chat-open';
 export const LANGUAGE_KEY = 'flexicms-admin-language';
 /** Locale de CONTENUTO activo del Admin (R1.1: independiente del idioma de interfaz). */
 export const LOCALE_KEY = 'flexicms-admin-locale';
