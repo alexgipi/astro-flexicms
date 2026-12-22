@@ -277,6 +277,8 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('untrusted data');
 		expect(prompt).toContain('admin_set_form_fields');
 		expect(prompt).toContain('Do not use content_update/content_create/content_updateGlobal');
+		expect(prompt).toContain('admin_read_form_fields');
+		expect(prompt).toContain('instead of content_findByID/content_find');
 		expect(prompt).toContain('allowed block definitions');
 		expect(prompt).toContain('\\"slug\\":\\"hero\\"');
 		expect(prompt).toContain('options');
@@ -408,8 +410,10 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(noForm.status).toBe(200);
 		await noForm.text();
 		expect(toolNames(noFormModel)).not.toContain('admin_set_form_fields');
+		expect(toolNames(noFormModel)).not.toContain('admin_read_form_fields');
 		const noFormPrompt = JSON.stringify(noFormModel.doStreamCalls[0]?.prompt ?? []);
 		expect(noFormPrompt).not.toContain('admin_set_form_fields');
+		expect(noFormPrompt).not.toContain('admin_read_form_fields');
 		expect(noFormPrompt).toContain('No document form is mounted');
 
 		const legacyModel = streamingModel('ok');
@@ -418,6 +422,7 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(legacy.status).toBe(200);
 		await legacy.text();
 		expect(toolNames(legacyModel)).toContain('admin_set_form_fields');
+		expect(toolNames(legacyModel)).toContain('admin_read_form_fields');
 	});
 
 	it('enmascara errores de proveedor sin filtrar detalles', async () => {

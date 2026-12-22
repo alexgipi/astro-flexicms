@@ -285,6 +285,7 @@ export const AI_DEFAULTS = {
 	maxFieldRefs: 10,
 	maxFieldRefChars: 2000,
 	maxFieldOptions: 100,
+	maxFieldReadPaths: 10,
 } as const;
 
 /**

@@ -12,13 +12,17 @@ declare module '@flexicms/core/flexi/types' {
 
 export { AI_API_VERSION, AI_DEFAULTS } from './types';
 export {
+	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
+	adminReadFormFieldsInputSchema,
+	adminReadFormFieldsTool,
 	adminSetFormFieldsInputSchema,
 	adminSetFormFieldsTool,
 	aiChangesSchema,
 	aiPathChangeSchema,
 } from './client-tools';
 export type {
+	AdminReadFormFieldsInput,
 	AdminSetFormFieldsInput,
 	AiConfiguredTool,
 	AiPathChange,

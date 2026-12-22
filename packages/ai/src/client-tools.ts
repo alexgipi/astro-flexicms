@@ -42,6 +42,34 @@ export const adminSetFormFieldsTool = defineClientTool(
 	{ allowReserved: true },
 );
 
+/** Nombre de la client tool built-in de lectura de campos del Admin (R13.6). */
+export const ADMIN_READ_FORM_FIELDS_TOOL_NAME = 'admin_read_form_fields' as const;
+
+export const adminReadFormFieldsInputSchema = z.object({
+	paths: z
+		.array(z.string().min(1).max(500))
+		.min(1)
+		.max(AI_DEFAULTS.maxFieldReadPaths),
+});
+
+export type AdminReadFormFieldsInput = z.infer<typeof adminReadFormFieldsInputSchema>;
+
+/**
+ * Definición isomorfa de `admin_read_form_fields` (R13.6): solo superficie
+ * `admin` y solo con formulario montado. El handler lee del puente el valor
+ * actual del draft para los paths pedidos, sin traer el documento completo.
+ */
+export const adminReadFormFieldsTool = defineClientTool(
+	{
+		name: ADMIN_READ_FORM_FIELDS_TOOL_NAME,
+		description:
+			'Read the metadata (label, type, options, allowed blocks) and current unsaved draft value of specific fields of the currently open Admin form. Use { paths: ["field.path", ...] } (1-10 exact paths from the form field schema). Use this instead of content_findByID/content_find when you need the value of a field that was not mentioned or referenced in the message (for example, rewrite @body using the title). Read-only: never modifies the form.',
+		input: adminReadFormFieldsInputSchema,
+		scope: 'admin',
+	},
+	{ allowReserved: true },
+);
+
 /** Definición de una server tool (evita acoplar `plugin-ai` al subpath server). */
 export interface AiServerToolLike {
 	readonly kind: 'server';

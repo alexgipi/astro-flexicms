@@ -2,6 +2,7 @@
     import { onMount } from "svelte";
     import {
         AI_DEFAULTS,
+        adminReadFormFieldsTool,
         adminSetFormFieldsTool,
         type AdminChatDescriptor,
         type AiChatContext,
@@ -26,7 +27,10 @@
         hasDocFormBridge,
         subscribeDocFormBridge,
     } from "../../../lib/admin-docform-bridge";
-    import { buildFieldReference } from "../../../lib/admin-form-context";
+    import {
+        buildFieldReference,
+        readFormFieldContexts,
+    } from "../../../lib/admin-form-context";
 
     let {
         i18n,
@@ -248,6 +252,19 @@
                     return applyFormFieldChanges(input.changes, {
                         sinceRevision: turnStartRevision,
                     });
+                },
+            },
+            [adminReadFormFieldsTool.name]: {
+                definition: adminReadFormFieldsTool,
+                handler: async (input) => {
+                    if (!hasDocFormBridge()) {
+                        throw new Error("No document form is currently open");
+                    }
+                    const bridge = getDocFormBridge();
+                    if (!bridge) {
+                        throw new Error("No document form is currently open");
+                    }
+                    return readFormFieldContexts(bridge, input.paths);
                 },
             },
         },

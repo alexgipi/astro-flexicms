@@ -273,6 +273,55 @@ export function formatAiFieldDraftValue(
 	return { field: topName, value };
 }
 
+export interface FormFieldReader {
+	getFields?: () => AiFieldContext[];
+	getFieldValue?: (path: string) => unknown;
+}
+
+export interface ReadFormFieldContextResult extends AiFieldContext {
+	value?: string;
+}
+
+export interface ReadFormFieldsResult {
+	fields: ReadFormFieldContextResult[];
+	notFound: string[];
+}
+
+/**
+ * Respuesta de `admin_read_form_fields` (R13.6): devuelve solo los campos
+ * pedidos con su metadata (label/tipo/options/blocks) y el valor actual del
+ * draft compactado; los paths desconocidos se reportan en `notFound`.
+ */
+export function readFormFieldContexts(
+	reader: FormFieldReader,
+	paths: readonly string[],
+	maxPaths: number = AI_DEFAULTS.maxFieldReadPaths,
+): ReadFormFieldsResult {
+	const available = new Map(
+		(reader.getFields?.() ?? []).map((field) => [field.path, field] as const),
+	);
+	const fields: ReadFormFieldContextResult[] = [];
+	const notFound: string[] = [];
+	const seen = new Set<string>();
+	let processed = 0;
+	for (const rawPath of paths) {
+		if (processed >= maxPaths) break;
+		const path = typeof rawPath === 'string' ? rawPath.trim() : '';
+		if (!path || seen.has(path)) continue;
+		seen.add(path);
+		processed += 1;
+		const field = available.get(path);
+		if (!field) {
+			notFound.push(path);
+			continue;
+		}
+		const raw = reader.getFieldValue?.(path);
+		const value = compactFieldContextValue(field.type, raw);
+		fields.push({ ...field, ...(value !== undefined ? { value } : {}) });
+	}
+	return { fields, notFound };
+}
+
 /** Construye una referencia de campo con su valor actual compactado. */
 export function buildFieldReference(input: {
 	path: string;

@@ -17,9 +17,11 @@ import {
 	compactFieldContextValue,
 	formatAiFieldDraftValue,
 	readDraftPathValue,
+	readFormFieldContexts,
 } from '../../../packages/astro/src/lib/admin-form-context';
 import { PUT as savePreference } from '../../../packages/astro/src/pages/api/admin/preferences';
 import {
+	adminReadFormFieldsTool,
 	adminSetFormFieldsTool,
 	isCompatibleAdminChatDescriptor,
 	serializeAiFieldValue,
@@ -348,6 +350,55 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 			]),
 			'[{"id":"row-uuid","blockType":"hero","heading":"Hola"},{"id":"row-uuid-2","blockType":"hero","heading":"Adiós"}]',
 		);
+		// admin_read_form_fields: schema acotado y respuesta con solo lo pedido.
+		assert.equal(adminReadFormFieldsTool.name, 'admin_read_form_fields');
+		assert.equal(adminReadFormFieldsTool.scope, 'admin');
+		assert.equal(adminReadFormFieldsTool.kind, 'client');
+		assert.equal(adminReadFormFieldsTool.input.safeParse({ paths: ['type'] }).success, true);
+		assert.equal(adminReadFormFieldsTool.input.safeParse({ paths: [] }).success, false);
+		assert.equal(adminReadFormFieldsTool.input.safeParse({}).success, false);
+		assert.equal(
+			adminReadFormFieldsTool.input.safeParse({
+				paths: Array.from({ length: 11 }, (_, i) => `f${i}`),
+			}).success,
+			false,
+		);
+
+		const draft: Record<string, unknown> = {
+			...sampleDraft,
+			type: 'lowImpact',
+			content: [{ id: 'row-1', _key: 'k1', blockType: 'hero', heading: 'Hola' }],
+			rich: {
+				type: 'doc',
+				content: [
+					{ type: 'paragraph', content: [{ type: 'text', text: 'Texto rico' }] },
+				],
+			},
+		};
+		const readResult = readFormFieldContexts(
+			{
+				getFields: () => contexts,
+				getFieldValue: (path) => readDraftPathValue(draft, path),
+			},
+			['type', 'rich', 'content', 'missing', 'type'],
+		);
+		assert.deepEqual(readResult.notFound, ['missing']);
+		assert.equal(readResult.fields.length, 3);
+		const readType = readResult.fields.find((entry) => entry.path === 'type');
+		assert.equal(readType?.value, 'lowImpact');
+		assert.deepEqual(readType?.options, [
+			{ value: 'lowImpact', label: 'Low Impact' },
+			{ value: 'featured', label: 'Featured' },
+			{ value: 'same' },
+		]);
+		assert.equal(
+			readResult.fields.find((entry) => entry.path === 'rich')?.value,
+			'Texto rico',
+		);
+		const readContent = readResult.fields.find((entry) => entry.path === 'content');
+		assert.equal(readContent?.value, '[{"id":"row-1","blockType":"hero","heading":"Hola"}]');
+		assert.equal(readContent?.blocks?.[0]?.slug, 'hero');
+
 		// El presupuesto compartido acota también los campos anidados de bloques.
 		const bigBlocks = [
 			{
@@ -666,6 +717,8 @@ describe('shell del Admin y shell/chat condicional', () => {
 		assert.ok(!chat.includes('onmentionselect={addFieldReference}'));
 		assert.ok(!chat.includes('onremoveReference={removeReference}'));
 		assert.ok(chat.includes('maxFieldRefs'));
+		assert.ok(chat.includes('adminReadFormFieldsTool'));
+		assert.ok(chat.includes('readFormFieldContexts(bridge, input.paths)'));
 		assert.ok(chat.includes('buildFieldReference'));
 		assert.ok(chat.includes('getFieldValue?.('));
 		assert.ok(chat.includes('getActiveField?.()'));

@@ -16,7 +16,11 @@ import { getCollection, getGlobal } from '@flexicms/core/flexi/config-helpers';
 import type { FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import type { FlexiCms } from '@flexicms/core/local-api/types';
 import { draftsEnabled } from '@flexicms/core/versions/status';
-import { adminSetFormFieldsTool, type AiConfiguredTool } from '../client-tools';
+import {
+	adminReadFormFieldsTool,
+	adminSetFormFieldsTool,
+	type AiConfiguredTool,
+} from '../client-tools';
 import {
 	AI_DEFAULTS,
 	assertToolScopeCompatibility,
@@ -565,6 +569,9 @@ function buildContextInstructions(
 			output.push(
 				'A document form is mounted: use admin_set_form_fields to update fields of the open form draft when the user asks to change fields in the form without saving. Pending form changes are flushed to the draft before the request; prefer draft values over published values. Do not use content_update/content_create/content_updateGlobal while a form is mounted unless the user explicitly asks for a persisted change outside the open form.',
 			);
+			output.push(
+				'If you need the current draft value or metadata of a specific field that is not already referenced/mentioned (for example, rewrite @body based on the title), call admin_read_form_fields with { paths: ["exact.path"] } instead of content_findByID/content_find. Request only the fields you actually need.',
+			);
 		} else if (hasTarget && context.formMounted === false) {
 			output.push(
 				'No document form is mounted: use the content_* tools for persisted reads/writes; write tools require user approval.',
@@ -634,14 +641,20 @@ function buildSdkTools(
 	const sdkTools: Record<string, unknown> = {};
 	const approvalMap: Record<string, 'user-approval'> = {};
 
-	// La client tool built-in del Admin está disponible en la superficie
-	// `admin` (R4.10); si el contexto indica que no hay formulario montado
-	// (`formMounted: false`), no se anuncia al modelo (R13.5).
+	// Las client tools built-in del Admin están disponibles en la superficie
+	// `admin` (R4.10/R13.6); si el contexto indica que no hay formulario montado
+	// (`formMounted: false`), no se anuncian al modelo (R13.5).
+	const builtInAdminTools: AiConfiguredTool[] = includeAdminFormFieldsTool
+		? [adminSetFormFieldsTool, adminReadFormFieldsTool]
+		: [];
 	const all: AiConfiguredTool[] =
-		surface === 'admin' &&
-		includeAdminFormFieldsTool &&
-		!configured.some((item) => item.name === adminSetFormFieldsTool.name)
-			? [...configured, adminSetFormFieldsTool]
+		surface === 'admin'
+			? [
+					...configured,
+					...builtInAdminTools.filter(
+						(builtIn) => !configured.some((item) => item.name === builtIn.name),
+					),
+				]
 			: configured;
 
 	for (const item of all) {
@@ -750,7 +763,9 @@ export function createChatHandler(options: CreateChatHandlerOptions): ChatHandle
 		const includeAdminFormFieldsTool = surface === 'admin' && context?.formMounted !== false;
 		const schemas = toolInputSchemas([
 			...configuredTools,
-			...(includeAdminFormFieldsTool ? [adminSetFormFieldsTool] : []),
+			...(includeAdminFormFieldsTool
+				? [adminSetFormFieldsTool, adminReadFormFieldsTool]
+				: []),
 		]);
 		const validation = await safeValidateUIMessages({
 			messages: body.messages,
