@@ -6,7 +6,11 @@ import {
 	type AiFieldReference,
 } from '@flexicms/ai';
 import type { FormBlocksMeta, FormFieldMeta } from '@flexicms/core/admin/form-meta';
-import { effectiveFields } from '@flexicms/core/admin/field-form';
+import {
+	effectiveFields,
+	formatDraftValue,
+	type DraftFmt,
+} from '@flexicms/core/admin/field-form';
 import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 
 const FORBIDDEN_PATH_NAMES = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', '_status']);
@@ -195,8 +199,9 @@ function compactBlocksValue(value: unknown): unknown {
 		if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
 		const compact: Record<string, unknown> = {};
 		for (const [key, entry] of Object.entries(item as Record<string, unknown>)) {
-			// El id de fila/uuid interno no aporta al modelo y ocupa tokens.
-			if (key === 'id') continue;
+			// `id` se conserva para que el modelo lo devuelva al reescribir el
+			// array y los bloques mantengan identidad; `_key` es efímera de UI.
+			if (key === '_key') continue;
 			compact[key] = entry;
 		}
 		return compact;
@@ -219,6 +224,28 @@ export function compactFieldContextValue(
 		if (text !== '') return serializeAiFieldValue(text, maxChars);
 	}
 	return serializeAiFieldValue(value, maxChars);
+}
+
+/**
+ * Canonicaliza el campo top-level afectado por una edición de la IA (R4.10):
+ * `formatDraftValue` asigna ids/`_key` estables y completa la forma de filas
+ * de `array`/`blocks`/`richText`. Sin esto, un bloque nuevo sin `id` recibiría
+ * un id aleatorio distinto en cada `toBody()`/autosave, cambiando la huella en
+ * bucle y disparando guardados infinitos.
+ */
+export function formatAiFieldDraftValue(
+	fields: readonly FormFieldMeta[],
+	draft: Record<string, unknown>,
+	path: string,
+	mode: 'create' | 'edit',
+	fmt: DraftFmt,
+): { field: string; value: unknown } | null {
+	const topName = path.split('.')[0];
+	if (!topName) return null;
+	const field = effectiveFields(fields).find((candidate) => candidate.name === topName);
+	if (!field) return null;
+	const value = formatDraftValue(field, draft[topName], mode, fmt, false);
+	return { field: topName, value };
 }
 
 /** Construye una referencia de campo con su valor actual compactado. */

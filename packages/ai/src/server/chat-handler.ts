@@ -489,7 +489,7 @@ function buildContextInstructions(
 			);
 			if (hasBlocksField) {
 				output.push(
-					'Fields with type "blocks" include a "blocks" array listing the allowed block definitions (slug, label and fields) that can be added; the current value of a referenced/active blocks field is an array of block objects with "blockType" plus field values. Use both to answer which blocks a field has or to add/fill a block.',
+					'Fields with type "blocks" include a "blocks" array listing the allowed block definitions (slug, label and fields) that can be added; the current value of a referenced/active blocks field is an array of block objects with "blockType" plus field values. Use both to answer which blocks a field has or to add/fill a block. When writing a blocks field with admin_set_form_fields, preserve the existing "id" of each block you keep; a new block may omit "id".',
 				);
 			}
 		} else if (hasTarget) {

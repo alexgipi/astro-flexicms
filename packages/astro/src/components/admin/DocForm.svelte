@@ -69,6 +69,7 @@
     import { validateFormFieldPath } from "../../lib/admin-form-path";
     import {
         collectFormFieldContexts,
+        formatAiFieldDraftValue,
         readDraftPathValue,
     } from "../../lib/admin-form-context";
     import LivePreview from "./LivePreview/LivePreview.svelte";
@@ -1085,6 +1086,17 @@
         const unregister = registerDocFormBridge({
             updateDraftPath: (path, value) => {
                 updateDraftPath(path, value);
+                // R4.10/F9: normaliza el campo tocado por la IA para que
+                // arrays/blocks/richText tengan ids/`_key` estables y el
+                // autosave no cambie de huella en cada guardado.
+                const normalized = formatAiFieldDraftValue(
+                    fields,
+                    draft,
+                    path,
+                    mode,
+                    fmt,
+                );
+                if (normalized) draft[normalized.field] = normalized.value;
             },
             validatePath: (path) => validateFormFieldPath(fields, draft, path),
             snapshot: () => draft,

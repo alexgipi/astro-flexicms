@@ -42,7 +42,7 @@ if (!flexicmsSecret) {
 // mismo proveedor (Groq).
 const aiAssistants: NonNullable<NonNullable<Parameters<typeof aiPlugin>[0]>["assistants"]> = {};
 if (process.env.GROQ_API_KEY) {
-  const model = groq(process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b");
+  const model = groq(process.env.GROQ_MODEL ?? "openai/gpt-oss-120b");
 
   aiAssistants.admin = {
     model,

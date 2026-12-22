@@ -15,6 +15,7 @@ import {
 	buildFieldReference,
 	collectFormFieldContexts,
 	compactFieldContextValue,
+	formatAiFieldDraftValue,
 	readDraftPathValue,
 } from '../../../packages/astro/src/lib/admin-form-context';
 import { PUT as savePreference } from '../../../packages/astro/src/pages/api/admin/preferences';
@@ -304,10 +305,10 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 		]);
 		assert.equal(
 			compactFieldContextValue('blocks', [
-				{ id: 'row-uuid', blockType: 'hero', heading: 'Hola' },
-				{ id: 'row-uuid-2', blockType: 'hero', heading: 'Adiós' },
+				{ id: 'row-uuid', _key: 'k1', blockType: 'hero', heading: 'Hola' },
+				{ id: 'row-uuid-2', _key: 'k2', blockType: 'hero', heading: 'Adiós' },
 			]),
-			'[{"blockType":"hero","heading":"Hola"},{"blockType":"hero","heading":"Adiós"}]',
+			'[{"id":"row-uuid","blockType":"hero","heading":"Hola"},{"id":"row-uuid-2","blockType":"hero","heading":"Adiós"}]',
 		);
 		// El presupuesto compartido acota también los campos anidados de bloques.
 		const bigBlocks = [
@@ -451,6 +452,61 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 			unregister();
 		}
 		assert.equal(hasDocFormBridge(), false);
+	});
+});
+
+describe('normalización de valores aplicados por la IA y autosave', () => {
+	it('asigna ids/_key estables al escribir blocks sin id (evita el bucle de autosave)', () => {
+		const blocksFields = [
+			{
+				name: 'sections',
+				type: 'blocks',
+				label: 'Sections',
+				required: false,
+				allowedCreate: true,
+				allowedUpdate: true,
+				allowedRead: true,
+				blocks: [
+					{
+						slug: 'hero',
+						label: 'Hero',
+						fields: [
+							{ name: 'heading', type: 'text', label: 'Heading', required: false, allowedCreate: true, allowedUpdate: true, allowedRead: true },
+						],
+					},
+				],
+			},
+		] as FormFieldMeta[];
+		const fmt = {
+			stringify: (value: unknown) => String(value ?? ''),
+			resolveDefault: (value: unknown) => String(value ?? ''),
+		};
+		const draft: Record<string, unknown> = {
+			sections: [
+				{ blockType: 'hero', heading: 'Hola' },
+				{ id: 'keep-id', blockType: 'hero', heading: 'Nuevo' },
+			],
+		};
+		const first = formatAiFieldDraftValue(blocksFields, draft, 'sections', 'edit', fmt);
+		assert.ok(first, 'devuelve el campo normalizado');
+		const rows = first!.value as Array<Record<string, unknown>>;
+		assert.equal(rows.length, 2);
+		assert.equal(typeof rows[0].id, 'string');
+		assert.ok(String(rows[0].id).length > 0);
+		assert.equal(rows[1].id, 'keep-id');
+		assert.equal(typeof rows[0]._key, 'string');
+		assert.equal(rows[0].blockName, '');
+		assert.equal(rows[0].heading, 'Hola');
+
+		draft.sections = rows;
+		const second = formatAiFieldDraftValue(blocksFields, draft, 'sections.0.heading', 'edit', fmt);
+		const secondRows = second!.value as Array<Record<string, unknown>>;
+		assert.deepEqual(
+			secondRows.map((row) => row.id),
+			rows.map((row) => row.id),
+			'los ids generados son estables en aplicaciones posteriores',
+		);
+		assert.deepEqual(secondRows, rows);
 	});
 });
 
@@ -599,6 +655,7 @@ describe('shell del Admin y shell/chat condicional', () => {
 		assert.ok(docForm.includes('beginAiWrites: () =>'));
 		assert.ok(docForm.includes('endAiWrites: () =>'));
 		assert.ok(docForm.includes('markUserEdit(path)'));
+		assert.ok(docForm.includes('formatAiFieldDraftValue('));
 		assert.ok(docForm.includes('onfocusin={handleFieldsFocusIn}'));
 		const fieldRenderer = readFileSync('../packages/astro/src/components/admin/FieldRenderer.svelte', 'utf8');
 		assert.ok(fieldRenderer.includes('data-field-path={path}'));
