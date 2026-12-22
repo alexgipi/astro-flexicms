@@ -5,15 +5,15 @@ import { generatePreviewPath } from "../utilities/generatePreviewPath";
 const postsHooks: CollectionHooks = {
   beforeOperation: [
     ({ operation, args }) => {
-      console.log("[posts:hook] beforeOperation", operation, JSON.stringify(args));
+      // console.log("[posts:hook] beforeOperation", operation, JSON.stringify(args));
     },
   ],
   beforeValidate: [
-    ({ data }) => {
-      const d = { ...(data ?? {}) };
-      if (typeof d.title === "string") d.title = d.title.trim();
-      return d;
-    },
+    // ({ data }) => {
+    //   const d = { ...(data ?? {}) };
+    //   if (typeof d.title === "string") d.title = d.title.trim();
+    //   return d;
+    // },
   ],
   beforeChange: [
     ({ data }) => {
@@ -24,14 +24,14 @@ const postsHooks: CollectionHooks = {
   ],
   beforeRead: [
     ({ doc, query }) => {
-      console.log("[posts:hook] beforeRead", String(doc?.id), JSON.stringify(query));
+      // console.log("[posts:hook] beforeRead", String(doc?.id), JSON.stringify(query));
       return doc;
     },
   ],
   afterRead: [({ doc }) => (doc ? { ...doc, hooked_after_read: true } : undefined)],
   afterChange: [
     ({ doc, previousDoc, req }) => {
-      console.log({req: req?.flexicms});
+      // console.log({req: req?.flexicms});
     return ({
       ...(doc ?? {}),
       hooked_after_change: true,
@@ -40,7 +40,9 @@ const postsHooks: CollectionHooks = {
   ],
   beforeDelete: [({ id }) => console.log("[posts:hook] beforeDelete", id)],
   afterDelete: [({ id }) => console.log("[posts:hook] afterDelete", id)],
-  afterOperation: [({ operation, result }) => console.log("[posts:hook] afterOperation", operation, result)],
+  afterOperation: [({ operation, result }) => {
+     // console.log("[posts:hook] afterOperation", operation, result)
+  }],
   afterError: [
     ({ error, result }) => {
       console.log("[posts:hook] afterError", error?.message);
@@ -63,7 +65,7 @@ const posts: Collection = {
       ca: "Articles",
     }
   },
-  versions: { drafts: { autosave: {interval: 300} } },
+  versions: { drafts: { autosave: {interval: 800} } },
   access: { read: () => true },
   hooks: postsHooks,
   endpoints: [
