@@ -19,10 +19,11 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-92 specs en 24 áreas:
+93 specs en 25 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
+| [ai](ai/) | 1 | ✅ F0–F8 implementadas y verificadas (2026-12-21): `@flexicms/ai`, `@flexicms/ai-ui`, `@flexicms/plugin-ai`, chat solo admin en Admin/site, tools `content_*`, client tools + puente, superficie web, historial con retención y docs/ejemplo · 📐 F9–F12 especificadas y pendientes (2026-12-22): contexto de campo y referencias `@campo`, edición contextual con concurrencia, poda de historial y telemetría `onUsage` |
 | [configuration](configuration/) | 3 | ✅ Navegación Admin, opciones del listado y localización de contenido (F1–F6: datos, APIs, `_status` localizado y Admin) implementadas |
 | [custom-components](custom-components/) | 3 | ✅ `root-components` y `field-components` (todos los slots: `Field`/`beforeInput`/`afterInput` y `Cell`/`Label`/`Error`/`Description`, R1–R11; QA visual pendiente); custom-providers con tipos/import map ✅ y composición por isla pendiente; `views`/`Filter`/`Diff` diferidos |
 | [admin](admin/) | 2 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13); ✅ `preview` implementado y verificado (Fases 0–4; tipos/validación, endpoint, botón SSR/re-evaluación, i18n, docs y ejemplo) |
@@ -49,6 +50,14 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [versions](versions/) | 1 | ⚠️ Runtime/UI base V1–V8 implementados (incluido el status localizado en el Admin: Changed / Currently Published / Document status, 2026-12-15; y `_status` oculto del formulario con `admin.components.Field = false`, 2026-12-18); cierre de verificación parcial; GraphQL diferido |
 
 ## Detalle
+
+### ai
+
+Contratos inspirados en la ergonomía de asistentes; motor sobre Vercel AI SDK (`ai` + `@ai-sdk/svelte` + proveedores oficiales del proyecto consumidor). Chat solo para administradores autenticados en dos superficies (`admin` y `site`).
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [ai](ai/) | ✅ F0–F8 implementadas y verificadas (2026-12-21): motor AI SDK, `aiPlugin` opt-in + descriptor `admin.chat`, shell Admin condicional (default cerrado), tools `content_*` con `changes` y aprobaciones firmadas, client tools + `admin_set_form_fields`, superficie `site`, historial con colecciones internas/endpoints/retención, docs y ejemplo en template · 📐 F9–F12 pendientes (R13–R16): contexto de campo y referencias `@campo` (puente ampliado + picker/chips), edición contextual/concurrencia y `depth` 0, poda de historial con `limits.maxHistoryChars`, telemetría `onUsage` | F9–F12 por implementar | `pnpm test:ai` (32 + 12 + 9 paquetes; SSR `admin-chat.spec.ts` 7; historial `history.int.spec.ts` 9), typechecks core/astro/ai/ai-ui/plugin-ai/translations/template y `pnpm --dir templates/basic build`; tests de F9–F12 pendientes |
 
 ### configuration
 

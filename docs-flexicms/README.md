@@ -7,6 +7,16 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 > `getFlexicms()` / `req.flexicms`, internal `flexicms_jobs` collection,
 > CLI `flexicms jobs:*` and endpoints under `/api/flexicms-jobs/*`.
 
+## AI
+
+- [Overview](ai/overview.md) — asistentes solo para administradores en Admin y web, paquetes y flujo general
+- [Configuration](ai/configuration.md) — `aiPlugin`, descriptor `admin.chat`, endpoints, camino manual y request/response
+- [Tools](ai/tools.md) — `defineTool`, catálogo `content_*`, `changes` por paths y aprobaciones
+- [Client tools & UI](ai/client-tools.md) — `defineClientTool`, `createFlexiChat`, `admin_set_form_fields` y componentes
+- [Site](ai/site.md) — superficie web staff, sesión/CORS y ejemplo con Groq/OpenAI
+- [History](ai/history.md) — colecciones internas, endpoints propios, reanudación y retención
+- [Security & troubleshooting](ai/troubleshooting.md) — límites, errores y diagnóstico
+
 ## Admin
 
 - [Preview](admin/preview.md) — direct link to the front-end from the Edit View, URL resolution and Draft Preview (co-located / separate app)
