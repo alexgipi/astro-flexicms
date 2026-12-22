@@ -172,6 +172,12 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('posts');
 		expect(prompt).toContain('cce4a134-12c3-44ab-a3b6-0320f76f28ab');
 		expect(prompt).toContain('admin_set_form_fields');
+		// R5.8: reglas de estilo conciso/alcance siempre presentes, sin afectar al contenido de campos.
+		expect(prompt).toContain('Response style rules');
+		expect(prompt).toContain('1-3 short sentences');
+		expect(prompt).toContain('never shorten or truncate requested field content');
+		expect(prompt).toContain('Stay focused on FlexiCMS administration');
+		expect(prompt).toContain('Do not list all capabilities');
 	});
 
 	it('indica draft: true y locale activo cuando el formulario usa drafts', async () => {

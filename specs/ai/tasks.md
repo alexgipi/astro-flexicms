@@ -107,7 +107,8 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Canonicalización tras escritura IA (`formatAiFieldDraftValue` en el puente de `DocForm`): normaliza el campo top-level afectado con `formatDraftValue` para asignar ids/`_key` estables a filas nuevas de `blocks`/`array`/`richText` y evitar que `toBody()`/autosave cambie de huella en bucle; el valor de `blocks` enviado al modelo conserva `id` y omite `_key`, y las instrucciones piden preservar `id` de bloques existentes.
 - [x] Snippet de `admin_set_form_fields` en el chat (paths aplicados/conflicto) con claves i18n `en`/`es`/`ca`/`fr` (`chatAppliedFields`, `chatFieldConflict`).
 - [x] Tests: depth por defecto y explícito, salida mínima al modelo, conflicto concurrente (mismo path editado / otros paths editados / sin edición), atomicidad sin escrituras parciales, contexto de instrucciones.
-- [x] Evidencia: `pnpm test:ai` (ai 40, ai-ui 19, plugin-ai 9, suite 20) + `pnpm --filter @flexicms/{ai,astro} typecheck` + `pnpm --filter @flexicms/translations test` (11) + `pnpm --dir templates/basic typecheck`.
+- [x] Estilo de respuesta conciso y alcance (R5.8): `RESPONSE_STYLE_INSTRUCTIONS` siempre en el system prompt de `createChatHandler` (respuestas breves, confirmación de una frase tras tools sin volcar valores, no enumerar capacidades/tools/campos salvo petición, nunca acortar contenido pedido para campos, foco en administración FlexiCMS con redirección breve ante temas generales, idioma del usuario y sin emojis); test de prompt en `chat-handler.test.ts`.
+- [x] Evidencia: `pnpm test:ai` (ai 40, ai-ui 19, plugin-ai 9, suite 22) + `pnpm --filter @flexicms/{ai,ai-ui,astro} typecheck` + `pnpm --filter @flexicms/translations test` (11) + `pnpm --dir templates/basic typecheck`.
 
 ## Fase 11 — Poda de historial en servidor
 

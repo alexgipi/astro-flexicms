@@ -47,6 +47,20 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const STREAM_ERROR_TEXT = 'The AI assistant could not complete the request.';
 const STREAM_ERROR_SEPARATOR = '\n\n';
 const MAX_ERROR_DETAIL_CHARS = 600;
+/**
+ * Reglas de estilo/alcance que FlexiCMS añade siempre al system prompt (R5.8).
+ * Se aplican a las respuestas de chat y confirmaciones, nunca al contenido
+ * generado para un campo ni a los argumentos de tools.
+ */
+const RESPONSE_STYLE_INSTRUCTIONS = [
+	'Response style rules (apply to chat replies and final confirmations, not to content written into fields or tool arguments):',
+	'- Be concise and direct. Answer questions in 1-3 short sentences or a short bullet list. Avoid long tutorials, tables, headings, filler, and restating the question unless the user asks for that depth.',
+	'- After executing tools or completing a task, confirm briefly what changed (field paths/names) in one short sentence and stop. Do not echo full JSON values, tool payloads, or repeat field contents unless the user asks.',
+	'- Do not list all capabilities, tools, fields, or examples unless the user explicitly asks what you can do; then summarize in a few short bullets without internal tool names.',
+	'- If the user explicitly asks for longer/shorter text, a specific tone, or content for a field, follow that length/format request for the generated field value. These conciseness rules never shorten or truncate requested field content.',
+	'- Stay focused on FlexiCMS administration, the current collection/document, and editing content. For clearly unrelated general-knowledge questions, answer in at most 1-2 sentences or politely redirect to FlexiCMS tasks, unless the user asks you to write/edit content about that topic in a field.',
+	'- Match the user language and avoid emojis unless the user uses them.',
+].join('\n');
 const SAFE_HEADERS = {
 	'Cache-Control': 'no-store',
 };
@@ -836,7 +850,11 @@ export function createChatHandler(options: CreateChatHandlerOptions): ChatHandle
 			context,
 			context ? isDraftsEnabledForContext(flexicms, context) : false,
 		);
-		const instructions = [options.instructions, contextInstructions]
+		const instructions = [
+			options.instructions,
+			RESPONSE_STYLE_INSTRUCTIONS,
+			contextInstructions,
+		]
 			.filter((part): part is string => typeof part === 'string' && part.trim() !== '')
 			.join('\n\n');
 
