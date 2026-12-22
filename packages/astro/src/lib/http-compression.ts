@@ -251,6 +251,9 @@ export async function compressResponse(request: Request, response: Response): Pr
 	if (response.status < 200 || response.status === 204 || response.status === 304) return response;
 	if (response.headers.has('content-encoding')) return response;
 	const contentType = response.headers.get('content-type') ?? '';
+	// SSE/streaming no debe comprimirse ni bufferizarse: compressResponse lee
+	// el cuerpo completo para decidir si comprime, lo que rompería el stream.
+	if (/^text\/event-stream\b/i.test(contentType)) return response;
 	if (!COMPRESSIBLE_TYPE.test(contentType)) return response;
 	const cacheControl = response.headers.get('cache-control') ?? '';
 	if (/\bno-transform\b/i.test(cacheControl)) return response;

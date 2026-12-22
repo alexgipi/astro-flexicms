@@ -138,6 +138,14 @@ it('no comprime si no hay cabecera, es pequeño, binario, HEAD, sin cuerpo o ya 
 
 	const noBody = new Response(null, { status: 204 });
 	assert.equal((await compressResponse(request('br'), noBody)).status, 204);
+
+	const sse = new Response('data: {"type":"start"}\n\n', {
+		headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' },
+	});
+	const sseResult = await compressResponse(request('br, gzip'), sse);
+	assert.equal(sseResult.headers.get('content-encoding'), null);
+	assert.equal(sseResult, sse, 'SSE se devuelve sin envolver para no bufferizar el stream');
+	assert.equal(sseResult.body, sse.body);
 });
 
 it('amplía los tipos comprimibles', async () => {
