@@ -219,7 +219,7 @@ describe('contentTools: lecturas', () => {
 		expect(calls[0].args).toMatchObject({
 			collection: 'posts',
 			limit: 10,
-			depth: 2,
+			depth: 0,
 			page: 1,
 			overrideAccess: false,
 			user,
@@ -249,6 +249,101 @@ describe('contentTools: lecturas', () => {
 		await expect(
 			runTool(find, flexicms, { collection: 'posts', draft: true, locale: 'es' }),
 		).resolves.toBeDefined();
+
+		await runTool(find, flexicms, { collection: 'posts', depth: 2 });
+		expect(calls.at(-1)?.args.depth).toBe(2);
+	});
+
+	it('content_findByID y content_getGlobal usan depth 0 por defecto', async () => {
+		const { flexicms, calls } = makeFlexicms();
+		const tools = contentTools({
+			collections: ['posts'],
+			globals: ['settings'],
+			operations: ['findByID', 'getGlobal'],
+		});
+		await runTool(findTool(tools, 'content_findByID'), flexicms, {
+			collection: 'posts',
+			id: 'doc-1',
+		});
+		expect(calls[0].args.depth).toBe(0);
+		await runTool(findTool(tools, 'content_getGlobal'), flexicms, { global: 'settings' });
+		expect(calls[1].args.depth).toBe(0);
+	});
+
+	it('toModelOutput compacta resultados para el modelo sin tocar la salida de ejecución', async () => {
+		const { flexicms } = makeFlexicms();
+		const tools = contentTools({
+			collections: ['posts'],
+			globals: ['settings'],
+			operations: ['find', 'findByID', 'create', 'update', 'updateGlobal'],
+		});
+		const runtime = { flexicms, req: {} as any, user: { id: 'admin-1' } };
+		const sdk = (name: string) => findTool(tools, name).toSdkTool(runtime) as any;
+
+		const find = sdk('content_find');
+		expect(
+			await find.toModelOutput({
+				toolCallId: 'c1',
+				input: { collection: 'posts' },
+				output: {
+					docs: [{ id: '1', title: 'Uno' }],
+					totalDocs: 1,
+					limit: 10,
+					page: 1,
+					totalPages: 1,
+					hasNextPage: false,
+					hasPrevPage: false,
+					nextPage: null,
+					prevPage: null,
+					pagingCounter: 1,
+				},
+			}),
+		).toEqual({
+			type: 'json',
+			value: {
+				docs: [{ id: '1', title: 'Uno' }],
+				totalDocs: 1,
+				limit: 10,
+				page: 1,
+				totalPages: 1,
+			},
+		});
+		expect(
+			await find.toModelOutput({
+				toolCallId: 'c2',
+				input: { collection: 'posts' },
+				output: 'texto truncado',
+			}),
+		).toEqual({ type: 'text', value: 'texto truncado' });
+
+		expect(
+			await sdk('content_create').toModelOutput({
+				toolCallId: 'c3',
+				input: { collection: 'posts', data: { title: 'Nuevo' } },
+				output: { id: 'new-1', title: 'Nuevo', body: 'x'.repeat(1000) },
+			}),
+		).toEqual({ type: 'json', value: { created: true, collection: 'posts', id: 'new-1' } });
+		expect(
+			await sdk('content_update').toModelOutput({
+				toolCallId: 'c4',
+				input: { collection: 'posts', id: 'doc-1', changes: [{ path: 'title', value: 'X' }] },
+				output: { id: 'doc-1', title: 'X', body: 'y'.repeat(1000) },
+			}),
+		).toEqual({ type: 'json', value: { updated: true, collection: 'posts', id: 'doc-1' } });
+		expect(
+			await sdk('content_updateGlobal').toModelOutput({
+				toolCallId: 'c5',
+				input: { global: 'settings', changes: [{ path: 'siteName', value: 'X' }] },
+				output: { id: 'global-1', siteName: 'X', seo: { title: 'big' } },
+			}),
+		).toEqual({ type: 'json', value: { updated: true, global: 'settings' } });
+
+		// La salida de ejecución (la que ve la UI) sigue siendo el documento completo.
+		const executed = await runTool(findTool(tools, 'content_findByID'), flexicms, {
+			collection: 'posts',
+			id: 'doc-1',
+		});
+		expect(executed).toMatchObject({ id: 'doc-1', title: 'Old' });
 	});
 
 	it('content_findByID, content_count y content_getGlobal delegan con opciones seguras', async () => {

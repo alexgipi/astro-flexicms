@@ -5,7 +5,13 @@ import { getCollection, getGlobal } from '@flexicms/core/flexi/config-helpers';
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { draftsEnabled } from '@flexicms/core/versions/status';
 import { AI_DEFAULTS } from '../types';
-import { AiToolError, defineTool, type AiServerToolDefinition, type AiToolExecutionContext } from './tool';
+import {
+	AiToolError,
+	defineTool,
+	type AiServerToolDefinition,
+	type AiToolExecutionContext,
+	type AiToolModelOutput,
+} from './tool';
 
 export type ContentOperation =
 	| 'find'
@@ -69,6 +75,28 @@ function fail(message: string): never {
 
 function toolError(message: string): never {
 	throw new AiToolError(message);
+}
+
+/** Representación mínima del resultado para el modelo (R13.4). */
+function modelOutput(value: unknown): AiToolModelOutput {
+	if (typeof value === 'string') return { type: 'text', value };
+	return { type: 'json', value };
+}
+
+/** Quita flags de paginación redundantes del envelope de `find`. */
+function compactFindOutput(output: unknown): unknown {
+	if (!output || typeof output !== 'object' || Array.isArray(output)) return output;
+	const record = output as Record<string, unknown>;
+	const compact: Record<string, unknown> = {};
+	for (const key of ['docs', 'totalDocs', 'page', 'totalPages', 'limit']) {
+		if (Object.prototype.hasOwnProperty.call(record, key)) compact[key] = record[key];
+	}
+	return compact;
+}
+
+function documentIdOf(value: unknown): unknown {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	return (value as Record<string, unknown>).id;
 }
 
 function validateAllowlist(name: string, value: unknown): string[] {
@@ -505,7 +533,7 @@ function ensureLimit(limit: unknown): number {
 }
 
 function ensureDepth(depth: unknown): number {
-	if (depth === undefined) return AI_DEFAULTS.contentMaxDepth;
+	if (depth === undefined) return AI_DEFAULTS.contentDefaultDepth;
 	if (
 		typeof depth !== 'number' ||
 		!Number.isInteger(depth) ||
@@ -554,13 +582,13 @@ function buildContentTools(input: {
 		.min(1)
 		.max(AI_DEFAULTS.maxChanges);
 
-	const baseCollectionOptions = { limit: 10, depth: 2 };
+	const baseCollectionOptions = { limit: 10, depth: AI_DEFAULTS.contentDefaultDepth };
 
 	if (collectionEnum && operations.includes('find')) {
 		tools.push(
 			defineTool({
 				name: 'content_find',
-				description: `Find documents in an allowed collection. limit defaults to ${baseCollectionOptions.limit} (max ${AI_DEFAULTS.contentMaxLimit}), depth max ${AI_DEFAULTS.contentMaxDepth}. For sort, use a field name or '-field' for descending (e.g. 'title' or '-createdAt'); allowed fields are the collection fields plus createdAt and updatedAt.`,
+				description: `Find documents in an allowed collection. limit defaults to ${baseCollectionOptions.limit} (max ${AI_DEFAULTS.contentMaxLimit}), depth defaults to ${baseCollectionOptions.depth} (max ${AI_DEFAULTS.contentMaxDepth}; pass depth 1 or 2 to populate relationships). For sort, use a field name or '-field' for descending (e.g. 'title' or '-createdAt'); allowed fields are the collection fields plus createdAt and updatedAt.`,
 				input: z.object({
 					collection: collectionEnum,
 					where: z.record(z.string(), z.unknown()).optional(),
@@ -601,6 +629,7 @@ function buildContentTools(input: {
 						toAiToolError(error);
 					}
 				},
+				toModelOutput: ({ output }) => modelOutput(compactFindOutput(output)),
 			}),
 		);
 	}
@@ -609,7 +638,7 @@ function buildContentTools(input: {
 		tools.push(
 			defineTool({
 				name: 'content_findByID',
-				description: 'Find a single document by ID in an allowed collection.',
+				description: `Find a single document by ID in an allowed collection. depth defaults to ${AI_DEFAULTS.contentDefaultDepth} (max ${AI_DEFAULTS.contentMaxDepth}; pass depth 1 or 2 to populate relationships).`,
 				input: z.object({
 					collection: collectionEnum,
 					id: z.union([z.string(), z.number()]),
@@ -723,6 +752,14 @@ function buildContentTools(input: {
 						toAiToolError(error);
 					}
 				},
+				toModelOutput: ({ input, output }) => {
+					const id = documentIdOf(output);
+					return modelOutput({
+						created: true,
+						collection: input.collection,
+						...(id !== undefined ? { id } : {}),
+					});
+				},
 			}),
 		);
 	}
@@ -781,6 +818,8 @@ function buildContentTools(input: {
 						toAiToolError(error);
 					}
 				},
+				toModelOutput: ({ input }) =>
+					modelOutput({ updated: true, collection: input.collection, id: input.id }),
 			}),
 		);
 	}
@@ -789,7 +828,7 @@ function buildContentTools(input: {
 		tools.push(
 			defineTool({
 				name: 'content_getGlobal',
-				description: 'Read an allowed global.',
+				description: `Read an allowed global. depth defaults to ${AI_DEFAULTS.contentDefaultDepth} (max ${AI_DEFAULTS.contentMaxDepth}; pass depth 1 or 2 to populate relationships).`,
 				input: z.object({
 					global: globalEnum,
 					depth: z.number().int().min(0).max(AI_DEFAULTS.contentMaxDepth).optional(),
@@ -867,6 +906,7 @@ function buildContentTools(input: {
 						toAiToolError(error);
 					}
 				},
+				toModelOutput: ({ input }) => modelOutput({ updated: true, global: input.global }),
 			}),
 		);
 	}

@@ -437,7 +437,11 @@ function buildContextInstructions(
 		}
 		if (context.formMounted === true) {
 			output.push(
-				'A document form is mounted: use admin_set_form_fields to update fields of the open form draft when the user asks to change fields in the form without saving. Pending form changes are flushed to the draft before the request; prefer draft values over published values.',
+				'A document form is mounted: use admin_set_form_fields to update fields of the open form draft when the user asks to change fields in the form without saving. Pending form changes are flushed to the draft before the request; prefer draft values over published values. Do not use content_update/content_create/content_updateGlobal while a form is mounted unless the user explicitly asks for a persisted change outside the open form.',
+			);
+		} else if (hasTarget && context.formMounted === false) {
+			output.push(
+				'No document form is mounted: use the content_* tools for persisted reads/writes; write tools require user approval.',
 			);
 		}
 	}

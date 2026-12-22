@@ -59,6 +59,8 @@ const ca = {
 		chatMentions: 'Camps',
 		chatRemoveReference: 'Treure referència',
 		chatNoMatchingFields: 'Cap camp coincideix',
+		chatAppliedFields: 'Camps actualitzats',
+		chatFieldConflict: "No aplicat: el camp va canviar mentre l'assistent treballava",
 	},
 	account: {
 		settingsTitle: 'Configuració de FlexiCMS',

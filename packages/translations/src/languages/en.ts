@@ -68,6 +68,8 @@ const en = {
 		chatMentions: 'Fields',
 		chatRemoveReference: 'Remove reference',
 		chatNoMatchingFields: 'No matching fields',
+		chatAppliedFields: 'Updated fields',
+		chatFieldConflict: 'Not applied: the field changed while the assistant was working',
 	},
 	account: {
 		settingsTitle: 'FlexiCMS Settings',

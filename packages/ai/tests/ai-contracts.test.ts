@@ -154,6 +154,44 @@ describe('defineTool de servidor', () => {
 		});
 	});
 
+	it('pasa toModelOutput al SDK para compactar lo que ve el modelo (R13.4)', async () => {
+		const definition = defineTool({
+			name: 'lookup_compact',
+			description: 'Devuelve un resultado compacto al modelo',
+			input: z.object({ id: z.string() }),
+			scope: 'admin',
+			execute: ({ input }) => ({ id: input.id, huge: 'x'.repeat(100) }),
+			toModelOutput: ({ input, output }) => ({
+				type: 'text',
+				value: `id=${input.id};len=${(output as { huge: string }).huge.length}`,
+			}),
+		});
+		const sdkTool = definition.toSdkTool({
+			flexicms: {} as any,
+			req: {} as any,
+			user: null,
+		}) as any;
+		expect(typeof sdkTool.toModelOutput).toBe('function');
+		expect(
+			await sdkTool.toModelOutput({
+				toolCallId: 'call-1',
+				input: { id: '42' },
+				output: { id: '42', huge: 'x'.repeat(100) },
+			}),
+		).toEqual({ type: 'text', value: 'id=42;len=100' });
+
+		expect(() =>
+			defineTool({
+				name: 'bad_model_output',
+				description: 'x',
+				input: z.object({}),
+				scope: 'admin',
+				execute: () => ({}),
+				toModelOutput: 'nope' as any,
+			}),
+		).toThrow(/toModelOutput/);
+	});
+
 	it('enmascara errores desconocidos y conserva AiToolError controlados', async () => {
 		const failing = defineTool({
 			name: 'explode',

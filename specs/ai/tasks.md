@@ -3,7 +3,7 @@
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
 - **Última actualización:** 2026-12-22
-- **Estado:** F0–F9 implementadas y verificadas (2026-12-22); F10–F12 pendientes (edición contextual/concurrencia, poda de historial y telemetría de uso, 2026-12-22).
+- **Estado:** F0–F10 implementadas y verificadas (2026-12-22); F11–F12 pendientes (poda de historial y telemetría de uso, 2026-12-22).
 
 ## Fase 0 — Contrato y registro
 
@@ -99,13 +99,13 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 10 — Edición contextual, concurrencia y salidas mínimas
 
-- [ ] `content_find`, `content_findByID` y `content_getGlobal`: `depth` 0 por defecto (explícito 0–2 sigue disponible); actualizar descripciones de tools y tests.
-- [ ] Resultados hacia el modelo compactos: `toModelOutput`/transformación equivalente cuando el resultado de ejecución exceda lo que el modelo necesita (sin romper render UI), respeto de `toolResultMaxChars`; `admin_set_form_fields` devuelve solo `{ applied }` y errores sin valores.
-- [ ] Instrucciones de contexto: no leer el documento completo para campos ya presentes en `fields`/`fieldRefs`; con formulario montado preferir `admin_set_form_fields`; `content_update`/`content_create` solo sin formulario o para cambios persistidos explícitos.
-- [ ] Concurrencia en `applyFormFieldChanges`/puente: capturar revisión del draft al iniciar turno en `AdminChat`; al aplicar `changes` de la IA, si el usuario modificó un path objetivo durante el turno rechazar el lote completo atómicamente sin sobrescribir, devolviendo conflicto seguro sin valores; escrituras de IA no cuentan como edición de usuario; paths inválidos siguen rechazándose.
-- [ ] Snippet de `admin_set_form_fields` en el chat (paths aplicados/conflicto) con claves i18n `en`/`es`/`ca`/`fr`.
-- [ ] Tests: depth por defecto y explícito, salida mínima al modelo, conflicto concurrente (mismo path editado / otros paths editados / sin edición), atomicidad sin escrituras parciales, contexto de instrucciones.
-- [ ] Evidencia: `pnpm test:ai` + tests de UI/i18n + typechecks.
+- [x] `content_find`, `content_findByID` y `content_getGlobal`: `depth` 0 por defecto (explícito 0–2 sigue disponible); actualizar descripciones de tools y tests.
+- [x] Resultados hacia el modelo compactos: `toModelOutput` expuesto en `defineTool` y usado por `contentTools` (`content_find` compacta el envelope de paginación; `content_create`/`content_update`/`content_updateGlobal` devuelven `{ created|updated, collection|global, id? }`), sin romper la salida de ejecución/UI y respetando `toolResultMaxChars`; `admin_set_form_fields` devuelve solo `{ applied }` en éxito y `{ applied: 0, conflict: true, paths }` en conflicto, sin valores.
+- [x] Instrucciones de contexto: no leer el documento completo para campos ya presentes en `fields`/`fieldRefs`; con formulario montado preferir `admin_set_form_fields` y no usar `content_update`/`content_create`/`content_updateGlobal` salvo cambio persistido explícito; sin formulario montado indicar que se usan `content_*` con aprobación.
+- [x] Concurrencia en `applyFormFieldChanges`/puente: capturar revisión del draft al iniciar turno en `AdminChat`; al aplicar `changes` de la IA, si el usuario modificó un path objetivo durante el turno rechazar el lote completo atómicamente sin sobrescribir, devolviendo `{ applied: 0, conflict: true, paths }` sin valores; escrituras de IA no cuentan como edición de usuario; paths inválidos siguen rechazándose.
+- [x] Snippet de `admin_set_form_fields` en el chat (paths aplicados/conflicto) con claves i18n `en`/`es`/`ca`/`fr` (`chatAppliedFields`, `chatFieldConflict`).
+- [x] Tests: depth por defecto y explícito, salida mínima al modelo, conflicto concurrente (mismo path editado / otros paths editados / sin edición), atomicidad sin escrituras parciales, contexto de instrucciones.
+- [x] Evidencia: `pnpm test:ai` (ai 40, ai-ui 19, plugin-ai 9, suite 20) + `pnpm --filter @flexicms/{ai,astro} typecheck` + `pnpm --filter @flexicms/translations test` (11) + `pnpm --dir templates/basic typecheck`.
 
 ## Fase 11 — Poda de historial en servidor
 

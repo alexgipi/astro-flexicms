@@ -69,6 +69,8 @@ const es = {
 		chatMentions: 'Campos',
 		chatRemoveReference: 'Quitar referencia',
 		chatNoMatchingFields: 'Sin campos que coincidan',
+		chatAppliedFields: 'Campos actualizados',
+		chatFieldConflict: 'No aplicado: el campo cambió mientras el asistente trabajaba',
 	},
 	account: {
 		settingsTitle: 'Configuración de FlexiCMS',

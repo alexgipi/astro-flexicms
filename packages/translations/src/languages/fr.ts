@@ -59,6 +59,8 @@ const fr = {
 		chatMentions: 'Champs',
 		chatRemoveReference: 'Retirer la référence',
 		chatNoMatchingFields: 'Aucun champ correspondant',
+		chatAppliedFields: 'Champs mis à jour',
+		chatFieldConflict: "Non appliqué : le champ a changé pendant que l'assistant travaillait",
 	},
 	account: {
 		settingsTitle: 'Paramètres FlexiCMS',

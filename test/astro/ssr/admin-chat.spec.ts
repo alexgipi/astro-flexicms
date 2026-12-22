@@ -403,6 +403,68 @@ describe('contexto de campo y referencias @campo (F9)', () => {
 	});
 });
 
+describe('edición contextual y concurrencia (F10)', () => {
+	it('rechaza el lote atómicamente si el usuario editó un path objetivo durante el turno', () => {
+		let draft = structuredClone(sampleDraft);
+		const revisions = new Map<string, number>([
+			['title', 1],
+			['seo.title', 0],
+			['gallery.0.url', 0],
+		]);
+		const unregister = registerDocFormBridge({
+			updateDraftPath(path, value) {
+				const parts = path.split('.');
+				let current: any = draft;
+				for (let index = 0; index < parts.length - 1; index++) {
+					const part = parts[index];
+					current = current[part] ?? (current[part] = /^\d+$/.test(parts[index + 1]) ? [] : {});
+				}
+				current[parts[parts.length - 1]] = value;
+			},
+			validatePath: (path) => validateFormFieldPath(adminFormFields, draft, path),
+			getRevision: () => 2,
+			getFieldRevision: (path) => revisions.get(path) ?? 0,
+		});
+		try {
+			// Sin ediciones posteriores a la revisión del turno, aplica.
+			assert.deepEqual(
+				applyFormFieldChanges([{ path: 'title', value: 'IA' }], { sinceRevision: 1 }),
+				{ applied: 1 },
+			);
+			assert.equal(draft.title, 'IA');
+
+			// El usuario edita title durante el turno: el lote entero se rechaza.
+			draft.title = 'Usuario';
+			revisions.set('title', 2);
+			const conflict = applyFormFieldChanges(
+				[
+					{ path: 'seo.title', value: 'SEO IA' },
+					{ path: 'title', value: 'IA 2' },
+				],
+				{ sinceRevision: 1 },
+			);
+			assert.deepEqual(conflict, { applied: 0, conflict: true, paths: ['title'] });
+			assert.equal(draft.title, 'Usuario');
+			assert.equal(draft.seo.title, 'Old SEO');
+
+			// Editar otro campo distinto no bloquea el path objetivo.
+			revisions.set('gallery.0.url', 5);
+			assert.deepEqual(
+				applyFormFieldChanges([{ path: 'seo.title', value: 'SEO IA' }], { sinceRevision: 1 }),
+				{ applied: 1 },
+			);
+			assert.equal(draft.seo.title, 'SEO IA');
+
+			// Sin sinceRevision se mantiene el comportamiento previo (no comprueba conflicto).
+			assert.deepEqual(applyFormFieldChanges([{ path: 'title', value: 'Forzado' }]), {
+				applied: 1,
+			});
+		} finally {
+			unregister();
+		}
+	});
+});
+
 describe('shell del Admin y shell/chat condicional', () => {
 	it('AdminLayout renderiza 3 columnas solo con descriptor compatible y sesión, cerrado por defecto', () => {
 		const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
@@ -453,6 +515,13 @@ describe('shell del Admin y shell/chat condicional', () => {
 		assert.ok(chat.includes('subscribeDocFormBridge'));
 		assert.ok(chat.includes('data-field-path'));
 		assert.ok(chat.includes('t("general.chatRemoveReference")'));
+		assert.ok(chat.includes('turnStartRevision = bridge?.getRevision?.()'));
+		assert.ok(chat.includes('sinceRevision: turnStartRevision'));
+		assert.ok(chat.includes('tool={adminTool}'));
+		assert.ok(chat.includes('toolHasConflict'));
+		assert.ok(chat.includes('toolFieldPaths'));
+		assert.ok(chat.includes('t("general.chatAppliedFields")'));
+		assert.ok(chat.includes('t("general.chatFieldConflict")'));
 
 		assert.ok(toggle.includes('CHAT_OPEN_KEY'));
 		assert.ok(toggle.includes('syncAdminChatShell(chatOpen)'));

@@ -27,6 +27,11 @@ export interface AiToolExecutionContext<Input = unknown> extends AiToolRuntime {
 	abortSignal?: AbortSignal;
 }
 
+/** Salida de tool compacta para el modelo (subconjunto compatible con AI SDK). */
+export type AiToolModelOutput =
+	| { type: 'text'; value: string }
+	| { type: 'json'; value: unknown };
+
 export interface DefineToolOptions<Input extends z.ZodType, Output> {
 	name: string;
 	description: string;
@@ -35,6 +40,15 @@ export interface DefineToolOptions<Input extends z.ZodType, Output> {
 	/** Marca la tool como escritura sensible: requiere aprobación (R4.7). */
 	requiresApproval?: boolean;
 	execute: (context: AiToolExecutionContext<z.infer<Input>>) => Output | Promise<Output>;
+	/**
+	 * Transforma el resultado de ejecución en la representación mínima que ve
+	 * el modelo (R13.4), sin alterar la que recibe la UI.
+	 */
+	toModelOutput?: (options: {
+		toolCallId: string;
+		input: z.infer<Input>;
+		output: Output;
+	}) => AiToolModelOutput | Promise<AiToolModelOutput>;
 }
 
 /**
@@ -82,8 +96,12 @@ export function defineTool<Input extends z.ZodType, Output = unknown>(
 	if (options.requiresApproval !== undefined && typeof options.requiresApproval !== 'boolean') {
 		throw new Error(`[flexicms:ai] requiresApproval debe ser boolean en la tool '${name}'`);
 	}
+	if (options.toModelOutput !== undefined && typeof options.toModelOutput !== 'function') {
+		throw new Error(`[flexicms:ai] toModelOutput debe ser una función en la tool '${name}'`);
+	}
 	const requiresApproval = options.requiresApproval === true;
 	const execute = options.execute;
+	const toModelOutput = options.toModelOutput;
 
 	const definition: AiServerToolDefinition<Input, Output> = {
 		kind: 'server',
@@ -97,6 +115,16 @@ export function defineTool<Input extends z.ZodType, Output = unknown>(
 			return tool({
 				description,
 				inputSchema: input as any,
+				...(toModelOutput
+					? {
+							toModelOutput: async (options: any) =>
+								toModelOutput({
+									toolCallId: options.toolCallId,
+									input: options.input,
+									output: options.output,
+								}),
+						}
+					: {}),
 				execute: async (
 					parsedInput: z.infer<Input>,
 					toolOptions: { toolCallId: string; abortSignal?: AbortSignal },

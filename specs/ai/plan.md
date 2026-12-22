@@ -3,7 +3,7 @@
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
 - **Última actualización:** 2026-12-22
-- **Estado:** F0–F9 implementadas y verificadas (2026-12-22); F10–F12 pendientes (edición contextual/concurrencia, poda de historial y telemetría de uso, 2026-12-22).
+- **Estado:** F0–F10 implementadas y verificadas (2026-12-22); F11–F12 pendientes (poda de historial y telemetría de uso, 2026-12-22).
 
 ## Estado actual
 
@@ -44,7 +44,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 | G11 | Seguridad operativa: `no-store`, rate limit por usuario, aprobaciones firmadas, redacción/truncado, promp-injection guardrails | R6 | ? Implementado: `no-store`, rate limit enchufable, aprobaciones HMAC, truncado/redacci?n y allowlists/guardrails. |
 | G12 | i18n de nuevas piezas, docs `docs-flexicms/ai/`, ejemplo en template y suite `test:ai` | R11, R12 | ? Implementado: i18n del Admin, docs `docs-flexicms/ai/`, ejemplo en `templates/basic` y suite `pnpm test:ai`. |
 | G13 | Contexto de campo en el Admin: puente con `getFields`/`getFieldValue`/`getActiveField`/revisiones, `AiChatContext` extendido (`fields`, `activeField`, `fieldRefs`) con límites/validación, referencias `@campo` (picker/chips en `ai-ui`, resolución al enviar en `AdminChat`) y omisión de `admin_set_form_fields` con `formMounted: false` | R13.1–R13.3, R13.5 | ✅ Implementado (F9, 2026-12-22): `admin-form-context.ts` + puente/DocForm ampliados, `validateContext`/instrucciones con límites y truncado, `ChatComposer`/`ChatPanel` con chips y picker `@`, `AdminChat` resuelve al enviar y omite la tool con `formMounted: false`; tests en `chat-handler.test.ts` y `admin-chat.spec.ts`. |
-| G14 | Edición contextual y concurrencia: `depth` 0 por defecto en lecturas, resultados mínimos al modelo (`toModelOutput`), instrucciones sin lecturas innecesarias, conflicto atómico si el usuario editó el campo durante el turno | R13.4, R14 | 📐 Pendiente (F10). `content_findByID`/`content_find`/`content_getGlobal` usan `depth` 2 por defecto y `applyFormFieldChanges` sobrescribe sin comprobar revisión del draft. |
+| G14 | Edición contextual y concurrencia: `depth` 0 por defecto en lecturas, resultados mínimos al modelo (`toModelOutput`), instrucciones sin lecturas innecesarias, conflicto atómico si el usuario editó el campo durante el turno | R13.4, R14 | ✅ Implementado (F10, 2026-12-22): `contentDefaultDepth: 0`, `toModelOutput` en `defineTool`/`contentTools`, instrucciones de formulario montado vs `content_*`, conflicto atómico `{ applied: 0, conflict: true, paths }` con revisión de turno en `AdminChat` y snippet i18n de paths/conflicto; tests en `content-tools.test.ts`, `ai-contracts.test.ts`, `chat-handler.test.ts` y `admin-chat.spec.ts`. |
 | G15 | Poda de historial en servidor con `limits.maxHistoryChars` (orden de poda, pares tool-call/resultado y aprobaciones pendientes preservados, sin mutar historial persistido) | R15 | 📐 Pendiente (F11). `chat-handler.ts` envía todos los mensajes fusionados a `convertToModelMessages` sin recorte. |
 | G16 | Telemetría `onUsage` (tokens, pasos, tool calls, mensajes podados/estado) sin contenido ni secretos, docs/i18n/ejemplo y cierre | R16 | 📐 Pendiente (F12). No se registra `usage` del AI SDK en ninguna parte. |
 

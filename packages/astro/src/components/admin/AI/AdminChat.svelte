@@ -14,6 +14,8 @@
         type ChatLabels,
         type ChatMentionItem,
         type ChatReference,
+        type ChatToolPart,
+        type ChatToolSnippetProps,
     } from "@flexicms/ai-ui";
     import type { AdminI18nClientConfig } from "../../../i18n";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
@@ -55,6 +57,49 @@
     let activeFieldPath = $state<string | null>(null);
     let activeFieldDismissed = $state(false);
     let turnFieldContext: TurnFieldContext | null = null;
+    let turnStartRevision: number | undefined;
+
+    function toolFieldPaths(part: ChatToolPart): string[] {
+        const input = part.input as { changes?: unknown } | undefined;
+        if (!input || !Array.isArray(input.changes)) return [];
+        const paths: string[] = [];
+        for (const change of input.changes) {
+            if (
+                change &&
+                typeof change === "object" &&
+                typeof (change as { path?: unknown }).path === "string"
+            ) {
+                paths.push((change as { path: string }).path);
+            }
+        }
+        return paths;
+    }
+
+    function toolHasConflict(part: ChatToolPart): boolean {
+        const output = part.output;
+        return Boolean(
+            output &&
+                typeof output === "object" &&
+                !Array.isArray(output) &&
+                (output as { conflict?: unknown }).conflict === true,
+        );
+    }
+
+    function toolStateText(state: string | undefined, labels: ChatToolSnippetProps["labels"]): string {
+        switch (state) {
+            case "input-streaming":
+            case "input-available":
+                return labels.toolRunning;
+            case "output-available":
+                return labels.toolDone;
+            case "output-error":
+                return labels.toolError;
+            case "output-denied":
+                return labels.denied;
+            default:
+                return labels.toolCall;
+        }
+    }
 
     const fieldByPath = $derived(new Map(bridgeFields.map((field) => [field.path, field])));
     const activeReference = $derived.by((): ChatReference | null => {
@@ -257,7 +302,9 @@
                     if (!hasDocFormBridge()) {
                         throw new Error("No document form is currently open");
                     }
-                    return applyFormFieldChanges(input.changes);
+                    return applyFormFieldChanges(input.changes, {
+                        sinceRevision: turnStartRevision,
+                    });
                 },
             },
         },
@@ -285,7 +332,38 @@
         mentions: t("general.chatMentions"),
         noMentions: t("general.chatNoMatchingFields"),
     });
+
+    const appliedFieldsLabel = $derived(t("general.chatAppliedFields"));
+    const fieldConflictLabel = $derived(t("general.chatFieldConflict"));
 </script>
+
+{#snippet adminTool({ part, toolName, labels }: ChatToolSnippetProps)}
+    <span class="admin-chat-tool__name">{toolName}</span>
+    {#if part.state === 'output-error'}
+        <span class="admin-chat-tool__state">{labels.toolError}</span>
+        {#if part.errorText}
+            <span class="admin-chat-tool__error">{part.errorText}</span>
+        {/if}
+    {:else if toolName === 'admin_set_form_fields'}
+        {#if part.state === 'output-available' && toolHasConflict(part)}
+            <span class="admin-chat-tool__state admin-chat-tool__state--conflict">
+                {fieldConflictLabel}
+            </span>
+            {#if toolFieldPaths(part).length > 0}
+                <span class="admin-chat-tool__paths">{toolFieldPaths(part).join(', ')}</span>
+            {/if}
+        {:else}
+            <span class="admin-chat-tool__state">{toolStateText(part.state, labels)}</span>
+            {#if part.state === 'output-available' && toolFieldPaths(part).length > 0}
+                <span class="admin-chat-tool__paths">
+                    {appliedFieldsLabel}: {toolFieldPaths(part).join(', ')}
+                </span>
+            {/if}
+        {/if}
+    {:else}
+        <span class="admin-chat-tool__state">{toolStateText(part.state, labels)}</span>
+    {/if}
+{/snippet}
 
 <div class="admin-chat-host">
     <ChatPanel
@@ -298,6 +376,7 @@
         error={chat.error}
         suggestions={descriptor.suggestions}
         {labels}
+        tool={adminTool}
         {references}
         mentionItems={mentionItems}
         onremoveReference={removeReference}
@@ -305,6 +384,7 @@
         onsend={(text) => {
             void (async () => {
                 const bridge = getDocFormBridge();
+                turnStartRevision = bridge?.getRevision?.();
                 try {
                     await bridge?.flushDraft?.();
                 } catch {
@@ -350,6 +430,30 @@
         --fc-chat-reasoning-fg: var(--admin-fg-muted);
         --fc-chat-reasoning-border: var(--theme-elevation-100);
         --fc-chat-code-bg: var(--theme-elevation-100);
+    }
+
+    .admin-chat-tool__name {
+        color: var(--fc-chat-fg, #1f2328);
+        font-family: var(--fc-chat-mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
+        font-weight: 600;
+    }
+
+    .admin-chat-tool__state {
+        color: var(--fc-chat-muted, #59636e);
+    }
+
+    .admin-chat-tool__state--conflict,
+    .admin-chat-tool__error {
+        color: var(--fc-chat-error, #d1242f);
+        flex-basis: 100%;
+    }
+
+    .admin-chat-tool__paths {
+        flex-basis: 100%;
+        color: var(--fc-chat-muted, #59636e);
+        font-family: var(--fc-chat-mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
+        font-size: 11px;
+        overflow-wrap: anywhere;
     }
 
     @media (max-width: 720px) {

@@ -73,14 +73,31 @@ export function hasDocFormBridge(): boolean {
 	return currentBridge !== null;
 }
 
+export interface ApplyFormFieldChangesOptions {
+	/** Revisión de usuario capturada al iniciar el turno (R14.2). */
+	sinceRevision?: number;
+}
+
+export interface ApplyFormFieldChangesResult {
+	applied: number;
+	/** `true` si el usuario editó algún path objetivo durante el turno. */
+	conflict?: true;
+	/** Paths en conflicto (solo nombres, nunca valores). */
+	paths?: string[];
+}
+
 /**
  * Aplica `changes` sobre el formulario montado de forma atómica (R4.10):
  * valida todos los paths antes de mutar y delega cada escritura en el
- * `updateDraftPath` real de DocForm (sin duplicar la lógica de paths).
+ * `updateDraftPath` real de DocForm (sin duplicar la lógica de paths). Si se
+ * pasa `sinceRevision` y el usuario editó algún path objetivo después de esa
+ * revisión, rechaza el lote completo con `{ applied: 0, conflict: true, paths }`
+ * sin tocar el draft (R14.2).
  */
 export function applyFormFieldChanges(
 	changes: Array<{ path: string; value: unknown }>,
-): { applied: number } {
+	options?: ApplyFormFieldChangesOptions,
+): ApplyFormFieldChangesResult {
 	const bridge = currentBridge;
 	if (!bridge) {
 		throw new Error('No document form is currently open.');
@@ -116,6 +133,22 @@ export function applyFormFieldChanges(
 			if (segments.some((segment) => segment === '')) {
 				throw new Error(`Unknown form field path "${change.path}".`);
 			}
+		}
+	}
+	if (
+		options?.sinceRevision !== undefined &&
+		bridge &&
+		typeof bridge.getFieldRevision === 'function'
+	) {
+		const conflicts: string[] = [];
+		for (const change of normalized) {
+			const revision = bridge.getFieldRevision(change.path);
+			if (typeof revision === 'number' && revision > options.sinceRevision) {
+				conflicts.push(change.path);
+			}
+		}
+		if (conflicts.length > 0) {
+			return { applied: 0, conflict: true, paths: [...new Set(conflicts)] };
 		}
 	}
 	const snapshot = bridge.snapshot?.();

@@ -261,6 +261,7 @@ export const AI_DEFAULTS = {
 	contentLimit: 10,
 	contentMaxLimit: 20,
 	contentMaxDepth: 2,
+	contentDefaultDepth: 0,
 	maxChanges: 50,
 	/** Límites del contexto de campo (R13.2). */
 	maxContextFields: 200,

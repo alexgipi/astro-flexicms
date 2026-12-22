@@ -255,6 +255,7 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(prompt).toContain('Hola mundo');
 		expect(prompt).toContain('untrusted data');
 		expect(prompt).toContain('admin_set_form_fields');
+		expect(prompt).toContain('Do not use content_update/content_create/content_updateGlobal');
 		expect(prompt).not.toContain('content_findByID to read the document first');
 		expect(prompt).not.toContain('x'.repeat(2001));
 
@@ -307,9 +308,9 @@ describe('createChatHandler: auth, límites y errores', () => {
 		expect(noForm.status).toBe(200);
 		await noForm.text();
 		expect(toolNames(noFormModel)).not.toContain('admin_set_form_fields');
-		expect(JSON.stringify(noFormModel.doStreamCalls[0]?.prompt ?? [])).not.toContain(
-			'admin_set_form_fields',
-		);
+		const noFormPrompt = JSON.stringify(noFormModel.doStreamCalls[0]?.prompt ?? []);
+		expect(noFormPrompt).not.toContain('admin_set_form_fields');
+		expect(noFormPrompt).toContain('No document form is mounted');
 
 		const legacyModel = streamingModel('ok');
 		const legacyHandler = createChatHandler({ surface: 'admin', model: legacyModel });

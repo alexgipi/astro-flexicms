@@ -5,6 +5,7 @@ export {
 	truncateToolResult,
 	type AiServerToolDefinition,
 	type AiToolExecutionContext,
+	type AiToolModelOutput,
 	type AiToolRuntime,
 	type DefineToolOptions,
 } from './tool';
