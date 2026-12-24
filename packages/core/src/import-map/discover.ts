@@ -59,6 +59,16 @@ function collectFromRootComponents(components: any, out: Map<string, string>) {
 	add(components.providers, 'providers');
 }
 
+function collectFromAdminChat(chat: any, out: Map<string, string>) {
+	const widgets = chat?.toolWidgets;
+	if (!widgets || typeof widgets !== 'object' || Array.isArray(widgets)) return;
+	for (const [toolName, ref] of Object.entries(widgets)) {
+		if (typeof ref === 'string' && ref.trim() !== '' && !out.has(ref)) {
+			out.set(ref, `admin.chat.toolWidgets.${toolName}`);
+		}
+	}
+}
+
 export function discoverComponents(config: FlexiCmsConfig): DiscoveredComponent[] {
 	const refs = new Map<string, string>();
 
@@ -84,6 +94,7 @@ export function discoverComponents(config: FlexiCmsConfig): DiscoveredComponent[
 	}
 
 	collectFromRootComponents((config as any).admin?.components, refs);
+	collectFromAdminChat((config as any).admin?.chat, refs);
 
 	const result: DiscoveredComponent[] = [];
 	const seen = new Set<string>();

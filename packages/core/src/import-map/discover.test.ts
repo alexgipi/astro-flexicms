@@ -51,4 +51,30 @@ describe('discoverComponents root components', () => {
 		const config: any = { name: 'test', db: {} as any, collections: [] };
 		expect(discoverComponents(config)).toEqual([]);
 	});
+
+	it('discovers admin.chat.toolWidgets component paths', () => {
+		const config: any = {
+			name: 'test',
+			db: {} as any,
+			collections: [],
+			admin: {
+				chat: {
+					apiVersion: 1,
+					endpoint: '/api/admin/ai/chat',
+					toolWidgets: {
+						weather: '/src/ai/widgets/WeatherWidget.svelte',
+					},
+				},
+			},
+		};
+		const discovered = discoverComponents(config);
+		expect(discovered).toEqual([
+			{
+				raw: '/src/ai/widgets/WeatherWidget.svelte',
+				normalizedKey: '/src/ai/widgets/WeatherWidget.svelte',
+				modulePath: '/src/ai/widgets/WeatherWidget.svelte',
+				exportName: 'default',
+			},
+		]);
+	});
 });
