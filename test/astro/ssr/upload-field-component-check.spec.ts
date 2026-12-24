@@ -39,6 +39,9 @@ assert.match(referenceField.source, /initialFile/);
 assert.match(referenceField.source, /bulkUpload: hasMany/);
 assert.match(referenceField.source, /onCreatedMany/);
 assert.match(referenceField.source, /onunpick/);
+// El body de options incluye el draft: debe serializarse fuera de tracking
+// para que escribir en cualquier campo no dispare un refetch por tecla.
+assert.match(referenceField.source, /untrack\(\(\) => JSON\.stringify\(body\)\)/);
 
 // Choose from existing usa el drawer que reutiliza la tabla/grid de la colección.
 assert.match(referenceField.source, /<UploadPickerDrawer/);

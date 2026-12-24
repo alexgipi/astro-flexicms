@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { untrack } from 'svelte';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
@@ -120,25 +121,33 @@
 			checkingActions = false;
 			return;
 		}
+		// Dependencia estable: solo los IDs de las filas del Join. `data`/`sibling`
+		// son proxies `$state` del draft que cambian con cada oninput; leerlos sin
+		// tracking (al serializar el body) evita refetchear permisos en cada tecla.
+		const idsKey = docs
+			.map((doc) => String((doc as Record<string, unknown>).id ?? ''))
+			.filter(Boolean)
+			.join('|');
+		const ids = idsKey === '' ? [] : idsKey.split('|');
 		const controller = new AbortController();
-		const ids = docs.map((doc) => String((doc as Record<string, unknown>).id ?? '')).filter(Boolean);
 		checkingActions = true;
 		editableIds = [];
 		canCreateTarget = false;
+		const body = untrack(() => JSON.stringify({
+			intent: 'joinPermissions',
+			ownerCollection: parentCollection,
+			ownerId: parentID,
+			fieldPath: path,
+			targetCollection: target,
+			targetIds: ids,
+			data,
+			siblingData: sibling,
+		}));
 		fetch('/api/admin/related-form', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			signal: controller.signal,
-			body: JSON.stringify({
-				intent: 'joinPermissions',
-				ownerCollection: parentCollection,
-				ownerId: parentID,
-				fieldPath: path,
-				targetCollection: target,
-				targetIds: ids,
-				data,
-				siblingData: sibling,
-			}),
+			body,
 		})
 			.then(async (response) => {
 				const result = await response.json() as { editableIds?: string[]; canCreate?: boolean };

@@ -51,6 +51,8 @@ if (!src.includes("<FormDrawer request={relatedDrawer}")) throw new Error("DocFo
 if (!src.includes('typeof current?.updatedAt === "string" ? current.updatedAt : null')) throw new Error("Autosave status must initialize from the SSR document timestamp");
 if (!src.includes('typeof updatedDoc?.updatedAt === "string"')) throw new Error("Autosave status must use the server timestamp after a save");
 if (!joinField.includes("let checkingActions = $state(true)")) throw new Error("Join actions must start in a disabled permission-check state during SSR");
+if (!joinField.includes("untrack(() => JSON.stringify({")) throw new Error("Join permissions body must serialize draft data outside tracking so typing does not refetch permissions");
+if (!joinField.includes("idsKey.split('|')")) throw new Error("Join permissions effect must depend on a stable ids key");
 if (!joinField.includes("{#if allowCreate}")) throw new Error("Join create action must render before permissions resolve");
 if (!joinField.includes("disabled={checkingActions || !canCreateTarget || !openFormDrawer}")) throw new Error("Join create action must stay disabled until permissions resolve");
 if (!joinField.includes("disabled={checkingActions || !openFormDrawer || !editableIds.includes(String((doc as Record<string, unknown>).id))}")) throw new Error("Join edit action must render disabled until permissions resolve");

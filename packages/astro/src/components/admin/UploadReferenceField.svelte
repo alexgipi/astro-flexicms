@@ -285,11 +285,15 @@
 	}
 
 	async function requestOptions(body: Record<string, unknown>, signal?: AbortSignal): Promise<OptionsResponse> {
+		// `data`/`siblingData` son proxies `$state` del draft: serializarlos fuera
+		// de tracking evita que el efecto registre cada campo del formulario como
+		// dependencia y refetchee las opciones en cada tecla.
+		const serialized = untrack(() => JSON.stringify(body));
 		const response = await fetch('/api/admin/upload-field/options', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			signal,
-			body: JSON.stringify(body),
+			body: serialized,
 		});
 		if (!response.ok) {
 			const payload = await response.json().catch(() => null) as { error?: unknown; errors?: Array<{ message?: unknown }> } | null;
