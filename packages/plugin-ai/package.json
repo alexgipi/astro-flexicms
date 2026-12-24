@@ -1,7 +1,7 @@
 {
   "name": "@flexicms/plugin-ai",
   "version": "0.0.1",
-  "description": "FlexiCMS configuration plugin for admin/site AI assistants",
+  "description": "FlexiCMS configuration plugin for the admin AI chat assistant",
   "type": "module",
   "private": true,
   "main": "./src/index.ts",
@@ -20,9 +20,6 @@
   "dependencies": {
     "@flexicms/ai": "workspace:*",
     "@flexicms/core": "workspace:*"
-  },
-  "peerDependencies": {
-    "ai": "7.1.16"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",

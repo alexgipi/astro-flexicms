@@ -1,65 +1,70 @@
 import type { AdminChatDescriptor } from './types';
 import type {} from '@flexicms/core/flexi/types';
 
-// Augmentación del config efectivo (R3.3). El descriptor es serializable y
-// solo lo añade `@flexicms/plugin-ai` cuando `assistants.admin` está habilitado.
 declare module '@flexicms/core/flexi/types' {
 	interface AdminConfig {
-		/** Descriptor de UI del chat de Admin (R3.3); ausente sin plugin/opt-in. */
 		chat?: AdminChatDescriptor;
 	}
 }
 
-export { AI_API_VERSION, AI_DEFAULTS } from './types';
 export {
-	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
-	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
-	adminReadFormFieldsInputSchema,
-	adminReadFormFieldsTool,
-	adminSetFormFieldsInputSchema,
-	adminSetFormFieldsTool,
-	aiChangesSchema,
-	aiPathChangeSchema,
-} from './client-tools';
+	AI_API_VERSION,
+	AI_DEFAULTS,
+	isCompatibleAdminChatDescriptor,
+	serializeAiFieldValue,
+} from './types';
 export type {
-	AdminReadFormFieldsInput,
-	AdminSetFormFieldsInput,
-	AiConfiguredTool,
-	AiPathChange,
-	AiServerToolLike,
-} from './client-tools';
-export type { LanguageModel, UIMessage } from 'ai';
-export type {
+	AdminChatCapabilities,
 	AdminChatDescriptor,
-	AiAdminUiOptions,
+	AdminChatToolWidgets,
 	AiApiVersion,
-	AiAssistantLimits,
-	AiAssistantSurface,
-	AiChatContext,
 	AiBlockContext,
-	AiChatRequestBody,
-	AiClientToolDefinition,
+	AiChatContext,
 	AiFieldContext,
 	AiFieldOption,
 	AiFieldReference,
-	AiHistoryOptions,
-	AiScope,
-	AiToolDefinition,
-	DefineClientToolOptions,
-	ResolvedAiLimits,
 } from './types';
 export {
-	assertToolScopeCompatibility,
-	assertValidAdminChatDescriptor,
-	defineClientTool,
-	isCompatibleAdminChatDescriptor,
+	ADMIN_TOOL_LIMITS,
+	CONTENT_TOOL_LIMITS,
+	RESERVED_TOOL_NAME_PREFIXES,
 	isReservedToolName,
-	isZodSchema,
-	normalizeAiEndpoint,
-	resolveAiLimits,
-	serializeAiFieldValue,
-	validateToolDescription,
-	validateToolInputSchema,
-	validateToolName,
-	validateToolScope,
-} from './types';
+} from './content-options';
+export type { AdminToolsOptions, ContentToolsOptions } from './content-options';
+export {
+	DEFAULT_TOOL_WIDGET_KEYS,
+	DEFAULT_WIDGET_RESPONSE_INSTRUCTIONS,
+	PREDEFINED_TOOL_WIDGETS,
+	getDefaultWidgetResponseInstructions,
+	hasDefaultToolWidget,
+} from './tool-widget-instructions';
+export type { PredefinedToolWidgetManifestEntry } from './tool-widget-instructions';
+export {
+	ADMIN_CLIENT_TOOLS,
+	ADMIN_NAVIGATE_TOOL_NAME,
+	ADMIN_OPEN_PREVIEW_TOOL_NAME,
+	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
+	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
+	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
+	ALL_ADMIN_TOOL_NAMES,
+	adminNavigateInputSchema,
+	adminNavigateTool,
+	adminOpenPreviewInputSchema,
+	adminOpenPreviewTool,
+	adminReadFormFieldsInputSchema,
+	adminReadFormFieldsTool,
+	adminReadViewContextInputSchema,
+	adminReadViewContextTool,
+	adminSetFormFieldsInputSchema,
+	adminSetFormFieldsTool,
+} from './admin-tools';
+export type {
+	AdminClientToolDefinition,
+	AdminNavigateInput,
+	AdminOpenPreviewInput,
+	AdminReadFormFieldsInput,
+	AdminReadViewContextInput,
+	AdminSetFormFieldsInput,
+	AdminToolName,
+} from './admin-tools';
+export type { LanguageModel, ToolSet, UIMessage } from 'ai';

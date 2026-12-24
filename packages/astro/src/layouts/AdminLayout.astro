@@ -421,6 +421,8 @@ const pageTitle = visibleTitle
                         client:load
                         i18n={adminI18nClientConfig}
                         descriptor={chatDescriptor}
+                        collections={collections.map((collection) => collection.slug)}
+                        globals={globals.map((global) => global.slug)}
                     />
                 </aside>
             )}

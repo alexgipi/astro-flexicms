@@ -7,11 +7,7 @@ import {
 } from 'ai';
 import { Chat } from '@ai-sdk/svelte';
 import { executeClientToolHandler } from './client-tools';
-import type {
-	FlexiChat,
-	FlexiChatOptions,
-	FlexiChatStatus,
-} from './types';
+import type { FlexiChat, FlexiChatOptions, FlexiChatStatus } from './types';
 
 interface ToolCallLike {
 	toolName: string;
@@ -30,7 +26,7 @@ interface MutableChatState {
  * El AI SDK v7 muta `message.parts` en sitio y reemplaza el mismo objeto de
  * mensaje en cada delta; el `$state` de Svelte no detecta esas mutaciones
  * sobre el objeto crudo. Clonamos mensaje/partes al entrar en el estado para
- * que texto, reasoning y tools se pinten en streaming token a token.
+ * que el texto se pinte en streaming token a token.
  */
 function cloneUIMessageForState(message: UIMessage): UIMessage {
 	if (!message || typeof message !== 'object') return message;
@@ -52,24 +48,16 @@ function makeChatStateReactive(chat: unknown): void {
 	}
 	if (typeof state.pushMessage === 'function') {
 		const original = state.pushMessage;
-		state.pushMessage = (message) =>
-			original.call(state, cloneUIMessageForState(message));
+		state.pushMessage = (message) => original.call(state, cloneUIMessageForState(message));
 	}
 	if (typeof state.setMessages === 'function') {
 		const original = state.setMessages;
 		state.setMessages = (messages) =>
-			original.call(
-				state,
-				messages.map((message) => cloneUIMessageForState(message)),
-			);
+			original.call(state, messages.map((message) => cloneUIMessageForState(message)));
 	}
 }
 
-/**
- * Binding de navegador sobre `Chat` de `@ai-sdk/svelte` (R7.3/R4.5):
- * transporte HTTP con `DefaultChatTransport`, handlers de client tools con
- * `addToolOutput` y continuación automática con `sendAutomaticallyWhen`.
- */
+/** Binding de navegador sobre `Chat` de `@ai-sdk/svelte`. */
 export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 	if (!options || typeof options.endpoint !== 'string' || options.endpoint.trim() === '') {
 		throw new Error('[flexicms:ai-ui] createFlexiChat requiere endpoint');
@@ -78,8 +66,6 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 		typeof options.context === 'function' ? options.context() : options.context;
 	const resolveHeaders = () =>
 		typeof options.headers === 'function' ? options.headers() : options.headers;
-	const resolveExtraBody = () =>
-		typeof options.body === 'function' ? options.body() : options.body;
 
 	const transport =
 		(options.transport as unknown as ChatTransport<UIMessage> | undefined) ??
@@ -89,17 +75,9 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 			headers: resolveHeaders as any,
 			prepareSendMessagesRequest: ({ id, messages, headers }) => {
 				const context = resolveContext();
-				const extra = resolveExtraBody();
 				return {
-					body: {
-						...(extra ?? {}),
-						id,
-						messages,
-						...(context ? { context } : {}),
-					},
-					headers:
-						(headers as Record<string, string> | undefined) ??
-						resolveHeaders(),
+					body: { id, messages, ...(context ? { context } : {}) },
+					headers: (headers as Record<string, string> | undefined) ?? resolveHeaders(),
 					credentials: options.credentials,
 				};
 			},
@@ -118,10 +96,10 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 		id: chatId,
 		messages: options.messages,
 		transport,
-		onError: (error) => {
+		onError: (error: Error) => {
 			options.onError?.(error);
 		},
-		onFinish: (event) => {
+		onFinish: (event: any) => {
 			// Las tools de servidor (content_*, etc.) también disparan onToolCall
 			// en el cliente antes de que llegue su tool-output-available. Si el
 			// nombre no está registrado como client tool, esperamos al final del
@@ -129,14 +107,10 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 			// entonces sí devolvemos el error controlado para continuar el loop.
 			if (deferredUnknownToolCalls.size > 0) {
 				const last = event.messages[event.messages.length - 1];
-				const parts =
-					last?.role === 'assistant' && Array.isArray(last.parts) ? last.parts : [];
+				const parts = last?.role === 'assistant' && Array.isArray(last.parts) ? last.parts : [];
 				for (const [toolCallId, info] of [...deferredUnknownToolCalls]) {
-					const part = parts.find((candidate) => {
-						const record = candidate as {
-							type?: string;
-							toolCallId?: string;
-						};
+					const part = parts.find((candidate: any) => {
+						const record = candidate as { type?: string; toolCallId?: string };
 						return (
 							record.toolCallId === toolCallId &&
 							(record.type === `tool-${info.toolName}` || record.type === 'dynamic-tool')
@@ -160,28 +134,21 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 				isError: event.isError,
 			});
 		},
-		sendAutomaticallyWhen: ({ messages }) =>
+		sendAutomaticallyWhen: ({ messages }: any) =>
 			lastAssistantMessageIsCompleteWithToolCalls({ messages }) ||
 			lastAssistantMessageIsCompleteWithApprovalResponses({ messages }),
-		onToolCall: async ({ toolCall }) => {
+		onToolCall: async ({ toolCall }: any) => {
 			const call = toolCall as unknown as ToolCallLike;
 			const registered =
 				options.tools !== undefined &&
 				Object.prototype.hasOwnProperty.call(options.tools, call.toolName);
 			if (!registered) {
-				// Puede ser una tool de servidor (su output llega por el stream) o
-				// una client tool sin handler: se decide en onFinish.
 				deferredUnknownToolCalls.set(call.toolCallId, {
 					toolName: call.toolName,
 					toolCallId: call.toolCallId,
 				});
 				return;
 			}
-			// Los handlers son opcionales; si falla, el error vuelve al modelo
-			// para que el loop continúe (R4.5). `processUIMessageStream` espera
-			// este callback, así que el handler se resuelve antes de que termine
-			// el stream; `addToolOutput` se encola sin await (await aquí
-			// bloquearía el SerialJobExecutor del Chat).
 			const result = await executeClientToolHandler(call, options.tools);
 			if (result.errorText !== undefined) {
 				void addToolOutput({
@@ -199,14 +166,11 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 				});
 			}
 		},
-	});
+	} as any);
 	makeChatStateReactive(chat);
 	chatRef = chat;
 
-	const flexiChat: FlexiChat = {
-		get chat() {
-			return chat;
-		},
+	return {
 		get id() {
 			return chat.id;
 		},
@@ -227,13 +191,8 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 			}
 		},
 		stop: () => chat.stop(),
-		regenerate: (opts) => chat.regenerate(opts),
-		setMessages: (messages) => {
-			chat.messages = messages;
-		},
 		addToolOutput: (args) => chat.addToolOutput(args),
-		addToolApprovalResponse: (args) => chat.addToolApprovalResponse(args),
+		addToolApprovalResponse: (args) => (chat as any).addToolApprovalResponse(args),
 		dispose: () => chat.dispose(),
 	};
-	return flexiChat;
 }

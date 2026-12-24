@@ -34,7 +34,9 @@ export async function executeClientToolHandler(
 	toolCall: Pick<ToolCallLike, 'toolName' | 'toolCallId' | 'input'>,
 	tools: FlexiChatToolConfig | undefined,
 	signal?: AbortSignal,
-): Promise<{ output: unknown; errorText?: undefined } | { output?: undefined; errorText: string }> {
+): Promise<
+	{ output: unknown; errorText?: undefined } | { output?: undefined; errorText: string }
+> {
 	const entry = resolveToolEntry(tools, toolCall.toolName);
 	if (!entry) {
 		return { errorText: TOOL_NOT_AVAILABLE };
@@ -57,7 +59,15 @@ export async function executeClientToolHandler(
 			signal,
 		});
 		return { output };
-	} catch {
-		return { errorText: SAFE_TOOL_ERROR };
+	} catch (error) {
+		const message =
+			error &&
+			typeof error === 'object' &&
+			typeof (error as { safe?: unknown }).safe === 'boolean' &&
+			(error as { safe: boolean }).safe &&
+			typeof (error as { message?: unknown }).message === 'string'
+				? (error as { message: string }).message
+				: SAFE_TOOL_ERROR;
+		return { errorText: message };
 	}
 }

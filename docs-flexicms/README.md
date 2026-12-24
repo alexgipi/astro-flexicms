@@ -7,16 +7,6 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 > `getFlexicms()` / `req.flexicms`, internal `flexicms_jobs` collection,
 > CLI `flexicms jobs:*` and endpoints under `/api/flexicms-jobs/*`.
 
-## AI
-
-- [Overview](ai/overview.md) — asistentes solo para administradores en Admin y web, paquetes y flujo general
-- [Configuration](ai/configuration.md) — `aiPlugin`, descriptor `admin.chat`, endpoints, camino manual y request/response
-- [Tools](ai/tools.md) — `defineTool`, catálogo `content_*`, `changes` por paths y aprobaciones
-- [Client tools & UI](ai/client-tools.md) — `defineClientTool`, `createFlexiChat`, `admin_set_form_fields` y componentes
-- [Site](ai/site.md) — superficie web staff, sesión/CORS y ejemplo con Groq/OpenAI
-- [History](ai/history.md) — colecciones internas, endpoints propios, reanudación y retención
-- [Security & troubleshooting](ai/troubleshooting.md) — límites, errores y diagnóstico
-
 ## Admin
 
 - [Preview](admin/preview.md) — direct link to the front-end from the Edit View, URL resolution and Draft Preview (co-located / separate app)
@@ -26,6 +16,10 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 - [Overview](live-preview/overview.md) — configuration, root→entity merge, toolbar, breakpoints and popup mode
 - [Server-side](live-preview/server-side.md) — document events after save/autosave/publish and route refresh
 - [Client-side](live-preview/client-side.md) — `@flexicms/live-preview` package, Svelte hook and form-state merge
+
+## AI Assistant
+
+- [Predefined tools](ai/predefined-tools.md) — `contentTools` (Local API), `adminTools` (Admin UI client tools), approvals, default widgets/instructions, `responseInstructions` and `modelOutput` (`full`/`confirmation`)
 
 ## TypeScript
 

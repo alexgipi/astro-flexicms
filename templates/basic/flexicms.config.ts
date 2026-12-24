@@ -10,8 +10,7 @@ import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";
 import { aiPlugin } from "@flexicms/plugin-ai";
 import { groq } from "@ai-sdk/groq";
-import { contentTools } from "@flexicms/ai/server";
-import { setThemeColorsTool } from "./src/ai/client-tools";
+import { weatherTool } from "./src/ai/weather";
 import { en } from "@flexicms/translations/languages/en";
 import { es } from "@flexicms/translations/languages/es";
 import { ca } from "@flexicms/translations/languages/ca";
@@ -37,50 +36,56 @@ if (!flexicmsSecret) {
   throw new Error("FLEXICMS_SECRET is required; set it in your .env file or deployment environment.");
 }
 
-// AI (spec specs/ai/): opt-in por variable de entorno. Sin GROQ_API_KEY el
-// plugin no se activa y el build funciona sin claves. Admin y web usan el
-// mismo proveedor (Groq).
+// AI: opt-in por variable de entorno. Sin GROQ_API_KEY el plugin no se activa
+// y el build funciona sin claves.
 const aiAssistants: NonNullable<NonNullable<Parameters<typeof aiPlugin>[0]>["assistants"]> = {};
 if (process.env.GROQ_API_KEY) {
-  const model = groq(process.env.GROQ_MODEL ?? "openai/gpt-oss-120b");
+  const model = groq(process.env.GROQ_MODEL ?? "openai/gpt-oss-20b");
 
   aiAssistants.admin = {
     model,
     instructions:
-      "Eres el asistente interno de FlexiCMS. Usa las tools content_* para consultar y editar contenido respetando los permisos del administrador.",
-    tools: contentTools({
-      collections: ["posts", "pages"],
-      globals: ["site_settings"],
-      operations: ["find", "findByID", "count", "update", "getGlobal"],
-    }),
-    limits: { maxSteps: 6, requestsPerMinute: 20, maxInputChars: 4000 },
-    ui: {
-      suggestions: [
-        "Lista los últimos posts",
-        "Resume el contenido de la página de inicio",
-      ],
+      "Eres el asistente interno de FlexiCMS. Responde de forma concisa y usa la tool weather cuando el usuario pregunte por el tiempo. Si pregunta por varias ciudades, llama a weather una única vez con todas las ciudades en cities; nunca repartas la lista en varias llamadas.",
+    // Built-ins `content_*` (spec specs/ai/predefined-tools): lectura activa
+    // por defecto (`content_describe`, `content_find`, `content_findByID`,
+    // `content_findGlobal`, `content_count`, `content_findDistinct`) con
+    // widget e instrucciones por defecto sin configurar nada. Ejemplos:
+    //   contentTools: false, // desactiva todas las tools content_*
+    //   contentTools: { write: true, delete: false, collections: ["posts"], globals: "*" },
+    //     // write/delete requieren aprobación del usuario en el chat
+    //   adminTools: false, // desactiva admin_read_form_fields / admin_set_form_fields / ...
+    //   adminTools: { navigate: false }, // flags individuales (planos)
+    contentTools: {
+      read: true,
+      write: true,
+      collections: ["posts", "pages", "media", "products", "product_categories", "variants", "variantTypes", "variantOptions", "users"],
+      globals: "*",
     },
-  };
-
-  aiAssistants.site = {
-    model,
-    instructions:
-      "Eres un asistente de edición visual para personal del sitio. Puedes consultar contenido permitido y aplicar cambios visuales con set_theme_colors.",
-    tools: [
-      ...contentTools({
-        collections: ["posts", "pages"],
-        globals: ["site_settings"],
-        operations: ["find", "findByID", "count", "getGlobal"],
-        scope: "site",
-      }),
-      setThemeColorsTool,
-    ],
-    limits: { maxSteps: 4, requestsPerMinute: 10, maxInputChars: 2000 },
+    tools: { weather: weatherTool },
+    toolWidgets: {
+      weather: {
+        component: "/src/ai/widgets/WeatherWidget.svelte",
+        // Opcional: sustituye la instrucción por defecto para la respuesta final.
+        // Con `modelOutput: "full"` (default) el modelo SÍ recibe los datos
+        // reales de la tool y puede responder de forma natural sin inventar.
+        responseInstructions:
+          "Responde de forma natural usando solo los datos reales de la tool si hay datos, si no hay no des datos. No menciones widgets ni interfaces ni inventes datos.",
+        // `modelOutput` default `'full'` respeta el `toModelOutput`/output de la
+        // tool; `'confirmation'` envía al modelo solo una confirmación compacta
+        // SIN los datos (no lo uses si quieres que mencione valores).
+        modelOutput: "confirmation",
+      },
+      // Override de un widget built-in (solo `responseInstructions`/`modelOutput`
+      // conservan el widget por defecto; `false` vuelve al chip genérico):
+      // content_find: {
+      //   component: "/src/ai/widgets/CustomFindWidget.svelte",
+      //   responseInstructions: "Resume solo los títulos más relevantes.",
+      // },
+      // content_count: false,
+    },
+    maxSteps: 20
   };
 }
-
-/** La superficie web de ejemplo solo se muestra si el asistente site está configurado. */
-export const siteAiEnabled = Boolean(aiAssistants.site);
 
 export default defineConfig({
   name: "FlexiCMS",
@@ -157,9 +162,7 @@ export default defineConfig({
   plugins: [
     // messagesPlugin(),
     stripePlugin({}),
-    ...(aiAssistants.admin || aiAssistants.site
-      ? [aiPlugin({ assistants: aiAssistants })]
-      : []),
+    ...(aiAssistants.admin ? [aiPlugin({ assistants: aiAssistants })] : []),
   ],
   blocks: [
     {

@@ -1,29 +1,26 @@
 <script lang="ts">
 	import type { UIMessage } from 'ai';
-	import type { ChatApprovalSnippet, ChatLabels, ChatToolSnippet } from '../types';
+	import type { ChatLabels, ChatToolWidgets } from '../types';
 	import ChatMessage from './ChatMessage.svelte';
 
 	let {
 		messages = [],
 		label,
 		labels,
-		tool,
-		approval,
-		onApprove,
-		markdown = true,
+		toolWidgets = undefined,
+		disabledToolWidgets = undefined,
+		onApprove = undefined,
 	}: {
 		messages?: UIMessage[];
 		label?: string;
 		labels?: Partial<ChatLabels>;
-		tool?: ChatToolSnippet;
-		approval?: ChatApprovalSnippet;
+		toolWidgets?: ChatToolWidgets;
+		disabledToolWidgets?: string[];
 		onApprove?: (approvalId: string, approved: boolean) => void;
-		markdown?: boolean;
 	} = $props();
 
 	let container: HTMLDivElement | undefined = $state();
 
-	// Firma ligera: evita JSON.stringify(messages) en cada token del stream.
 	const scrollSignature = $derived.by(() => {
 		const last = messages[messages.length - 1];
 		if (!last) return '0';
@@ -52,7 +49,13 @@
 	bind:this={container}
 >
 	{#each messages as message (message.id)}
-		<ChatMessage {message} {labels} {tool} {approval} {onApprove} {markdown} />
+		<ChatMessage
+			{message}
+			{labels}
+			{toolWidgets}
+			{disabledToolWidgets}
+			{onApprove}
+		/>
 	{/each}
 </div>
 
@@ -68,7 +71,6 @@
 		scrollbar-width: thin;
 	}
 
-	/* Con pocos mensajes, la conversación se apoya en la parte inferior. */
 	.fc-chat-messages > :global(.fc-chat-message:first-child) {
 		margin-top: auto;
 	}

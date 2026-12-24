@@ -2,14 +2,10 @@
 	import type { UIMessage } from 'ai';
 	import {
 		DEFAULT_CHAT_LABELS,
-		isReasoningMessagePart,
-		isToolMessagePart,
-		type ChatApprovalSnippet,
 		type ChatLabels,
-		type ChatToolSnippet,
+		type ChatToolWidgets,
 		type FlexiChatStatus,
 	} from '../types';
-	import type { ChatMentionSource, ChatReference } from '../mentions';
 	import ChatComposer from './ChatComposer.svelte';
 	import ChatHeader from './ChatHeader.svelte';
 	import ChatMessages from './ChatMessages.svelte';
@@ -23,16 +19,12 @@
 		disabled = false,
 		status = 'ready',
 		error = undefined,
-		suggestions = undefined,
 		labels = undefined,
+		toolWidgets = undefined,
+		disabledToolWidgets = undefined,
 		onsend = undefined,
 		onstop = undefined,
 		onapprove = undefined,
-		onsuggestion = undefined,
-		mentionItems = undefined,
-		tool = undefined,
-		approval = undefined,
-		markdown = true,
 	}: {
 		title?: string;
 		messages?: UIMessage[];
@@ -42,17 +34,12 @@
 		disabled?: boolean;
 		status?: FlexiChatStatus;
 		error?: string | Error;
-		suggestions?: string[];
 		labels?: Partial<ChatLabels>;
-		onsend?: (text: string, references?: ChatReference[]) => void;
+		toolWidgets?: ChatToolWidgets;
+		disabledToolWidgets?: string[];
+		onsend?: (text: string) => void;
 		onstop?: () => void;
 		onapprove?: (approvalId: string, approved: boolean) => void;
-		onsuggestion?: (text: string) => void;
-		mentionItems?: ChatMentionSource;
-		tool?: ChatToolSnippet;
-		approval?: ChatApprovalSnippet;
-		/** Renderiza Markdown en mensajes del asistente (default true). */
-		markdown?: boolean;
 	} = $props();
 
 	const resolvedLabels = $derived({ ...DEFAULT_CHAT_LABELS, ...(labels ?? {}) });
@@ -61,7 +48,8 @@
 	const componentId = $props.id();
 	const errorDetailsId = `${componentId}-error`;
 	const errorInfo = $derived.by(() => {
-		const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : undefined;
+		const raw =
+			error instanceof Error ? error.message : typeof error === 'string' ? error : undefined;
 		if (!raw) return undefined;
 		let text = raw;
 		if (text.trim().startsWith('{')) {
@@ -79,31 +67,22 @@
 		const detail = text.slice(separator + 2).trim();
 		return detail ? { summary, detail } : { summary, detail: undefined };
 	});
-	// Punto pulsante estilo ChatGPT mientras esperamos el primer token o el
-	// siguiente paso; en cuanto hay texto, reasoning o tool en curso desaparece.
 	const showPending = $derived.by(() => {
 		if (!busy) return false;
 		const last = messages[messages.length - 1];
 		if (!last || last.role !== 'assistant') return true;
-		const parts = last.parts ?? [];
-		return !parts.some(
+		return !(last.parts ?? []).some(
 			(part) =>
 				(part.type === 'text' && (part as { state?: string }).state === 'streaming') ||
-				(isReasoningMessagePart(part) && part.state === 'streaming') ||
-				(isToolMessagePart(part) &&
-					(part.state === 'input-streaming' || part.state === 'input-available')),
+				(part.type.startsWith('tool-') &&
+					((part as { state?: string }).state === 'input-streaming' ||
+						(part as { state?: string }).state === 'input-available')),
 		);
 	});
 
 	function send(text: string) {
 		if (disabled || busy) return;
-		errorOpen = false;
 		onsend?.(text);
-	}
-
-	function pickSuggestion(text: string) {
-		if (onsuggestion) onsuggestion(text);
-		else send(text);
 	}
 </script>
 
@@ -113,24 +92,14 @@
 		{messages}
 		label={messagesLabel}
 		labels={{ ...resolvedLabels, ...(labels ?? {}) }}
-		{tool}
-		{approval}
-		{markdown}
+		{toolWidgets}
+		{disabledToolWidgets}
 		onApprove={onapprove}
 	/>
 	{#if showPending}
 		<div class="fc-chat__pending" role="status" aria-live="polite" aria-label={resolvedLabels.loading}>
 			<span class="fc-chat__pulse" aria-hidden="true"></span>
 			<span class="fc-chat__sr-only">{resolvedLabels.loading}</span>
-		</div>
-	{/if}
-	{#if messages.length === 0 && suggestions && suggestions.length > 0}
-		<div class="fc-chat__suggestions">
-			{#each suggestions as suggestion (suggestion)}
-				<button type="button" onclick={() => pickSuggestion(suggestion)}>
-					{suggestion}
-				</button>
-			{/each}
 		</div>
 	{/if}
 	{#if errorInfo}
@@ -155,12 +124,9 @@
 	<ChatComposer
 		{placeholder}
 		{sendLabel}
+		stopLabel={resolvedLabels.stop}
 		disabled={disabled || busy}
 		{busy}
-		stopLabel={resolvedLabels.stop}
-		{mentionItems}
-		mentionsLabel={resolvedLabels.mentions}
-		noMentionsLabel={resolvedLabels.noMentions}
 		{onsend}
 		onstop={busy ? onstop : undefined}
 	/>
@@ -183,8 +149,8 @@
 
 	.fc-chat__pending {
 		display: flex;
-		align-items: center;
 		flex: 0 0 auto;
+		align-items: center;
 		padding: 0 16px 12px;
 	}
 
@@ -200,8 +166,8 @@
 		position: absolute;
 		width: 1px;
 		height: 1px;
-		padding: 0;
 		margin: -1px;
+		padding: 0;
 		overflow: hidden;
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
@@ -227,30 +193,6 @@
 		}
 	}
 
-	.fc-chat__suggestions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		padding: 0 16px 12px;
-	}
-
-	.fc-chat__suggestions button {
-		padding: 6px 10px;
-		border: 1px solid var(--fc-chat-border, #ddd);
-		border-radius: 999px;
-		background: transparent;
-		color: var(--fc-chat-fg, #1f2328);
-		font: inherit;
-		font-size: 12px;
-		cursor: pointer;
-	}
-
-	.fc-chat__suggestions button:hover,
-	.fc-chat__suggestions button:focus-visible {
-		background: var(--fc-chat-input-bg, #f6f8fa);
-		outline: none;
-	}
-
 	.fc-chat__error {
 		margin: 0 16px 10px;
 		padding: 8px 12px;
@@ -258,6 +200,10 @@
 		border-radius: 8px;
 		color: var(--fc-chat-error, #d1242f);
 		font-size: 12px;
+	}
+
+	.fc-chat__error-summary {
+		font-weight: 600;
 	}
 
 	.fc-chat__error-toggle {

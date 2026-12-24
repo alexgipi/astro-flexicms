@@ -3,34 +3,39 @@
 	import {
 		DEFAULT_CHAT_LABELS,
 		getToolPartName,
-		isReasoningMessagePart,
 		isToolMessagePart,
-		type ChatApprovalSnippet,
 		type ChatLabels,
 		type ChatToolPart,
-		type ChatToolSnippet,
+		type ChatToolWidgets,
 	} from '../types';
-	import ChatReasoning from './ChatReasoning.svelte';
+	import { DEFAULT_TOOL_WIDGETS } from '../tool-widgets';
 	import { renderMarkdown } from '../markdown';
 
 	let {
 		message,
 		labels,
-		tool,
-		approval,
-		onApprove,
 		markdown = true,
+		toolWidgets = undefined,
+		disabledToolWidgets = undefined,
+		onApprove = undefined,
 	}: {
 		message: UIMessage;
 		labels?: Partial<ChatLabels>;
-		tool?: ChatToolSnippet;
-		approval?: ChatApprovalSnippet;
-		onApprove?: (approvalId: string, approved: boolean) => void;
 		/** Renderiza Markdown en los mensajes de texto del asistente (default true). */
 		markdown?: boolean;
+		/** Overrides de widgets por nombre de tool (los defaults se fusionan abajo). */
+		toolWidgets?: ChatToolWidgets;
+		/** Widgets por defecto desactivados con `toolWidgets.<tool>: false`. */
+		disabledToolWidgets?: string[];
+		onApprove?: (approvalId: string, approved: boolean) => void;
 	} = $props();
 
 	const resolvedLabels = $derived({ ...DEFAULT_CHAT_LABELS, ...(labels ?? {}) });
+	const resolvedToolWidgets = $derived.by(() => {
+		const merged: ChatToolWidgets = { ...DEFAULT_TOOL_WIDGETS, ...(toolWidgets ?? {}) };
+		for (const name of disabledToolWidgets ?? []) delete merged[name];
+		return merged;
+	});
 
 	function toolStateLabel(part: ChatToolPart): string {
 		switch (part.state) {
@@ -40,7 +45,9 @@
 			case 'approval-requested':
 				return resolvedLabels.approvalRequested;
 			case 'approval-responded':
-				return part.approval?.approved === false ? resolvedLabels.denied : resolvedLabels.approved;
+				return part.approval?.approved === false
+					? resolvedLabels.denied
+					: resolvedLabels.approved;
 			case 'output-available':
 				return resolvedLabels.toolDone;
 			case 'output-error':
@@ -66,46 +73,41 @@
 			{:else}
 				<div class="fc-chat-message__bubble">{part.text}</div>
 			{/if}
-		{:else if isReasoningMessagePart(part)}
-			<ChatReasoning {part} {labels} />
 		{:else if isToolMessagePart(part)}
 			{@const toolPart = part as ChatToolPart}
 			{@const toolName = getToolPartName(toolPart)}
-			<div
-				class="fc-chat-tool"
-				data-state={toolPart.state}
-				data-tool={toolName}
-			>
-				{#if approval && toolPart.approval && (toolPart.state === 'approval-requested' || toolPart.state === 'approval-responded' || toolPart.state === 'output-denied')}
-					{@render approval({ part: toolPart, toolName, labels: resolvedLabels, onApprove })}
-				{:else if tool}
-					{@render tool({ part: toolPart, toolName, labels: resolvedLabels })}
-				{:else}
+			{@const Widget = resolvedToolWidgets[toolName]}
+			{#if Widget && toolPart.state === 'output-available'}
+				<div class="fc-chat-tool-widget" data-tool={toolName}>
+					<Widget part={toolPart} />
+				</div>
+			{:else}
+				<div class="fc-chat-tool" data-state={toolPart.state} data-tool={toolName}>
 					<span class="fc-chat-tool__name">{toolName}</span>
 					<span class="fc-chat-tool__state">{toolStateLabel(toolPart)}</span>
 					{#if toolPart.state === 'output-error' && toolPart.errorText}
 						<span class="fc-chat-tool__error">{toolPart.errorText}</span>
 					{/if}
-				{/if}
-				{#if toolPart.approval && toolPart.state === 'approval-requested' && onApprove && !approval}
-					<div class="fc-chat-tool__approval-actions">
-						<button
-							type="button"
-							class="fc-chat-tool__approve"
-							onclick={() => onApprove(toolPart.approval!.id, true)}
-						>
-							{resolvedLabels.approve}
-						</button>
-						<button
-							type="button"
-							class="fc-chat-tool__deny"
-							onclick={() => onApprove(toolPart.approval!.id, false)}
-						>
-							{resolvedLabels.deny}
-						</button>
-					</div>
-				{/if}
-			</div>
+					{#if toolPart.state === 'approval-requested' && toolPart.approval && onApprove}
+						<span class="fc-chat-tool__approval-actions">
+							<button
+								type="button"
+								class="fc-chat-tool__approve"
+								onclick={() => onApprove(toolPart.approval!.id, true)}
+							>
+								{resolvedLabels.approve}
+							</button>
+							<button
+								type="button"
+								class="fc-chat-tool__deny"
+								onclick={() => onApprove(toolPart.approval!.id, false)}
+							>
+								{resolvedLabels.deny}
+							</button>
+						</span>
+					{/if}
+				</div>
+			{/if}
 		{/if}
 	{/each}
 </div>
@@ -132,7 +134,6 @@
 		border-start-end-radius: var(--fc-chat-radius, 12px);
 		background: var(--fc-chat-assistant-bubble-bg, #f6f8fa);
 		color: var(--fc-chat-assistant-bubble-fg, #1f2328);
-		font-family: var(--fc-chat-font, inherit);
 		font-size: var(--fc-chat-font-size, 13px);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
@@ -252,6 +253,11 @@
 		border-top: 1px solid var(--fc-chat-border, #ddd);
 	}
 
+	.fc-chat-tool-widget {
+		min-width: 0;
+		max-width: 100%;
+	}
+
 	.fc-chat-tool {
 		display: flex;
 		flex-wrap: wrap;
@@ -286,30 +292,24 @@
 	}
 
 	.fc-chat-tool__approval-actions {
-		display: flex;
+		display: inline-flex;
 		gap: 6px;
 	}
 
 	.fc-chat-tool__approve,
 	.fc-chat-tool__deny {
-		padding: 4px 10px;
+		padding: 2px 8px;
 		border: 1px solid var(--fc-chat-border, #ddd);
-		border-radius: 8px;
+		border-radius: 6px;
 		background: transparent;
 		color: var(--fc-chat-fg, #1f2328);
 		font: inherit;
+		font-size: 11px;
 		cursor: pointer;
 	}
 
 	.fc-chat-tool__approve {
-		background: var(--fc-chat-accent, #2c67c5);
 		border-color: var(--fc-chat-accent, #2c67c5);
-		color: var(--fc-chat-accent-fg, #ffffff);
-	}
-
-	.fc-chat-tool__approve:focus-visible,
-	.fc-chat-tool__deny:focus-visible {
-		outline: 2px solid var(--fc-chat-accent, #2c67c5);
-		outline-offset: 2px;
+		color: var(--fc-chat-accent, #2c67c5);
 	}
 </style>

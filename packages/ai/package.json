@@ -1,7 +1,7 @@
 {
   "name": "@flexicms/ai",
   "version": "0.0.1",
-  "description": "FlexiCMS AI assistant contracts, server runtime and guards (Vercel AI SDK facade)",
+  "description": "Minimal FlexiCMS AI chat contracts and server handler (Vercel AI SDK facade)",
   "type": "module",
   "private": true,
   "main": "./src/index.ts",
@@ -24,12 +24,12 @@
   },
   "dependencies": {
     "@flexicms/core": "workspace:*",
-    "@flexicms/db": "workspace:*",
     "ai": "7.1.16",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",
-    "vitest": "^5.0.2"
+    "vitest": "^5.0.2",
+    "zod": "^4.6.7"
   }
 }

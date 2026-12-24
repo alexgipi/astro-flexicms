@@ -17,6 +17,12 @@ export interface DocFormBridge {
 	snapshot?: () => unknown;
 	restore?: (snapshot: unknown) => void;
 	document?: { collection?: string; global?: string; id?: string };
+	/** Modo del formulario abierto. */
+	mode?: 'create' | 'edit';
+	/** `true` cuando el draft local difiere de lo persistido. */
+	isDirty?: () => boolean;
+	/** URL de preview/Live Preview ya resuelta por el Admin, si existe. */
+	getPreviewUrl?: () => string | undefined;
 	/** Locale de contenido activo en el formulario (para tools localized). */
 	getLocale?: () => string | undefined;
 	/** Persiste el borrador pendiente antes de una operación externa (chat). */
@@ -187,5 +193,7 @@ export function bridgeChatContext(): AiChatContext | undefined {
 		...(bridge.document?.global ? { global: bridge.document.global } : {}),
 		...(bridge.document?.id ? { docId: bridge.document.id } : {}),
 		...(locale ? { locale } : {}),
+		...(bridge.mode ? { mode: bridge.mode } : {}),
+		...(bridge.isDirty?.() ? { dirty: true } : {}),
 	};
 }

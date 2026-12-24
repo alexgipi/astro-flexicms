@@ -1,48 +1,57 @@
+export { createFlexiAgent } from './agent';
+export type { CreateAgentOptions, FlexiAgent } from './agent';
+export { createChatHandler, formatStreamError } from './chat-handler';
+export type { ChatHandler, CreateChatHandlerOptions } from './chat-handler';
 export {
 	AiToolError,
-	defineTool,
+	defineFlexiTool,
+	isFlexiTool,
 	redactToolErrorText,
-	truncateToolResult,
-	type AiServerToolDefinition,
-	type AiToolExecutionContext,
-	type AiToolModelOutput,
-	type AiToolRuntime,
-	type DefineToolOptions,
+	resolveFlexiTools,
+} from './tool';
+export type {
+	AssistantToolSet,
+	DefineFlexiToolConfig,
+	FlexiToolDefinition,
+	FlexiToolExecutionContext,
+	FlexiToolRuntime,
+	FlexiToolSource,
 } from './tool';
 export {
-	createChatHandler,
-	deriveToolApprovalSecret,
-	type ChatHandler,
-	type CreateChatHandlerOptions,
-} from './chat-handler';
+	WIDGET_NO_INTERFACE_MENTION_RULE,
+	WIDGET_NO_INVENTION_RULE,
+	buildConfirmationInstructions,
+	buildWidgetInstructions,
+	buildWidgetModelOutputText,
+	withWidgetModelOutput,
+} from './widgets';
+export type {
+	ToolWidgetModelConfig,
+	ToolWidgetModelConfigs,
+	ToolWidgetModelOutputMode,
+} from './widgets';
 export {
-	contentTools,
-	type ContentOperation,
-	type ContentToolsOptions,
+	CONTENT_TOOL_LIMITS,
+	__contentToolsInternals,
+	createContentTools,
+	resolveAllowedCollectionSlugs,
+	resolveAllowedGlobalSlugs,
+	resolveContentToolsOptions,
+} from './content-tools';
+export type {
+	ContentToolsOptions,
+	ResolvedContentToolsOptions,
 } from './content-tools';
 export {
-	AI_CONVERSATIONS_TABLE,
-	AI_MESSAGES_TABLE,
-	AiHistoryError,
-	aiHistoryCollections,
-	appendAiHistoryTurn,
-	deleteAiConversation,
-	deleteAiHistoryForUser,
-	deriveConversationTitle,
-	generateAiConversationId,
-	getAiConversationHistory,
-	getOwnedConversation,
-	listAiConversations,
-	loadAiConversationMessages,
-	loadAiConversationMessagesForChat,
-	pruneAiHistory,
-	sanitizeHistoryParts,
-	toConversationDto,
-	type AiConversationDto,
-	type AiHistoryAssistant,
-	type AiStoredMessage,
-} from './history';
-export {
-	createMemoryRateLimitStore,
-	type RateLimitStore,
-} from './rate-limit';
+	buildAdminContextInstructions,
+	createAdminTools,
+	resolveAdminToolsOptions,
+	sanitizeAdminChatContext,
+	sanitizeAdminToolHostContext,
+} from './admin-tools';
+export type {
+	AdminChatContext,
+	AdminToolHostContext,
+	ResolvedAdminToolsOptions,
+} from './admin-tools';
+export type { AdminToolsOptions } from '../content-options';

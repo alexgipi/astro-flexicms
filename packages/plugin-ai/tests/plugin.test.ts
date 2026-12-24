@@ -1,10 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
-import { z } from 'zod';
-import { defineClientTool } from '@flexicms/ai';
-import { defineTool } from '@flexicms/ai/server';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
-import { aiPlugin, validateAiPluginOptions } from '../src/index';
+
+const captured = vi.hoisted(() => [] as any[]);
+
+vi.mock('@flexicms/ai/server', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('@flexicms/ai/server')>();
+	return {
+		...actual,
+		createChatHandler: (options: any) => {
+			captured.push(options);
+			return async () => new Response(null, { status: 200 });
+		},
+	};
+});
+
+import { aiPlugin } from '../src/index';
 
 function makeModel() {
 	return new MockLanguageModelV4({
@@ -19,11 +30,27 @@ function makeModel() {
 }
 
 function baseConfig(extra: Partial<FlexiCmsConfig> = {}): FlexiCmsConfig {
-	return { collections: [], globals: [], ...extra } as FlexiCmsConfig;
+	return {
+		name: 'test',
+		collections: [
+			{
+				slug: 'posts',
+				fields: [{ name: 'title', type: 'text' }],
+				versions: { drafts: true },
+			},
+		],
+		globals: [{ slug: 'settings', label: 'Settings', fields: [{ name: 'siteName', type: 'text' }] }],
+		db: {} as any,
+		...extra,
+	} as FlexiCmsConfig;
 }
 
-describe('aiPlugin: configuración opt-in y descriptor', () => {
-	it('devuelve el config intacto con enabled: false o sin asistentes', () => {
+beforeEach(() => {
+	captured.length = 0;
+});
+
+describe('aiPlugin', () => {
+	it('no hace nada con enabled: false o sin asistente admin', () => {
 		const config = baseConfig();
 		expect(aiPlugin({ enabled: false, assistants: { admin: { model: makeModel() } } })(config)).toBe(
 			config,
@@ -32,169 +59,172 @@ describe('aiPlugin: configuración opt-in y descriptor', () => {
 		expect(aiPlugin({ assistants: {} })(config)).toBe(config);
 	});
 
-	it('registra descriptor admin.chat serializable y endpoint admin', () => {
-		const model = makeModel();
+	it('escribe admin.chat con capabilities y no serializa contentTools ni defaults de widgets', () => {
 		const result = aiPlugin({
 			assistants: {
 				admin: {
-					model,
+					model: makeModel(),
 					instructions: 'Eres un asistente.',
-					ui: { suggestions: ['Resume este documento'] },
+					contentTools: { collections: ['posts'] },
+				},
+			},
+		})(baseConfig());
+
+		expect(result.admin?.chat).toEqual({
+			apiVersion: 1,
+			endpoint: '/api/admin/ai/chat',
+			capabilities: { clientTools: true, adminContext: true },
+		});
+		expect(result.endpoints).toHaveLength(1);
+		expect(result.endpoints?.[0]).toMatchObject({ path: '/admin/ai/chat', method: 'post' });
+		expect(typeof result.endpoints?.[0]?.handler).toBe('function');
+		const options = captured[0];
+		expect(options.tools.content_find).toBeDefined();
+		expect(options.tools.content_describe).toBeDefined();
+		expect(options.tools.content_create).toBeUndefined();
+		expect(JSON.stringify(result.admin?.chat)).not.toContain('content_find');
+	});
+
+	it('contentTools: false desactiva las tools content_* y adminTools: false quita capabilities', () => {
+		const result = aiPlugin({
+			assistants: {
+				admin: {
+					model: makeModel(),
+					contentTools: false,
+					adminTools: false,
 				},
 			},
 		})(baseConfig());
 		expect(result.admin?.chat).toEqual({
 			apiVersion: 1,
 			endpoint: '/api/admin/ai/chat',
-			suggestions: ['Resume este documento'],
 		});
-		expect(JSON.stringify(result.admin?.chat)).not.toContain('Mock');
-		expect(result.endpoints).toHaveLength(1);
-		expect(result.endpoints?.[0]).toMatchObject({
-			path: '/admin/ai/chat',
-			method: 'post',
-			custom: { plugin: 'ai', surface: 'admin' },
-		});
-		expect(typeof result.endpoints?.[0]?.handler).toBe('function');
+		const options = captured[0];
+		expect(Object.keys(options.tools ?? {})).toEqual([]);
+		expect(options.getTools).toBeUndefined();
 	});
 
-	it('respeta admin.ui.enabled: false (endpoint sin descriptor)', () => {
+	it('contentTools.write/delete se habilitan con aprobación; delete exige write', () => {
 		const result = aiPlugin({
 			assistants: {
-				admin: { model: makeModel(), ui: { enabled: false } },
+				admin: {
+					model: makeModel(),
+					contentTools: { write: true, delete: true },
+				},
 			},
 		})(baseConfig());
-		expect(result.admin?.chat).toBeUndefined();
-		expect(result.endpoints?.[0]?.path).toBe('/admin/ai/chat');
+		expect(result.admin?.chat).toBeDefined();
+		const tools = captured[0].tools;
+		expect(tools.content_create.needsApproval).toBe(true);
+		expect(tools.content_update.needsApproval).toBe(true);
+		expect(tools.content_updateGlobal.needsApproval).toBe(true);
+		expect(tools.content_delete.needsApproval).toBe(true);
+		expect(() =>
+			aiPlugin({
+				assistants: { admin: { model: makeModel(), contentTools: { delete: true } } },
+			})(baseConfig()),
+		).toThrow(/\[flexicms:ai\].*write/);
 	});
 
-	it('registra site con endpoint configurable y sin descriptor admin', () => {
-		const result = aiPlugin({
-			assistants: {
-				site: { model: makeModel() },
-			},
-		})(baseConfig());
-		expect(result.admin?.chat).toBeUndefined();
-		expect(result.endpoints?.[0]?.path).toBe('/ai/chat');
-
-		const custom = aiPlugin({
-			assistants: {
-				site: { model: makeModel(), endpoint: '/api/ai/staff-chat' },
-			},
-		})(baseConfig());
-		expect(custom.endpoints?.[0]?.path).toBe('/ai/staff-chat');
-	});
-
-	it('acepta tools de servidor y cliente compatibles con el scope', () => {
-		const clientTool = defineClientTool({
-			name: 'set_theme_colors',
-			description: 'Cambia colores',
-			input: z.object({ primary: z.string() }),
-			scope: 'site',
-		});
-		const serverTool = defineTool({
-			name: 'custom_read',
-			description: 'Lee algo',
-			input: z.object({}),
-			scope: 'site',
-			execute: () => ({ ok: true }),
-		});
+	it('valida scopes inexistentes, opciones inválidas y colisiones de names reservados', () => {
 		expect(() =>
 			aiPlugin({
 				assistants: {
-					site: { model: makeModel(), tools: [clientTool, serverTool] },
+					admin: { model: makeModel(), contentTools: { collections: ['missing'] } },
 				},
 			})(baseConfig()),
-		).not.toThrow();
-	});
-});
-
-describe('aiPlugin: validación con prefijo [flexicms:plugin-ai]', () => {
-	it('rechaza opciones inválidas y modelo ausente', () => {
-		expect(() => validateAiPluginOptions({ enabled: 'yes' as any })).toThrow(
-			'[flexicms:plugin-ai]',
-		);
-		expect(() =>
-			aiPlugin({ assistants: { admin: {} as any } })(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*model/);
-		expect(() => aiPlugin({ enabled: true })(baseConfig())).toThrow(
-			/\[flexicms:plugin-ai\].*al menos un asistente/,
-		);
-		expect(() => aiPlugin(null as any)(baseConfig())).toThrow('[flexicms:plugin-ai]');
-	});
-
-	it('rechaza scope incompatible y tools duplicadas o reservadas', () => {
-		const siteTool = defineClientTool({
-			name: 'site_action',
-			description: 'Acción site',
-			input: z.object({}),
-			scope: 'site',
-		});
-		expect(() =>
-			aiPlugin({ assistants: { admin: { model: makeModel(), tools: [siteTool] } } })(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*assistants\.admin/);
-
-		const adminTool = defineClientTool({
-			name: 'cms_action',
-			description: 'Acción admin',
-			input: z.object({}),
-			scope: 'admin',
-		});
+		).toThrow(/\[flexicms:ai\].*contentTools.*inexistente/);
 		expect(() =>
 			aiPlugin({
-				assistants: { admin: { model: makeModel(), tools: [adminTool, adminTool] } },
+				assistants: {
+					admin: { model: makeModel(), contentTools: { nope: true } as any },
+				},
 			})(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*repetida/);
+		).toThrow(/desconocida/);
+		expect(() =>
+			aiPlugin({
+				assistants: {
+					admin: {
+						model: makeModel(),
+						tools: { content_find: {} as any },
+					},
+				},
+			})(baseConfig()),
+		).toThrow(/reservado/);
+		expect(() =>
+			aiPlugin({
+				assistants: {
+					admin: {
+						model: makeModel(),
+						tools: { admin_navigate: {} as any },
+					},
+				},
+			})(baseConfig()),
+		).toThrow(/reservado/);
+	});
 
-		const reserved = defineClientTool(
-			{
-				name: 'admin_set_form_fields',
-				description: 'Reservada',
-				input: z.object({}),
-				scope: 'admin',
+	it('valida adminTools (planas, solo admin, false, claves desconocidas)', () => {
+		expect(() =>
+			aiPlugin({
+				assistants: { admin: { model: makeModel(), adminTools: { nope: true } as any } },
+			})(baseConfig()),
+		).toThrow(/\[flexicms:ai\].*adminTools/);
+		expect(() =>
+			aiPlugin({
+				assistants: {
+					admin: { model: makeModel(), adminTools: { navigate: 'yes' } as any },
+				},
+			})(baseConfig()),
+		).toThrow(/boolean/);
+		expect(() =>
+			aiPlugin({
+				assistants: {
+					site: { model: makeModel(), adminTools: false },
+				},
+			})(baseConfig()),
+		).toThrow(/assistants\.site/);
+	});
+
+	it('getTools solo anuncia admin_* con contexto/puente del host', () => {
+		aiPlugin({
+			assistants: { admin: { model: makeModel() } },
+		})(baseConfig());
+		const options = captured[0];
+		expect(typeof options.getTools).toBe('function');
+		const noContext = options.getTools({
+			body: { messages: [], context: {} },
+			request: {} as any,
+			runtime: {},
+		});
+		expect(Object.keys(noContext ?? {})).toEqual([]);
+		const withForm = options.getTools({
+			body: { messages: [], context: { formMounted: true } },
+			request: {} as any,
+			runtime: {},
+		});
+		expect(Object.keys(withForm).sort()).toEqual([
+			'admin_read_form_fields',
+			'admin_set_form_fields',
+		]);
+		const all = options.getTools({
+			body: {
+				messages: [],
+				context: {
+					formMounted: true,
+					viewContext: true,
+					navigation: true,
+					previewAvailable: true,
+				},
 			},
-			{ allowReserved: true },
-		);
-		expect(() =>
-			aiPlugin({ assistants: { admin: { model: makeModel(), tools: [reserved] } } })(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*reservado/);
-	});
-
-	it('valida límites, historial y endpoint site', () => {
-		expect(() =>
-			aiPlugin({
-				assistants: { admin: { model: makeModel(), limits: { maxSteps: 0 } } },
-			})(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*maxSteps/);
-		expect(() =>
-			aiPlugin({
-				assistants: { admin: { model: makeModel(), history: { visibility: 'team' as any } } },
-			})(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*visibility/);
-		expect(() =>
-			aiPlugin({
-				assistants: { admin: { model: makeModel(), history: { retentionDays: 0 } } },
-			})(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*retentionDays/);
-		expect(() =>
-			aiPlugin({
-				assistants: { site: { model: makeModel(), endpoint: '/chat' } },
-			})(baseConfig()),
-		).toThrow(/\[flexicms:plugin-ai\].*\/api\//);
-	});
-
-	it('detecta colisiones con endpoints existentes', () => {
-		const config = baseConfig({
-			endpoints: [
-				{
-					path: '/admin/ai/chat',
-					method: 'post',
-					handler: async () => new Response('ok'),
-				},
-			],
+			request: {} as any,
+			runtime: {},
 		});
-		expect(() =>
-			aiPlugin({ assistants: { admin: { model: makeModel() } } })(config),
-		).toThrow(/\[flexicms:plugin-ai\].*Colisión/);
+		expect(Object.keys(all).sort()).toEqual([
+			'admin_navigate',
+			'admin_open_preview',
+			'admin_read_form_fields',
+			'admin_read_view_context',
+			'admin_set_form_fields',
+		]);
 	});
 });

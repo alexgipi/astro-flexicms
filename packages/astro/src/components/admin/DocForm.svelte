@@ -999,41 +999,6 @@
         );
     }
 
-    // R13.1: revisión de ediciones del usuario para el contexto de campo y la
-    // guarda de concurrencia de la IA (las escrituras de la IA no la avanzan).
-    let userRevision = 0;
-    const fieldUserRevisions = new Map<string, number>();
-    let aiWriteDepth = 0;
-    let activeFieldPath: string | undefined;
-
-    function pathsOverlap(a: string, b: string): boolean {
-        return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
-    }
-
-    function markUserEdit(path: string) {
-        if (aiWriteDepth > 0) return;
-        userRevision += 1;
-        fieldUserRevisions.set(path, userRevision);
-    }
-
-    function getFieldUserRevision(path: string): number {
-        let revision = 0;
-        for (const [editedPath, editedRevision] of fieldUserRevisions) {
-            if (pathsOverlap(editedPath, path) && editedRevision > revision) {
-                revision = editedRevision;
-            }
-        }
-        return revision;
-    }
-
-    function handleFieldsFocusIn(event: FocusEvent) {
-        const target = event.target as Element | null;
-        if (!target || typeof target.closest !== "function") return;
-        const holder = target.closest("[data-field-path]");
-        const path = holder?.getAttribute("data-field-path") ?? undefined;
-        if (path) activeFieldPath = path;
-    }
-
     function updateDraftPath(path: string, value: unknown) {
         const parts = path.split(".").filter(Boolean);
         if (parts.length === 0) return;
@@ -1072,67 +1037,11 @@
         draft = next;
         fieldErrors[path] = "";
         delete submittedErrors[path];
-        markUserEdit(path);
     }
 
     // Context makes the general custom-field update API available even when a
     // custom component is rendered inside a nested field editor.
     setContext("flexicms:updateDraftPath", updateDraftPath);
-
-    // R4.10/R10.3: puente explícito para la client tool `admin_set_form_fields`
-    // de la isla AdminChat (las islas Svelte no comparten contexto). Se registra
-    // solo en cliente y se libera al desmontar.
-    onMount(() => {
-        const unregister = registerDocFormBridge({
-            updateDraftPath: (path, value) => {
-                updateDraftPath(path, value);
-                // R4.10/F9: normaliza el campo tocado por la IA para que
-                // arrays/blocks/richText tengan ids/`_key` estables y el
-                // autosave no cambie de huella en cada guardado.
-                const normalized = formatAiFieldDraftValue(
-                    fields,
-                    draft,
-                    path,
-                    mode,
-                    fmt,
-                );
-                if (normalized) draft[normalized.field] = normalized.value;
-            },
-            validatePath: (path) => validateFormFieldPath(fields, draft, path),
-            snapshot: () => draft,
-            restore: (snapshot) => {
-                if (snapshot && typeof snapshot === "object") {
-                    draft = snapshot as Record<string, unknown>;
-                }
-            },
-            document: {
-                ...(isGlobal ? { global: slug } : { collection: slug }),
-                ...(initial?.id !== undefined ? { id: String(initial.id) } : {}),
-            },
-            getLocale: () => activeLocale || undefined,
-            flushDraft,
-            getFields: () =>
-                collectFormFieldContexts(
-                    fields,
-                    translation.i18n.language,
-                    translation.i18n.fallbackLanguage,
-                ),
-            getFieldValue: (path) => readDraftPathValue(draft, path),
-            getActiveField: () => activeFieldPath,
-            getRevision: () => userRevision,
-            getFieldRevision: getFieldUserRevision,
-            beginAiWrites: () => {
-                aiWriteDepth += 1;
-            },
-            endAiWrites: () => {
-                aiWriteDepth = Math.max(0, aiWriteDepth - 1);
-            },
-        });
-        return () => {
-            activeFieldPath = undefined;
-            unregister();
-        };
-    });
     setContext("flexicms:submittedErrors", () => submittedErrors);
     // Keep the populated server document available to custom fields separately
     // from the editable draft, which stores relationship values as IDs.
@@ -1319,6 +1228,47 @@
         selectedFiles.length > 0 ||
         hasPendingCrop,
     );
+
+    // Puente cliente para las adminTools de AdminChat (spec predefined-tools
+    // R4.5/R4.6): las islas Svelte no comparten contexto. Solo lectura/edición
+    // del draft local; nunca persiste por sí mismo.
+    onMount(() => {
+        const unregister = registerDocFormBridge({
+            updateDraftPath: (path, value) => {
+                updateDraftPath(path, value);
+                const normalized = formatAiFieldDraftValue(fields, draft, path, mode, fmt);
+                if (normalized) draft[normalized.field] = normalized.value;
+            },
+            validatePath: (path) => validateFormFieldPath(fields, draft, path),
+            snapshot: () => draft,
+            restore: (snapshot) => {
+                if (snapshot && typeof snapshot === "object") {
+                    draft = snapshot as Record<string, unknown>;
+                }
+            },
+            document: {
+                ...(isGlobal ? { global: slug } : { collection: slug }),
+                ...(initial?.id !== undefined && initial?.id !== null
+                    ? { id: String(initial.id) }
+                    : {}),
+            },
+            mode,
+            isDirty: () => formDirty,
+            getPreviewUrl: () => previewUrl ?? livePreviewUrl ?? undefined,
+            getLocale: () => activeLocale || undefined,
+            flushDraft,
+            getFields: () =>
+                collectFormFieldContexts(
+                    fields,
+                    translation.i18n.language,
+                    translation.i18n.fallbackLanguage,
+                ),
+            getFieldValue: (path) => readDraftPathValue(draft, path),
+        });
+        return () => {
+            unregister();
+        };
+    });
 
     async function save(action: "default" | "draft" | "publish" | "unpublish" | "autosave" = "default") {
         const saveAction = action === "default" && draftsEnabled ? "publish" : action;
@@ -2186,7 +2136,6 @@
                         : undefined}
                     oninput={(path, value) => {
                         draft[path] = value;
-                        markUserEdit(path);
                         if (upload && path === "filename")
                             filenameEdited = true;
                     }}
@@ -2198,7 +2147,6 @@
         <fieldset
             class="admin-docform-readonly"
             disabled={trashed || lockDisabled}
-            onfocusin={handleFieldsFocusIn}
         >
             <div
                 class="admin-docform-fields-layout"
@@ -2226,7 +2174,6 @@
                                     hideUniqueHint={true}
                                     oninput={(path, value) => {
                                         draft[path] = value;
-                                        markUserEdit(path);
                                     }}
                                     {liveValidate}
                                 />

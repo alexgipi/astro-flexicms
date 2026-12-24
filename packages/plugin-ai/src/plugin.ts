@@ -1,569 +1,390 @@
-import type { Collection, FlexiCmsPlugin, Global, Endpoint, FlexiCmsRequest, TaskConfig } from '@flexicms/core/flexi/types';
+import type { FlexiCmsConfig, FlexiCmsPlugin, Endpoint } from '@flexicms/core/flexi/types';
+import { normalizeRef } from '@flexicms/core/import-map/normalize';
 import {
 	AI_API_VERSION,
-	AI_DEFAULTS,
+	ADMIN_NAVIGATE_TOOL_NAME,
+	ADMIN_OPEN_PREVIEW_TOOL_NAME,
+	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
+	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
-	assertToolScopeCompatibility,
-	isZodSchema,
-	normalizeAiEndpoint,
-	resolveAiLimits,
-	validateToolDescription,
-	validateToolName,
-	validateToolScope,
+	getDefaultWidgetResponseInstructions,
+	hasDefaultToolWidget,
+	isReservedToolName,
 	type AdminChatDescriptor,
-	type AiAdminUiOptions,
-	type AiAssistantLimits,
-	type AiAssistantSurface,
-	type AiConfiguredTool,
-	type AiHistoryOptions,
+	type AdminToolsOptions,
+	type ContentToolsOptions,
 	type LanguageModel,
 } from '@flexicms/ai';
 import {
-	AI_CONVERSATIONS_TABLE,
-	AI_MESSAGES_TABLE,
-	AiHistoryError,
-	aiHistoryCollections,
-	appendAiHistoryTurn,
+	buildConfirmationInstructions,
+	buildWidgetInstructions,
+	createAdminTools,
 	createChatHandler,
-	deleteAiConversation,
-	deleteAiHistoryForUser,
-	getAiConversationHistory,
-	listAiConversations,
-	loadAiConversationMessagesForChat,
-	pruneAiHistory,
-	type ChatHandler,
+	createContentTools,
+	resolveAdminToolsOptions,
+	sanitizeAdminChatContext,
+	withWidgetModelOutput,
+	type AdminToolHostContext,
+	type AssistantToolSet,
+	type ToolWidgetModelConfigs,
+	type ToolWidgetModelOutputMode,
 } from '@flexicms/ai/server';
+
+export type { AdminToolsOptions, ContentToolsOptions } from '@flexicms/ai';
+
+export interface AiToolWidgetOptions {
+	/** Ruta al componente Svelte que pinta el resultado de la tool. */
+	component?: string;
+	/** Sustituye la instrucción por defecto para el mensaje final del modelo. */
+	responseInstructions?: string;
+	/**
+	 * Representación que recibe el modelo en el chat con UI:
+	 * `'full'` (default) o `'confirmation'`.
+	 */
+	modelOutput?: ToolWidgetModelOutputMode;
+}
+
+export type AiToolWidget = string | AiToolWidgetOptions | false;
 
 export interface AiAdminAssistantOptions {
 	model: LanguageModel;
 	instructions?: string;
-	tools?: AiConfiguredTool[];
-	limits?: AiAssistantLimits;
-	history?: AiHistoryOptions;
-	ui?: AiAdminUiOptions;
-}
-
-export interface AiSiteAssistantOptions {
-	model: LanguageModel;
-	instructions?: string;
-	tools?: AiConfiguredTool[];
-	limits?: AiAssistantLimits;
-	history?: AiHistoryOptions;
-	/** Ruta bajo `/api` (default `/api/ai/chat`). */
-	endpoint?: string;
+	tools?: AssistantToolSet;
+	/** Tools de contenido de la Local API. Default: lectura activada. */
+	contentTools?: false | ContentToolsOptions;
+	/** Client tools de UI Admin. Default: todas activas cuando el host las soporta. */
+	adminTools?: false | AdminToolsOptions;
+	/** Widgets de UI por nombre de tool. */
+	toolWidgets?: Record<string, AiToolWidget>;
+	maxSteps?: number;
 }
 
 export interface AiPluginOptions {
 	enabled?: boolean;
 	assistants?: {
 		admin?: AiAdminAssistantOptions;
-		site?: AiSiteAssistantOptions;
+		/** Superficie out-of-scope en V1; adminTools es error de configuración. */
+		site?: Record<string, unknown>;
 	};
 }
 
 export const ADMIN_CHAT_ENDPOINT = '/api/admin/ai/chat';
-export const SITE_CHAT_ENDPOINT = '/api/ai/chat';
-export const ADMIN_HISTORY_ENDPOINT = '/api/admin/ai/conversations';
-export const SITE_HISTORY_ENDPOINT = '/api/ai/conversations';
-export const AI_HISTORY_CLEANUP_TASK = 'flexicms_ai_history_cleanup';
-export const AI_HISTORY_CLEANUP_CRON = '0 3 * * *';
+
+interface NormalizedToolWidget {
+	component?: string;
+	responseInstructions?: string;
+	modelOutput: ToolWidgetModelOutputMode;
+	disabled: boolean;
+}
 
 function fail(message: string): never {
-	throw new Error(`[flexicms:plugin-ai] ${message}`);
+	throw new Error(`[flexicms:ai] ${message}`);
 }
 
-function withPluginPrefix(error: unknown): never {
-	const message = error instanceof Error ? error.message : String(error);
-	throw new Error(message.replace(/^\[flexicms:ai\]\s*/, '[flexicms:plugin-ai] '));
-}
-
-function validateAssistantCommon(name: string, assistant: unknown): void {
-	if (!assistant || typeof assistant !== 'object' || Array.isArray(assistant)) {
-		fail(`assistants.${name} debe ser un objeto`);
-	}
-	const config = assistant as Record<string, unknown>;
-	if (config.model === undefined || config.model === null) {
-		fail(`assistants.${name}.model es obligatorio`);
-	}
-	if (config.instructions !== undefined && typeof config.instructions !== 'string') {
-		fail(`assistants.${name}.instructions debe ser string`);
+function normalizeComponentRef(
+	toolName: string,
+	raw: unknown,
+): string {
+	if (typeof raw !== 'string' || raw.trim() === '') {
+		fail(`toolWidgets.${toolName}.component debe ser una ruta de componente no vacía`);
 	}
 	try {
-		resolveAiLimits(config.limits as AiAssistantLimits | undefined);
+		return normalizeRef(raw).key;
 	} catch (error) {
-		withPluginPrefix(error);
-	}
-	validateHistory(name, config.history);
-	validateTools(name, config.tools as unknown);
-}
-
-function validateHistory(name: string, history: unknown): void {
-	if (history === undefined) return;
-	if (!history || typeof history !== 'object' || Array.isArray(history)) {
-		fail(`assistants.${name}.history debe ser un objeto`);
-	}
-	const value = history as Record<string, unknown>;
-	if (value.enabled !== undefined && typeof value.enabled !== 'boolean') {
-		fail(`assistants.${name}.history.enabled debe ser boolean`);
-	}
-	if (value.retentionDays !== undefined) {
-		if (
-			typeof value.retentionDays !== 'number' ||
-			!Number.isInteger(value.retentionDays) ||
-			value.retentionDays <= 0
-		) {
-			fail(`assistants.${name}.history.retentionDays debe ser un entero positivo`);
-		}
-	}
-	if (value.visibility !== undefined && value.visibility !== 'own') {
-		fail(`assistants.${name}.history.visibility solo admite 'own'`);
+		fail(`toolWidgets.${toolName}: ${(error as Error).message}`);
 	}
 }
 
-function validateTools(name: string, tools: unknown): void {
-	if (tools === undefined) return;
-	if (!Array.isArray(tools)) fail(`assistants.${name}.tools debe ser una lista`);
-	const seen = new Set<string>();
-	for (const tool of tools) {
-		if (!tool || typeof tool !== 'object') {
-			fail(`assistants.${name}.tools contiene una tool inválida`);
-		}
-		const candidate = tool as Record<string, unknown>;
-		let toolName: string;
-		let scope: AiAssistantSurface;
-		try {
-			toolName = validateToolName(candidate.name);
-			validateToolDescription(candidate.description);
-			if (!isZodSchema(candidate.input)) {
-				fail(`La tool '${toolName}' debe incluir un schema Zod en input`);
-			}
-			scope = validateToolScope(candidate.scope);
-			if (scope !== name) {
-				assertToolScopeCompatibility({ name: toolName, scope }, name as AiAssistantSurface);
-			}
-		} catch (error) {
-			withPluginPrefix(error);
-		}
-		if (seen.has(toolName)) fail(`Tool repetida en assistants.${name}: '${toolName}'`);
-		if (toolName === ADMIN_SET_FORM_FIELDS_TOOL_NAME) {
-			fail(`El nombre '${toolName}' está reservado para la tool built-in de FlexiCMS`);
-		}
-		if (candidate.kind !== 'client' && candidate.kind !== 'server') {
-			fail(`La tool '${toolName}' debe definirse con defineTool o defineClientTool`);
-		}
-		if (candidate.kind === 'server' && typeof candidate.toSdkTool !== 'function') {
-			fail(`La tool de servidor '${toolName}' debe definirse con defineTool`);
-		}
-		seen.add(toolName);
+function normalizeToolWidget(
+	toolName: string,
+	raw: unknown,
+	defaultWidgetAvailable: boolean,
+): NormalizedToolWidget {
+	if (raw === false) {
+		return { modelOutput: 'full', disabled: true };
 	}
-}
-
-function validateAdminUi(ui: unknown): void {
-	if (ui === undefined) return;
-	if (!ui || typeof ui !== 'object' || Array.isArray(ui)) {
-		fail('assistants.admin.ui debe ser un objeto');
+	if (typeof raw === 'string') {
+		return {
+			component: normalizeComponentRef(toolName, raw),
+			modelOutput: 'full',
+			disabled: false,
+		};
 	}
-	const value = ui as Record<string, unknown>;
-	if (value.enabled !== undefined && typeof value.enabled !== 'boolean') {
-		fail('assistants.admin.ui.enabled debe ser boolean');
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+		fail(
+			`toolWidgets.${toolName} debe ser una ruta de componente, { component?, responseInstructions?, modelOutput? } o false`,
+		);
+	}
+	const options = raw as Record<string, unknown>;
+	if ('instructions' in options) {
+		fail(
+			`toolWidgets.${toolName}.instructions está obsoleto; usa responseInstructions (instrucción para la respuesta final del modelo)`,
+		);
+	}
+	for (const key of Object.keys(options)) {
+		if (key !== 'component' && key !== 'responseInstructions' && key !== 'modelOutput') {
+			fail(`toolWidgets.${toolName} contiene una opción desconocida: ${key}`);
+		}
+	}
+	let component: string | undefined;
+	if (options.component !== undefined) {
+		component = normalizeComponentRef(toolName, options.component);
+	} else if (!defaultWidgetAvailable) {
+		fail(
+			`toolWidgets.${toolName}.component es obligatorio para tools sin widget por defecto`,
+		);
 	}
 	if (
-		value.suggestions !== undefined &&
-		(!Array.isArray(value.suggestions) ||
-			value.suggestions.some((item) => typeof item !== 'string'))
+		options.responseInstructions !== undefined &&
+		typeof options.responseInstructions !== 'string'
 	) {
-		fail('assistants.admin.ui.suggestions debe ser una lista de strings');
+		fail(`toolWidgets.${toolName}.responseInstructions debe ser un string`);
 	}
-}
-
-function validateSiteEndpoint(endpoint: unknown): string {
-	const raw = endpoint === undefined ? SITE_CHAT_ENDPOINT : endpoint;
-	if (typeof raw !== 'string') fail('assistants.site.endpoint debe ser string');
-	let normalized: string;
-	try {
-		normalized = normalizeAiEndpoint(raw, 'assistants.site.endpoint');
-	} catch (error) {
-		withPluginPrefix(error);
+	if (
+		options.modelOutput !== undefined &&
+		options.modelOutput !== 'full' &&
+		options.modelOutput !== 'confirmation'
+	) {
+		fail(`toolWidgets.${toolName}.modelOutput debe ser 'full' o 'confirmation'`);
 	}
-	if (!normalized.startsWith('/api/')) {
-		fail("assistants.site.endpoint debe empezar por '/api/'");
-	}
-	return normalized;
-}
-
-function validateOptions(options: AiPluginOptions): {
-	admin?: AiAdminAssistantOptions;
-	site?: AiSiteAssistantOptions;
-	siteEndpoint?: string;
-} {
-	if (!options || typeof options !== 'object' || Array.isArray(options)) {
-		fail('aiPlugin requiere un objeto de opciones');
-	}
-	if (options.enabled !== undefined && typeof options.enabled !== 'boolean') {
-		fail('enabled debe ser boolean');
-	}
-	const assistants = options.assistants;
-	if (assistants === undefined) {
-		if (options.enabled === true) fail('enabled: true requiere al menos un asistente');
-		return {};
-	}
-	if (!assistants || typeof assistants !== 'object' || Array.isArray(assistants)) {
-		fail('assistants debe ser un objeto');
-	}
-	const admin = assistants.admin;
-	const site = assistants.site;
-	if (admin === undefined && site === undefined) {
-		if (options.enabled === true) fail('enabled: true requiere al menos un asistente');
-		return {};
-	}
-	if (admin !== undefined) {
-		validateAssistantCommon('admin', admin);
-		validateAdminUi(admin.ui);
-	}
-	if (site !== undefined) {
-		validateAssistantCommon('site', site);
-	}
-	const siteEndpoint = site !== undefined ? validateSiteEndpoint(site.endpoint) : undefined;
-	return { admin, site, siteEndpoint };
-}
-
-/**
- * Valida la forma de las opciones de `aiPlugin` con prefijo del paquete.
- * (R3.5) Lanza el primer error encontrado; útil para tests/DX.
- */
-export function validateAiPluginOptions(options: AiPluginOptions): void {
-	validateOptions(options);
-}
-
-function toConfigPath(publicEndpoint: string): string {
-	// Los endpoints de `config.endpoints` viven bajo `/api`; `normalizeAiEndpoint`
-	// valida la ruta pública completa.
-	if (!publicEndpoint.startsWith('/api/')) fail(`endpoint inválido: ${publicEndpoint}`);
-	return publicEndpoint.slice('/api'.length);
-}
-
-function routesOverlap(left: string, right: string): boolean {
-	const leftParts = left.split('/').filter(Boolean);
-	const rightParts = right.split('/').filter(Boolean);
-	if (leftParts.length !== rightParts.length) return false;
-	return leftParts.every(
-		(part, index) => part.startsWith(':') || rightParts[index].startsWith(':') || part === rightParts[index],
-	);
-}
-
-function assertNoEndpointCollisions(
-	config: Parameters<FlexiCmsPlugin>[0],
-	additions: Endpoint[],
-): void {
-	const existing: Array<{ method: string; path: string }> = (config.endpoints ?? []).map(
-		({ method, path }) => ({ method, path }),
-	);
-	for (const collection of config.collections as Collection[]) {
-		for (const endpoint of collection.endpoints ?? []) {
-			existing.push({ method: endpoint.method, path: `/${collection.slug}${endpoint.path}` });
-		}
-	}
-	for (const global of (config.globals ?? []) as Global[]) {
-		for (const endpoint of global.endpoints ?? []) {
-			existing.push({ method: endpoint.method, path: `/globals/${global.slug}${endpoint.path}` });
-		}
-	}
-	const accepted = [...existing];
-	for (const addition of additions) {
-		const conflict = accepted.find(
-			(candidate) => candidate.method === addition.method && routesOverlap(candidate.path, addition.path),
-		);
-		if (conflict) {
-			fail(`Colisión de endpoint ${addition.method.toUpperCase()} ${addition.path}`);
-		}
-		accepted.push(addition);
-	}
-}
-
-function historyJsonError(message: string, status: number): Response {
-	return Response.json(
-		{ errors: [{ message }] },
-		{ status, headers: { 'Cache-Control': 'no-store' } },
-	);
-}
-
-function isAllowedHistoryOrigin(req: FlexiCmsRequest): boolean {
-	const origin = req.headers.get('origin');
-	if (!origin) return true;
-	try {
-		if (origin === new URL(req.url).origin) return true;
-	} catch {
-		return false;
-	}
-	return Array.isArray(req.config?.cors) && req.config.cors.includes(origin);
-}
-
-function resolveHistoryDb(req: FlexiCmsRequest) {
-	return req.flexicms.db;
-}
-
-function historyEndpoint(
-	surface: AiAssistantSurface,
-	action: 'list' | 'get' | 'delete',
-): Endpoint['handler'] {
-	return async (req: FlexiCmsRequest) => {
-		const user = req.user ?? null;
-		if (!user) return historyJsonError('Unauthorized', 401);
-		const userId = String(user.id ?? '');
-		if (!userId) return historyJsonError('Unauthorized', 401);
-		const db = resolveHistoryDb(req);
-		if (action === 'list') {
-			const docs = await listAiConversations(db, {
-				userId,
-				assistant: surface,
-				surface,
-			});
-			return Response.json(
-				{ docs },
-				{ headers: { 'Cache-Control': 'no-store' } },
-			);
-		}
-		const conversationId = req.routeParams?.id;
-		if (!conversationId) return historyJsonError('Not found', 404);
-		if (action === 'delete') {
-			if (!isAllowedHistoryOrigin(req)) return historyJsonError('Forbidden', 403);
-			const deleted = await deleteAiConversation(db, {
-				conversationId,
-				userId,
-				assistant: surface,
-			});
-			if (!deleted) return historyJsonError('Not found', 404);
-			return Response.json(
-				{ deleted: true },
-				{ headers: { 'Cache-Control': 'no-store' } },
-			);
-		}
-		try {
-			const history = await getAiConversationHistory(db, {
-				conversationId,
-				userId,
-				assistant: surface,
-				surface,
-			});
-			return Response.json(history, {
-				headers: { 'Cache-Control': 'no-store' },
-			});
-		} catch (error) {
-			if (error instanceof AiHistoryError) {
-				return historyJsonError(error.message, error.status);
-			}
-			return historyJsonError('Not found', 404);
-		}
+	const responseInstructions =
+		typeof options.responseInstructions === 'string' &&
+		options.responseInstructions.trim() !== ''
+			? options.responseInstructions.trim()
+			: undefined;
+	return {
+		...(component ? { component } : {}),
+		...(responseInstructions ? { responseInstructions } : {}),
+		modelOutput: (options.modelOutput as ToolWidgetModelOutputMode | undefined) ?? 'full',
+		disabled: false,
 	};
 }
 
-function historyEndpointsFor(surface: AiAssistantSurface): Endpoint[] {
-	const base = surface === 'admin' ? ADMIN_HISTORY_ENDPOINT : SITE_HISTORY_ENDPOINT;
-	return [
-		{
-			path: toConfigPath(base),
-			method: 'get',
-			handler: historyEndpoint(surface, 'list'),
-			custom: { plugin: 'ai', surface, history: 'list' },
-		},
-		{
-			path: `${toConfigPath(base)}/:id`,
-			method: 'get',
-			handler: historyEndpoint(surface, 'get'),
-			custom: { plugin: 'ai', surface, history: 'get' },
-		},
-		{
-			path: `${toConfigPath(base)}/:id`,
-			method: 'delete',
-			handler: historyEndpoint(surface, 'delete'),
-			custom: { plugin: 'ai', surface, history: 'delete' },
-		},
-	];
+function enabledAdminToolNames(options: AdminToolsOptions | null): string[] {
+	if (!options) return [];
+	const names: string[] = [];
+	if (options.readFormFields) names.push(ADMIN_READ_FORM_FIELDS_TOOL_NAME);
+	if (options.setFormFields) names.push(ADMIN_SET_FORM_FIELDS_TOOL_NAME);
+	if (options.readViewContext) names.push(ADMIN_READ_VIEW_CONTEXT_TOOL_NAME);
+	if (options.navigate) names.push(ADMIN_NAVIGATE_TOOL_NAME);
+	if (options.openPreview) names.push(ADMIN_OPEN_PREVIEW_TOOL_NAME);
+	return names;
 }
 
-function buildAssistantHandler(args: {
-	surface: AiAssistantSurface;
-	assistant: AiAdminAssistantOptions | AiSiteAssistantOptions;
-	historyEnabled: boolean;
-}): ChatHandler {
-	const { surface, assistant, historyEnabled } = args;
-	const history = assistant.history;
-	return createChatHandler({
-		surface,
-		model: assistant.model,
-		instructions: assistant.instructions,
-		tools: assistant.tools,
-		limits: assistant.limits,
-		history,
-		...(historyEnabled
-			? {
-					loadHistory: async ({ req, user, conversationId }) => {
-						const userId = String(user.id ?? '');
-						if (!userId) throw new AiHistoryError('Unauthorized', 403);
-						return loadAiConversationMessagesForChat(req.flexicms.db, {
-							conversationId,
-							userId,
-							assistant: surface,
-						});
-					},
-					onEnd: async (event) => {
-						if (event.isAborted || event.isCancelled) return;
-						const conversationId = event.conversationId;
-						if (!conversationId) return;
-						const userId = String(event.user.id ?? '');
-						if (!userId) return;
-						const responseParts = (event.responseMessage as { parts?: unknown })?.parts;
-						if (!Array.isArray(responseParts) || responseParts.length === 0) return;
-						const turnMessages = [
-							...event.newMessages.map((message) => ({
-								role: message.role,
-								parts: message.parts,
-							})),
-							{ role: event.responseMessage.role, parts: event.responseMessage.parts },
-						];
-						if (turnMessages.length === 0) return;
-						await appendAiHistoryTurn(event.req.flexicms.db, {
-							conversationId,
-							assistant: surface,
-							surface,
-							userId,
-							...(event.context ? { context: { ...event.context } } : {}),
-							messages: turnMessages,
-						});
-					},
-				}
-			: {}),
-	});
+interface EffectiveWidget {
+	component?: string;
+	responseInstructions?: string;
+	modelOutput: ToolWidgetModelOutputMode;
+	disabled: boolean;
+	isDefaultWidget: boolean;
 }
 
-/**
- * Plugin de configuración opt-in (R2.3/R3): valida opciones, escribe el
- * descriptor serializable `admin.chat` y registra los endpoints de chat.
- * No incluye componentes Svelte.
- */
-export function aiPlugin(options: AiPluginOptions = {}): FlexiCmsPlugin {
-	return (config) => {
-		if (options?.enabled === false) return config;
-		const validated = validateOptions(options);
-		const { admin, site, siteEndpoint } = validated;
-		if (!admin && !site) return config;
+function buildEffectiveWidgets(args: {
+	projectTools: AssistantToolSet | undefined;
+	contentToolNames: string[];
+	adminToolNames: string[];
+	rawWidgets: Record<string, AiToolWidget> | undefined;
+}): {
+	widgets: Record<string, EffectiveWidget>;
+	serverWidgets: Record<string, { responseInstructions?: string; modelOutput: ToolWidgetModelOutputMode }>;
+	instructions: string[];
+	descriptorWidgets: Record<string, string>;
+	disabledToolWidgets: string[];
+} {
+	const { projectTools, contentToolNames, adminToolNames, rawWidgets } = args;
+	const knownTools = new Set<string>([
+		...(projectTools ? Object.keys(projectTools) : []),
+		...contentToolNames,
+		...adminToolNames,
+	]);
+	const defaultWidgetNames = new Set(contentToolNames.filter((name) => hasDefaultToolWidget(name)));
 
-		const additions: Endpoint[] = [];
-		const adminHistoryEnabled = admin?.history?.enabled === true;
-		const siteHistoryEnabled = site?.history?.enabled === true;
-		const historyEnabled = adminHistoryEnabled || siteHistoryEnabled;
-
-		if (admin) {
-			additions.push({
-				path: toConfigPath(ADMIN_CHAT_ENDPOINT),
-				method: 'post',
-				handler: buildAssistantHandler({
-					surface: 'admin',
-					assistant: admin,
-					historyEnabled: adminHistoryEnabled,
-				}),
-				custom: { plugin: 'ai', surface: 'admin' },
-			});
-			if (adminHistoryEnabled) additions.push(...historyEndpointsFor('admin'));
+	const overrides = new Map<string, NormalizedToolWidget>();
+	if (rawWidgets !== undefined) {
+		if (!rawWidgets || typeof rawWidgets !== 'object' || Array.isArray(rawWidgets)) {
+			fail('toolWidgets debe ser un objeto por nombre de tool');
 		}
-
-		if (site && siteEndpoint) {
-			additions.push({
-				path: toConfigPath(siteEndpoint),
-				method: 'post',
-				handler: buildAssistantHandler({
-					surface: 'site',
-					assistant: site,
-					historyEnabled: siteHistoryEnabled,
-				}),
-				custom: { plugin: 'ai', surface: 'site' },
-			});
-			if (siteHistoryEnabled) additions.push(...historyEndpointsFor('site'));
-		}
-
-		assertNoEndpointCollisions(config, additions);
-
-		let collections = config.collections;
-		let jobs = config.jobs;
-		if (historyEnabled) {
-			const internalSlugs = new Set([AI_CONVERSATIONS_TABLE, AI_MESSAGES_TABLE]);
-			const collision = config.collections.find((collection) => internalSlugs.has(collection.slug));
-			if (collision) {
-				fail(`La colección '${collision.slug}' está reservada para el historial de IA`);
-			}
-			collections = [...config.collections, ...aiHistoryCollections()];
-
-			const existingJobs = config.jobs ?? {};
-			const existingTasks = existingJobs.tasks ?? [];
-			if (existingTasks.some((task) => task.slug === AI_HISTORY_CLEANUP_TASK)) {
-				fail(`El task '${AI_HISTORY_CLEANUP_TASK}' está reservado por plugin-ai`);
-			}
-			const retentionByAssistant: Record<string, number> = {};
-			if (adminHistoryEnabled) {
-				retentionByAssistant.admin =
-					admin?.history?.retentionDays ?? AI_DEFAULTS.historyRetentionDays;
-			}
-			if (siteHistoryEnabled) {
-				retentionByAssistant.site =
-					site?.history?.retentionDays ?? AI_DEFAULTS.historyRetentionDays;
-			}
-			const cleanupTask: TaskConfig = {
-				slug: AI_HISTORY_CLEANUP_TASK,
-				label: 'Prune AI chat history',
-				handler: async ({ req }) => {
-					const db = req.flexicms?.db ?? config.db;
-					const result = await pruneAiHistory(db, {
-						retentionByAssistant,
-					});
-					return { output: result };
-				},
-				schedule: [{ cron: AI_HISTORY_CLEANUP_CRON, queue: 'default' }],
-			};
-			jobs = { ...existingJobs, tasks: [...existingTasks, cleanupTask] };
-
-			// R9.6: al eliminar el usuario admin se borran sus conversaciones.
-			const adminUserSlug = config.admin?.user;
-			if (adminUserSlug) {
-				collections = collections.map((collection) => {
-					if (collection.slug !== adminUserSlug) return collection;
-					const existingHooks = collection.hooks?.afterDelete ?? [];
-					const afterDelete = async (args: { id?: unknown }) => {
-						if (args.id === undefined || args.id === null) return;
-						await deleteAiHistoryForUser(config.db, {
-							userId: String(args.id),
-						});
-					};
-					return {
-						...collection,
-						hooks: {
-							...collection.hooks,
-							afterDelete: [...existingHooks, afterDelete as never],
-						},
-					};
-				});
-			}
-		}
-
-		const adminUiEnabled = admin !== undefined && admin.ui?.enabled !== false;
-		const descriptor: AdminChatDescriptor | undefined = adminUiEnabled
-			? {
-					apiVersion: AI_API_VERSION,
-					endpoint: ADMIN_CHAT_ENDPOINT,
-					...(admin.ui?.suggestions && admin.ui.suggestions.length > 0
-						? { suggestions: admin.ui.suggestions }
-						: {}),
+		for (const [toolName, widget] of Object.entries(rawWidgets)) {
+			if (toolName.trim() === '') fail('toolWidgets contiene un nombre de tool vacío');
+			if (!knownTools.has(toolName)) {
+				if (toolName.startsWith('content_') || toolName.startsWith('admin_')) {
+					fail(
+						`toolWidgets.${toolName}: la tool built-in no está habilitada en la configuración`,
+					);
 				}
+				fail(
+					`toolWidgets.${toolName} no corresponde a ninguna tool configurada en tools ni built-in habilitada`,
+				);
+			}
+			overrides.set(
+				toolName,
+				normalizeToolWidget(toolName, widget, defaultWidgetNames.has(toolName)),
+			);
+		}
+	}
+
+	const widgets: Record<string, EffectiveWidget> = {};
+	const serverWidgets: Record<string, { responseInstructions?: string; modelOutput: ToolWidgetModelOutputMode }> = {};
+	const instructions: string[] = [];
+	const descriptorWidgets: Record<string, string> = {};
+	const disabledToolWidgets: string[] = [];
+
+	const registerTool = (toolName: string, hasDefault: boolean) => {
+		const override = overrides.get(toolName);
+		if (override?.disabled) {
+			widgets[toolName] = { modelOutput: 'full', disabled: true, isDefaultWidget: false };
+			disabledToolWidgets.push(toolName);
+			return;
+		}
+		if (!hasDefault && !override) return;
+		const defaultInstruction = hasDefault
+			? getDefaultWidgetResponseInstructions(toolName)
 			: undefined;
+		const responseInstructions = override?.responseInstructions ?? defaultInstruction;
+		const modelOutput = override?.modelOutput ?? 'full';
+		widgets[toolName] = {
+			...(override?.component ? { component: override.component } : {}),
+			...(responseInstructions ? { responseInstructions } : {}),
+			modelOutput,
+			disabled: false,
+			isDefaultWidget: hasDefault && !override?.component,
+		};
+		serverWidgets[toolName] = {
+			...(responseInstructions ? { responseInstructions } : {}),
+			modelOutput,
+		};
+		if (override?.component) descriptorWidgets[toolName] = override.component;
+		if (modelOutput === 'confirmation') {
+			// En confirmación el modelo no recibe datos: la regla dura va al
+			// final para prevalecer sobre instrucciones custom que pidan datos.
+			instructions.push(buildWidgetInstructions(toolName, responseInstructions));
+			instructions.push(buildConfirmationInstructions(toolName));
+		} else {
+			instructions.push(buildWidgetInstructions(toolName, responseInstructions));
+		}
+	};
+
+	for (const name of contentToolNames) registerTool(name, hasDefaultToolWidget(name));
+	for (const name of adminToolNames) registerTool(name, false);
+	if (projectTools) {
+		for (const name of Object.keys(projectTools)) registerTool(name, false);
+	}
+	for (const [name, override] of overrides) {
+		if (!knownTools.has(name)) continue;
+		if (disabledToolWidgets.includes(name)) continue;
+		if (contentToolNames.includes(name) || adminToolNames.includes(name)) continue;
+		// project tool already registered; if it had no override (impossible in this loop) skip
+		void override;
+	}
+	return { widgets, serverWidgets, instructions, descriptorWidgets, disabledToolWidgets };
+}
+
+export function aiPlugin(options: AiPluginOptions = {}): FlexiCmsPlugin {
+	return (config: FlexiCmsConfig) => {
+		if (options.enabled === false) return config;
+		const admin = options.assistants?.admin;
+		const site = options.assistants?.site;
+		if (site && site.adminTools !== undefined) {
+			fail('assistants.site no admite adminTools (solo superficie Admin)');
+		}
+		if (!admin) return config;
+
+		const projectTools = admin.tools;
+		if (projectTools) {
+			for (const name of Object.keys(projectTools)) {
+				if (isReservedToolName(name)) {
+					fail(
+						`El nombre de tool '${name}' está reservado para tools built-in de FlexiCMS (content_* / admin_*)`,
+					);
+				}
+			}
+		}
+
+		const adminToolsOptions = resolveAdminToolsOptions(admin.adminTools);
+		const adminToolNames = enabledAdminToolNames(adminToolsOptions);
+
+		const contentToolsSet = createContentTools({
+			config,
+			options: admin.contentTools,
+		});
+		const contentToolNames = Object.keys(contentToolsSet);
+
+		const effective = buildEffectiveWidgets({
+			projectTools,
+			contentToolNames,
+			adminToolNames,
+			rawWidgets: admin.toolWidgets,
+		});
+
+		const composedTools: AssistantToolSet = {
+			...contentToolsSet,
+			...(projectTools ?? {}),
+		};
+		const wrappedTools = withWidgetModelOutput(
+			composedTools,
+			effective.serverWidgets as ToolWidgetModelConfigs,
+		);
+
+		const widgetInstructions =
+			effective.instructions.length > 0 ? effective.instructions.join('\n\n') : undefined;
+		const instructions = [admin.instructions, widgetInstructions]
+			.filter((part): part is string => typeof part === 'string' && part.trim() !== '')
+			.join('\n\n');
+
+		const {
+			toolWidgets: _toolWidgets,
+			tools: _tools,
+			instructions: _instructions,
+			contentTools: _contentTools,
+			adminTools: _adminTools,
+			...chatOptions
+		} = admin;
+
+		const endpoint: Endpoint = {
+			path: '/admin/ai/chat',
+			method: 'post',
+			handler: createChatHandler({
+				...chatOptions,
+				...(Object.keys(composedTools).length > 0 || wrappedTools
+					? { tools: wrappedTools ?? composedTools }
+					: {}),
+				...(instructions ? { instructions } : {}),
+				...(adminToolsOptions
+					? {
+							getTools: ({ body, context }) => {
+								const adminContext: AdminToolHostContext =
+									context ??
+									sanitizeAdminChatContext((body as { context?: unknown }).context);
+								return createAdminTools({
+									options: admin.adminTools ?? {},
+									context: adminContext,
+								});
+							},
+						}
+					: {}),
+			}),
+		};
+
+		const hasCustomWidgets = Object.keys(effective.descriptorWidgets).length > 0;
+		const descriptor: AdminChatDescriptor = {
+			apiVersion: AI_API_VERSION,
+			endpoint: ADMIN_CHAT_ENDPOINT,
+			...(hasCustomWidgets ? { toolWidgets: effective.descriptorWidgets } : {}),
+			...(effective.disabledToolWidgets.length > 0
+				? { disabledToolWidgets: effective.disabledToolWidgets }
+				: {}),
+			...(adminToolsOptions
+				? { capabilities: { clientTools: true, adminContext: true } }
+				: {}),
+		};
 
 		return {
 			...config,
-			...(collections !== config.collections ? { collections } : {}),
-			...(jobs !== config.jobs ? { jobs } : {}),
-			admin: descriptor
-				? { ...(config.admin ?? {}), chat: descriptor }
-				: config.admin,
-			endpoints: [...(config.endpoints ?? []), ...additions],
+			admin: {
+				...(config.admin ?? {}),
+				chat: descriptor,
+			},
+			endpoints: [...(config.endpoints ?? []), endpoint],
 		};
 	};
 }
-

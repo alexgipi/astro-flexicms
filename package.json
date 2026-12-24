@@ -49,7 +49,7 @@
     "test:transactions": "pnpm --filter flexicms-test-suite exec vitest run transactions/",
     "test:mongodb-adapter": "pnpm --filter flexicms-test-suite exec vitest run mongodb-adapter/",
     "test:plugin-ai": "pnpm --filter @flexicms/plugin-ai test",
-    "test:ai": "pnpm --filter @flexicms/ai test && pnpm --filter @flexicms/ai-ui test && pnpm --filter @flexicms/plugin-ai test && pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-chat.spec.ts ai/",
+    "test:ai": "pnpm --filter @flexicms/ai test && pnpm --filter @flexicms/ai-ui test && pnpm --filter @flexicms/plugin-ai test && pnpm --filter flexicms-test-suite exec vitest run ai/",
     "test:plugin-stripe": "pnpm --filter @flexicms/plugin-stripe test",
     "test:plugin-messages": "pnpm --filter @flexicms/plugin-messages test",
     "test:admin-field-sidebar": "pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-field-sidebar-test.spec.ts",

@@ -1,73 +1,41 @@
 import { z } from 'zod';
-import type { Where, SortKey } from '@flexicms/db';
-import type { Collection, CollectionField, Global } from '@flexicms/core/flexi/types';
+import type { SortKey, Where } from '@flexicms/db';
+import type {
+	Collection,
+	CollectionField,
+	FlexiCmsConfig,
+	Global,
+} from '@flexicms/core/flexi/types';
 import { getCollection, getGlobal } from '@flexicms/core/flexi/config-helpers';
-import { flattenContainerFields } from '@flexicms/core/layout';
+import { resolveBlocks } from '@flexicms/core/flexi/blocks';
+import { flattenContainerFields, isLayoutField } from '@flexicms/core/layout';
+import { resolveAccess } from '@flexicms/core/access';
+import { AUTH_HIDDEN_FIELDS, hiddenFieldNames } from '@flexicms/core/auth/fields';
 import { draftsEnabled } from '@flexicms/core/versions/status';
-import { AI_DEFAULTS } from '../types';
+import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
+import {
+	CONTENT_TOOL_LIMITS,
+	type ContentToolsOptions,
+} from '../content-options';
 import {
 	AiToolError,
-	defineTool,
-	type AiServerToolDefinition,
-	type AiToolExecutionContext,
-	type AiToolModelOutput,
+	defineFlexiTool,
+	type AssistantToolSet,
+	type FlexiToolExecutionContext,
+	type FlexiToolDefinition,
 } from './tool';
 
-export type ContentOperation =
-	| 'find'
-	| 'findByID'
-	| 'count'
-	| 'create'
-	| 'update'
-	| 'getGlobal'
-	| 'updateGlobal';
+export { CONTENT_TOOL_LIMITS };
+export type { ContentToolsOptions };
 
-export interface ContentToolsOptions {
-	/** Allowlist explícita de colecciones (slugs). */
-	collections?: string[];
-	/** Allowlist explícita de globals (slugs). */
-	globals?: string[];
-	/** Allowlist explícita de operaciones. */
-	operations: ContentOperation[];
-	/**
-	 * Scope de las tools generadas (`admin` por defecto). Para usar el catálogo
-	 * en `assistants.site` pasa `scope: 'site'`.
-	 */
-	scope?: 'admin' | 'site';
+export interface ResolvedContentToolsOptions {
+	read: boolean;
+	write: boolean;
+	delete: boolean;
+	/** `'*'` o lista explícita de slugs existentes en la config. */
+	collections: '*' | string[];
+	globals: '*' | string[];
 }
-
-const CONTENT_OPERATIONS: readonly ContentOperation[] = [
-	'find',
-	'findByID',
-	'count',
-	'create',
-	'update',
-	'getGlobal',
-	'updateGlobal',
-];
-
-const SYSTEM_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', '_status']);
-const EXCLUDED_FIELD_TYPES = new Set(['join', 'ui']);
-const SORTABLE_SYSTEM_FIELDS = new Set(['createdAt', 'updatedAt']);
-const ALLOWED_OPERATORS = new Set([
-	'equals',
-	'not_equals',
-	'greater_than',
-	'greater_than_equal',
-	'less_than',
-	'less_than_equal',
-	'like',
-	'contains',
-	'in',
-	'not_in',
-	'all',
-	'exists',
-	'near',
-	'within',
-	'intersects',
-]);
-const MAX_WHERE_DEPTH = 8;
-const MAX_SORT_KEYS = 5;
 
 function fail(message: string): never {
 	throw new Error(`[flexicms:ai] contentTools: ${message}`);
@@ -77,83 +45,112 @@ function toolError(message: string): never {
 	throw new AiToolError(message);
 }
 
-/** Representación mínima del resultado para el modelo (R13.4). */
-function modelOutput(value: unknown): AiToolModelOutput {
-	if (typeof value === 'string') return { type: 'text', value };
-	return { type: 'json', value };
+const SYSTEM_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', '_status']);
+const FILTERABLE_SYSTEM_FIELDS = new Set(['id', 'createdAt', 'updatedAt', '_status']);
+const EXCLUDED_FIELD_TYPES = new Set(['join', 'ui']);
+const SORTABLE_SYSTEM_FIELDS = new Set(['createdAt', 'updatedAt']);
+const OPTION_FIELD_TYPES = new Set(['select', 'radio']);
+const ALLOWED_OPERATORS = new Set([
+	'equals',
+	'not_equals',
+	'greater_than',
+	'greater_than_equal',
+	'less_than',
+	'less_than_equal',
+	'like',
+	'contains',
+	'not_contains',
+	'in',
+	'not_in',
+	'all',
+	'exists',
+	'near',
+	'within',
+	'intersects',
+]);
+
+function readBooleanOption(
+	key: string,
+	value: unknown,
+	fallback: boolean,
+): boolean {
+	if (value === undefined) return fallback;
+	if (typeof value !== 'boolean') fail(`${key} debe ser boolean`);
+	return value;
 }
 
-/** Quita flags de paginación redundantes del envelope de `find`. */
-function compactFindOutput(output: unknown): unknown {
-	if (!output || typeof output !== 'object' || Array.isArray(output)) return output;
-	const record = output as Record<string, unknown>;
-	const compact: Record<string, unknown> = {};
-	for (const key of ['docs', 'totalDocs', 'page', 'totalPages', 'limit']) {
-		if (Object.prototype.hasOwnProperty.call(record, key)) compact[key] = record[key];
-	}
-	return compact;
-}
-
-function documentIdOf(value: unknown): unknown {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-	return (value as Record<string, unknown>).id;
-}
-
-function validateAllowlist(name: string, value: unknown): string[] {
-	if (!Array.isArray(value)) fail(`${name} debe ser una lista de slugs`);
-	const out: string[] = [];
-	for (const item of value) {
-		if (typeof item !== 'string' || item.trim() === '') {
-			fail(`${name} contiene un slug inválido`);
+function resolveScopeList(
+	name: 'collections' | 'globals',
+	value: unknown,
+	available: readonly string[],
+): '*' | string[] {
+	if (value === undefined || value === true || value === '*') return '*';
+	if (Array.isArray(value)) {
+		const out: string[] = [];
+		const availableSet = new Set(available);
+		for (const item of value) {
+			if (typeof item !== 'string' || item.trim() === '') {
+				fail(`${name} contiene un slug inválido`);
+			}
+			if (out.includes(item)) fail(`${name} contiene el slug repetido '${item}'`);
+			if (!availableSet.has(item)) {
+				fail(`${name}: slug inexistente en la configuración '${item}'`);
+			}
+			out.push(item);
 		}
-		if (out.includes(item)) fail(`${name} contiene el slug repetido '${item}'`);
-		out.push(item);
+		return out;
 	}
-	return out;
+	fail(`${name} debe ser true, '*' o un array de slugs`);
 }
 
-function validateOptions(options: ContentToolsOptions): {
-	collections: string[];
-	globals: string[];
-	operations: ContentOperation[];
-	scope: 'admin' | 'site';
-} {
-	if (!options || typeof options !== 'object') fail('requiere un objeto de opciones');
-	const scope = options.scope ?? 'admin';
-	if (scope !== 'admin' && scope !== 'site') {
-		fail("scope debe ser 'admin' o 'site'");
+/**
+ * Valida y resuelve los defaults de `contentTools` (R1). `false` desactiva
+ * todo el bloque y devuelve `null`.
+ */
+export function resolveContentToolsOptions(
+	options: false | ContentToolsOptions | undefined,
+	config: Pick<FlexiCmsConfig, 'collections' | 'globals'>,
+): ResolvedContentToolsOptions | null {
+	if (options === false) return null;
+	if (options !== undefined && (typeof options !== 'object' || options === null || Array.isArray(options))) {
+		fail('contentTools debe ser false o un objeto de opciones');
 	}
-	const collections =
-		options.collections === undefined ? [] : validateAllowlist('collections', options.collections);
-	const globals =
-		options.globals === undefined ? [] : validateAllowlist('globals', options.globals);
-	if (!Array.isArray(options.operations) || options.operations.length === 0) {
-		fail('operations debe ser una allowlist no vacía');
-	}
-	const operations: ContentOperation[] = [];
-	for (const op of options.operations) {
-		if (!CONTENT_OPERATIONS.includes(op as ContentOperation)) {
-			fail(`operación no soportada: '${String(op)}'`);
+	const raw = (options ?? {}) as Record<string, unknown>;
+	for (const key of Object.keys(raw)) {
+		if (!['read', 'write', 'delete', 'collections', 'globals'].includes(key)) {
+			fail(`opción desconocida: ${key}`);
 		}
-		if (operations.includes(op as ContentOperation)) fail(`operación repetida: '${op}'`);
-		operations.push(op as ContentOperation);
 	}
-	if (collections.length === 0 && globals.length === 0) {
-		fail('requiere al menos una colección o global en la allowlist');
-	}
-	const collectionOps: ContentOperation[] = ['find', 'findByID', 'count', 'create', 'update'];
-	const globalOps: ContentOperation[] = ['getGlobal', 'updateGlobal'];
-	if (operations.some((op) => collectionOps.includes(op)) && collections.length === 0) {
-		fail('las operaciones de colección requieren collections no vacío');
-	}
-	if (operations.some((op) => globalOps.includes(op)) && globals.length === 0) {
-		fail('las operaciones de global requieren globals no vacío');
-	}
-	return { collections, globals, operations, scope };
+	const read = readBooleanOption('read', raw.read, true);
+	const write = readBooleanOption('write', raw.write, false);
+	const del = readBooleanOption('delete', raw.delete, false);
+	if (del && !write) fail('delete: true requiere write: true');
+	const collectionSlugs = (config.collections ?? []).map((collection) => collection.slug);
+	const globalSlugs = (config.globals ?? []).map((global) => global.slug);
+	const collections = resolveScopeList('collections', raw.collections, collectionSlugs);
+	const globals = resolveScopeList('globals', raw.globals, globalSlugs);
+	return { read, write, delete: del, collections, globals };
+}
+
+export function resolveAllowedCollectionSlugs(
+	resolved: ResolvedContentToolsOptions,
+	config: Pick<FlexiCmsConfig, 'collections'>,
+): string[] {
+	const all = (config.collections ?? []).map((collection) => collection.slug);
+	return resolved.collections === '*' ? all : resolved.collections;
+}
+
+export function resolveAllowedGlobalSlugs(
+	resolved: ResolvedContentToolsOptions,
+	config: Pick<FlexiCmsConfig, 'globals'>,
+): string[] {
+	const all = (config.globals ?? []).map((global) => global.slug);
+	return resolved.globals === '*' ? all : resolved.globals;
 }
 
 function toAiToolError(error: unknown): never {
 	if (error instanceof AiToolError) throw error;
+	if (error && typeof error === 'object' && (error as { safe?: unknown }).safe === true) throw error;
 	const candidate = error as { status?: unknown; errors?: unknown; message?: unknown };
 	const status = typeof candidate?.status === 'number' ? candidate.status : undefined;
 	if (status === 400 && Array.isArray(candidate.errors)) {
@@ -167,19 +164,22 @@ function toAiToolError(error: unknown): never {
 		throw new AiToolError(messages || 'Validation error');
 	}
 	if (status !== undefined && status >= 400 && status < 500) {
-		const message = typeof candidate.message === 'string' && candidate.message ? candidate.message : 'Operation not allowed';
+		const message =
+			typeof candidate.message === 'string' && candidate.message
+				? candidate.message
+				: 'Operation not allowed';
 		throw new AiToolError(message.slice(0, 300));
 	}
 	throw error;
 }
 
-function requireCollection(flexicms: AiToolExecutionContext['flexicms'], slug: string): Collection {
+function requireCollection(flexicms: FlexiToolExecutionContext['flexicms'], slug: string): Collection {
 	const collection = getCollection(flexicms.config, slug);
 	if (!collection) toolError(`Unknown collection '${slug}'`);
 	return collection;
 }
 
-function requireGlobal(flexicms: AiToolExecutionContext['flexicms'], slug: string): Global {
+function requireGlobal(flexicms: FlexiToolExecutionContext['flexicms'], slug: string): Global {
 	const global = getGlobal(flexicms.config, slug);
 	if (!global) toolError(`Unknown global '${slug}'`);
 	return global;
@@ -195,25 +195,138 @@ function assertDraftAllowed(
 	}
 }
 
-function assertLocale(locale: unknown): string | undefined {
-	if (locale === undefined) return undefined;
-	if (typeof locale !== 'string' || locale.trim() === '') {
-		toolError('Invalid locale');
+function assertAutosaveAllowed(
+	owner: Collection | Global,
+	scope: 'collection' | 'global',
+	autosave: boolean | undefined,
+): void {
+	if (autosave === true) {
+		const settings = normalizeVersionsConfig(owner, scope).drafts;
+		if (!settings.enabled || !settings.autosave.enabled) {
+			toolError(`Autosave is not enabled for '${owner.slug}'`);
+		}
 	}
-	return locale;
+}
+
+function abortContext(ctx: FlexiToolExecutionContext): Record<string, unknown> | undefined {
+	if (!ctx.req) return ctx.abortSignal ? { abortSignal: ctx.abortSignal } : undefined;
+	return ctx.abortSignal ? { abortSignal: ctx.abortSignal } : undefined;
+}
+
+function baseOperationArgs(ctx: FlexiToolExecutionContext) {
+	const context = abortContext(ctx);
+	return {
+		overrideAccess: false as const,
+		user: ctx.user,
+		req: ctx.req,
+		...(context ? { context } : {}),
+	};
+}
+
+function localizationArgs(input: { locale?: string; fallbackLocale?: string | false }) {
+	return {
+		...(input.locale !== undefined ? { locale: input.locale } : {}),
+		...(input.fallbackLocale !== undefined ? { fallbackLocale: input.fallbackLocale } : {}),
+	};
+}
+
+function localeSchema() {
+	return z.string().min(1).max(64).optional();
+}
+
+function fallbackLocaleSchema() {
+	return z.union([z.string().min(1).max(64), z.literal(false)]).optional();
+}
+
+function depthSchema() {
+	return z
+		.number()
+		.int()
+		.optional()
+		.describe(
+			`Depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default ${CONTENT_TOOL_LIMITS.defaultDepth}; values outside the range are clamped).`,
+		);
+}
+
+function limitSchema() {
+	return z
+		.number()
+		.int()
+		.optional()
+		.describe(
+			`Limit 1-${CONTENT_TOOL_LIMITS.maxLimit} (default ${CONTENT_TOOL_LIMITS.defaultLimit}; values above the maximum are clamped).`,
+		);
+}
+
+const selectSchema = z.record(z.string(), z.unknown()).optional();
+
+function isSensitiveName(name: string): boolean {
+	return (AUTH_HIDDEN_FIELDS as readonly string[]).includes(name) || name === 'salt' || name === 'hash';
+}
+
+function isHiddenField(field: CollectionField): boolean {
+	const admin = (field as { admin?: { hidden?: unknown } }).admin;
+	return (
+		field.hidden === true ||
+		admin?.hidden === true ||
+		(field as { name?: string }).name === 'password' ||
+		isSensitiveName((field as { name?: string }).name ?? '')
+	);
+}
+
+/** Índice de campos efectivos top-level (layouts transparentes expandidos). */
+function effectiveFields(fields: readonly CollectionField[]): CollectionField[] {
+	return flattenContainerFields(fields) as CollectionField[];
+}
+
+function topField(owner: Collection | Global, name: string): CollectionField | undefined {
+	return effectiveFields(owner.fields).find((field) => (field as { name?: string }).name === name);
+}
+
+function assertSelectAllowed(owner: Collection | Global, select: Record<string, unknown> | undefined): void {
+	if (select === undefined) return;
+	const keys = Object.keys(select);
+	if (keys.length === 0) toolError('select must select at least one field');
+	if (keys.length > CONTENT_TOOL_LIMITS.maxSelectKeys) {
+		toolError(`select supports at most ${CONTENT_TOOL_LIMITS.maxSelectKeys} fields`);
+	}
+	const hidden = new Set(hiddenFieldNames(owner));
+	for (const key of keys) {
+		if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+			toolError(`Invalid select field '${key}'`);
+		}
+		const value = select[key];
+		if (typeof value !== 'boolean' && (!value || typeof value !== 'object' || Array.isArray(value))) {
+			toolError(`Invalid select value for '${key}'`);
+		}
+		if (hidden.has(key) || isSensitiveName(key)) {
+			toolError(`Field '${key}' is not selectable`);
+		}
+		if (!SYSTEM_FIELDS.has(key) && !topField(owner, key)) {
+			toolError(`Unknown select field '${key}'`);
+		}
+	}
+}
+
+function assertRealField(fields: readonly CollectionField[], fieldName: string): void {
+	if (SYSTEM_FIELDS.has(fieldName) || isSensitiveName(fieldName)) {
+		toolError(`'${fieldName}' is not a data field`);
+	}
+	const field = fields.find(
+		(candidate) => (candidate as { name?: string }).name === fieldName,
+	);
+	if (!field) toolError(`Unknown field '${fieldName}'`);
+	if (EXCLUDED_FIELD_TYPES.has(field.type) || field.hidden === true) {
+		toolError(`Field '${fieldName}' is not available`);
+	}
 }
 
 function fieldMap(fields: readonly CollectionField[]): Map<string, CollectionField> {
 	const map = new Map<string, CollectionField>();
-	for (const field of flattenContainerFields(fields)) map.set(field.name, field);
-	return map;
-}
-
-function assertAllowedFieldName(name: string, pathLabel: string): void {
-	if (SYSTEM_FIELDS.has(name)) toolError(`${pathLabel}: system field '${name}' is not allowed`);
-	if (name === '__proto__' || name === 'constructor' || name === 'prototype') {
-		toolError(`${pathLabel}: invalid field '${name}'`);
+	for (const field of flattenContainerFields(fields)) {
+		map.set(field.name, field);
 	}
+	return map;
 }
 
 function assertDataShape(
@@ -224,137 +337,33 @@ function assertDataShape(
 	if (!data || typeof data !== 'object' || Array.isArray(data)) {
 		toolError(`${label} must be an object`);
 	}
+	const entries = Object.entries(data as Record<string, unknown>);
+	if (entries.length > CONTENT_TOOL_LIMITS.maxDataKeys) {
+		toolError(`${label} has too many keys`);
+	}
 	const effective = fieldMap(fields);
-	for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-		assertAllowedFieldName(key, label);
+	for (const [key] of entries) {
+		if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+			toolError(`${label}: invalid field '${key}'`);
+		}
+		if (SYSTEM_FIELDS.has(key) || isSensitiveName(key)) {
+			toolError(`${label}: system field '${key}' is not allowed`);
+		}
 		const field = effective.get(key);
 		if (!field) toolError(`${label}: unknown field '${key}'`);
-		if (EXCLUDED_FIELD_TYPES.has(field.type)) {
+		if (EXCLUDED_FIELD_TYPES.has(field.type) || field.hidden === true) {
 			toolError(`${label}: field '${key}' is not allowed`);
 		}
+		const value = (data as Record<string, unknown>)[key];
 		if (field.type === 'group' && value !== null && value !== undefined) {
 			assertDataShape(
-				(field as CollectionField & { fields?: CollectionField[] }).fields ?? [],
+				((field as CollectionField & { fields?: CollectionField[] }).fields ?? []),
 				value,
 				`${label}.${key}`,
 			);
 		}
 	}
 	return data as Record<string, unknown>;
-}
-
-interface EditablePath {
-	segments: string[];
-	topKey: string;
-	/** Campos efectivos en cada nivel (para recorrer merges de grupos). */
-	levels: Array<readonly CollectionField[]>;
-	leaf: CollectionField;
-}
-
-function resolveEditablePath(fields: readonly CollectionField[], path: string): EditablePath {
-	if (typeof path !== 'string' || path.trim() === '' || path !== path.trim()) {
-		toolError('Invalid path');
-	}
-	const segments = path.split('.');
-	if (segments.some((segment) => segment === '' || /^\d+$/.test(segment))) {
-		toolError(`Invalid path '${path}': numeric indexes are not allowed`);
-	}
-	for (const segment of segments) assertAllowedFieldName(segment, `path '${path}'`);
-	const levels: Array<readonly CollectionField[]> = [];
-	let currentFields: readonly CollectionField[] = fields;
-	let leaf: CollectionField | undefined;
-	for (let index = 0; index < segments.length; index++) {
-		levels.push(currentFields);
-		const effective = fieldMap(currentFields);
-		const field = effective.get(segments[index]);
-		if (!field) toolError(`Unknown path '${path}'`);
-		if (EXCLUDED_FIELD_TYPES.has(field.type)) {
-			toolError(`Path '${path}' points to a non-editable ${field.type} field`);
-		}
-		if (index === segments.length - 1) {
-			leaf = field;
-			break;
-		}
-		if (field.type !== 'group' || !('name' in field) || !(field as { name?: string }).name) {
-			toolError(`Path '${path}' cannot descend into '${segments[index]}' (${field.type})`);
-		}
-		currentFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
-	}
-	return { segments, topKey: segments[0], levels, leaf: leaf! };
-}
-
-function applyChangeToContainer(
-	container: Record<string, unknown>,
-	fields: readonly CollectionField[],
-	segments: string[],
-	value: unknown,
-): void {
-	const [head, ...rest] = segments;
-	const field = fieldMap(fields).get(head)!;
-	if (rest.length === 0) {
-		container[head] = value === undefined ? null : value;
-		return;
-	}
-	const existing = container[head];
-	const group =
-		existing && typeof existing === 'object' && !Array.isArray(existing)
-			? cloneJson(existing as Record<string, unknown>)
-			: {};
-	const groupFields = (field as CollectionField & { fields?: CollectionField[] }).fields ?? [];
-	applyChangeToContainer(group, groupFields, rest, value);
-	container[head] = group;
-}
-
-function cloneJson<T>(value: T): T {
-	if (typeof structuredClone === 'function') {
-		try {
-			return structuredClone(value);
-		} catch {
-			// cae al clon JSON
-		}
-	}
-	if (value === undefined) return value;
-	return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function parseChanges(raw: unknown): Array<{ path: string; value: unknown }> {
-	if (!Array.isArray(raw) || raw.length === 0) {
-		toolError('changes must be a non-empty list');
-	}
-	if (raw.length > AI_DEFAULTS.maxChanges) {
-		toolError(`changes cannot exceed ${AI_DEFAULTS.maxChanges} items`);
-	}
-	return raw.map((item, index) => {
-		if (!item || typeof item !== 'object' || Array.isArray(item)) {
-			toolError(`changes[${index}] must be { path, value }`);
-		}
-		const record = item as Record<string, unknown>;
-		if (typeof record.path !== 'string' || record.path.trim() === '') {
-			toolError(`changes[${index}].path is required`);
-		}
-		if (!Object.prototype.hasOwnProperty.call(record, 'value')) {
-			toolError(`changes[${index}].value is required (use null to clear)`);
-		}
-		return { path: record.path, value: record.value };
-	});
-}
-
-function buildPatchFromChanges(
-	current: Record<string, unknown>,
-	fields: readonly CollectionField[],
-	changes: unknown,
-): Record<string, unknown> {
-	const parsed = parseChanges(changes);
-	const next = cloneJson(current ?? {});
-	const topKeys = new Set<string>();
-	for (const change of parsed) {
-		const resolved = resolveEditablePath(fields, change.path);
-		applyChangeToContainer(next, fields, resolved.segments, change.value);
-		topKeys.add(resolved.topKey);
-	}
-	const patch: Record<string, unknown> = {};
-	for (const key of topKeys) patch[key] = next[key];
-	return patch;
 }
 
 function validateWhereValue(value: unknown, path: string): unknown {
@@ -374,8 +383,7 @@ function validateWhereValue(value: unknown, path: string): unknown {
 	}
 	if (typeof value === 'object') {
 		const record = value as Record<string, unknown>;
-		const keys = Object.keys(record);
-		if (keys.length === 0) toolError(`Empty filter for '${path}'`);
+		if (Object.keys(record).length === 0) toolError(`Empty filter for '${path}'`);
 		const out: Record<string, unknown> = {};
 		for (const [operator, operand] of Object.entries(record)) {
 			if (!ALLOWED_OPERATORS.has(operator)) {
@@ -392,6 +400,7 @@ function validateWhereValue(value: unknown, path: string): unknown {
 					break;
 				case 'like':
 				case 'contains':
+				case 'not_contains':
 					if (typeof operand !== 'string') toolError(`'${operator}' requires a string`);
 					break;
 				case 'near':
@@ -402,11 +411,7 @@ function validateWhereValue(value: unknown, path: string): unknown {
 					}
 					break;
 				default:
-					if (
-						operand !== null &&
-						typeof operand === 'object' &&
-						!(operand instanceof Date)
-					) {
+					if (operand !== null && typeof operand === 'object' && !(operand instanceof Date)) {
 						toolError(`'${operator}' requires a scalar value`);
 					}
 			}
@@ -420,10 +425,23 @@ function validateWhereValue(value: unknown, path: string): unknown {
 function resolveWhereField(fields: readonly CollectionField[], path: string): void {
 	if (typeof path !== 'string' || path.trim() === '') toolError('Invalid where field');
 	const segments = path.split('.');
-	if (segments.some((segment) => segment === '' || segment === '__proto__' || segment === 'constructor' || segment === 'prototype')) {
+	if (
+		segments.some(
+			(segment) =>
+				segment === '' ||
+				segment === '__proto__' ||
+				segment === 'constructor' ||
+				segment === 'prototype',
+		)
+	) {
 		toolError(`Invalid where field '${path}'`);
 	}
-	assertAllowedFieldName(segments[0], `where '${path}'`);
+	const head = segments[0];
+	if (isSensitiveName(head)) toolError(`Field '${path}' is not allowed in where`);
+	if (FILTERABLE_SYSTEM_FIELDS.has(head)) {
+		if (segments.length > 1) toolError(`Invalid where field '${path}'`);
+		return;
+	}
 	let currentFields: readonly CollectionField[] = fields;
 	let field: CollectionField | undefined;
 	for (let index = 0; index < segments.length; index++) {
@@ -431,7 +449,7 @@ function resolveWhereField(fields: readonly CollectionField[], path: string): vo
 		if (/^\d+$/.test(segment)) toolError(`Numeric index not allowed in where field '${path}'`);
 		field = fieldMap(currentFields).get(segment);
 		if (!field) toolError(`Unknown where field '${path}'`);
-		if (EXCLUDED_FIELD_TYPES.has(field.type)) {
+		if (EXCLUDED_FIELD_TYPES.has(field.type) || field.hidden === true) {
 			toolError(`Field '${path}' is not allowed in where`);
 		}
 		if (index < segments.length - 1) {
@@ -450,7 +468,7 @@ function validateWhere(
 	depth = 0,
 ): Where | undefined {
 	if (where === undefined) return undefined;
-	if (depth > MAX_WHERE_DEPTH) toolError('where is too deep');
+	if (depth > CONTENT_TOOL_LIMITS.maxWhereDepth) toolError('where is too deep');
 	if (!where || typeof where !== 'object' || Array.isArray(where)) {
 		toolError('where must be an object');
 	}
@@ -469,10 +487,7 @@ function validateWhere(
 	return out as Where;
 }
 
-function parseSort(
-	raw: unknown,
-	fields: readonly CollectionField[],
-): SortKey[] | undefined {
+function parseSort(raw: unknown, fields: readonly CollectionField[]): SortKey[] | undefined {
 	if (raw === undefined) return undefined;
 	const rawList = typeof raw === 'string' ? [raw] : raw;
 	if (!Array.isArray(rawList) || rawList.length === 0) toolError('Invalid sort');
@@ -485,12 +500,15 @@ function parseSort(
 		}
 	}
 	if (keys.length === 0) toolError('Invalid sort');
-	if (keys.length > MAX_SORT_KEYS) toolError(`sort supports at most ${MAX_SORT_KEYS} keys`);
-	const allowedFields = new Set(flattenContainerFields(fields).map((field) => field.name));
-	for (const name of allowedFields) {
-		if (SYSTEM_FIELDS.has(name)) allowedFields.delete(name);
+	if (keys.length > CONTENT_TOOL_LIMITS.maxSortKeys) {
+		toolError(`sort supports at most ${CONTENT_TOOL_LIMITS.maxSortKeys} keys`);
 	}
-	for (const systemField of SORTABLE_SYSTEM_FIELDS) allowedFields.add(systemField);
+	const allowed = new Set<string>(
+		flattenContainerFields(fields)
+			.map((field) => field.name)
+			.filter((name) => !SYSTEM_FIELDS.has(name) && !isSensitiveName(name)),
+	);
+	for (const system of SORTABLE_SYSTEM_FIELDS) allowed.add(system);
 	const sort: SortKey[] = [];
 	for (const key of keys) {
 		let rawField = key;
@@ -508,245 +526,396 @@ function parseSort(
 		} else if (parts.length > 1) {
 			rawField = '';
 		}
-		const field = rawField;
-		if (!field || !allowedFields.has(field)) {
-			toolError(
-				`Sort field '${field || key}' is not allowed; use an allowed field with optional '-' prefix for descending (e.g. '-createdAt')`,
-			);
+		if (!rawField || !allowed.has(rawField)) {
+			toolError(`Sort field '${rawField || key}' is not allowed`);
 		}
-		sort.push({ field, direction });
+		sort.push({ field: rawField, direction });
 	}
 	return sort;
 }
 
-function ensureLimit(limit: unknown): number {
-	if (limit === undefined) return AI_DEFAULTS.contentLimit;
-	if (
-		typeof limit !== 'number' ||
-		!Number.isInteger(limit) ||
-		limit < 1 ||
-		limit > AI_DEFAULTS.contentMaxLimit
-	) {
-		toolError(`limit must be an integer between 1 and ${AI_DEFAULTS.contentMaxLimit}`);
-	}
-	return limit;
+/**
+ * Los límites se aceptan como enteros en el schema (evita que el proveedor
+ * rechace la llamada completa cuando el modelo pide, p. ej., `limit: 100`) y se
+ * acotan aquí al rango efectivo de la tool.
+ */
+function ensureLimit(limit: number | undefined): number {
+	if (limit === undefined) return CONTENT_TOOL_LIMITS.defaultLimit;
+	return Math.min(Math.max(Math.trunc(limit), 1), CONTENT_TOOL_LIMITS.maxLimit);
 }
 
-function ensureDepth(depth: unknown): number {
-	if (depth === undefined) return AI_DEFAULTS.contentDefaultDepth;
-	if (
-		typeof depth !== 'number' ||
-		!Number.isInteger(depth) ||
-		depth < 0 ||
-		depth > AI_DEFAULTS.contentMaxDepth
-	) {
-		toolError(`depth must be an integer between 0 and ${AI_DEFAULTS.contentMaxDepth}`);
-	}
-	return depth;
+function ensureDepth(depth: number | undefined): number {
+	if (depth === undefined) return CONTENT_TOOL_LIMITS.defaultDepth;
+	return Math.min(Math.max(Math.trunc(depth), 0), CONTENT_TOOL_LIMITS.maxDepth);
 }
 
-function ensurePage(page: unknown): number {
+function ensurePage(page: number | undefined): number {
 	if (page === undefined) return 1;
-	if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) {
-		toolError('page must be an integer >= 1');
+	return Math.max(Math.trunc(page), 1);
+}
+
+function compactFindOutput(output: unknown): unknown {
+	if (!output || typeof output !== 'object' || Array.isArray(output)) return output;
+	const record = output as Record<string, unknown>;
+	const compact: Record<string, unknown> = {};
+	for (const key of ['docs', 'totalDocs', 'limit', 'page', 'totalPages']) {
+		if (Object.prototype.hasOwnProperty.call(record, key)) compact[key] = record[key];
 	}
-	return page;
+	return compact;
 }
 
-function localeOption(locale: unknown): { locale?: string } {
-	const value = assertLocale(locale);
-	return value === undefined ? {} : { locale: value };
+function documentIdOf(value: unknown): unknown {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	return (value as Record<string, unknown>).id;
 }
 
-function draftOption(draft: unknown): { draft?: boolean } {
-	if (draft === undefined) return {};
-	if (typeof draft !== 'boolean') toolError('draft must be a boolean');
-	return { draft };
+function modelOutput(value: unknown) {
+	if (typeof value === 'string') return { type: 'text' as const, value };
+	return { type: 'json' as const, value: value as any };
 }
 
-type AnyAiServerToolDefinition = AiServerToolDefinition<any, any>;
+/** Metadatos compactos de campos, omitiendo `hidden` y campos sin `access.read`. */
+async function describeFields(
+	owner: Collection | Global,
+	fields: readonly CollectionField[],
+	config: FlexiCmsConfig,
+	ctx: FlexiToolExecutionContext,
+	depth = 0,
+): Promise<Array<Record<string, unknown>>> {
+	if (depth > 6) return [];
+	const out: Array<Record<string, unknown>> = [];
+	const req = { user: ctx.user ?? null, collection: owner, config, flexicms: ctx.flexicms as any };
+	for (const rawField of fields as readonly any[]) {
+		const field = rawField as CollectionField;
+		if (field.type === 'ui') continue;
+		if (isLayoutField(field)) {
+			if (field.type === 'group' && (field as { name?: string }).name) {
+				// handled below (named group is not layout by isLayoutField)
+			} else {
+				const children = await describeFields(
+					owner,
+					(field as { fields?: CollectionField[] }).fields ?? [],
+					config,
+					ctx,
+					depth,
+				);
+				out.push(...children);
+				continue;
+			}
+		}
+		if (field.type === 'tabs') {
+			for (const tab of (field as { tabs?: { name?: string; fields?: CollectionField[] }[] }).tabs ?? []) {
+				if (tab.name) {
+					const children = await describeFields(owner, tab.fields ?? [], config, ctx, depth + 1);
+					out.push({ name: tab.name, type: 'group', fields: children });
+				} else {
+					out.push(...(await describeFields(owner, tab.fields ?? [], config, ctx, depth)));
+				}
+			}
+			continue;
+		}
+		const name = rawField.name as string | undefined;
+		if (!name || isHiddenField(field)) continue;
+		const allowed = await resolveAccess({
+			owner: field,
+			operation: 'read',
+			req: req as any,
+		}).catch(() => false);
+		if (allowed !== true) continue;
+		if (EXCLUDED_FIELD_TYPES.has(field.type)) continue;
+		const meta: Record<string, unknown> = { name, type: field.type };
+		if (rawField.required === true) meta.required = true;
+		if (rawField.localized === true) meta.localized = true;
+		if (rawField.hasMany === true) meta.hasMany = true;
+		if (field.type === 'relationship' || field.type === 'upload') {
+			if (rawField.relationTo !== undefined) meta.relationTo = rawField.relationTo;
+		}
+		if (OPTION_FIELD_TYPES.has(field.type)) {
+			const options = (rawField.options as Array<{ value?: unknown; label?: unknown }> | undefined) ?? [];
+			meta.options = options
+				.slice(0, 100)
+				.map((option) => ({
+					value: option.value,
+					...(option.label !== undefined ? { label: option.label } : {}),
+				}));
+		}
+		if (field.type === 'group' || field.type === 'array') {
+			const children = await describeFields(
+				owner,
+				(rawField.fields as CollectionField[] | undefined) ?? [],
+				config,
+				ctx,
+				depth + 1,
+			);
+			if (children.length > 0) meta.fields = children;
+		}
+		if (field.type === 'blocks' || (field.type === 'richText' && rawField.blocks !== undefined)) {
+			const blocks = resolveBlocks(field, config);
+			if (blocks.length > 0) {
+				const blockMetas: Array<Record<string, unknown>> = [];
+				for (const block of blocks) {
+					const blockFields = await describeFields(owner, block.fields ?? [], config, ctx, depth + 2);
+					blockMetas.push({ slug: block.slug, fields: blockFields });
+				}
+				meta.blocks = blockMetas;
+			}
+		}
+		out.push(meta);
+	}
+	return out;
+}
 
-function buildContentTools(input: {
-	collections: string[];
-	globals: string[];
-	operations: ContentOperation[];
-	scope: 'admin' | 'site';
-}): AnyAiServerToolDefinition[] {
-	const { collections, globals, operations, scope } = input;
-	const tools: AnyAiServerToolDefinition[] = [];
-	const collectionEnum =
-		collections.length > 0 ? z.enum(collections as [string, ...string[]]) : null;
-	const globalEnum = globals.length > 0 ? z.enum(globals as [string, ...string[]]) : null;
-	const changesSchema = z
-		.array(z.object({ path: z.string().min(1), value: z.unknown() }))
-		.min(1)
-		.max(AI_DEFAULTS.maxChanges);
+function stripHiddenDocument(doc: unknown, owner: Collection | Global): unknown {
+	if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return doc;
+	const hidden = new Set(hiddenFieldNames(owner));
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(doc as Record<string, unknown>)) {
+		if (hidden.has(key) || isSensitiveName(key)) continue;
+		out[key] = value;
+	}
+	return out;
+}
 
-	const baseCollectionOptions = { limit: 10, depth: AI_DEFAULTS.contentDefaultDepth };
+function collectionEnumSchema(slugs: string[]) {
+	return z.enum(slugs as [string, ...string[]]);
+}
 
-	if (collectionEnum && operations.includes('find')) {
-		tools.push(
-			defineTool({
-				name: 'content_find',
-				description: `Find documents in an allowed collection. limit defaults to ${baseCollectionOptions.limit} (max ${AI_DEFAULTS.contentMaxLimit}), depth defaults to ${baseCollectionOptions.depth} (max ${AI_DEFAULTS.contentMaxDepth}; pass depth 1 or 2 to populate relationships). For sort, use a field name or '-field' for descending (e.g. 'title' or '-createdAt'); allowed fields are the collection fields plus createdAt and updatedAt.`,
-				input: z.object({
+function buildDataSchema() {
+	return z.record(z.string(), z.unknown());
+}
+
+/**
+ * Factoría de tools `content_*` (R2, R3). Devuelve `FlexiToolDefinition`s que
+ * se resuelven con el runtime de `resolveFlexiTools`/`createFlexiAgent` o el
+ * chat handler; todas las operaciones usan la Local API con
+ * `overrideAccess: false`, `user` y `req`.
+ */
+export function createContentTools(args: {
+	config: FlexiCmsConfig;
+	options?: false | ContentToolsOptions;
+}): AssistantToolSet {
+	const resolved = resolveContentToolsOptions(args.options, args.config);
+	if (!resolved) return {};
+	const config = args.config;
+	const collectionSlugs = resolveAllowedCollectionSlugs(resolved, config);
+	const globalSlugs = resolveAllowedGlobalSlugs(resolved, config);
+	const tools: Record<string, FlexiToolDefinition<any, any>> = {};
+	const collectionEnum = collectionSlugs.length > 0 ? collectionEnumSchema(collectionSlugs) : null;
+	const globalEnum = globalSlugs.length > 0 ? collectionEnumSchema(globalSlugs) : null;
+
+	if (resolved.read) {
+		tools.content_describe = defineFlexiTool({
+			description:
+				'List allowed collections/globals and compact field metadata (name, type, required, localized, options, relationTo, blocks). Hidden fields and fields without read access are omitted. Read-only.',
+			inputSchema: z.strictObject({}),
+			execute: async (_input, ctx) => {
+				const collections: Array<Record<string, unknown>> = [];
+				for (const slug of collectionSlugs) {
+					const collection = getCollection(config, slug);
+					if (!collection) continue;
+					const fields = await describeFields(collection, collection.fields, config, ctx);
+					collections.push({ slug, fields });
+				}
+				const globals: Array<Record<string, unknown>> = [];
+				for (const slug of globalSlugs) {
+					const global = getGlobal(config, slug);
+					if (!global) continue;
+					const fields = await describeFields(global, global.fields, config, ctx);
+					globals.push({ slug, fields });
+				}
+				return { collections, globals };
+			},
+		});
+
+		if (collectionEnum) {
+			tools.content_find = defineFlexiTool({
+				description: `List documents of an allowed collection. limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}), depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). sort accepts a field or '-field' (e.g. 'title' or '-createdAt').`,
+				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					where: z.record(z.string(), z.unknown()).optional(),
-					sort: z
-						.union([z.string(), z.array(z.string())])
-						.optional()
-						.describe(
-							"Sort field(s): 'title', '-createdAt' (prefix '-' = descending); comma-separated string or array of strings",
-						),
-					limit: z.number().int().min(1).max(AI_DEFAULTS.contentMaxLimit).optional(),
-					page: z.number().int().min(1).optional(),
-					depth: z.number().int().min(0).max(AI_DEFAULTS.contentMaxDepth).optional(),
-					locale: z.string().optional(),
+					sort: z.union([z.string(), z.array(z.string())]).optional(),
+					limit: limitSchema(),
+					page: z.number().int().optional(),
+					depth: depthSchema(),
+					select: selectSchema,
+					locale: localeSchema(),
+					fallbackLocale: fallbackLocaleSchema(),
 					draft: z.boolean().optional(),
 				}),
-				scope,
-				execute: async ({ input, flexicms, req, user }) => {
-					const collection = requireCollection(flexicms, input.collection);
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
 					const where = validateWhere(input.where, collection.fields);
 					const sort = parseSort(input.sort, collection.fields);
-					const options = {
-						collection: input.collection,
-						...(where ? { where } : {}),
-						...(sort ? { sort } : {}),
-						limit: ensureLimit(input.limit),
-						page: ensurePage(input.page),
-						depth: ensureDepth(input.depth),
-						...localeOption(input.locale),
-						...draftOption(input.draft),
-						overrideAccess: false as const,
-						user,
-						req,
-					};
+					assertSelectAllowed(collection, input.select);
 					try {
-						return await flexicms.find(options);
+						const result = await ctx.flexicms.find({
+							collection: input.collection,
+							...(where ? { where } : {}),
+							...(sort ? { sort } : {}),
+							limit: ensureLimit(input.limit),
+							page: ensurePage(input.page),
+							depth: ensureDepth(input.depth),
+							...(input.select ? { select: input.select as any } : {}),
+							...localizationArgs(input),
+							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...baseOperationArgs(ctx),
+						});
+						return compactFindOutput(result);
 					} catch (error) {
 						toAiToolError(error);
 					}
 				},
 				toModelOutput: ({ output }) => modelOutput(compactFindOutput(output)),
-			}),
-		);
-	}
+			});
 
-	if (collectionEnum && operations.includes('findByID')) {
-		tools.push(
-			defineTool({
-				name: 'content_findByID',
-				description: `Find a single document by ID in an allowed collection. depth defaults to ${AI_DEFAULTS.contentDefaultDepth} (max ${AI_DEFAULTS.contentMaxDepth}; pass depth 1 or 2 to populate relationships).`,
-				input: z.object({
+			tools.content_findByID = defineFlexiTool({
+				description: `Read a document by ID in an allowed collection. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). Returns the document or null.`,
+				inputSchema: z.strictObject({
 					collection: collectionEnum,
-					id: z.union([z.string(), z.number()]),
-					depth: z.number().int().min(0).max(AI_DEFAULTS.contentMaxDepth).optional(),
-					locale: z.string().optional(),
+					id: z.union([z.string().min(1), z.number()]),
+					depth: depthSchema(),
+					select: selectSchema,
+					locale: localeSchema(),
+					fallbackLocale: fallbackLocaleSchema(),
 					draft: z.boolean().optional(),
 				}),
-				scope,
-				execute: async ({ input, flexicms, req, user }) => {
-					const collection = requireCollection(flexicms, input.collection);
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
+					assertSelectAllowed(collection, input.select);
 					try {
-						return await flexicms.findByID({
+						return await ctx.flexicms.findByID({
 							collection: input.collection,
 							id: input.id,
 							depth: ensureDepth(input.depth),
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
+							...(input.select ? { select: input.select as any } : {}),
+							...localizationArgs(input),
+							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
 						toAiToolError(error);
 					}
 				},
-			}),
-		);
-	}
+			});
 
-	if (collectionEnum && operations.includes('count')) {
-		tools.push(
-			defineTool({
-				name: 'content_count',
-				description: 'Count documents matching a filter in an allowed collection.',
-				input: z.object({
+			tools.content_count = defineFlexiTool({
+				description: 'Count documents matching an optional filter in an allowed collection. Returns { totalDocs }.',
+				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					where: z.record(z.string(), z.unknown()).optional(),
-					locale: z.string().optional(),
-					draft: z.boolean().optional(),
+					locale: localeSchema(),
+					fallbackLocale: fallbackLocaleSchema(),
 				}),
-				scope,
-				execute: async ({ input, flexicms, req, user }) => {
-					const collection = requireCollection(flexicms, input.collection);
-					assertDraftAllowed(collection, 'collection', input.draft);
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
 					const where = validateWhere(input.where, collection.fields);
 					try {
-						if (input.draft === true) {
-							const found = await flexicms.find({
-								collection: input.collection,
-								...(where ? { where } : {}),
-								limit: 1,
-								page: 1,
-								draft: true,
-								...localeOption(input.locale),
-								overrideAccess: false,
-								user,
-								req,
-							});
-							const totalDocs =
-								typeof (found as { totalDocs?: unknown }).totalDocs === 'number'
-									? (found as { totalDocs: number }).totalDocs
-									: (found as { docs?: unknown[] }).docs?.length ?? 0;
-							return { totalDocs };
-						}
-						return await flexicms.count({
+						const result = await ctx.flexicms.count({
 							collection: input.collection,
 							...(where ? { where } : {}),
-							...localeOption(input.locale),
-							overrideAccess: false,
-							user,
-							req,
+							...localizationArgs(input),
+							...baseOperationArgs(ctx),
+						});
+						return { totalDocs: result.totalDocs };
+					} catch (error) {
+						toAiToolError(error);
+					}
+				},
+			});
+
+			tools.content_findDistinct = defineFlexiTool({
+				description: `Distinct values of a real data field of an allowed collection. limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}).`,
+				inputSchema: z.strictObject({
+					collection: collectionEnum,
+					field: z.string().min(1).max(128),
+					where: z.record(z.string(), z.unknown()).optional(),
+					limit: limitSchema(),
+					locale: localeSchema(),
+					fallbackLocale: fallbackLocaleSchema(),
+				}),
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertRealField(collection.fields, input.field);
+					const where = validateWhere(input.where, collection.fields);
+					try {
+						const result = await ctx.flexicms.findDistinct({
+							collection: input.collection,
+							field: input.field,
+							...(where ? { where } : {}),
+							limit: ensureLimit(input.limit),
+							...localizationArgs(input),
+							...baseOperationArgs(ctx),
+						});
+						return {
+							field: result.field,
+							values: result.values,
+							...(typeof result.totalDocs === 'number' ? { totalDocs: result.totalDocs } : {}),
+							...(typeof result.limit === 'number' ? { limit: result.limit } : {}),
+						};
+					} catch (error) {
+						toAiToolError(error);
+					}
+				},
+			});
+		}
+
+		if (globalEnum) {
+			tools.content_findGlobal = defineFlexiTool({
+				description: `Read an allowed global by slug. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0).`,
+				inputSchema: z.strictObject({
+					slug: globalEnum,
+					depth: depthSchema(),
+					select: selectSchema,
+					locale: localeSchema(),
+					fallbackLocale: fallbackLocaleSchema(),
+					draft: z.boolean().optional(),
+				}),
+				execute: async (input, ctx) => {
+					const global = requireGlobal(ctx.flexicms, input.slug);
+					assertDraftAllowed(global, 'global', input.draft);
+					assertSelectAllowed(global, input.select);
+					try {
+						return await ctx.flexicms.findGlobal({
+							slug: input.slug,
+							depth: ensureDepth(input.depth),
+							...(input.select ? { select: input.select as any } : {}),
+							...localizationArgs(input),
+							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
 						toAiToolError(error);
 					}
 				},
-			}),
-		);
+			});
+		}
 	}
 
-	if (collectionEnum && operations.includes('create')) {
-		tools.push(
-			defineTool({
-				name: 'content_create',
+	if (resolved.write) {
+		if (collectionEnum) {
+			tools.content_create = defineFlexiTool({
 				description:
-					'Create a document in an allowed collection. Requires explicit user approval. data must be the complete document object (no system fields).',
-				input: z.object({
+					'Create a document in an allowed collection. Requires explicit user approval. data must be a complete document object without system fields.',
+				inputSchema: z.strictObject({
 					collection: collectionEnum,
-					data: z.record(z.string(), z.unknown()),
-					locale: z.string().optional(),
+					data: buildDataSchema(),
 					draft: z.boolean().optional(),
+					locale: localeSchema(),
 				}),
-				scope,
-				requiresApproval: true,
-				execute: async ({ input, flexicms, req, user }) => {
-					const collection = requireCollection(flexicms, input.collection);
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
 					const data = assertDataShape(collection.fields, input.data);
 					try {
-						return await flexicms.create({
+						return await ctx.flexicms.create({
 							collection: input.collection,
 							data,
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
+							...localizationArgs(input),
+							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
 						toAiToolError(error);
@@ -760,59 +929,34 @@ function buildContentTools(input: {
 						...(id !== undefined ? { id } : {}),
 					});
 				},
-			}),
-		);
-	}
+			});
 
-	if (collectionEnum && operations.includes('update')) {
-		tools.push(
-			defineTool({
-				name: 'content_update',
+			tools.content_update = defineFlexiTool({
 				description:
-					'Update fields of an existing document in an allowed collection using partial changes [{ path, value }]. Requires explicit user approval. Nested named groups are merged preserving siblings; arrays/blocks/richText are replaced whole; null clears.',
-				input: z.object({
+					'Update an existing document in an allowed collection. Requires explicit user approval. data is a partial document object without system fields.',
+				inputSchema: z.strictObject({
 					collection: collectionEnum,
-					id: z.union([z.string(), z.number()]),
-					changes: changesSchema,
-					locale: z.string().optional(),
+					id: z.union([z.string().min(1), z.number()]),
+					data: buildDataSchema(),
 					draft: z.boolean().optional(),
+					locale: localeSchema(),
+					autosave: z.boolean().optional(),
 				}),
-				scope,
-				requiresApproval: true,
-				execute: async ({ input, flexicms, req, user }) => {
-					const collection = requireCollection(flexicms, input.collection);
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
-					// Valida los paths antes de leer/escribir.
-					parseChanges(input.changes);
-					for (const change of input.changes) {
-						resolveEditablePath(collection.fields, change.path);
-					}
+					assertAutosaveAllowed(collection, 'collection', input.autosave);
+					const data = assertDataShape(collection.fields, input.data);
 					try {
-						const current = await flexicms.findByID({
+						return await ctx.flexicms.update({
 							collection: input.collection,
 							id: input.id,
-							depth: 0,
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
-						});
-						if (!current) toolError('Document not found or not readable');
-						const patch = buildPatchFromChanges(
-							current as Record<string, unknown>,
-							collection.fields,
-							input.changes,
-						);
-						return await flexicms.update({
-							collection: input.collection,
-							id: input.id,
-							data: patch,
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
+							data,
+							...localizationArgs(input),
+							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...(input.autosave !== undefined ? { autosave: input.autosave } : {}),
+							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
 						toAiToolError(error);
@@ -820,114 +964,82 @@ function buildContentTools(input: {
 				},
 				toModelOutput: ({ input }) =>
 					modelOutput({ updated: true, collection: input.collection, id: input.id }),
-			}),
-		);
-	}
+			});
+		}
 
-	if (globalEnum && operations.includes('getGlobal')) {
-		tools.push(
-			defineTool({
-				name: 'content_getGlobal',
-				description: `Read an allowed global. depth defaults to ${AI_DEFAULTS.contentDefaultDepth} (max ${AI_DEFAULTS.contentMaxDepth}; pass depth 1 or 2 to populate relationships).`,
-				input: z.object({
-					global: globalEnum,
-					depth: z.number().int().min(0).max(AI_DEFAULTS.contentMaxDepth).optional(),
-					locale: z.string().optional(),
-					draft: z.boolean().optional(),
-				}),
-				scope,
-				execute: async ({ input, flexicms, req, user }) => {
-					const global = requireGlobal(flexicms, input.global);
-					assertDraftAllowed(global, 'global', input.draft);
-					try {
-						return await flexicms.findGlobal({
-							slug: input.global,
-							depth: ensureDepth(input.depth),
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
-						});
-					} catch (error) {
-						toAiToolError(error);
-					}
-				},
-			}),
-		);
-	}
-
-	if (globalEnum && operations.includes('updateGlobal')) {
-		tools.push(
-			defineTool({
-				name: 'content_updateGlobal',
+		if (globalEnum) {
+			tools.content_updateGlobal = defineFlexiTool({
 				description:
-					'Update fields of an allowed global using partial changes [{ path, value }]. Requires explicit user approval. Nested named groups are merged preserving siblings; arrays/blocks/richText are replaced whole; null clears.',
-				input: z.object({
-					global: globalEnum,
-					changes: changesSchema,
-					locale: z.string().optional(),
+					'Update an allowed global. Requires explicit user approval. data is a partial global object without system fields.',
+				inputSchema: z.strictObject({
+					slug: globalEnum,
+					data: buildDataSchema(),
 					draft: z.boolean().optional(),
+					locale: localeSchema(),
+					autosave: z.boolean().optional(),
 				}),
-				scope,
-				requiresApproval: true,
-				execute: async ({ input, flexicms, req, user }) => {
-					const global = requireGlobal(flexicms, input.global);
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const global = requireGlobal(ctx.flexicms, input.slug);
 					assertDraftAllowed(global, 'global', input.draft);
-					parseChanges(input.changes);
-					for (const change of input.changes) {
-						resolveEditablePath(global.fields, change.path);
-					}
+					assertAutosaveAllowed(global, 'global', input.autosave);
+					const data = assertDataShape(global.fields, input.data);
 					try {
-						const current = await flexicms.findGlobal({
-							slug: input.global,
-							depth: 0,
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
-						});
-						const patch = buildPatchFromChanges(
-							(current ?? {}) as Record<string, unknown>,
-							global.fields,
-							input.changes,
-						);
-						return await flexicms.updateGlobal({
-							slug: input.global,
-							data: patch,
-							...localeOption(input.locale),
-							...draftOption(input.draft),
-							overrideAccess: false,
-							user,
-							req,
+						return await ctx.flexicms.updateGlobal({
+							slug: input.slug,
+							data,
+							...localizationArgs(input),
+							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...(input.autosave !== undefined ? { autosave: input.autosave } : {}),
+							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
 						toAiToolError(error);
 					}
 				},
-				toModelOutput: ({ input }) => modelOutput({ updated: true, global: input.global }),
+				toModelOutput: ({ input }) =>
+					modelOutput({ updated: true, global: input.slug }),
+			});
+		}
+	}
+
+	if (resolved.delete && collectionEnum) {
+		tools.content_delete = defineFlexiTool({
+			description:
+				'Delete a document by ID in an allowed collection. Requires explicit user approval. Bulk delete is not supported.',
+			inputSchema: z.strictObject({
+				collection: collectionEnum,
+				id: z.union([z.string().min(1), z.number()]),
 			}),
-		);
+			needsApproval: true,
+			execute: async (input, ctx) => {
+				requireCollection(ctx.flexicms, input.collection);
+				try {
+					return await ctx.flexicms.delete({
+						collection: input.collection,
+						id: input.id,
+						...baseOperationArgs(ctx),
+					});
+				} catch (error) {
+					toAiToolError(error);
+				}
+			},
+			toModelOutput: ({ input }) =>
+				modelOutput({ deleted: true, collection: input.collection, id: input.id }),
+		});
 	}
 
 	return tools;
 }
 
-/**
- * Genera el catálogo built-in cerrado `content_*` (R4.3/R4.8/R4.9) acotado por
- * allowlist de colecciones/globals y operaciones. No incluye `delete`.
- */
-export function contentTools(options: ContentToolsOptions): AnyAiServerToolDefinition[] {
-	return buildContentTools(validateOptions(options));
-}
-
-/** Export interno para tests de validación de paths/where. */
+/** Export interno para tests de validación/helpers. */
 export const __contentToolsInternals = {
-	resolveEditablePath,
-	buildPatchFromChanges,
+	resolveContentToolsOptions,
 	validateWhere,
 	parseSort,
-	validateOptions,
-	parseChanges,
+	assertDataShape,
+	describeFields,
+	stripHiddenDocument,
+	compactFindOutput,
 };
+

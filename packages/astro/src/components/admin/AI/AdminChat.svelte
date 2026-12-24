@@ -1,239 +1,108 @@
 <script lang="ts">
-    import { onMount } from "svelte";
     import {
-        AI_DEFAULTS,
+        ADMIN_NAVIGATE_TOOL_NAME,
+        ADMIN_OPEN_PREVIEW_TOOL_NAME,
+        ADMIN_READ_FORM_FIELDS_TOOL_NAME,
+        ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
+        ADMIN_SET_FORM_FIELDS_TOOL_NAME,
+        adminNavigateTool,
+        adminOpenPreviewTool,
         adminReadFormFieldsTool,
+        adminReadViewContextTool,
         adminSetFormFieldsTool,
         type AdminChatDescriptor,
-        type AiChatContext,
-        type AiFieldContext,
-        type AiFieldReference,
     } from "@flexicms/ai";
     import {
         ChatPanel,
         createFlexiChat,
         type ChatLabels,
-        type ChatMentionItem,
-        type ChatReference,
-        type ChatToolPart,
-        type ChatToolSnippetProps,
+        type ChatToolWidget,
+        type ChatToolWidgets,
     } from "@flexicms/ai-ui";
+    import { importMap } from "@flexicms/import-map";
     import type { AdminI18nClientConfig } from "../../../i18n";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
     import {
         applyFormFieldChanges,
-        bridgeChatContext,
         getDocFormBridge,
         hasDocFormBridge,
-        subscribeDocFormBridge,
     } from "../../../lib/admin-docform-bridge";
-    import {
-        buildFieldReference,
-        readFormFieldContexts,
-    } from "../../../lib/admin-form-context";
+    import { readFormFieldContexts } from "../../../lib/admin-form-context";
 
     let {
         i18n,
         descriptor,
+        collections = [],
+        globals = [],
     }: {
         i18n: AdminI18nClientConfig;
         descriptor: AdminChatDescriptor;
+        /** Slugs de colecciones accesibles para validar `admin_navigate`. */
+        collections?: string[];
+        /** Slugs de globals visibles para validar `admin_navigate`. */
+        globals?: string[];
     } = $props();
 
     const { t } = provideTranslation(i18n);
 
-    interface TurnFieldContext {
-        fields?: AiFieldContext[];
-        activeField?: AiFieldReference;
-        fieldRefs?: AiFieldReference[];
+    function safeToolError(message: string): Error {
+        const error = new Error(message);
+        (error as Error & { safe?: boolean }).safe = true;
+        return error;
     }
 
-    let bridgeFields = $state<AiFieldContext[]>([]);
-    let activeFieldPath = $state<string | null>(null);
-    let turnFieldContext: TurnFieldContext | null = null;
-    let turnStartRevision: number | undefined;
-
-    function toolFieldPaths(part: ChatToolPart): string[] {
-        const input = part.input as { changes?: unknown } | undefined;
-        if (!input || !Array.isArray(input.changes)) return [];
-        const paths: string[] = [];
-        for (const change of input.changes) {
-            if (
-                change &&
-                typeof change === "object" &&
-                typeof (change as { path?: unknown }).path === "string"
-            ) {
-                paths.push((change as { path: string }).path);
-            }
-        }
-        return paths;
-    }
-
-    function toolHasConflict(part: ChatToolPart): boolean {
-        const output = part.output;
-        return Boolean(
-            output &&
-                typeof output === "object" &&
-                !Array.isArray(output) &&
-                (output as { conflict?: unknown }).conflict === true,
-        );
-    }
-
-    function toolStateText(state: string | undefined, labels: ChatToolSnippetProps["labels"]): string {
-        switch (state) {
-            case "input-streaming":
-            case "input-available":
-                return labels.toolRunning;
-            case "output-available":
-                return labels.toolDone;
-            case "output-error":
-                return labels.toolError;
-            case "output-denied":
-                return labels.denied;
-            default:
-                return labels.toolCall;
-        }
-    }
-
-    function readBridgeFields(): AiFieldContext[] {
-        try {
-            return getDocFormBridge()?.getFields?.() ?? [];
-        } catch {
-            return [];
-        }
-    }
-
-    function refreshBridgeState() {
-        if (!hasDocFormBridge()) {
-            bridgeFields = [];
-            activeFieldPath = null;
-            return;
-        }
-        bridgeFields = readBridgeFields();
-        const active = getDocFormBridge()?.getActiveField?.();
-        if (active) activeFieldPath = active;
-    }
-
-    function handleDocumentFocusIn(event: FocusEvent) {
-        if (!hasDocFormBridge()) return;
-        const target = event.target as Element | null;
-        const holder =
-            target && typeof target.closest === "function"
-                ? target.closest("[data-field-path]")
-                : null;
-        const holderPath = holder?.getAttribute("data-field-path") ?? undefined;
-        const path = holderPath ?? getDocFormBridge()?.getActiveField?.();
-        if (path) activeFieldPath = path;
-    }
-
-    onMount(() => {
-        refreshBridgeState();
-        const unsubscribe = subscribeDocFormBridge(() => refreshBridgeState());
-        document.addEventListener("focusin", handleDocumentFocusIn, true);
-        return () => {
-            unsubscribe();
-            document.removeEventListener("focusin", handleDocumentFocusIn, true);
-        };
-    });
-
-    function mentionItems(query: string): ChatMentionItem[] {
-        const normalized = query.trim().toLowerCase();
-        return bridgeFields
-            .filter((field) => {
-                if (!normalized) return true;
-                const label = (field.label ?? "").toLowerCase();
-                return label.includes(normalized) || field.path.toLowerCase().includes(normalized);
-            })
-            .slice(0, 20)
-            .map((field) => ({
-                id: field.path,
-                label: field.label ?? field.path,
-                hint: field.path,
-            }));
-    }
-
-    function buildTurnFieldContext(references: ChatReference[] = []): TurnFieldContext {
+    function currentContext(): Record<string, unknown> {
+        if (typeof window === "undefined") return {};
+        const context = readViewContext();
         const bridge = getDocFormBridge();
-        if (!bridge || !hasDocFormBridge()) return {};
-        const fields = readBridgeFields();
-        const fieldMap = new Map(fields.map((field) => [field.path, field]));
-        const fieldRefs: AiFieldReference[] = [];
-        const seen = new Set<string>();
-        for (const reference of references) {
-            if (fieldRefs.length >= AI_DEFAULTS.maxFieldRefs) break;
-            const path = reference.id;
-            if (!path || seen.has(path)) continue;
-            const field = fieldMap.get(path);
-            if (!field) continue;
-            seen.add(path);
-            const value = bridge.getFieldValue?.(path);
-            fieldRefs.push(
-                buildFieldReference({
-                    path,
-                    label: field.label ?? reference.label,
-                    fieldType: field.type,
-                    value,
-                }),
-            );
-        }
-        let activeField: AiFieldReference | undefined;
-        if (fieldRefs.length === 0) {
-            // Fallback para "este campo" cuando no hay @menciones en el mensaje.
-            const currentActivePath = bridge.getActiveField?.() ?? activeFieldPath ?? undefined;
-            if (currentActivePath) {
-                const field = fieldMap.get(currentActivePath);
-                const value = bridge.getFieldValue?.(currentActivePath);
-                if (field || value !== undefined) {
-                    activeField = buildFieldReference({
-                        path: currentActivePath,
-                        label: field?.label ?? currentActivePath,
-                        fieldType: field?.type,
-                        value,
-                    });
-                }
-            }
-        }
+        const fields = hasDocFormBridge() ? (bridge?.getFields?.() ?? []) : [];
         return {
+            ...context,
+            formMounted: hasDocFormBridge(),
+            viewContext: true,
+            navigation: true,
+            previewAvailable: Boolean(bridge?.getPreviewUrl?.()) || context.previewAvailable === true,
             ...(fields.length > 0 ? { fields } : {}),
-            ...(activeField ? { activeField } : {}),
-            ...(fieldRefs.length > 0 ? { fieldRefs } : {}),
         };
     }
 
-    function currentContext(): AiChatContext {
+    function readViewContext(): Record<string, unknown> {
         if (typeof window === "undefined") return {};
         const path = window.location.pathname;
-        const context: AiChatContext = {
-            url: window.location.pathname + window.location.search,
+        const search = window.location.search;
+        const bridge = getDocFormBridge();
+        const context: Record<string, unknown> = {
+            url: path + search,
             formMounted: hasDocFormBridge(),
+            mode: "list",
         };
         const collectionDoc = path.match(/^\/admin\/c\/([^/]+)\/([^/]+)\/?$/);
         if (collectionDoc && collectionDoc[2] !== "create") {
             context.collection = decodeURIComponent(collectionDoc[1]);
             context.docId = decodeURIComponent(collectionDoc[2]);
-        } else {
-            const collectionCreate = path.match(/^\/admin\/c\/([^/]+)\/create\/?$/);
-            if (collectionCreate) {
-                context.collection = decodeURIComponent(collectionCreate[1]);
-            } else {
-                const collectionList = path.match(/^\/admin\/c\/([^/]+)\/?$/);
-                if (collectionList) {
-                    context.collection = decodeURIComponent(collectionList[1]);
-                } else {
-                    const globalMatch = path.match(/^\/admin\/g\/([^/]+)\/?$/);
-                    if (globalMatch) {
-                        context.global = decodeURIComponent(globalMatch[1]);
-                    }
-                }
-            }
+            context.mode = "edit";
+        } else if (path.match(/^\/admin\/c\/([^/]+)\/create\/?$/)) {
+            const match = path.match(/^\/admin\/c\/([^/]+)\/create\/?$/);
+            context.collection = decodeURIComponent(match?.[1] ?? "");
+            context.mode = "create";
+        } else if (path.match(/^\/admin\/c\/([^/]+)\/?$/)) {
+            const match = path.match(/^\/admin\/c\/([^/]+)\/?$/);
+            context.collection = decodeURIComponent(match?.[1] ?? "");
+            context.mode = "list";
+        } else if (path.match(/^\/admin\/g\/([^/]+)\/?$/)) {
+            const match = path.match(/^\/admin\/g\/([^/]+)\/?$/);
+            context.global = decodeURIComponent(match?.[1] ?? "");
+            context.mode = "edit";
         }
-        const bridgeContext = bridgeChatContext();
-        if (bridgeContext) {
-            Object.assign(context, bridgeContext);
+        const params = new URLSearchParams(search);
+        for (const key of ["filters", "sort", "search", "page"]) {
+            const value = params.get(key);
+            if (value) context[key === "search" ? "filters" : key] = value;
         }
-        if (turnFieldContext) {
-            Object.assign(context, turnFieldContext);
-        }
+        const locale = bridge?.getLocale?.();
+        if (locale) context.locale = locale;
+        if (bridge?.isDirty?.()) context.dirty = true;
+        if (bridge?.getPreviewUrl?.()) context.previewAvailable = true;
         return context;
     }
 
@@ -241,30 +110,96 @@
         id: `admin-${crypto.randomUUID()}`,
         endpoint: descriptor.endpoint,
         credentials: "same-origin",
-        context: () => ({ ...currentContext(), formMounted: hasDocFormBridge() }),
+        context: () => currentContext(),
         tools: {
-            [adminSetFormFieldsTool.name]: {
-                definition: adminSetFormFieldsTool,
-                handler: async (input) => {
-                    if (!hasDocFormBridge()) {
-                        throw new Error("No document form is currently open");
-                    }
-                    return applyFormFieldChanges(input.changes, {
-                        sinceRevision: turnStartRevision,
-                    });
-                },
-            },
-            [adminReadFormFieldsTool.name]: {
+            [ADMIN_READ_FORM_FIELDS_TOOL_NAME]: {
                 definition: adminReadFormFieldsTool,
-                handler: async (input) => {
-                    if (!hasDocFormBridge()) {
-                        throw new Error("No document form is currently open");
-                    }
+                handler: (input: { paths: string[] }) => {
                     const bridge = getDocFormBridge();
                     if (!bridge) {
-                        throw new Error("No document form is currently open");
+                        throw safeToolError("No document form is currently open.");
                     }
                     return readFormFieldContexts(bridge, input.paths);
+                },
+            },
+            [ADMIN_SET_FORM_FIELDS_TOOL_NAME]: {
+                definition: adminSetFormFieldsTool,
+                handler: (input: {
+                    changes: Array<{ path: string; value: unknown }>;
+                }) => {
+                    if (!hasDocFormBridge()) {
+                        throw safeToolError("No document form is currently open.");
+                    }
+                    try {
+                        return applyFormFieldChanges(input.changes);
+                    } catch (error) {
+                        throw safeToolError(
+                            error instanceof Error ? error.message : "Invalid form field change.",
+                        );
+                    }
+                },
+            },
+            [ADMIN_READ_VIEW_CONTEXT_TOOL_NAME]: {
+                definition: adminReadViewContextTool,
+                handler: () => readViewContext(),
+            },
+            [ADMIN_NAVIGATE_TOOL_NAME]: {
+                definition: adminNavigateTool,
+                handler: (input: {
+                    collection?: string;
+                    id?: string | number;
+                    global?: string;
+                }) => {
+                    let target: string;
+                    if (input.global !== undefined) {
+                        if (globals.length > 0 && !globals.includes(input.global)) {
+                            throw safeToolError(`Unknown global '${input.global}'.`);
+                        }
+                        target = `/admin/g/${encodeURIComponent(input.global)}`;
+                    } else if (input.collection !== undefined) {
+                        if (collections.length > 0 && !collections.includes(input.collection)) {
+                            throw safeToolError(`Unknown collection '${input.collection}'.`);
+                        }
+                        target =
+                            input.id !== undefined
+                                ? `/admin/c/${encodeURIComponent(input.collection)}/${encodeURIComponent(String(input.id))}`
+                                : `/admin/c/${encodeURIComponent(input.collection)}`;
+                    } else {
+                        throw safeToolError("Navigation target is required.");
+                    }
+                    const bridge = getDocFormBridge();
+                    if (
+                        bridge?.isDirty?.() &&
+                        typeof window !== "undefined" &&
+                        typeof window.confirm === "function" &&
+                        !window.confirm(
+                            t("general.chatFieldConflict") ||
+                                "There are unsaved changes. Navigate anyway?",
+                        )
+                    ) {
+                        throw safeToolError(
+                            "Navigation cancelled: the current form has unsaved changes.",
+                        );
+                    }
+                    if (typeof window !== "undefined") {
+                        window.location.assign(target);
+                    }
+                    return { navigated: true, path: target };
+                },
+            },
+            [ADMIN_OPEN_PREVIEW_TOOL_NAME]: {
+                definition: adminOpenPreviewTool,
+                handler: () => {
+                    const url = getDocFormBridge()?.getPreviewUrl?.();
+                    if (!url) {
+                        throw safeToolError(
+                            "No preview is available for the current document.",
+                        );
+                    }
+                    if (typeof window !== "undefined") {
+                        window.open(url, "_blank", "noopener,noreferrer");
+                    }
+                    return { opened: true, url };
                 },
             },
         },
@@ -285,45 +220,27 @@
         denied: t("general.toolDenied"),
         stop: t("general.stopGeneration"),
         loading: t("general.thinking"),
-        reasoning: t("general.reasoning"),
         showErrorDetails: t("general.showErrorDetails"),
         hideErrorDetails: t("general.hideErrorDetails"),
-        removeReference: t("general.chatRemoveReference"),
-        mentions: t("general.chatMentions"),
-        noMentions: t("general.chatNoMatchingFields"),
     });
 
-    const appliedFieldsLabel = $derived(t("general.chatAppliedFields"));
-    const fieldConflictLabel = $derived(t("general.chatFieldConflict"));
+    // Solo los overrides custom viajan en el descriptor (los widgets por
+    // defecto de built-ins los resuelve `@flexicms/ai-ui`).
+    const toolWidgets = $derived.by(() => {
+        const resolved: ChatToolWidgets = {};
+        for (const [toolName, ref] of Object.entries(descriptor.toolWidgets ?? {})) {
+            const widget = (importMap as Record<string, ChatToolWidget | undefined>)[ref];
+            if (widget) {
+                resolved[toolName] = widget;
+            } else {
+                console.warn(
+                    `[flexicms:ai] Widget no encontrado en importMap para la tool "${toolName}": ${ref}`,
+                );
+            }
+        }
+        return resolved;
+    });
 </script>
-
-{#snippet adminTool({ part, toolName, labels }: ChatToolSnippetProps)}
-    <span class="admin-chat-tool__name">{toolName}</span>
-    {#if part.state === 'output-error'}
-        <span class="admin-chat-tool__state">{labels.toolError}</span>
-        {#if part.errorText}
-            <span class="admin-chat-tool__error">{part.errorText}</span>
-        {/if}
-    {:else if toolName === 'admin_set_form_fields'}
-        {#if part.state === 'output-available' && toolHasConflict(part)}
-            <span class="admin-chat-tool__state admin-chat-tool__state--conflict">
-                {fieldConflictLabel}
-            </span>
-            {#if toolFieldPaths(part).length > 0}
-                <span class="admin-chat-tool__paths">{toolFieldPaths(part).join(', ')}</span>
-            {/if}
-        {:else}
-            <span class="admin-chat-tool__state">{toolStateText(part.state, labels)}</span>
-            {#if part.state === 'output-available' && toolFieldPaths(part).length > 0}
-                <span class="admin-chat-tool__paths">
-                    {appliedFieldsLabel}: {toolFieldPaths(part).join(', ')}
-                </span>
-            {/if}
-        {/if}
-    {:else}
-        <span class="admin-chat-tool__state">{toolStateText(part.state, labels)}</span>
-    {/if}
-{/snippet}
 
 <div class="admin-chat-host">
     <ChatPanel
@@ -334,23 +251,11 @@
         messages={chat.messages}
         status={chat.status}
         error={chat.error}
-        suggestions={descriptor.suggestions}
         {labels}
-        tool={adminTool}
-        mentionItems={mentionItems}
-        onsend={(text, references = []) => {
-            void (async () => {
-                const bridge = getDocFormBridge();
-                turnStartRevision = bridge?.getRevision?.();
-                try {
-                    await bridge?.flushDraft?.();
-                } catch {
-                    // Si el autosave falla, el chat sigue con el último borrador persistido.
-                }
-                refreshBridgeState();
-                turnFieldContext = buildTurnFieldContext(references);
-                await chat.sendMessage({ text });
-            })();
+        {toolWidgets}
+        disabledToolWidgets={descriptor.disabledToolWidgets ?? []}
+        onsend={(text) => {
+            void chat.sendMessage({ text });
         }}
         onstop={() => {
             void chat.stop();
@@ -382,34 +287,7 @@
         --fc-chat-assistant-bubble-bg: var(--theme-elevation-50);
         --fc-chat-assistant-bubble-fg: var(--theme-text);
         --fc-chat-error: var(--theme-error-500, #d1242f);
-        --fc-chat-reasoning-bg: var(--theme-elevation-50);
-        --fc-chat-reasoning-fg: var(--admin-fg-muted);
-        --fc-chat-reasoning-border: var(--theme-elevation-100);
         --fc-chat-code-bg: var(--theme-elevation-100);
-    }
-
-    .admin-chat-tool__name {
-        color: var(--fc-chat-fg, #1f2328);
-        font-family: var(--fc-chat-mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
-        font-weight: 600;
-    }
-
-    .admin-chat-tool__state {
-        color: var(--fc-chat-muted, #59636e);
-    }
-
-    .admin-chat-tool__state--conflict,
-    .admin-chat-tool__error {
-        color: var(--fc-chat-error, #d1242f);
-        flex-basis: 100%;
-    }
-
-    .admin-chat-tool__paths {
-        flex-basis: 100%;
-        color: var(--fc-chat-muted, #59636e);
-        font-family: var(--fc-chat-mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
-        font-size: 11px;
-        overflow-wrap: anywhere;
     }
 
     @media (max-width: 720px) {

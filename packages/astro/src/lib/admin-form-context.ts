@@ -148,11 +148,12 @@ function buildFieldContext(
 ): AiFieldContext {
 	const options = collectFieldOptions(field);
 	return {
-		path,
+		name: path,
 		label: resolveContextLabel(field, language, fallbackLanguage),
 		type: field.type,
 		...(field.localized === true ? { localized: true } : {}),
 		...(field.hasMany === true ? { hasMany: true } : {}),
+		...(field.relationTo !== undefined ? { relationTo: field.relationTo } : {}),
 		...(options ? { options } : {}),
 	};
 }
@@ -298,7 +299,7 @@ export function readFormFieldContexts(
 	maxPaths: number = AI_DEFAULTS.maxFieldReadPaths,
 ): ReadFormFieldsResult {
 	const available = new Map(
-		(reader.getFields?.() ?? []).map((field) => [field.path, field] as const),
+		(reader.getFields?.() ?? []).map((field) => [field.name, field] as const),
 	);
 	const fields: ReadFormFieldContextResult[] = [];
 	const notFound: string[] = [];

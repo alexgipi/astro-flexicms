@@ -23,8 +23,8 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 | Área | Specs | Estado |
 | --- | --- | --- |
-| [ai](ai/) | 1 | ✅ F0–F10 implementadas y verificadas (2026-12-22): `@flexicms/ai`, `@flexicms/ai-ui`, `@flexicms/plugin-ai`, chat solo admin en Admin/site, tools `content_*`, client tools + puente, superficie web, historial con retención y docs/ejemplo · ✅ F9: contexto de campo (incluidos bloques permitidos) y referencias `@campo` inline · ✅ F10: edición contextual/concurrencia, `depth` 0, `toModelOutput` y snippet de paths/conflicto · 📐 F11–F12 pendientes: poda de historial y telemetría `onUsage` |
 | [configuration](configuration/) | 3 | ✅ Navegación Admin, opciones del listado y localización de contenido (F1–F6: datos, APIs, `_status` localizado y Admin) implementadas |
+| [ai](ai/) | 1 | ✅ `predefined-tools` implementada (Fases 0–4, incluida 1b): `contentTools` (lectura por defecto; escritura/borrado opt-in con aprobación), `adminTools` planas de UI Admin con puente cliente, widgets/instrucciones por defecto en `ai-ui`/`ai`, `responseInstructions` y `modelOutput` (`full`/`confirmation`) separado del `toModelOutput` de la tool |
 | [custom-components](custom-components/) | 3 | ✅ `root-components` y `field-components` (todos los slots: `Field`/`beforeInput`/`afterInput` y `Cell`/`Label`/`Error`/`Description`, R1–R11; QA visual pendiente); custom-providers con tipos/import map ✅ y composición por isla pendiente; `views`/`Filter`/`Diff` diferidos |
 | [admin](admin/) | 2 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13); ✅ `preview` implementado y verificado (Fases 0–4; tipos/validación, endpoint, botón SSR/re-evaluación, i18n, docs y ejemplo) |
 | [live-preview](live-preview/) | 1 | ✅ Spec completa implementada y verificada (2026-12-15; Fases 0–6): config con merge root→entity y validación, endpoint + inyección, toolbar funcional (breakpoints/Custom/zoom con floating-ui) y URL real compartida, emisores server/client con handshake robusto, popup sin huérfanos, paquete `@flexicms/live-preview`, docs y ejemplo con ambos modos — correcciones: sin reload forzado del iframe, form state vivo, cache de merges por suscripción y `where` sobre el snapshot en draft | `pnpm test:live-preview` (8 + 36), `pnpm test`, typechecks y `pnpm --dir templates/basic build` |
@@ -51,14 +51,6 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Detalle
 
-### ai
-
-Contratos inspirados en la ergonomía de asistentes; motor sobre Vercel AI SDK (`ai` + `@ai-sdk/svelte` + proveedores oficiales del proyecto consumidor). Chat solo para administradores autenticados en dos superficies (`admin` y `site`).
-
-| Spec | Estado | Pendiente clave | Verificación |
-| --- | --- | --- | --- |
-| [ai](ai/) | ✅ F0–F10 implementadas y verificadas (2026-12-22): motor AI SDK, `aiPlugin` opt-in + descriptor `admin.chat`, shell Admin condicional (default cerrado), tools `content_*` con `changes` y aprobaciones firmadas, client tools + `admin_set_form_fields`, superficie `site`, historial con colecciones internas/endpoints/retención, docs y ejemplo en template · ✅ F9 (R13.1–R13.3/R13.5): puente `DocForm` con `getFields`/`getFieldValue`/`getActiveField`/revisiones, `AiChatContext` con `fields` (opciones de select/radio y bloques permitidos con sus campos incluidos)/`activeField`/`fieldRefs`, picker `@` con scroll de opción activa y menciones inline `@Label` dentro del texto (visibles en la burbuja enviada), resolución al enviar con instrucciones centradas en el campo mencionado, `admin_read_form_fields` para leer campos concretos del draft bajo demanda, omisión de las tools built-in con `formMounted: false` · ✅ F10 (R5.8/R13.4/R14): `depth` 0 por defecto, `toModelOutput` en `defineTool`/`contentTools`, instrucciones de formulario montado vs `content_*`, conflicto atómico `{ applied: 0, conflict: true, paths }`, snippet i18n de paths/conflicto y reglas de estilo conciso/alcance (R5.8) · 📐 F11–F12 pendientes (R15–R16): poda de historial con `limits.maxHistoryChars`, telemetría `onUsage` | F11–F12 por implementar | `pnpm test:ai` (ai 40, ai-ui 19, plugin-ai 9, suite 20: SSR `admin-chat.spec.ts` + `ai/`), typechecks ai/ai-ui/astro/translations/template y `pnpm --filter @flexicms/translations test` (11); tests de F11–F12 pendientes |
-
 ### configuration
 
 | Spec | Estado | Pendiente clave | Verificación |
@@ -66,6 +58,12 @@ Contratos inspirados en la ergonomía de asistentes; motor sobre Vercel AI SDK (
 | [admin-navigation](configuration/admin-navigation/) | ✅ Fases 1–4; `group`/`hidden` compartidos entre Collections y Globals, agrupación localizada y protección SSR | QA visual manual | `pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-navigation.unit.spec.ts astro/ssr/admin-navigation.spec.ts`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [collections/admin-list-options](configuration/collections/admin-list-options/) | ✅ R1–R3 implementados; descripción localizada y paginación configurable por colección | — | `pnpm test:admin-list-options`, `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic typecheck/build` |
 | [localization](configuration/localization/) | ✅ F1–F6 completadas: config (`locales`/`defaultLocale`/`fallback`/`filterAvailableLocales`), persistencia `localized` (JSONB PG live), `locale`/`fallbackLocale` en Local API L12 y REST R17/R18, `_status` localizado automático (F4) y F5 Admin (selector en header con popup `@floating-ui/dom`, edición por locale con aviso de cambios sin guardar, indicador `— locale` en labels, RTL y acciones `publishAllLocales`/`unpublishAllLocales`; `filterAvailableLocales` evaluado en servidor) | Refinamientos opcionales: deep-link `?locale=` y `filterAvailableLocales` en filtrado de listado | `pnpm --filter flexicms-test-suite exec vitest run core/unit/localization-config.unit.spec.ts core/integration/localization-persistence.int.spec.ts core/integration/localization-status.int.spec.ts rest-api/localization-rest.int.spec.ts astro/ssr/localization-admin.ssr.spec.ts` |
+
+### ai
+
+| Spec | Estado | Pendiente clave | Verificación |
+| --- | --- | --- | --- |
+| [predefined-tools](ai/predefined-tools/) | ✅ Implementada y verificada (2026-12-23; Fases 0–4, incluida 1b): `contentTools` (`content_describe`/`find`/`findByID`/`findGlobal`/`count`/`findDistinct` por defecto; `create`/`update`/`updateGlobal`/`delete` opt-in con `needsApproval`), `adminTools` planas (`read_form_fields`/`set_form_fields`/`read_view_context`/`navigate`/`open_preview`) como client tools con contexto validado, widgets/instrucciones por defecto (`DEFAULT_TOOL_WIDGETS`/`PREDEFINED_TOOL_WIDGETS`), `responseInstructions` y `modelOutput` (`full`/`confirmation`) separado del `toModelOutput` propio; docs, template y spec actualizados | — | `pnpm run test:ai` (42 + 13 + 16 + 4), typechecks `@flexicms/{ai,ai-ui,plugin-ai,astro}` y `flexicms-basic`, `pnpm --dir templates/basic build`; evidencia: `packages/ai/src/server/{content-tools,admin-tools,tool,widgets}.ts`, `packages/ai-ui/src/{tool-widgets,client-tools}.ts`, `packages/astro/src/lib/admin-{docform-bridge,form-context,form-path}.ts`, `test/ai/admin-client-tools.unit.spec.ts` |
 
 ### custom-components
 

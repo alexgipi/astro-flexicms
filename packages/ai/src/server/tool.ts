@@ -1,59 +1,30 @@
-import { tool, type Tool } from 'ai';
-import type { z } from 'zod';
-import type { FlexiCms } from '@flexicms/core/local-api/types';
+import { tool, type Tool, type ToolSet } from 'ai';
+import type { infer as ZodInfer, ZodType } from 'zod';
+import { getFlexicms, type FlexiCms } from '@flexicms/core/local-api';
 import type { FlexiCmsRequest } from '@flexicms/core/flexi/types';
-import {
-	AI_DEFAULTS,
-	validateToolDescription,
-	validateToolInputSchema,
-	validateToolName,
-	validateToolScope,
-	type AiScope,
-} from '../types';
 
-/** Runtime de sesión que recibe cada tool de servidor (R4.1/R4.2). */
-export interface AiToolRuntime {
-	/** Instancia de la Local API ligada a la petición. */
-	flexicms: FlexiCms;
-	/** Request de FlexiCMS (con `user`, `config`, `routeParams`). */
-	req: FlexiCmsRequest;
-	/** Usuario admin autenticado de la sesión. */
-	user: Record<string, unknown> | null;
+export type FlexiToolSource = 'admin-chat' | 'site-chat' | 'job' | 'direct';
+
+/** Contexto que FlexiCMS inyecta automáticamente en `defineFlexiTool`. */
+export interface FlexiToolRuntime {
+	flexicms?: FlexiCms;
+	req?: FlexiCmsRequest;
+	user?: Record<string, unknown> | null;
+	source?: FlexiToolSource;
 }
 
-export interface AiToolExecutionContext<Input = unknown> extends AiToolRuntime {
-	input: Input;
+export interface FlexiToolExecutionContext {
+	flexicms: FlexiCms;
+	req?: FlexiCmsRequest;
+	user: Record<string, unknown> | null | undefined;
+	source: FlexiToolSource;
 	toolCallId: string;
 	abortSignal?: AbortSignal;
 }
 
-/** Salida de tool compacta para el modelo (subconjunto compatible con AI SDK). */
-export type AiToolModelOutput =
-	| { type: 'text'; value: string }
-	| { type: 'json'; value: unknown };
-
-export interface DefineToolOptions<Input extends z.ZodType, Output> {
-	name: string;
-	description: string;
-	input: Input;
-	scope: AiScope;
-	/** Marca la tool como escritura sensible: requiere aprobación (R4.7). */
-	requiresApproval?: boolean;
-	execute: (context: AiToolExecutionContext<z.infer<Input>>) => Output | Promise<Output>;
-	/**
-	 * Transforma el resultado de ejecución en la representación mínima que ve
-	 * el modelo (R13.4), sin alterar la que recibe la UI.
-	 */
-	toModelOutput?: (options: {
-		toolCallId: string;
-		input: z.infer<Input>;
-		output: Output;
-	}) => AiToolModelOutput | Promise<AiToolModelOutput>;
-}
-
 /**
- * Error de tool con mensaje apto para el modelo (sin trazas ni secretos).
- * Cualquier otro error se enmascara en la capa de ejecución (R6.5).
+ * Error de tool con mensaje apto para el modelo/cliente: sin stack, rutas ni
+ * secretos. Cualquier otro error se enmascara en `defineFlexiTool`.
  */
 export class AiToolError extends Error {
 	readonly safe = true;
@@ -63,129 +34,143 @@ export class AiToolError extends Error {
 	}
 }
 
-export interface AiServerToolDefinition<Input extends z.ZodType = z.ZodType, Output = unknown> {
-	readonly kind: 'server';
-	name: string;
-	description: string;
-	input: Input;
-	scope: AiScope;
-	requiresApproval?: boolean;
-	execute: (context: AiToolExecutionContext<z.infer<Input>>) => Output | Promise<Output>;
-	/** Construye la tool del AI SDK ligada al runtime de la petición. */
-	toSdkTool: (runtime: AiToolRuntime) => Tool<z.infer<Input>, Output>;
-}
-
-/**
- * `defineTool` (R4.1): envuelve `tool()` del AI SDK añadiendo `scope`,
- * aprobación y `execute` con contexto de sesión. El resultado vuelve al
- * modelo; los errores desconocidos se enmascaran.
- */
-export function defineTool<Input extends z.ZodType, Output = unknown>(
-	options: DefineToolOptions<Input, Output>,
-): AiServerToolDefinition<Input, Output> {
-	if (typeof options !== 'object' || options === null) {
-		throw new Error('[flexicms:ai] defineTool requiere un objeto de opciones');
-	}
-	const name = validateToolName(options.name);
-	const description = validateToolDescription(options.description);
-	const input = validateToolInputSchema(options.input) as Input;
-	const scope = validateToolScope(options.scope);
-	if (typeof options.execute !== 'function') {
-		throw new Error(`[flexicms:ai] execute es obligatorio en la tool '${name}'`);
-	}
-	if (options.requiresApproval !== undefined && typeof options.requiresApproval !== 'boolean') {
-		throw new Error(`[flexicms:ai] requiresApproval debe ser boolean en la tool '${name}'`);
-	}
-	if (options.toModelOutput !== undefined && typeof options.toModelOutput !== 'function') {
-		throw new Error(`[flexicms:ai] toModelOutput debe ser una función en la tool '${name}'`);
-	}
-	const requiresApproval = options.requiresApproval === true;
-	const execute = options.execute;
-	const toModelOutput = options.toModelOutput;
-
-	const definition: AiServerToolDefinition<Input, Output> = {
-		kind: 'server',
-		name,
-		description,
-		input,
-		scope,
-		requiresApproval,
-		execute,
-		toSdkTool(runtime: AiToolRuntime) {
-			return tool({
-				description,
-				inputSchema: input as any,
-				...(toModelOutput
-					? {
-							toModelOutput: async (options: any) =>
-								toModelOutput({
-									toolCallId: options.toolCallId,
-									input: options.input,
-									output: options.output,
-								}),
-						}
-					: {}),
-				execute: async (
-					parsedInput: z.infer<Input>,
-					toolOptions: { toolCallId: string; abortSignal?: AbortSignal },
-				) => {
-					try {
-						const output = await execute({
-							input: parsedInput,
-							toolCallId: toolOptions.toolCallId,
-							abortSignal: toolOptions.abortSignal,
-							flexicms: runtime.flexicms,
-							req: runtime.req,
-							user: runtime.user,
-						});
-						return truncateToolResult(output) as Output;
-					} catch (error) {
-						if (error instanceof AiToolError) {
-							throw new AiToolError(redactToolErrorText(error.message));
-						}
-						throw new AiToolError('Tool execution failed');
-					}
-				},
-			} as any) as unknown as Tool<z.infer<Input>, Output>;
-		},
-	};
-	return Object.defineProperty(definition, 'toSdkTool', { enumerable: false, value: definition.toSdkTool });
-}
-
-/** Trunca texto de resultados de tool antes de volver al modelo (R6.5). */
-export function truncateToolResult(
-	value: unknown,
-	maxChars: number = AI_DEFAULTS.toolResultMaxChars,
-): unknown {
-	if (value === undefined) return value;
-	const serialized = typeof value === 'string' ? value : safeJsonStringify(value);
-	if (serialized === null) return value;
-	if (serialized.length <= maxChars) return value;
-	if (typeof value === 'string') {
-		return `${value.slice(0, Math.max(0, maxChars - 1))}…`;
-	}
-	return serialized.slice(0, Math.max(0, maxChars - 1)) + '…';
-}
-
-function safeJsonStringify(value: unknown): string | null {
-	try {
-		const json = JSON.stringify(value);
-		return typeof json === 'string' ? json : null;
-	} catch {
-		return null;
-	}
-}
-
-/** Enmascara mensajes de error de tool aptos para modelo/cliente. */
 export function redactToolErrorText(message: unknown): string {
 	if (typeof message !== 'string') return 'Tool execution failed';
 	const text = message.trim();
 	if (!text) return 'Tool execution failed';
-	// Los mensajes de validación/negocio controlados son cortos y sin detalles
-	// técnicos; el resto se sustituye por el genérico.
 	if (text.length > 300) return 'Tool execution failed';
-	if (/(stack|at\s+\w+\s+\(|node_modules|ECONN|ENOENT|SELECT\s|INSERT\s|password|secret|api[_-]?key|sk-[A-Za-z0-9])/i.test(text)) {
+	if (
+		/(stack|at\s+\w+\s+\(|node_modules|ECONN|ENOENT|password|secret|api[_-]?key|sk-[A-Za-z0-9])/i.test(
+			text,
+		) ||
+		/\b(?:select|insert|update|delete)\s+[^;\n]+\bfrom\b/i.test(text)
+	) {
 		return 'Tool execution failed';
 	}
 	return text;
+}
+
+function toSafeToolError(error: unknown): AiToolError {
+	if (error instanceof AiToolError) return new AiToolError(redactToolErrorText(error.message));
+	if (
+		error &&
+		typeof error === 'object' &&
+		(error as { safe?: unknown }).safe === true &&
+		typeof (error as { message?: unknown }).message === 'string'
+	) {
+		return new AiToolError(redactToolErrorText((error as { message: string }).message));
+	}
+	return new AiToolError('Tool execution failed');
+}
+
+export interface DefineFlexiToolConfig<TSchema extends ZodType, OUTPUT> {
+	description: string;
+	inputSchema: TSchema;
+	execute: (
+		input: ZodInfer<TSchema>,
+		ctx: FlexiToolExecutionContext,
+	) => OUTPUT | Promise<OUTPUT>;
+	toModelOutput?: Tool<ZodInfer<TSchema>, OUTPUT>['toModelOutput'];
+	/** Requiere aprobación explícita del usuario antes de ejecutar (AI SDK). */
+	needsApproval?: boolean | ((input: ZodInfer<TSchema>, options: any) => boolean | Promise<boolean>);
+}
+
+export interface FlexiToolDefinition<INPUT = any, OUTPUT = any> {
+	readonly __flexiTool: true;
+	readonly description: string;
+	readonly inputSchema: ZodType;
+	readonly execute: (
+		input: INPUT,
+		ctx: FlexiToolExecutionContext,
+	) => OUTPUT | Promise<OUTPUT>;
+	readonly toModelOutput?: Tool<INPUT, OUTPUT>['toModelOutput'];
+	readonly needsApproval?:
+		| boolean
+		| ((input: any, options: any) => boolean | Promise<boolean>);
+	resolve(runtime?: FlexiToolRuntime): Tool<INPUT, OUTPUT>;
+}
+
+/** Tools AI SDK normales o tools FlexiCMS con runtime inyectado. */
+export type AssistantToolSet = Record<
+	string,
+	Tool<any, any, any> | FlexiToolDefinition<any, any>
+>;
+
+/**
+ * El AI SDK v7 ejecuta `execute` sin `abortSignal` en `ctx` si no se pasa; lo
+ * inyectamos aquí y enmascaramos errores no seguros.
+ */
+function resolveRuntime(runtime: FlexiToolRuntime = {}) {
+	return {
+		flexicms: runtime.flexicms ?? runtime.req?.flexicms ?? getFlexicms(),
+		req: runtime.req,
+		user: runtime.user !== undefined ? runtime.user : runtime.req?.user,
+		source: runtime.source ?? 'direct',
+	};
+}
+
+export function isFlexiTool(value: unknown): value is FlexiToolDefinition {
+
+	return Boolean(
+		value &&
+			typeof value === 'object' &&
+			(value as { __flexiTool?: unknown }).__flexiTool === true &&
+			typeof (value as { resolve?: unknown }).resolve === 'function',
+	);
+}
+
+/**
+ * Define una tool FlexiCMS opcional. Su `execute` recibe automáticamente
+ * `flexicms`, `req`, `user`, `source`, `abortSignal` y `toolCallId`.
+ * Sigue siendo opcional: también se pueden usar tools normales de AI SDK.
+ */
+export function defineFlexiTool<TSchema extends ZodType, OUTPUT>(
+	config: DefineFlexiToolConfig<TSchema, OUTPUT>,
+): FlexiToolDefinition<ZodInfer<TSchema>, OUTPUT> {
+	return {
+		__flexiTool: true,
+		description: config.description,
+		inputSchema: config.inputSchema,
+		execute: config.execute,
+		...(config.toModelOutput ? { toModelOutput: config.toModelOutput } : {}),
+		...(config.needsApproval !== undefined ? { needsApproval: config.needsApproval } : {}),
+		resolve(runtime = {}) {
+			const base = resolveRuntime(runtime);
+			const resolvedConfig: Record<string, unknown> = {
+				description: config.description,
+				inputSchema: config.inputSchema,
+				execute: async (input: ZodInfer<TSchema>, options: any) => {
+					try {
+						if (options?.abortSignal?.aborted) {
+							throw new AiToolError('Tool call aborted');
+						}
+						return await config.execute(input, {
+							...base,
+							toolCallId: options.toolCallId,
+							abortSignal: options.abortSignal,
+						});
+					} catch (error) {
+						throw toSafeToolError(error);
+					}
+				},
+			};
+			if (config.toModelOutput) resolvedConfig.toModelOutput = config.toModelOutput;
+			if (config.needsApproval !== undefined) resolvedConfig.needsApproval = config.needsApproval;
+			const resolved = tool(resolvedConfig as any);
+			return resolved as unknown as Tool<ZodInfer<TSchema>, OUTPUT>;
+		},
+	};
+}
+
+/** Resuelve tools FlexiCMS con un runtime y deja las tools AI SDK tal cual. */
+export function resolveFlexiTools(
+	tools: AssistantToolSet | undefined,
+	runtime?: FlexiToolRuntime,
+): ToolSet | undefined {
+	if (!tools) return undefined;
+	const resolved: ToolSet = {};
+	for (const [name, entry] of Object.entries(tools)) {
+		resolved[name] = isFlexiTool(entry) ? entry.resolve(runtime) : entry;
+	}
+	return resolved;
 }
