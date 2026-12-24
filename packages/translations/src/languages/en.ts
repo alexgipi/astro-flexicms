@@ -53,7 +53,7 @@ const en = {
 		closeChat: 'Close chat',
 		stopGeneration: 'Stop generating',
 		toolCall: 'Tool',
-		toolRunning: 'Running?',
+		toolRunning: 'Running…',
 		toolDone: 'Done',
 		toolError: 'Error',
 		approvalRequested: 'Approval required',
