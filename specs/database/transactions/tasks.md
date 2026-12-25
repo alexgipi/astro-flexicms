@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-11
-- **Estado:** ✅ F1–F4 completadas (contrato ID sobre registro en ambos adapters, `req.transactionID` compartido con rollback conjunto y caveat de hooks async, Mongo replica set con degradación advertida) y F4 cerrada: **corrida live en verde 2026-12-11** (`pnpm test:transactions` 5/5 — PostgreSQL + Mongo rs0).
+- **Última actualización:** 2026-12-25
+- **Estado:** ✅ F1–F4 completadas (contrato ID sobre registro en ambos adapters, `req.transactionID` compartido con rollback conjunto y caveat de hooks async, Mongo replica set con degradación advertida) + **F5 (2026-12-25)** lecturas/validaciones/hooks anidados sobre el handle transaccional; corrida live **2026-12-11 en verde (5/5 PostgreSQL + Mongo rs0)** y test live PG adicional de lecturas anidadas.
 
 ## Fase 1 — Contrato ID sobre callback (R3)
 
@@ -32,3 +32,10 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Verificar Postgres live (default) y Mongo condicional — **corrida 2026-12-11 en verde (5/5)**: PostgreSQL 4/4 (`DATABASE_URL`) + Mongo rs0 (`MONGO_URI`, rollback conjunto del write anidado + ID sintético con commit). Sin env las suites se saltan (skip verificado); el setup de vitest carga el `.env` del workspace. Fixes de la pasada: assert del degradado sobre base compartida, instancia sin hooks para el commit R3.3 de Mongo, y los fixes Mongo de `../mongodb-adapter/` F6 (proxy `toJSON`/fingerprint, validadores, `id` generada).
 - [x] Referencias cruzadas: `migrations/` R3 usa la nueva base (callback reimplementado sobre el registro, sin cambio de firma); `adapter-interface/` documenta los métodos nuevos (JSDoc R3 + aserciones de contrato).
 - [x] Marcar el DoD de `spec.md` según evidencia y actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit — DoD completo con la corrida live (2026-12-11).
+
+## Fase 5 — Lecturas/validaciones transaccionales en anidadas (2026-12-25)
+
+- [x] `operationDb(config, req)` en `packages/core/src/local-api/operations.ts`: lecturas (`find`/`findByID`/`count`/`findDistinct`/`findGlobal`) y consultas de validación de escritura usan `transactionAdapter(id)` cuando `req.transactionID` existe. *Evidencia: `operationDb` + reemplazos en create/update/duplicate/delete/updateGlobal/find/findByID/count/findDistinct; `findGlobalRow` acepta db.*
+- [x] `createCollectionOpCtx`/`createGlobalOpCtx` copian `operationTransactionID(options.req)` al `req` de hooks (antes `beforeValidate` no veía el transactionID de la ventana exterior); hooks de `product-variations` pasan `req` a `find`/`findByID`. *Evidencia: `packages/core/src/hooks/{collections,globals}.ts`, `packages/core/src/commerce/product-variations.ts`, sitio de llamadas en `operations.ts`.*
+- [x] Tests de regresión: unit (req de hook con transactionID + handle transaccional) y live PG (create + relación + hook beforeValidate que lee lo no confirmado). *Evidencia: `test/core/unit/transactions-window.unit.spec.ts` (8/8), `test/transactions/transactions.int.spec.ts` (nuevo test "lecturas y validaciones anidadas ven escrituras no confirmadas de la transacción").*
+- [x] Actualizar `spec.md` (R2.2/DoD), `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit; re-run `pnpm eval:ai` contra PostgreSQL real 15/15. *Evidencia: `test/ai/evals/transcripts/last-run.json` (`database: "postgres"`, 2026-12-25).*

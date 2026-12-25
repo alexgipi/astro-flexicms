@@ -9,8 +9,11 @@ import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
 import { messagesPlugin } from "@flexicms/plugin-messages";
 import { aiPlugin } from "@flexicms/plugin-ai";
-import { groq } from "@ai-sdk/groq";
 import { weatherTool } from "./src/ai/weather";
+import { productTools } from "./src/ai/tools";
+import {
+  TEMPLATE_ASSISTANT_INSTRUCTIONS,
+} from "./src/ai/product-flow-instructions";
 import { en } from "@flexicms/translations/languages/en";
 import { es } from "@flexicms/translations/languages/es";
 import { ca } from "@flexicms/translations/languages/ca";
@@ -36,16 +39,17 @@ if (!flexicmsSecret) {
   throw new Error("FLEXICMS_SECRET is required; set it in your .env file or deployment environment.");
 }
 
-// AI: opt-in por variable de entorno. Sin GROQ_API_KEY el plugin no se activa
-// y el build funciona sin claves.
+// AI: opt-in por variable de entorno. Sin AI_GATEWAY_API_KEY el plugin no se
+// activa y el build funciona sin claves. Modelo servido por Vercel AI Gateway
+// (mismo default que el harness live de evals; AI_GATEWAY_MODEL lo sobrescribe).
 const aiAssistants: NonNullable<NonNullable<Parameters<typeof aiPlugin>[0]>["assistants"]> = {};
-if (process.env.GROQ_API_KEY) {
-  const model = groq(process.env.GROQ_MODEL ?? "openai/gpt-oss-20b");
+if (process.env.AI_GATEWAY_API_KEY) {
+  const model = process.env.AI_GATEWAY_MODEL ?? "deepseek/deepseek-v4.1-flash-1214";
 
   aiAssistants.admin = {
     model,
-    instructions:
-      "Eres el asistente interno de FlexiCMS. Responde de forma concisa y usa la tool weather cuando el usuario pregunte por el tiempo. Si pregunta por varias ciudades, llama a weather una única vez con todas las ciudades en cities; nunca repartas la lista en varias llamadas.",
+    // Guion base + recipes ecommerce app-level (spec specs/ecommerce/ai-product-flows/ R4).
+    instructions: TEMPLATE_ASSISTANT_INSTRUCTIONS,
     // Built-ins `content_*` (spec specs/ai/predefined-tools): lectura activa
     // por defecto (`content_describe`, `content_find`, `content_findByID`,
     // `content_findGlobal`, `content_count`, `content_findDistinct`) con
@@ -58,11 +62,18 @@ if (process.env.GROQ_API_KEY) {
     contentTools: {
       read: true,
       write: true,
+      delete: true,
       collections: ["posts", "pages", "media", "products", "product_categories", "variants", "variantTypes", "variantOptions", "users"],
       globals: "*",
     },
-    tools: { weather: weatherTool },
+    // Recipes de dominio app-level (specs/ecommerce/ai-product-flows/): variantes y categorías.
+    tools: { weather: weatherTool, ...productTools },
     toolWidgets: {
+      generateProductVariants: {
+        component: "/src/ai/widgets/ProductVariantsWidget.svelte",
+        responseInstructions:
+          "The generated variants table is already shown to the user. Briefly confirm how many variants were created and skipped; do not repeat the table and do not mention widgets, UI or tool internals.",
+      },
       weather: {
         component: "/src/ai/widgets/WeatherWidget.svelte",
         // Opcional: sustituye la instrucción por defecto para la respuesta final.

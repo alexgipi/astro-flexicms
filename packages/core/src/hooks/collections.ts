@@ -32,15 +32,15 @@ export function createCollectionOpCtx(
 	user: Record<string, unknown> | null | undefined,
 	external?: HookContext,
 	flexicms?: FlexiCmsRef,
+	transactionID?: string,
 ): CollectionOpCtx {
 	const context = createHookContext(external);
-	return {
-		config,
-		collection,
-		user,
-		context,
-		req: buildHookRequest({ config, user, collection, context, flexicms }),
-	};
+	const req = buildHookRequest({ config, user, collection, context, flexicms });
+	// transactions R2.2: una operación anidada en una transacción exterior
+	// comparte su ID con los hooks (también beforeValidate) para que las
+	// lecturas/writes anidados corran dentro de la misma ventana.
+	if (transactionID) req.transactionID = transactionID;
+	return { config, collection, user, context, req };
 }
 
 /** Campos por fase de los hooks de colección (docs/hooks/collections.md R9). */

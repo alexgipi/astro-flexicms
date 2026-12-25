@@ -2,8 +2,8 @@
 
 Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 
-- **Última actualización:** 2026-12-11
-- **Estado:** ✅ F1–F4 completadas (contrato ID, `req.transactionID` con rollback conjunto, Mongo replica set con degradación, suite de integración **en verde live 2026-12-11**: `pnpm test:transactions` 5/5 — PostgreSQL + Mongo rs0).
+- **Última actualización:** 2026-12-25
+- **Estado:** ✅ F1–F4 completadas (contrato ID, `req.transactionID` con rollback conjunto, Mongo replica set con degradación, suite de integración **en verde live 2026-12-11**: `pnpm test:transactions` 5/5 — PostgreSQL + Mongo rs0) + **F5 (2026-12-25)**: lecturas/validaciones/hooks anidados comparten el handle transaccional y ven escrituras no confirmadas (fix destapado por live evals PG; unit `transactions-window` 8/8 + nuevo test live PG).
 
 ## Fase 1 (2026-12-10) — implementado y decisiones
 
@@ -37,6 +37,8 @@ Análisis de brechas frente al contrato de `spec.md` y enfoque propuesto.
 - Referencias cruzadas: `adapter-interface/plan.md` (los métodos ID entraron al contrato, segunda pasada de JSDoc hecha aquí), `mongodb-adapter/plan.md` (`transactionOptions` cerrado por esta spec; los fixes de validadores/identidad Mongo en su F6), `migrations/plan.md` (R1.2 — el binding `req.transactionID` ya existe).
 
 ## Estado actual (brechas)
+
+- **F5 — Lecturas y validaciones transaccionales (2026-12-25, completada):** al correr `pnpm eval:ai` con PostgreSQL real (`EVAL_DATABASE_URL`), `ensureVariantType` fallaba creando tipo+opciones en un mismo lote: `prepareVariantOption` (beforeValidate) leía el tipo recién creado sin verlo no confirmado, y `createOperation` validaba relaciones/unicidad contra el pool principal. Fix: `operationDb(config, req)` resuelve `transactionAdapter(id)` si `req.transactionID` está presente y se usa en lecturas (`find`/`findByID`/`count`/`findDistinct`/`findGlobal`) y en las consultas de validación de create/update/duplicate/delete/updateGlobal; `createCollectionOpCtx`/`createGlobalOpCtx` copian el `transactionID` de `options.req` al `req` de hooks (antes solo se estampaba dentro de la ventana de persist y beforeValidate no lo veía); los helpers de `packages/core/src/commerce/product-variations.ts` propagan `req` en `find`/`findByID`/`findAll`. Evidencia: `packages/core/src/local-api/operations.ts`, `packages/core/src/hooks/{collections,globals}.ts`, `test/core/unit/transactions-window.unit.spec.ts` (8/8, test de req de hook + handle tx), `test/transactions/transactions.int.spec.ts` (nuevo test live PG create+relación+hook en la misma transacción) y `pnpm eval:ai` PostgreSQL 15/15.
 
 - ~~`DatabaseAdapter.transaction?(fn)` es callback-based: no hay IDs de transacción ni acceso directo `beginTransaction/commitTransaction/rollbackTransaction`.~~ Cerrado en Fase 1.
 - ~~No existe `req.transactionID` ni compartición de transacción vía `req`: las ops anidadas abren su propia transacción (callback) o ninguna.~~ Cerrado en Fase 2.

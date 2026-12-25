@@ -7,14 +7,22 @@ import type {
 	Global,
 } from '@flexicms/core/flexi/types';
 import { getCollection, getGlobal } from '@flexicms/core/flexi/config-helpers';
+import type { OperationRequest } from '@flexicms/core/local-api/types';
 import { resolveBlocks } from '@flexicms/core/flexi/blocks';
-import { flattenContainerFields, isLayoutField } from '@flexicms/core/layout';
+import {
+	flattenContainerFields,
+	flattenFieldPaths,
+	getAtPath,
+	isLayoutField,
+} from '@flexicms/core/layout';
+import { defaultValidateType } from '@flexicms/core/validation';
 import { resolveAccess } from '@flexicms/core/access';
 import { AUTH_HIDDEN_FIELDS, hiddenFieldNames } from '@flexicms/core/auth/fields';
 import { draftsEnabled } from '@flexicms/core/versions/status';
 import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
 import {
 	CONTENT_TOOL_LIMITS,
+	MAX_BATCH_DOCS,
 	type ContentToolsOptions,
 } from '../content-options';
 import {
@@ -24,8 +32,9 @@ import {
 	type FlexiToolExecutionContext,
 	type FlexiToolDefinition,
 } from './tool';
+import { runBatchWrite } from './batch-write';
 
-export { CONTENT_TOOL_LIMITS };
+export { CONTENT_TOOL_LIMITS, MAX_BATCH_DOCS };
 export type { ContentToolsOptions };
 
 export interface ResolvedContentToolsOptions {
@@ -35,6 +44,7 @@ export interface ResolvedContentToolsOptions {
 	/** `'*'` o lista explícita de slugs existentes en la config. */
 	collections: '*' | string[];
 	globals: '*' | string[];
+	flowInstructions: boolean;
 }
 
 function fail(message: string): never {
@@ -117,19 +127,20 @@ export function resolveContentToolsOptions(
 	}
 	const raw = (options ?? {}) as Record<string, unknown>;
 	for (const key of Object.keys(raw)) {
-		if (!['read', 'write', 'delete', 'collections', 'globals'].includes(key)) {
+		if (!['read', 'write', 'delete', 'collections', 'globals', 'flowInstructions'].includes(key)) {
 			fail(`opción desconocida: ${key}`);
 		}
 	}
 	const read = readBooleanOption('read', raw.read, true);
 	const write = readBooleanOption('write', raw.write, false);
 	const del = readBooleanOption('delete', raw.delete, false);
+	const flowInstructions = readBooleanOption('flowInstructions', raw.flowInstructions, true);
 	if (del && !write) fail('delete: true requiere write: true');
 	const collectionSlugs = (config.collections ?? []).map((collection) => collection.slug);
 	const globalSlugs = (config.globals ?? []).map((global) => global.slug);
 	const collections = resolveScopeList('collections', raw.collections, collectionSlugs);
 	const globals = resolveScopeList('globals', raw.globals, globalSlugs);
-	return { read, write, delete: del, collections, globals };
+	return { read, write, delete: del, collections, globals, flowInstructions };
 }
 
 export function resolveAllowedCollectionSlugs(
@@ -195,6 +206,29 @@ function assertDraftAllowed(
 	}
 }
 
+/**
+ * Lectura: con Drafts habilitado se lee por defecto la última versión (el
+ * snapshot draft más reciente, incluidos autosaves sin publicar). Solo un
+ * `draft: false` explícito restringe a la versión publicada.
+ */
+function effectiveReadDraft(
+	owner: Collection | Global,
+	scope: 'collection' | 'global',
+	draft: boolean | undefined,
+): boolean | undefined {
+	if (draft !== undefined) return draft;
+	return draftsEnabled(owner, scope) ? true : undefined;
+}
+
+function readDraftSchema() {
+	return z
+		.boolean()
+		.optional()
+		.describe(
+			'Default true when Drafts is enabled: reads the latest version (including unpublished draft changes). Pass false only to read the published version explicitly.',
+		);
+}
+
 function assertAutosaveAllowed(
 	owner: Collection | Global,
 	scope: 'collection' | 'global',
@@ -208,17 +242,99 @@ function assertAutosaveAllowed(
 	}
 }
 
+type DocumentStatus = 'draft' | 'published';
+
+function assertStatusAllowed(
+	owner: Collection | Global,
+	scope: 'collection' | 'global',
+	status: DocumentStatus | undefined,
+	autosave: boolean | undefined,
+): void {
+	if (status === undefined) return;
+	if (!draftsEnabled(owner, scope)) {
+		toolError(`Status can only be set when Drafts is enabled for '${owner.slug}'`);
+	}
+	if (autosave === true) {
+		toolError('status cannot be combined with autosave');
+	}
+}
+
+function statusSchema() {
+	return z
+		.enum(['draft', 'published'])
+		.optional()
+		.describe(
+			"Document status for Drafts-enabled collections: 'published' publishes the latest draft snapshot; 'draft' unpublishes. Requires approval.",
+		);
+}
+
+function applyStatus(
+	data: Record<string, unknown>,
+	status: DocumentStatus | undefined,
+): Record<string, unknown> {
+	return status === undefined ? data : { ...data, _status: status };
+}
+
+/**
+ * Payload de publicación: parte del snapshot draft completo para que publicar
+ * con un patch parcial (`data: {}`) no deje la fila base con el contenido
+ * publicado antiguo y solo cambie `_status`. Aplica además el patch del usuario.
+ */
+async function publishPayload(args: {
+	flexicms: FlexiToolExecutionContext['flexicms'];
+	owner: Collection | Global;
+	target:
+		| { collection: string; id: string | number }
+		| { slug: string };
+	partial: Record<string, unknown>;
+	ctx: FlexiToolExecutionContext;
+	req?: OperationRequest;
+}): Promise<Record<string, unknown>> {
+	const { flexicms, owner, target, partial, ctx, req } = args;
+	const readArgs = {
+		...baseOperationArgs(ctx, req),
+		depth: 0,
+		joins: false as const,
+		draft: true,
+	};
+	const current = 'id' in target
+		? await flexicms.findByID({ collection: target.collection, id: target.id, ...readArgs })
+		: await flexicms.findGlobal({ slug: target.slug, ...readArgs });
+	if (!current) toolError('Document not found');
+	const known = fieldMap(owner.fields);
+	const snapshot: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(current as Record<string, unknown>)) {
+		if (SYSTEM_FIELDS.has(key) || key === 'globalType') continue;
+		if (!known.has(key)) continue;
+		snapshot[key] = value;
+	}
+	return { ...snapshot, ...partial, _status: 'published' };
+}
+
+function draftWriteMode(
+	status: DocumentStatus | undefined,
+	draft: boolean | undefined,
+): boolean | undefined {
+	if (status === undefined) return draft;
+	// Publish reads the latest draft snapshot (parity Admin publish); unpublish
+	// persists on the main row (parity Admin unpublish).
+	return status === 'published';
+}
+
 function abortContext(ctx: FlexiToolExecutionContext): Record<string, unknown> | undefined {
 	if (!ctx.req) return ctx.abortSignal ? { abortSignal: ctx.abortSignal } : undefined;
 	return ctx.abortSignal ? { abortSignal: ctx.abortSignal } : undefined;
 }
 
-function baseOperationArgs(ctx: FlexiToolExecutionContext) {
+function baseOperationArgs(
+	ctx: FlexiToolExecutionContext,
+	req: FlexiToolExecutionContext['req'] | OperationRequest = ctx.req,
+) {
 	const context = abortContext(ctx);
 	return {
 		overrideAccess: false as const,
 		user: ctx.user,
-		req: ctx.req,
+		req: req as FlexiToolExecutionContext['req'],
 		...(context ? { context } : {}),
 	};
 }
@@ -283,6 +399,18 @@ function topField(owner: Collection | Global, name: string): CollectionField | u
 	return effectiveFields(owner.fields).find((field) => (field as { name?: string }).name === name);
 }
 
+function availableFieldNames(fields: readonly CollectionField[], system: readonly string[] = []): string {
+	const names: string[] = [...system];
+	for (const field of effectiveFields(fields)) {
+		const name = (field as { name?: unknown }).name;
+		if (typeof name !== 'string' || name === '') continue;
+		if (field.type === 'ui' || isHiddenField(field) || isSensitiveName(name)) continue;
+		if (!names.includes(name)) names.push(name);
+	}
+	const shown = names.slice(0, 40);
+	return `${shown.join(', ')}${names.length > shown.length ? ', …' : ''}`;
+}
+
 function assertSelectAllowed(owner: Collection | Global, select: Record<string, unknown> | undefined): void {
 	if (select === undefined) return;
 	const keys = Object.keys(select);
@@ -303,7 +431,9 @@ function assertSelectAllowed(owner: Collection | Global, select: Record<string, 
 			toolError(`Field '${key}' is not selectable`);
 		}
 		if (!SYSTEM_FIELDS.has(key) && !topField(owner, key)) {
-			toolError(`Unknown select field '${key}'`);
+			toolError(
+				`Unknown select field '${key}'. Available fields: ${availableFieldNames(owner.fields, ['id', 'createdAt', 'updatedAt', '_status'])}.`,
+			);
 		}
 	}
 }
@@ -448,7 +578,11 @@ function resolveWhereField(fields: readonly CollectionField[], path: string): vo
 		const segment = segments[index];
 		if (/^\d+$/.test(segment)) toolError(`Numeric index not allowed in where field '${path}'`);
 		field = fieldMap(currentFields).get(segment);
-		if (!field) toolError(`Unknown where field '${path}'`);
+		if (!field) {
+			toolError(
+				`Unknown where field '${path}'. Available fields: ${availableFieldNames(currentFields, index === 0 ? ['id', 'createdAt', 'updatedAt', '_status'] : [])}.`,
+			);
+		}
 		if (EXCLUDED_FIELD_TYPES.has(field.type) || field.hidden === true) {
 			toolError(`Field '${path}' is not allowed in where`);
 		}
@@ -527,7 +661,9 @@ function parseSort(raw: unknown, fields: readonly CollectionField[]): SortKey[] 
 			rawField = '';
 		}
 		if (!rawField || !allowed.has(rawField)) {
-			toolError(`Sort field '${rawField || key}' is not allowed`);
+			toolError(
+				`Sort field '${rawField || key}' is not allowed. Allowed fields: ${[...allowed].join(', ')}.`,
+			);
 		}
 		sort.push({ field: rawField, direction });
 	}
@@ -572,6 +708,32 @@ function documentIdOf(value: unknown): unknown {
 function modelOutput(value: unknown) {
 	if (typeof value === 'string') return { type: 'text' as const, value };
 	return { type: 'json' as const, value: value as any };
+}
+
+/** Vista mínima de `CollectionAdmin` para la metadata de describe (agent-flows R1.3). */
+interface CollectionAdminLike {
+	useAsTitle?: unknown;
+	tree?: unknown;
+}
+
+/** `admin.tree` bien formado (spec `admin-panel/collection-tree/`). */
+function isTreeOptions(value: unknown): value is { parentField: string; field?: string; sortField: string } {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const tree = value as { parentField?: unknown; field?: unknown; sortField?: unknown };
+	return (
+		typeof tree.parentField === 'string' &&
+		tree.parentField !== '' &&
+		typeof tree.sortField === 'string' &&
+		tree.sortField !== '' &&
+		(tree.field === undefined || typeof tree.field === 'string')
+	);
+}
+
+/** `description` de campo/config legible para el modelo (string o objeto localizado). */
+function readableDescription(value: unknown): unknown | undefined {
+	if (typeof value === 'string' && value.trim() !== '') return value;
+	if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+	return undefined;
 }
 
 /** Metadatos compactos de campos, omitiendo `hidden` y campos sin `access.read`. */
@@ -622,14 +784,47 @@ async function describeFields(
 			req: req as any,
 		}).catch(() => false);
 		if (allowed !== true) continue;
-		if (EXCLUDED_FIELD_TYPES.has(field.type)) continue;
+		if (field.type === 'join') {
+			// agent-flows R1.2: los joins son visibles como metadata read-only con
+			// la pista de escritura (se escriben creando/actualizando documentos en
+			// la colección destino con `on` apuntando al ID del padre), sin valores
+			// de documentos. Siguen sin ser escribibles en `data` (R1.4).
+			const joinField = rawField as CollectionField & {
+				collection?: unknown;
+				on?: unknown;
+				maxDepth?: unknown;
+			};
+			if (typeof joinField.collection !== 'string' || typeof joinField.on !== 'string') {
+				continue;
+			}
+			out.push({
+				name,
+				type: 'join',
+				join: {
+					collection: joinField.collection,
+					on: joinField.on,
+					...(typeof joinField.maxDepth === 'number' ? { maxDepth: joinField.maxDepth } : {}),
+				},
+				hint: `Read-only join. To write it, create or update documents in '${joinField.collection}' with '${joinField.on}' set to this document's ID.`,
+			});
+			continue;
+		}
 		const meta: Record<string, unknown> = { name, type: field.type };
 		if (rawField.required === true) meta.required = true;
 		if (rawField.localized === true) meta.localized = true;
 		if (rawField.hasMany === true) meta.hasMany = true;
 		if (field.type === 'relationship' || field.type === 'upload') {
 			if (rawField.relationTo !== undefined) meta.relationTo = rawField.relationTo;
+			// agent-flows R1.3: pista de que los valores son IDs resolubles con
+			// `content_find` (nunca inventar IDs).
+			meta.hint = 'Values are document IDs; resolve candidates with content_find.';
 		}
+		// agent-flows R1.3: `description` de campo cuando esté configurada.
+		const fieldAdmin = (rawField as { admin?: { description?: unknown } }).admin;
+		const description = readableDescription(
+			fieldAdmin?.description ?? (rawField as { description?: unknown }).description,
+		);
+		if (description !== undefined) meta.description = description;
 		if (OPTION_FIELD_TYPES.has(field.type)) {
 			const options = (rawField.options as Array<{ value?: unknown; label?: unknown }> | undefined) ?? [];
 			meta.options = options
@@ -684,6 +879,426 @@ function buildDataSchema() {
 	return z.record(z.string(), z.unknown());
 }
 
+interface PreflightIssue {
+	field: string;
+	message: string;
+}
+
+interface PreflightResult {
+	valid: boolean;
+	missing: string[];
+	invalid: PreflightIssue[];
+	hints: string[];
+}
+
+function isVisibleForValidation(
+	field: CollectionField,
+	rootData: Record<string, unknown>,
+	siblingData: Record<string, unknown>,
+	operation: 'create' | 'update',
+	path: string,
+	user: Record<string, unknown> | null | undefined,
+): boolean {
+	if (field.hidden === true || (field as { writeProtected?: unknown }).writeProtected === true) {
+		return false;
+	}
+	const condition = (field as { admin?: { condition?: unknown } }).admin?.condition;
+	if (typeof condition === 'function') {
+		try {
+			return Boolean(
+				(condition as (data: unknown, sibling: unknown, args: unknown) => unknown)(
+					rootData,
+					siblingData,
+					{ operation, path, user: user ?? null },
+				),
+			);
+		} catch {
+			return true;
+		}
+	}
+	return true;
+}
+
+/**
+ * Validación estructural por metadata (agent-flows R2.2): required, tipos,
+ * opciones y cardinalidad con `defaultValidateType` sin ejecutar `field.validate`
+ * ni hooks de negocio. Recorre group/array/blocks como `validateFieldsData`.
+ */
+function validateStructuralFields(args: {
+	fields: readonly CollectionField[];
+	node: Record<string, unknown>;
+	rootData: Record<string, unknown>;
+	operation: 'create' | 'update';
+	prefix: string;
+	user: Record<string, unknown> | null | undefined;
+	missing: Set<string>;
+	invalid: PreflightIssue[];
+}): void {
+	const { fields, node, rootData, operation, prefix, user, missing, invalid } = args;
+	for (const field of flattenContainerFields(fields)) {
+		const name = (field as { name?: string }).name;
+		if (!name || field.type === 'ui' || field.type === 'join') continue;
+		const path = prefix ? `${prefix}.${name}` : name;
+		if (!isVisibleForValidation(field, rootData, prefix ? node : rootData, operation, name, user)) {
+			continue;
+		}
+		const present = Object.prototype.hasOwnProperty.call(node, name);
+		if (!present) {
+			if (operation === 'create' && field.required === true) missing.add(path);
+			continue;
+		}
+		const value = node[name];
+		if (field.type === 'relationship') continue;
+		const result = defaultValidateType(field, value);
+		if (result !== true) {
+			if (/obligatorio/i.test(result)) missing.add(path);
+			else invalid.push({ field: path, message: result });
+			continue;
+		}
+		if (field.type === 'group' && value && typeof value === 'object' && !Array.isArray(value)) {
+			validateStructuralFields({
+				fields: ((field as { fields?: CollectionField[] }).fields ?? []),
+				node: value as Record<string, unknown>,
+				rootData,
+				operation,
+				prefix: path,
+				user,
+				missing,
+				invalid,
+			});
+			continue;
+		}
+		if (field.type === 'array' && Array.isArray(value)) {
+			const rowFields = (field as { fields?: CollectionField[] }).fields ?? [];
+			value.forEach((row, index) => {
+				if (!row || typeof row !== 'object' || Array.isArray(row)) return;
+				validateStructuralFields({
+					fields: rowFields,
+					node: row as Record<string, unknown>,
+					rootData,
+					operation,
+					prefix: `${path}.${index}`,
+					user,
+					missing,
+					invalid,
+				});
+			});
+			continue;
+		}
+		if (field.type === 'blocks' && Array.isArray(value)) {
+			const blocks = resolveBlocks(field);
+			value.forEach((row, index) => {
+				if (!row || typeof row !== 'object' || Array.isArray(row)) return;
+				const blockType = String((row as Record<string, unknown>).blockType ?? '');
+				const block = blocks.find((candidate) => candidate.slug === blockType);
+				if (!block) return;
+				validateStructuralFields({
+					fields: block.fields ?? [],
+					node: row as Record<string, unknown>,
+					rootData,
+					operation,
+					prefix: `${path}.${index}`,
+					user,
+					missing,
+					invalid,
+				});
+			});
+		}
+	}
+}
+
+function relatedTargetLabels(
+	targets: readonly string[],
+	config: FlexiCmsConfig,
+): string {
+	return targets
+		.map((target) => {
+			const targetCollection = getCollection(config, target);
+			const title = (targetCollection?.admin as CollectionAdminLike | undefined)?.useAsTitle;
+			return typeof title === 'string' && title !== ''
+				? `'${target}' (useAsTitle: '${title}')`
+				: `'${target}'`;
+		})
+		.join(', ');
+}
+
+function referenceHints(
+	collection: Collection,
+	inputData: Record<string, unknown>,
+	config: FlexiCmsConfig,
+): string[] {
+	const hints: string[] = [];
+	const seen = new Set<string>();
+	for (const { path, field } of flattenFieldPaths(collection.fields)) {
+		if (field.type !== 'relationship' && field.type !== 'upload') continue;
+		if (field.hidden === true || (field as { writeProtected?: unknown }).writeProtected === true) {
+			continue;
+		}
+		const present = getAtPath(inputData, path).length > 0;
+		if (!present && field.required !== true) continue;
+		if (seen.has(path)) continue;
+		seen.add(path);
+		const rawTargets = (field as { relationTo?: unknown }).relationTo;
+		const targets = Array.isArray(rawTargets)
+			? rawTargets.filter((item): item is string => typeof item === 'string')
+			: typeof rawTargets === 'string'
+				? [rawTargets]
+				: [];
+		if (targets.length === 0) continue;
+		hints.push(
+			`Field '${path}' references ${relatedTargetLabels(targets, config)}. Resolve candidate IDs with content_find before writing; never invent IDs.`,
+		);
+	}
+	return hints;
+}
+
+interface ResolvedReference {
+	target: string;
+	id: string | number;
+}
+
+async function validateReferenceFields(args: {
+	fields: readonly CollectionField[];
+	data: Record<string, unknown>;
+	operation: 'create' | 'update';
+	config: FlexiCmsConfig;
+	ctx: FlexiToolExecutionContext;
+	localization: { locale?: string; fallbackLocale?: string | false };
+	missing: Set<string>;
+	invalid: PreflightIssue[];
+}): Promise<void> {
+	const { fields, data, operation, config, ctx, localization, missing, invalid } = args;
+	for (const { path, field } of flattenFieldPaths(fields)) {
+		if (field.type !== 'relationship' && field.type !== 'upload') continue;
+		if (field.hidden === true || (field as { writeProtected?: unknown }).writeProtected === true) {
+			continue;
+		}
+		const isRelation = field.type === 'relationship';
+		const isMany = field.hasMany === true;
+		const occurrences = getAtPath(data, path);
+		if (occurrences.length === 0) {
+			// Paridad con update parcial de la Local API: solo los campos
+			// enviados en el patch se validan; el resto conserva el existente.
+			if (operation === 'create' && isRelation && field.required === true && !path.includes('.')) missing.add(path);
+			continue;
+		}
+		const rawTargets = (field as { relationTo?: unknown }).relationTo;
+		const allowedTargets = Array.isArray(rawTargets)
+			? rawTargets.filter((item): item is string => typeof item === 'string')
+			: typeof rawTargets === 'string'
+				? [rawTargets]
+				: [];
+		const polymorphic = Array.isArray(rawTargets);
+		for (const value of occurrences) {
+			if (
+				value === null ||
+				value === undefined ||
+				value === '' ||
+				(Array.isArray(value) && value.length === 0)
+			) {
+				if (field.required === true) missing.add(path);
+				continue;
+			}
+			if (isMany && !Array.isArray(value)) {
+				if (isRelation) {
+					invalid.push({ field: path, message: 'hasMany requires an array of IDs' });
+				}
+				continue;
+			}
+			if (!isMany && Array.isArray(value)) {
+				if (isRelation) {
+					invalid.push({ field: path, message: 'a single relation requires one ID' });
+				}
+				continue;
+			}
+			const rawRefs: unknown[] = Array.isArray(value) ? value : [value];
+			if (rawRefs.length === 0) {
+				if (field.required === true) missing.add(path);
+				continue;
+			}
+			const refs: ResolvedReference[] = [];
+			let malformed = false;
+			for (const rawRef of rawRefs) {
+				let target: unknown = rawTargets;
+				let id: unknown = rawRef;
+				if (polymorphic) {
+					if (!rawRef || typeof rawRef !== 'object' || Array.isArray(rawRef)) {
+						malformed = true;
+						continue;
+					}
+					const reference = rawRef as Record<string, unknown>;
+					target = reference.relationTo;
+					id = reference.value;
+				} else if (rawRef && typeof rawRef === 'object') {
+					malformed = true;
+					continue;
+				}
+				const validID =
+					(typeof id === 'string' && id.trim() !== '') ||
+					(typeof id === 'number' && Number.isFinite(id));
+				if (
+					typeof target !== 'string' ||
+					!allowedTargets.includes(target) ||
+					!validID
+				) {
+					malformed = true;
+					continue;
+				}
+				refs.push({ target, id: id as string | number });
+			}
+			if (malformed) {
+				if (isRelation || refs.length === 0) {
+					invalid.push({
+						field: path,
+						message:
+							'each reference must have an allowed target and a valid ID (string or number)',
+					});
+				}
+			}
+			if (refs.length === 0) continue;
+			const byTarget = new Map<string, Set<string | number>>();
+			for (const ref of refs) {
+				if (!byTarget.has(ref.target)) byTarget.set(ref.target, new Set());
+				byTarget.get(ref.target)!.add(ref.id);
+			}
+			for (const [target, idsSet] of byTarget) {
+				const targetCollection = getCollection(config, target);
+				if (!targetCollection) {
+					invalid.push({ field: path, message: `unknown related collection '${target}'` });
+					continue;
+				}
+				const ids = [...idsSet];
+				try {
+					const found = await ctx.flexicms.find({
+						collection: target,
+						where: { id: { in: ids } } as never,
+						limit: Math.max(ids.length, 1),
+						depth: 0,
+						select: { id: true },
+						disableErrors: true,
+						...localizationArgs(localization),
+						...baseOperationArgs(ctx),
+					});
+					const known = new Set(
+						(((found as { docs?: Array<{ id?: unknown }> } | undefined)?.docs) ?? []).map(
+							(doc) => String(doc?.id),
+						),
+					);
+					const unknown = ids.filter((id) => !known.has(String(id))).map(String);
+					if (unknown.length > 0) {
+						invalid.push({
+							field: path,
+							message: `unknown or inaccessible related IDs: ${unknown.join(', ')}`,
+						});
+					}
+				} catch {
+					invalid.push({ field: path, message: 'could not verify related IDs' });
+				}
+			}
+		}
+	}
+}
+
+async function preflightDocument(args: {
+	collection: Collection;
+	config: FlexiCmsConfig;
+	input: {
+		id?: string | number;
+		data: Record<string, unknown>;
+		draft?: boolean;
+		locale?: string;
+	};
+	ctx: FlexiToolExecutionContext;
+}): Promise<PreflightResult> {
+	const { collection, config, input, ctx } = args;
+	const hints = referenceHints(collection, input.data, config);
+	if (draftsEnabled(collection, 'collection')) {
+		hints.push(
+			`Drafts is enabled for '${collection.slug}': create documents with draft: true (or let the user publish from the form).`,
+		);
+	}
+	const missing = new Set<string>();
+	const invalid: PreflightIssue[] = [];
+
+	let data: Record<string, unknown>;
+	try {
+		data = assertDataShape(collection.fields, input.data, 'data');
+	} catch (error) {
+		if (error instanceof AiToolError) {
+			return {
+				valid: false,
+				missing: [],
+				invalid: [{ field: 'data', message: error.message }],
+				hints,
+			};
+		}
+		throw error;
+	}
+
+	let operation: 'create' | 'update' = 'create';
+	if (input.id !== undefined) {
+		operation = 'update';
+		let existing: unknown;
+		try {
+			existing = await ctx.flexicms.findByID({
+				collection: collection.slug,
+				id: input.id,
+				depth: 0,
+				...(input.draft !== undefined ? { draft: input.draft } : {}),
+				...localizationArgs(input),
+				...baseOperationArgs(ctx),
+			});
+		} catch (error) {
+			toAiToolError(error);
+		}
+		if (!existing) {
+			toolError(`Document '${input.id}' not found`);
+		}
+	}
+
+	validateStructuralFields({
+		fields: collection.fields,
+		node: data,
+		rootData: data,
+		operation,
+		prefix: '',
+		user: ctx.user,
+		missing,
+		invalid,
+	});
+	await validateReferenceFields({
+		fields: collection.fields,
+		data,
+		operation,
+		config,
+		ctx,
+		localization: input,
+		missing,
+		invalid,
+	});
+	const missingList = [...missing];
+	return {
+		valid: missingList.length === 0 && invalid.length === 0,
+		missing: missingList,
+		invalid,
+		hints,
+	};
+}
+
+function candidateLabel(doc: Record<string, unknown>, collection: Collection): string {
+	const titleField = (collection.admin as CollectionAdminLike | undefined)?.useAsTitle;
+	const rawTitle =
+		typeof titleField === 'string' && titleField !== ''
+			? doc[titleField]
+			: undefined;
+	const id = doc.id;
+	const title =
+		typeof rawTitle === 'string' || typeof rawTitle === 'number'
+			? String(rawTitle)
+			: undefined;
+	return title ? `${String(id)} (${title})` : String(id);
+}
+
 /**
  * Factoría de tools `content_*` (R2, R3). Devuelve `FlexiToolDefinition`s que
  * se resuelven con el runtime de `resolveFlexiTools`/`createFlexiAgent` o el
@@ -706,18 +1321,48 @@ export function createContentTools(args: {
 	if (resolved.read) {
 		tools.content_describe = defineFlexiTool({
 			description:
-				'List allowed collections/globals and compact field metadata (name, type, required, localized, options, relationTo, blocks). Hidden fields and fields without read access are omitted. Read-only.',
-			inputSchema: z.strictObject({}),
-			execute: async (_input, ctx) => {
+				'List allowed collections/globals and compact field metadata (name, type, required, localized, options, relationTo, blocks; join fields include read-only join metadata with a write hint; collection metadata includes useAsTitle and admin.tree when configured). Hidden fields and fields without read access are omitted. Read-only. Pass collection or global (mutually exclusive) to get the full metadata of that object only.',
+			// agent-flows R1.1: scope por objeto, mutuamente excluyente y
+			// validado contra el scope de `contentTools` (enums de slugs).
+			inputSchema: z
+				.strictObject({
+					...(collectionEnum ? { collection: collectionEnum.optional() } : {}),
+					...(globalEnum ? { global: globalEnum.optional() } : {}),
+				})
+				.refine((input) => !(input.collection !== undefined && input.global !== undefined), {
+					message: 'collection and global are mutually exclusive; pass exactly one',
+				}),
+			execute: async (rawInput, ctx) => {
+				const input = rawInput as { collection?: string; global?: string };
+				// R1.1: con scope, solo el objeto pedido (y nada del otro tipo).
+				const scopedCollections =
+					input.collection !== undefined
+						? [input.collection]
+						: input.global !== undefined
+							? []
+							: collectionSlugs;
+				const scopedGlobals =
+					input.global !== undefined
+						? [input.global]
+						: input.collection !== undefined
+							? []
+							: globalSlugs;
 				const collections: Array<Record<string, unknown>> = [];
-				for (const slug of collectionSlugs) {
+				for (const slug of scopedCollections) {
 					const collection = getCollection(config, slug);
 					if (!collection) continue;
 					const fields = await describeFields(collection, collection.fields, config, ctx);
-					collections.push({ slug, fields });
+					// agent-flows R1.3: metadata de colección (`useAsTitle`, `admin.tree`).
+					const admin = (collection as { admin?: CollectionAdminLike }).admin;
+					collections.push({
+						slug,
+						...(typeof admin?.useAsTitle === 'string' ? { useAsTitle: admin.useAsTitle } : {}),
+						...(isTreeOptions(admin?.tree) ? { tree: admin.tree } : {}),
+						fields,
+					});
 				}
 				const globals: Array<Record<string, unknown>> = [];
-				for (const slug of globalSlugs) {
+				for (const slug of scopedGlobals) {
 					const global = getGlobal(config, slug);
 					if (!global) continue;
 					const fields = await describeFields(global, global.fields, config, ctx);
@@ -728,8 +1373,53 @@ export function createContentTools(args: {
 		});
 
 		if (collectionEnum) {
+			// agent-flows R2.4: el preflight no escribe y no requiere aprobación;
+			// comparte scope/access/errores con las tools de lectura.
+			tools.content_validate = defineFlexiTool({
+				description:
+					'Validate a draft document against the structural schema of an allowed collection without writing anything or requiring approval. Without id it validates a complete create payload; with id it validates a partial update over the existing document (the latest draft version by default when Drafts is enabled). Checks required fields, field types, select/radio options, hasMany cardinality and resolution of relationship/upload IDs via the Local API with access control. Business hooks and custom field validators are NOT executed here (they still run on create/update). Returns { valid, missing, invalid, hints }, where hints include target useAsTitle + content_find guidance for relation fields and a draft: true hint when Drafts is enabled.',
+				inputSchema: z.strictObject({
+					collection: collectionEnum,
+					id: z.union([z.string().min(1), z.number()]).optional(),
+					data: buildDataSchema(),
+					draft: z.boolean().optional(),
+					locale: localeSchema(),
+				}),
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertDraftAllowed(collection, 'collection', input.draft);
+					const draft = effectiveReadDraft(collection, 'collection', input.draft);
+					// Access de lectura de la colección con las mismas reglas que las
+					// tools de lectura (`overrideAccess: false`, user y req).
+					try {
+						await ctx.flexicms.count({
+							collection: input.collection,
+							...localizationArgs(input),
+							...baseOperationArgs(ctx),
+						});
+					} catch (error) {
+						toAiToolError(error);
+					}
+					const ownerConfig = ctx.flexicms.config ?? config;
+					return await preflightDocument({
+						collection,
+						config: ownerConfig,
+						input: {
+							...input,
+							...(draft !== undefined ? { draft } : {}),
+						} as {
+							id?: string | number;
+							data: Record<string, unknown>;
+							draft?: boolean;
+							locale?: string;
+						},
+						ctx,
+					});
+				},
+			});
+
 			tools.content_find = defineFlexiTool({
-				description: `List documents of an allowed collection. limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}), depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). sort accepts a field or '-field' (e.g. 'title' or '-createdAt').`,
+				description: `List documents of an allowed collection. limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}), depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). sort accepts a field or '-field' (e.g. 'title' or '-createdAt'). Field names in where/sort/select must be real non-hidden fields: call content_describe for the collection first and never guess field names. When Drafts is enabled this reads the latest version by default (including unpublished draft changes).`,
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					where: z.record(z.string(), z.unknown()).optional(),
@@ -740,11 +1430,12 @@ export function createContentTools(args: {
 					select: selectSchema,
 					locale: localeSchema(),
 					fallbackLocale: fallbackLocaleSchema(),
-					draft: z.boolean().optional(),
+					draft: readDraftSchema(),
 				}),
 				execute: async (input, ctx) => {
 					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
+					const draft = effectiveReadDraft(collection, 'collection', input.draft);
 					const where = validateWhere(input.where, collection.fields);
 					const sort = parseSort(input.sort, collection.fields);
 					assertSelectAllowed(collection, input.select);
@@ -758,7 +1449,7 @@ export function createContentTools(args: {
 							depth: ensureDepth(input.depth),
 							...(input.select ? { select: input.select as any } : {}),
 							...localizationArgs(input),
-							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...(draft !== undefined ? { draft } : {}),
 							...baseOperationArgs(ctx),
 						});
 						return compactFindOutput(result);
@@ -770,7 +1461,7 @@ export function createContentTools(args: {
 			});
 
 			tools.content_findByID = defineFlexiTool({
-				description: `Read a document by ID in an allowed collection. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). Returns the document or null.`,
+				description: `Read a document by ID in an allowed collection. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). Returns the document or null. When Drafts is enabled this reads the latest version by default.`,
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					id: z.union([z.string().min(1), z.number()]),
@@ -778,12 +1469,13 @@ export function createContentTools(args: {
 					select: selectSchema,
 					locale: localeSchema(),
 					fallbackLocale: fallbackLocaleSchema(),
-					draft: z.boolean().optional(),
+					draft: readDraftSchema(),
 				}),
 				execute: async (input, ctx) => {
 					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
 					assertSelectAllowed(collection, input.select);
+					const draft = effectiveReadDraft(collection, 'collection', input.draft);
 					try {
 						return await ctx.flexicms.findByID({
 							collection: input.collection,
@@ -791,7 +1483,7 @@ export function createContentTools(args: {
 							depth: ensureDepth(input.depth),
 							...(input.select ? { select: input.select as any } : {}),
 							...localizationArgs(input),
-							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...(draft !== undefined ? { draft } : {}),
 							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
@@ -863,26 +1555,27 @@ export function createContentTools(args: {
 
 		if (globalEnum) {
 			tools.content_findGlobal = defineFlexiTool({
-				description: `Read an allowed global by slug. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0).`,
+				description: `Read an allowed global by slug. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). When Drafts is enabled this reads the latest version by default.`,
 				inputSchema: z.strictObject({
 					slug: globalEnum,
 					depth: depthSchema(),
 					select: selectSchema,
 					locale: localeSchema(),
 					fallbackLocale: fallbackLocaleSchema(),
-					draft: z.boolean().optional(),
+					draft: readDraftSchema(),
 				}),
 				execute: async (input, ctx) => {
 					const global = requireGlobal(ctx.flexicms, input.slug);
 					assertDraftAllowed(global, 'global', input.draft);
 					assertSelectAllowed(global, input.select);
+					const draft = effectiveReadDraft(global, 'global', input.draft);
 					try {
 						return await ctx.flexicms.findGlobal({
 							slug: input.slug,
 							depth: ensureDepth(input.depth),
 							...(input.select ? { select: input.select as any } : {}),
 							...localizationArgs(input),
-							...(input.draft !== undefined ? { draft: input.draft } : {}),
+							...(draft !== undefined ? { draft } : {}),
 							...baseOperationArgs(ctx),
 						});
 					} catch (error) {
@@ -910,13 +1603,16 @@ export function createContentTools(args: {
 					assertDraftAllowed(collection, 'collection', input.draft);
 					const data = assertDataShape(collection.fields, input.data);
 					try {
-						return await ctx.flexicms.create({
+						const created = await ctx.flexicms.create({
 							collection: input.collection,
 							data,
 							...localizationArgs(input),
 							...(input.draft !== undefined ? { draft: input.draft } : {}),
 							...baseOperationArgs(ctx),
 						});
+						// agent-flows R4.1: solo una escritura efectiva marca el objetivo.
+						ctx.markChanged?.({ collection: input.collection });
+						return created;
 					} catch (error) {
 						toAiToolError(error);
 					}
@@ -931,14 +1627,88 @@ export function createContentTools(args: {
 				},
 			});
 
+			tools.content_findOrCreate = defineFlexiTool({
+				description:
+					'Find one document in an allowed collection by match { field, value } and create it from data only when no document matches. Requires explicit user approval. Matching uses the latest draft version by default when Drafts is enabled (pass draft: false only to match published content). match.field must be a real field; prefer unique fields (slug, name, sku) to avoid ambiguous matches. If exactly one document matches, returns { created: false, doc } without modifying it; if none matches, creates data and returns { created: true, doc }; if several match, fails safely with the candidate list instead of choosing silently.',
+				inputSchema: z.strictObject({
+					collection: collectionEnum,
+					match: z.strictObject({
+						field: z.string().min(1).max(128),
+						value: z.union([z.string().min(1).max(500), z.number(), z.boolean()]),
+					}),
+					data: buildDataSchema(),
+					draft: z.boolean().optional(),
+					locale: localeSchema(),
+				}),
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertDraftAllowed(collection, 'collection', input.draft);
+					assertRealField(collection.fields, input.match.field);
+					const data = assertDataShape(collection.fields, input.data);
+					const draft = effectiveReadDraft(collection, 'collection', input.draft);
+					let found: { docs?: Array<Record<string, unknown>> };
+					try {
+						found = await ctx.flexicms.find({
+							collection: input.collection,
+							where: {
+								[input.match.field]: { equals: input.match.value },
+							} as never,
+							limit: 5,
+							depth: 0,
+							joins: false,
+							...(draft !== undefined ? { draft } : {}),
+							...localizationArgs(input),
+							...baseOperationArgs(ctx),
+						});
+					} catch (error) {
+						toAiToolError(error);
+					}
+					const docs = found.docs ?? [];
+					if (docs.length === 1) {
+						return { created: false, doc: docs[0] };
+					}
+					if (docs.length > 1) {
+						const candidates = docs
+							.slice(0, 5)
+							.map((doc) => candidateLabel(doc, collection))
+							.join(', ');
+						toolError(
+							`Multiple documents match ${input.match.field}=${JSON.stringify(input.match.value)} in '${input.collection}': ${candidates}. Refusing to choose; ask the user which one they mean.`,
+						);
+					}
+					try {
+						const created = await ctx.flexicms.create({
+							collection: input.collection,
+							data,
+							...(draft !== undefined ? { draft } : {}),
+							...localizationArgs(input),
+							...baseOperationArgs(ctx),
+						});
+						ctx.markChanged?.({ collection: input.collection });
+						return { created: true, doc: created as Record<string, unknown> };
+					} catch (error) {
+						toAiToolError(error);
+					}
+				},
+				toModelOutput: ({ output }) => {
+					const result = output as { created?: unknown; doc?: unknown } | undefined;
+					return modelOutput({
+						created: result?.created === true,
+						id: documentIdOf(result?.doc),
+					});
+				},
+			});
+
 			tools.content_update = defineFlexiTool({
 				description:
-					'Update an existing document in an allowed collection. Requires explicit user approval. data is a partial document object without system fields.',
+					"Update an existing document in an allowed collection. Requires explicit user approval. data is a partial document object without system fields. For Drafts-enabled collections, set status: 'published' to publish the latest draft or status: 'draft' to unpublish (data may be empty when only changing status).",
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					id: z.union([z.string().min(1), z.number()]),
 					data: buildDataSchema(),
 					draft: z.boolean().optional(),
+					status: statusSchema(),
 					locale: localeSchema(),
 					autosave: z.boolean().optional(),
 				}),
@@ -946,35 +1716,58 @@ export function createContentTools(args: {
 				execute: async (input, ctx) => {
 					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
+					assertStatusAllowed(collection, 'collection', input.status, input.autosave);
 					assertAutosaveAllowed(collection, 'collection', input.autosave);
-					const data = assertDataShape(collection.fields, input.data);
+					const partial = assertDataShape(collection.fields, input.data);
+					const writeDraft = draftWriteMode(input.status, input.draft);
 					try {
-						return await ctx.flexicms.update({
+						const data = input.status === 'published'
+							? await publishPayload({
+									flexicms: ctx.flexicms,
+									owner: collection,
+									target: { collection: input.collection, id: input.id },
+									partial,
+									ctx,
+								})
+							: applyStatus(partial, input.status);
+						const updated = await ctx.flexicms.update({
 							collection: input.collection,
 							id: input.id,
 							data,
 							...localizationArgs(input),
-							...(input.draft !== undefined ? { draft: input.draft } : {}),
-							...(input.autosave !== undefined ? { autosave: input.autosave } : {}),
+							...(writeDraft !== undefined ? { draft: writeDraft } : {}),
+							...(input.status === undefined && input.autosave !== undefined
+								? { autosave: input.autosave }
+								: {}),
+							// agent-flows R4.5: respeta el lock de otro usuario (423).
+							overrideLock: false,
 							...baseOperationArgs(ctx),
 						});
+						ctx.markChanged?.({ collection: input.collection });
+						return updated;
 					} catch (error) {
 						toAiToolError(error);
 					}
 				},
 				toModelOutput: ({ input }) =>
-					modelOutput({ updated: true, collection: input.collection, id: input.id }),
+					modelOutput({
+						updated: true,
+						collection: input.collection,
+						id: input.id,
+						...(input.status !== undefined ? { status: input.status } : {}),
+					}),
 			});
 		}
 
 		if (globalEnum) {
 			tools.content_updateGlobal = defineFlexiTool({
 				description:
-					'Update an allowed global. Requires explicit user approval. data is a partial global object without system fields.',
+					"Update an allowed global. Requires explicit user approval. data is a partial global object without system fields. For Drafts-enabled globals, set status: 'published' to publish the latest draft or status: 'draft' to unpublish (data may be empty when only changing status).",
 				inputSchema: z.strictObject({
 					slug: globalEnum,
 					data: buildDataSchema(),
 					draft: z.boolean().optional(),
+					status: statusSchema(),
 					locale: localeSchema(),
 					autosave: z.boolean().optional(),
 				}),
@@ -982,23 +1775,184 @@ export function createContentTools(args: {
 				execute: async (input, ctx) => {
 					const global = requireGlobal(ctx.flexicms, input.slug);
 					assertDraftAllowed(global, 'global', input.draft);
+					assertStatusAllowed(global, 'global', input.status, input.autosave);
 					assertAutosaveAllowed(global, 'global', input.autosave);
-					const data = assertDataShape(global.fields, input.data);
+					const partial = assertDataShape(global.fields, input.data);
+					const writeDraft = draftWriteMode(input.status, input.draft);
 					try {
-						return await ctx.flexicms.updateGlobal({
+						const data = input.status === 'published'
+							? await publishPayload({
+									flexicms: ctx.flexicms,
+									owner: global,
+									target: { slug: input.slug },
+									partial,
+									ctx,
+								})
+							: applyStatus(partial, input.status);
+						const updated = await ctx.flexicms.updateGlobal({
 							slug: input.slug,
 							data,
 							...localizationArgs(input),
-							...(input.draft !== undefined ? { draft: input.draft } : {}),
-							...(input.autosave !== undefined ? { autosave: input.autosave } : {}),
+							...(writeDraft !== undefined ? { draft: writeDraft } : {}),
+							...(input.status === undefined && input.autosave !== undefined
+								? { autosave: input.autosave }
+								: {}),
+							// agent-flows R4.5: respeta el lock de otro usuario (423).
+							overrideLock: false,
 							...baseOperationArgs(ctx),
 						});
+						ctx.markChanged?.({ global: input.slug });
+						return updated;
 					} catch (error) {
 						toAiToolError(error);
 					}
 				},
 				toModelOutput: ({ input }) =>
-					modelOutput({ updated: true, global: input.slug }),
+					modelOutput({
+						updated: true,
+						global: input.slug,
+						...(input.status !== undefined ? { status: input.status } : {}),
+					}),
+			});
+		}
+
+		if (collectionEnum) {
+			tools.content_createMany = defineFlexiTool({
+				description: `Create 1-${MAX_BATCH_DOCS} documents in an allowed collection with explicit data (never where filters). Requires a single explicit approval for the whole batch. Validates every document; all-or-nothing in a transactional window (if the adapter cannot use transactions, stops on first error and reports partial created documents + failed index).`,
+				inputSchema: z.strictObject({
+					collection: collectionEnum,
+					docs: z.array(buildDataSchema()).min(1).max(MAX_BATCH_DOCS),
+					draft: z.boolean().optional(),
+					locale: localeSchema(),
+				}),
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertDraftAllowed(collection, 'collection', input.draft);
+					const items = input.docs.map((doc, index) => ({
+						data: assertDataShape(collection.fields, doc, `docs.${index}`),
+					}));
+					let outcome;
+					try {
+						outcome = await runBatchWrite({
+							flexicms: ctx.flexicms,
+							req: ctx.req as never,
+							items,
+							run: async (item, _index, req) =>
+								(await ctx.flexicms.create({
+									collection: input.collection,
+									data: item.data,
+									...localizationArgs(input),
+									...(input.draft !== undefined ? { draft: input.draft } : {}),
+									...baseOperationArgs(ctx, req),
+								})) as Record<string, unknown>,
+						});
+					} catch (error) {
+						toAiToolError(error);
+					}
+					if (outcome.results.length > 0) {
+						ctx.markChanged?.({ collection: input.collection });
+					}
+					return outcome.ok
+						? { created: outcome.results }
+						: { created: outcome.results, failed: outcome.failed };
+				},
+				toModelOutput: ({ output }) => {
+					const result = output as {
+						created?: Array<Record<string, unknown>>;
+						failed?: { index: number; error: string };
+					};
+					const docs = Array.isArray(result?.created) ? result.created : [];
+					return modelOutput({
+						created: docs.length,
+						ids: docs.map((doc) => documentIdOf(doc)),
+						...(result?.failed ? { failed: result.failed } : {}),
+					});
+				},
+			});
+
+			tools.content_updateMany = defineFlexiTool({
+				description: `Update 1-${MAX_BATCH_DOCS} documents in an allowed collection by explicit IDs (never where filters). Requires a single explicit approval for the whole batch. Updates is [{ id, data }] with partial data per document; autosave is only accepted when Drafts autosave is enabled. For Drafts-enabled collections, set status: 'published' to publish the latest drafts or status: 'draft' to unpublish them (data may be empty when only changing status). All-or-nothing in a transactional window; if the adapter cannot use transactions, stops on first error and reports partial updated documents + failed index.`,
+				inputSchema: z.strictObject({
+					collection: collectionEnum,
+					updates: z
+						.array(
+							z.strictObject({
+								id: z.union([z.string().min(1), z.number()]),
+								data: buildDataSchema(),
+							}),
+						)
+						.min(1)
+						.max(MAX_BATCH_DOCS),
+					draft: z.boolean().optional(),
+					status: statusSchema(),
+					locale: localeSchema(),
+					autosave: z.boolean().optional(),
+				}),
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertDraftAllowed(collection, 'collection', input.draft);
+					assertStatusAllowed(collection, 'collection', input.status, input.autosave);
+					assertAutosaveAllowed(collection, 'collection', input.autosave);
+					const items = input.updates.map((update, index) => ({
+						id: update.id,
+						data: assertDataShape(collection.fields, update.data, `updates.${index}.data`),
+					}));
+					const writeDraft = draftWriteMode(input.status, input.draft);
+					let outcome;
+					try {
+						outcome = await runBatchWrite({
+							flexicms: ctx.flexicms,
+							req: ctx.req as never,
+							items,
+							run: async (item, _index, req) => {
+								const data = input.status === 'published'
+									? await publishPayload({
+											flexicms: ctx.flexicms,
+											owner: collection,
+											target: { collection: input.collection, id: item.id },
+											partial: item.data,
+											ctx,
+											req,
+										})
+									: applyStatus(item.data, input.status);
+								return (await ctx.flexicms.update({
+									collection: input.collection,
+									id: item.id,
+									data,
+									...localizationArgs(input),
+									...(writeDraft !== undefined ? { draft: writeDraft } : {}),
+									...(input.status === undefined && input.autosave !== undefined
+										? { autosave: input.autosave }
+										: {}),
+									overrideLock: false,
+									...baseOperationArgs(ctx, req),
+								})) as Record<string, unknown>;
+							},
+						});
+					} catch (error) {
+						toAiToolError(error);
+					}
+					if (outcome.results.length > 0) {
+						ctx.markChanged?.({ collection: input.collection });
+					}
+					return outcome.ok
+						? { updated: outcome.results }
+						: { updated: outcome.results, failed: outcome.failed };
+				},
+				toModelOutput: ({ input, output }) => {
+					const result = output as {
+						updated?: unknown[];
+						failed?: { index: number; error: string };
+					};
+					const docs = Array.isArray(result?.updated) ? result.updated : [];
+					return modelOutput({
+						updated: docs.length,
+						...(input.status !== undefined ? { status: input.status } : {}),
+						...(result?.failed ? { failed: result.failed } : {}),
+					});
+				},
 			});
 		}
 	}
@@ -1015,17 +1969,76 @@ export function createContentTools(args: {
 			execute: async (input, ctx) => {
 				requireCollection(ctx.flexicms, input.collection);
 				try {
-					return await ctx.flexicms.delete({
+					const deleted = await ctx.flexicms.delete({
 						collection: input.collection,
 						id: input.id,
+						// agent-flows R4.5: respeta el lock de otro usuario (423).
+						overrideLock: false,
 						...baseOperationArgs(ctx),
 					});
+					ctx.markChanged?.({ collection: input.collection });
+					return deleted;
 				} catch (error) {
 					toAiToolError(error);
 				}
 			},
 			toModelOutput: ({ input }) =>
 				modelOutput({ deleted: true, collection: input.collection, id: input.id }),
+		});
+
+		tools.content_deleteMany = defineFlexiTool({
+			description: `Delete 1-${MAX_BATCH_DOCS} documents in an allowed collection by explicit IDs (never where filters). Requires a single explicit approval for the whole batch. All-or-nothing in a transactional window; if the adapter cannot use transactions, stops on first error and reports partial deleted IDs + failed index.`,
+			inputSchema: z.strictObject({
+				collection: collectionEnum,
+				ids: z
+					.array(z.union([z.string().min(1), z.number()]))
+					.min(1)
+					.max(MAX_BATCH_DOCS),
+			}),
+			needsApproval: true,
+			execute: async (input, ctx) => {
+				requireCollection(ctx.flexicms, input.collection);
+				let outcome;
+				try {
+					outcome = await runBatchWrite({
+						flexicms: ctx.flexicms,
+						req: ctx.req as never,
+						items: input.ids,
+						run: async (id, _index, req) => {
+							const deleted = await ctx.flexicms.delete({
+								collection: input.collection,
+								id,
+								// agent-flows R4.5: respeta el lock de otro usuario (423).
+								overrideLock: false,
+								...baseOperationArgs(ctx, req),
+							});
+							return String(documentIdOf(deleted) ?? id);
+						},
+					});
+				} catch (error) {
+					toAiToolError(error);
+				}
+				if (outcome.results.length > 0) {
+					ctx.markChanged?.({ collection: input.collection });
+				}
+				return outcome.ok
+					? { deleted: outcome.results }
+					: { deleted: outcome.results, failed: outcome.failed };
+			},
+			toModelOutput: ({ output }) => {
+				const result = output as {
+					deleted?: unknown[];
+					failed?: { index: number; error: string };
+				};
+				const ids = Array.isArray(result?.deleted)
+					? result.deleted.map((id) => String(id))
+					: [];
+				return modelOutput({
+					deleted: ids.length,
+					ids,
+					...(result?.failed ? { failed: result.failed } : {}),
+				});
+			},
 		});
 	}
 

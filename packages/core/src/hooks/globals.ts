@@ -29,15 +29,12 @@ export function createGlobalOpCtx(
 	user: Record<string, unknown> | null | undefined,
 	external?: HookContext,
 	flexicms?: FlexiCmsRef,
+	transactionID?: string,
 ): GlobalOpCtx {
 	const context = createHookContext(external);
-	return {
-		config,
-		global,
-		user,
-		context,
-		req: buildHookRequest({ config, user, global, context, flexicms }),
-	};
+	const req = buildHookRequest({ config, user, global, context, flexicms });
+	if (transactionID) req.transactionID = transactionID;
+	return { config, global, user, context, req };
 }
 
 /** Campos por fase de los hooks de global (docs/hooks/globals.md). */

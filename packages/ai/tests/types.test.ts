@@ -78,6 +78,9 @@ describe('manifiesto de widgets/instrucciones por defecto', () => {
 			'content_update',
 			'content_updateGlobal',
 			'content_delete',
+			'content_createMany',
+			'content_updateMany',
+			'content_deleteMany',
 		]) {
 			expect(hasDefaultToolWidget(name)).toBe(true);
 			expect(typeof getDefaultWidgetResponseInstructions(name)).toBe('string');

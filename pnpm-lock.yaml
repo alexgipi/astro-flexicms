@@ -456,9 +456,6 @@ importers:
 
   templates/basic:
     dependencies:
-      '@ai-sdk/groq':
-        specifier: 4.0.100
-        version: 4.0.100(zod@4.6.7)
       '@astrojs/node':
         specifier: ^11.1.5
         version: 11.1.5(astro@7.3.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@26.4.1)(jiti@2.7.0)(tsx@4.23.13))
@@ -757,6 +754,9 @@ importers:
       ai:
         specifier: 7.1.16
         version: 7.1.16(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -772,12 +772,6 @@ packages:
 
   '@ai-sdk/gateway@4.0.177':
     resolution: {integrity: sha512-YAaawxERJ0VmMbvO7uXuRDSK7Eqq2KHprJ4TpHCjOvJmUeO32LbhLGz+751zb/CAbg+ZPic0JFiO1rFXg9kWQw==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      zod: ^3.25.76 || ^4.1.8
-
-  '@ai-sdk/groq@4.0.100':
-    resolution: {integrity: sha512-11LB3W83nw0a8+kkb8hN89ICuNkHZb+ljxc7Ewo9noAwIJ3X7XXwF5q1p2xoxA0EH7tsj2zhwk3wkDbUXCJApw==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -4916,12 +4910,6 @@ snapshots:
       '@ai-sdk/provider': 4.0.43
       '@ai-sdk/provider-utils': 5.0.97(zod@4.6.7)
       '@vercel/oidc': 6.0.4
-      zod: 4.6.7
-
-  '@ai-sdk/groq@4.0.100(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.97(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/provider-utils@5.0.97(zod@4.6.7)':

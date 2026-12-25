@@ -17,6 +17,7 @@ describe('adminTools: opciones y gating por contexto', () => {
 			readViewContext: true,
 			navigate: true,
 			openPreview: true,
+			refreshForm: false,
 		});
 		expect(resolveAdminToolsOptions(false)).toBeNull();
 		expect(resolveAdminToolsOptions({ navigate: false, setFormFields: false })).toMatchObject({
@@ -45,6 +46,22 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(
 			Object.keys(createAdminTools({ context: { previewAvailable: true } })),
 		).toEqual(['admin_open_preview']);
+		// R4.4: admin_refresh_form es opt-in y solo se anuncia con formulario montado.
+		expect(
+			createAdminTools({
+				options: { refreshForm: true },
+				context: { formMounted: true },
+			}),
+		).toHaveProperty('admin_refresh_form');
+		expect(
+			createAdminTools({
+				options: { refreshForm: true },
+				context: { viewContext: true },
+			}),
+		).not.toHaveProperty('admin_refresh_form');
+		expect(
+			createAdminTools({ context: { formMounted: true } }),
+		).not.toHaveProperty('admin_refresh_form');
 	});
 
 	it('respeta flags individuales y adminTools false', () => {
@@ -92,6 +109,13 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(
 			(tools.admin_navigate as any).inputSchema.safeParse({ global: 'settings', id: 'x' }).success,
 		).toBe(false);
+		const withRefresh = createAdminTools({
+			options: { refreshForm: true },
+			context: { formMounted: true },
+		});
+		expect((withRefresh.admin_refresh_form as any).inputSchema.safeParse({}).success).toBe(
+			true,
+		);
 	});
 
 	it('sanea el contexto del body como dato no confiable', () => {

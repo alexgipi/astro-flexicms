@@ -99,6 +99,14 @@ export interface FlexiChatToolEntry<Input = any, Output = any> {
 
 export type FlexiChatToolConfig = Record<string, FlexiChatToolHandler | FlexiChatToolEntry>;
 
+/** Data part recibido por `onData` (custom `data-*` del UI message stream). */
+export interface FlexiChatDataPart {
+	type: string;
+	data?: unknown;
+	id?: string;
+	transient?: boolean;
+}
+
 export interface FlexiChatOptions {
 	endpoint: string;
 	id?: string;
@@ -108,6 +116,8 @@ export interface FlexiChatOptions {
 	headers?: Record<string, string> | (() => Record<string, string> | undefined);
 	/** Client tools ejecutadas en el navegador vía `onToolCall`/`addToolOutput`. */
 	tools?: FlexiChatToolConfig;
+	/** Recibe cada data part custom del stream (p. ej. `data-flexicms-changed`). */
+	onData?: (dataPart: FlexiChatDataPart) => void;
 	credentials?: RequestCredentials;
 	onError?: (error: Error) => void;
 	onFinish?: (options: {

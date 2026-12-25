@@ -19,7 +19,6 @@
   "dependencies": {
     "@astrojs/node": "^11.1.5",
     "@astrojs/svelte": "^9.0.1",
-    "@ai-sdk/groq": "4.0.100",
     "@flexicms/ai": "workspace:*",
     "@flexicms/ai-ui": "workspace:*",
     "@flexicms/astro": "workspace:*",
@@ -44,6 +43,7 @@
     "@tiptap/extension-placeholder": "^3.31.3",
     "@tiptap/pm": "3.31.3",
     "@tiptap/starter-kit": "3.31.3",
+    "ai": "7.1.16",
     "astro": "^7.3.1",
     "bcryptjs": "^3.0.3",
     "diff-match-patch-es": "^2.0.1",
@@ -58,8 +58,7 @@
     "svelte": "^5.57.0",
     "svelte-sonner": "^1.2.1",
     "tailwindcss": "^4.3.3",
-    "zod": "^4.6.7",
-    "ai": "7.1.16"
+    "zod": "^4.6.7"
   },
   "allowScripts": {
     "esbuild": true

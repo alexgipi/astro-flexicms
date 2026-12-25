@@ -177,6 +177,71 @@ describe.skipIf(!DATABASE_URL)('transactions contra PostgreSQL (live)', () => {
 		}
 	});
 
+	it('lecturas y validaciones anidadas ven escrituras no confirmadas de la transacción (R2.2)', async () => {
+		const admin = new Pool({ connectionString: DATABASE_URL });
+		const dbName = `flexicms_tx_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+		const base = new URL(DATABASE_URL as string);
+		base.pathname = `/${dbName}`;
+		await admin.query(`CREATE DATABASE "${dbName}"`);
+		try {
+			const adapter = postgresAdapter({
+				pool: { connectionString: base.toString(), max: 2, idleTimeoutMillis: 300, allowExitOnIdle: true },
+			});
+			let hookSawAuthor = false;
+			const flexicms = createFlexicms({
+				name: 'transactions-int-nested-reads',
+				db: adapter,
+				collections: [
+					{
+						slug: 'orders',
+						fields: [{ name: 'title', type: 'text', required: true }],
+					},
+					{
+						slug: 'items',
+						fields: [
+							{ name: 'label', type: 'text', required: true },
+							{ name: 'order', type: 'relationship', relationTo: 'orders', required: true },
+						],
+						hooks: {
+							beforeValidate: [async ({ req }) => {
+								const found = await req.flexicms!.find({
+									collection: 'orders',
+									limit: 10,
+									req,
+								});
+								hookSawAuthor = found.docs.length > 0;
+							}],
+						},
+					},
+				],
+				globals: [],
+			} as unknown as FlexiCmsConfig);
+
+			const txID = await adapter.beginTransaction!();
+			const order = await flexicms.create({
+				collection: 'orders',
+				data: { title: 'padre' },
+				req: { transactionID: txID! },
+			});
+			const item = await flexicms.create({
+				collection: 'items',
+				data: { label: 'hijo', order: String(order.id) },
+				req: { transactionID: txID! },
+			});
+			// La relación recién creada dentro de la misma transacción es válida
+			// y el hook beforeValidate la ve con su req transaccional.
+			expect(String(item.id)).toBeTruthy();
+			expect(hookSawAuthor).toBe(true);
+			await adapter.commitTransaction!(txID!);
+			expect(await adapter.count('orders')).toBe(1);
+			expect(await adapter.count('items')).toBe(1);
+		} finally {
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			await admin.query(`DROP DATABASE "${dbName}"`);
+			await admin.end();
+		}
+	});
+
 	it('disableTransaction corre sin transacción (R4.2) y transactionOptions: false degrada (R4.1)', async () => {
 		const admin = new Pool({ connectionString: DATABASE_URL });
 		const dbName = `flexicms_tx_${randomUUID().replaceAll('-', '').slice(0, 12)}`;

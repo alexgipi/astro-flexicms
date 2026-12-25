@@ -60,6 +60,18 @@ export const PREDEFINED_TOOL_WIDGETS: Readonly<
 		responseInstructions:
 			`The deletion summary is shown to the user. Briefly confirm that the document was deleted; do not repeat the tool payload. ${NATURAL}`,
 	},
+	content_createMany: {
+		responseInstructions:
+			`The batch creation summary is shown to the user. Briefly confirm that the documents were created; do not list every created document or repeat the table. ${NATURAL}`,
+	},
+	content_updateMany: {
+		responseInstructions:
+			`The batch update summary is shown to the user. Briefly confirm which documents were updated; do not repeat the table or full payloads. ${NATURAL}`,
+	},
+	content_deleteMany: {
+		responseInstructions:
+			`The batch deletion summary is shown to the user. Briefly confirm how many documents were deleted; do not repeat the full ID list. ${NATURAL}`,
+	},
 });
 
 export const DEFAULT_TOOL_WIDGET_KEYS = Object.freeze(

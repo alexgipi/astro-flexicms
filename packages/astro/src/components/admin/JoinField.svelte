@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
-	import { untrack } from 'svelte';
+	import { getContext, untrack } from 'svelte';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
@@ -237,6 +237,19 @@
 			// El formulario conserva la tabla actual si no se puede refrescar el Join.
 		}
 	}
+
+	// agent-flows R4.3/R4.4: recarga las filas del join cuando cambia la
+	// revisión de referencias (sin depender de un submit del formulario).
+	const getReferencesRevision = getContext<(() => number) | undefined>(
+		'flexicms:referencesRevision',
+	);
+	let lastReferencesRevision = untrack(() => getReferencesRevision?.() ?? 0);
+	$effect(() => {
+		const revision = getReferencesRevision?.() ?? 0;
+		if (revision === lastReferencesRevision) return;
+		lastReferencesRevision = revision;
+		if (mode === 'edit' && parentCollection && parentID) void refreshJoin();
+	});
 
 	async function reorderRow(id: string, anchorId: string, position: 'before' | 'after') {
 		if (!manualOrderActive || disabled || reordering || sortColumn !== null || !parentID || !editableIds.includes(id) || id === anchorId) return;

@@ -38,6 +38,22 @@ export default defineConfig({
 					exclude: ['**/node_modules/**', '**/__helpers__/**', '**/config.ts'],
 				},
 			},
+			{
+				// Live evals del asistente AI (specs/ai/evals R2): in-process con
+				// modelo real de Vercel AI Gateway, opt-in por AI_GATEWAY_API_KEY.
+				// Sin clave se saltan (patrón
+				// live-test). Los deterministas viven en el proyecto `unit`.
+				test: {
+					name: 'eval',
+					environment: 'node',
+					include: ['ai/evals/**/*.eval.spec.ts'],
+					exclude: ['**/node_modules/**'],
+					fileParallelism: false,
+					hookTimeout: 300000,
+					testTimeout: 300000,
+					setupFiles: ['./vitest.eval.setup.ts'],
+				},
+			},
 		],
 	},
 });

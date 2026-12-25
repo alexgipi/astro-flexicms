@@ -1,4 +1,8 @@
-import { createAgentUIStreamResponse, type UIMessage } from 'ai';
+import {
+	createAgentUIStream,
+	createUIMessageStreamResponse,
+	type UIMessage,
+} from 'ai';
 import type { FlexiCmsRequest } from '@flexicms/core/flexi/types';
 import { getCollection, getGlobal } from '@flexicms/core/flexi/config-helpers';
 import { draftsEnabled } from '@flexicms/core/versions/status';
@@ -9,7 +13,9 @@ import {
 	sanitizeAdminChatContext,
 	type AdminChatContext,
 } from './admin-tools';
+import { buildContentFlowInstructions } from '../flow-instructions';
 import type { AssistantToolSet, FlexiToolRuntime, FlexiToolSource } from './tool';
+import { CHANGED_DATA_PART_TYPE, type ChangedContentPayload } from '../changes';
 
 export interface ChatRequestBody {
 	id?: string;
@@ -23,6 +29,11 @@ export type CreateChatHandlerOptions = Omit<CreateAgentOptions, 'runtime'> & {
 	createRuntime?: (request: FlexiCmsRequest) => FlexiToolRuntime;
 	/** `source` por defecto para las FlexiTools (default `'admin-chat'`). */
 	source?: FlexiToolSource;
+	/**
+	 * Instructions aditivas de flujo guiado (agent-flows R5). Default: se
+	 * incluyen cuando el ToolSet compuesto contiene tools built-in `content_*`.
+	 */
+	contentFlowInstructions?: boolean;
 	/** Tools adicionales resueltas por petición (p. ej. `admin_*` según contexto). */
 	getTools?: (args: {
 		request: FlexiCmsRequest;
@@ -37,6 +48,60 @@ export type ChatHandler = (request: Request) => Promise<Response>;
 const STREAM_ERROR_TEXT = 'The AI assistant could not complete the request.';
 const STREAM_ERROR_SEPARATOR = '\n\n';
 const MAX_ERROR_DETAIL_CHARS = 600;
+
+interface ChangedTracker {
+	markChanged: (target: { collection?: string; global?: string }) => void;
+	payload: () => ChangedContentPayload;
+}
+
+function createChangedTracker(): ChangedTracker {
+	const collections = new Set<string>();
+	const globals = new Set<string>();
+	return {
+		markChanged: (target) => {
+			if (target.collection) collections.add(target.collection);
+			if (target.global) globals.add(target.global);
+		},
+		payload: () => ({
+			collections: [...collections],
+			globals: [...globals],
+		}),
+	};
+}
+
+/**
+ * Inserta el custom data part `flexicms-changed` en el UI message stream antes
+ * del `finish` (transient: no ensucia el historial). Solo si hubo escrituras
+ * efectivas en esta respuesta.
+ */
+function injectChangedDataPart<T extends { type: string }>(
+	stream: ReadableStream<T>,
+	payload: () => ChangedContentPayload | null,
+): ReadableStream<T> {
+	let emitted = false;
+	const emit = (controller: TransformStreamDefaultController<T>) => {
+		if (emitted) return;
+		const data = payload();
+		if (!data || (data.collections.length === 0 && data.globals.length === 0)) return;
+		emitted = true;
+		controller.enqueue({
+			type: CHANGED_DATA_PART_TYPE,
+			data,
+			transient: true,
+		} as unknown as T);
+	};
+	return stream.pipeThrough(
+		new TransformStream<T, T>({
+			transform(chunk, controller) {
+				if (chunk.type === 'finish' || chunk.type === 'abort') emit(controller);
+				controller.enqueue(chunk);
+			},
+			flush(controller) {
+				emit(controller);
+			},
+		}),
+	);
+}
 
 function sanitizeErrorDetail(value: string): string {
 	let text = value.replace(/\r?\n\s*at\s+.*/g, ' ');
@@ -167,7 +232,13 @@ function hasDraftsForContext(
 }
 
 export function createChatHandler(options: CreateChatHandlerOptions): ChatHandler {
-	const { createRuntime, source = 'admin-chat', getTools, ...agentOptions } = options;
+	const {
+		createRuntime,
+		source = 'admin-chat',
+		getTools,
+		contentFlowInstructions,
+		...agentOptions
+	} = options;
 
 	return async (request) => {
 		const body = (await request.json()) as ChatRequestBody;
@@ -177,9 +248,18 @@ export function createChatHandler(options: CreateChatHandlerOptions): ChatHandle
 				{ status: 400, headers: { 'Cache-Control': 'no-store' } },
 			);
 		}
-		const runtime = createRuntime
+		const baseRuntime = createRuntime
 			? createRuntime(request as FlexiCmsRequest)
 			: createRequestRuntime(request, source);
+		const tracker = createChangedTracker();
+		const previousMarkChanged = baseRuntime.markChanged;
+		const runtime: FlexiToolRuntime = {
+			...baseRuntime,
+			markChanged: (target) => {
+				tracker.markChanged(target);
+				previousMarkChanged?.(target);
+			},
+		};
 		const context = sanitizeAdminChatContext(body.context);
 		const extraTools = getTools
 			? getTools({ request: request as FlexiCmsRequest, body, runtime, context })
@@ -191,7 +271,18 @@ export function createChatHandler(options: CreateChatHandlerOptions): ChatHandle
 		const contextInstructions = buildAdminContextInstructions(context, {
 			draftsAvailable: hasDraftsForContext(runtime.flexicms, context),
 		});
-		const instructions = [agentOptions.instructions, contextInstructions]
+		const hasContentBuiltins = Boolean(
+			tools && Object.keys(tools).some((name) => name.startsWith('content_')),
+		);
+		const includeFlowInstructions = contentFlowInstructions ?? hasContentBuiltins;
+		const flowInstructions = includeFlowInstructions
+			? buildContentFlowInstructions()
+			: undefined;
+		const instructions = [
+			agentOptions.instructions,
+			contextInstructions,
+			flowInstructions,
+		]
 			.filter((part): part is string => typeof part === 'string' && part.trim() !== '')
 			.join('\n\n');
 		const agent = createFlexiAgent({
@@ -201,12 +292,17 @@ export function createChatHandler(options: CreateChatHandlerOptions): ChatHandle
 			runtime,
 		});
 
-		return createAgentUIStreamResponse({
+		const agentStream = await createAgentUIStream({
 			agent,
 			uiMessages: body.messages,
 			abortSignal: request.signal,
 			originalMessages: body.messages,
 			onError: (error) => formatStreamError(error),
 		});
+		const stream = injectChangedDataPart(agentStream, () => {
+			const payload = tracker.payload();
+			return payload.collections.length > 0 || payload.globals.length > 0 ? payload : null;
+		});
+		return createUIMessageStreamResponse({ stream: stream as any });
 	};
 }

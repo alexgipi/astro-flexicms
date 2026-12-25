@@ -14,6 +14,11 @@ export interface ContentToolsOptions {
 	collections?: true | '*' | string[];
 	/** Globals permitidos. Default: todos. */
 	globals?: true | '*' | string[];
+	/**
+	 * Añade instructions aditivas de flujo guiado (principios a–e) en el chat
+	 * Admin con `content_*` activo. Default: true (agent-flows R5.3).
+	 */
+	flowInstructions?: boolean;
 }
 
 export interface AdminToolsOptions {
@@ -22,6 +27,8 @@ export interface AdminToolsOptions {
 	readViewContext?: boolean;
 	navigate?: boolean;
 	openPreview?: boolean;
+	/** Habilita `admin_refresh_form` (default `false`; agent-flows R4.4). */
+	refreshForm?: boolean;
 }
 
 export const CONTENT_TOOL_LIMITS = {
@@ -34,7 +41,11 @@ export const CONTENT_TOOL_LIMITS = {
 	maxSortKeys: 5,
 	maxDataKeys: 100,
 	maxTotalDocsReported: 1000000,
+	maxBatchDocs: 25,
 } as const;
+
+/** Tamaño máximo de un lote explícito de datos/IDs (agent-flows R6.4). */
+export const MAX_BATCH_DOCS = CONTENT_TOOL_LIMITS.maxBatchDocs;
 
 export const ADMIN_TOOL_LIMITS = {
 	maxFieldReadPaths: 10,

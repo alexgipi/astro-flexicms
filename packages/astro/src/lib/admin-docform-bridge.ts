@@ -43,6 +43,10 @@ export interface DocFormBridge {
 	 */
 	beginAiWrites?: () => void;
 	endAiWrites?: () => void;
+	/** Recarga las opciones de relationship/join del formulario abierto (R4.3/R4.4). */
+	refreshForm?: () => void | Promise<void>;
+	/** Colecciones destino referenciadas por campos relationship/upload/join del formulario. */
+	getReferencedCollections?: () => string[];
 }
 
 type Listener = (active: boolean) => void;

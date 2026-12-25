@@ -82,7 +82,22 @@ describe('aiPlugin', () => {
 		expect(options.tools.content_find).toBeDefined();
 		expect(options.tools.content_describe).toBeDefined();
 		expect(options.tools.content_create).toBeUndefined();
+		expect(options.contentFlowInstructions).toBe(true);
 		expect(JSON.stringify(result.admin?.chat)).not.toContain('content_find');
+	});
+
+	it('contentTools.flowInstructions: false desactiva las instructions de flujo en el handler', () => {
+		const result = aiPlugin({
+			assistants: {
+				admin: {
+					model: makeModel(),
+					contentTools: { flowInstructions: false },
+				},
+			},
+		})(baseConfig());
+		const options = captured[0];
+		expect(options.contentFlowInstructions).toBe(false);
+		expect(result.admin?.chat).toBeDefined();
 	});
 
 	it('contentTools: false desactiva las tools content_* y adminTools: false quita capabilities', () => {

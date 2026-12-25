@@ -72,6 +72,7 @@
         formatAiFieldDraftValue,
         readDraftPathValue,
     } from "../../lib/admin-form-context";
+    import { flattenFieldPaths } from "@flexicms/core/layout";
     import LivePreview from "./LivePreview/LivePreview.svelte";
     import LivePreviewToggler from "./LivePreview/LivePreviewToggler.svelte";
 
@@ -1047,6 +1048,31 @@
     // from the editable draft, which stores relationship values as IDs.
     setContext("flexicms:initialData", () => current);
     setContext("flexicms:flushDraft", flushDraft);
+    // agent-flows R4.3/R4.4: versión reactiva que invalida caches de opciones
+    // de relationship/join y fuerza a JoinField a reconsultar el documento.
+    let referencesRevision = $state(0);
+    setContext("flexicms:referencesRevision", () => referencesRevision);
+
+    function refreshReferenceOptions(): void {
+        referencesRevision += 1;
+    }
+
+    function referencedCollections(): string[] {
+        const out = new Set<string>();
+        for (const { field } of flattenFieldPaths(fields as any)) {
+            const raw = (field as { relationTo?: unknown }).relationTo;
+            if (typeof raw === "string") out.add(raw);
+            else if (Array.isArray(raw)) {
+                for (const target of raw) {
+                    if (typeof target === "string") out.add(target);
+                }
+            }
+            const joinTarget = (field as { collection?: unknown }).collection;
+            if (field.type === "join" && typeof joinTarget === "string") out.add(joinTarget);
+        }
+        return [...out];
+    }
+
     setContext("flexicms:relationshipTargets", relationshipTargetsInitial);
 
     function refreshJoinDraft(path: string, value: unknown) {
@@ -1264,6 +1290,8 @@
                     translation.i18n.fallbackLanguage,
                 ),
             getFieldValue: (path) => readDraftPathValue(draft, path),
+            refreshForm: () => refreshReferenceOptions(),
+            getReferencedCollections: () => referencedCollections(),
         });
         return () => {
             unregister();

@@ -4,14 +4,19 @@
         ADMIN_OPEN_PREVIEW_TOOL_NAME,
         ADMIN_READ_FORM_FIELDS_TOOL_NAME,
         ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
+        ADMIN_REFRESH_FORM_TOOL_NAME,
         ADMIN_SET_FORM_FIELDS_TOOL_NAME,
+        CHANGED_DATA_PART_TYPE,
         adminNavigateTool,
         adminOpenPreviewTool,
         adminReadFormFieldsTool,
+        adminRefreshFormTool,
         adminReadViewContextTool,
         adminSetFormFieldsTool,
         type AdminChatDescriptor,
     } from "@flexicms/ai";
+    import { toast } from "svelte-sonner";
+    import { planChangedRefresh } from "../../../lib/admin-changed-refresh";
     import {
         ChatPanel,
         createFlexiChat,
@@ -202,6 +207,54 @@
                     return { opened: true, url };
                 },
             },
+            [ADMIN_REFRESH_FORM_TOOL_NAME]: {
+                definition: adminRefreshFormTool,
+                handler: async () => {
+                    const bridge = getDocFormBridge();
+                    if (!bridge?.refreshForm) return { refreshed: false };
+                    await bridge.refreshForm();
+                    return { refreshed: true };
+                },
+            },
+        },
+        onData: (part) => {
+            if (part.type !== CHANGED_DATA_PART_TYPE) return;
+            const view = readViewContext();
+            const bridge = getDocFormBridge();
+            const dirty = bridge?.isDirty?.() === true;
+            const action = planChangedRefresh({
+                payload: part.data,
+                view: {
+                    ...(typeof view.collection === "string"
+                        ? { collection: view.collection }
+                        : {}),
+                    ...(typeof view.global === "string"
+                        ? { global: view.global }
+                        : {}),
+                    ...(typeof view.mode === "string" ? { mode: view.mode } : {}),
+                },
+                referencedCollections: bridge?.getReferencedCollections?.() ?? [],
+                dirty,
+            });
+            if (action === "ignore") return;
+            if (action === "toast-reload") {
+                if (typeof window === "undefined") return;
+                toast.error(t("general.contentChanged"), {
+                    description: t("general.contentChangedDescription"),
+                    action: {
+                        label: t("general.reload"),
+                        onClick: () => window.location.reload(),
+                    },
+                });
+                return;
+            }
+            if (action === "refresh-form") {
+                void bridge?.refreshForm?.();
+                return;
+            }
+            if (action === "reload" && typeof window !== "undefined") {
+                window.location.reload();
+            }
         },
         onError: () => {
             // El estado de error reactivo de Chat se muestra en ChatPanel.

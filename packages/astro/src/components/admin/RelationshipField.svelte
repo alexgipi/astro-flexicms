@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { getContext, tick, untrack } from 'svelte';
 	import { sortableIndexes, sortableList, type SortableEvent } from '@flexicms/core/admin/sortable';
 	import { TREE_LEVEL_MARKER, type TreePathSegment } from '@flexicms/core/admin/collection-tree';
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
@@ -91,6 +91,27 @@
 	let controlElement: HTMLDivElement | undefined = $state();
 	let searchElement: HTMLInputElement | undefined = $state();
 	let reorderAnnouncement = $state('');
+
+	// agent-flows R4.3/R4.4: al cambiar la revisión de referencias se limpian
+	// caches y se recargan targets/opciones/etiquetas sin tocar el draft.
+	const getReferencesRevision = getContext<(() => number) | undefined>(
+		'flexicms:referencesRevision',
+	);
+	let lastReferencesRevision = untrack(() => getReferencesRevision?.() ?? 0);
+	$effect(() => {
+		const revision = getReferencesRevision?.() ?? 0;
+		if (revision === lastReferencesRevision) return;
+		lastReferencesRevision = revision;
+		optionsCache = {};
+		docs = [];
+		treeLevels = {};
+		hydratedDocs = {};
+		hydrationAttempted = {};
+		hydratingRefs = {};
+		selectedDocsEditable = {};
+		targetsRequested = false;
+		cacheVersion += 1;
+	});
 
 	/** Antigüedad máxima del cache antes de revalidar en silencio (ms). */
 	const REVALIDATE_AFTER_MS = 30_000;

@@ -7,11 +7,13 @@ import {
 	ADMIN_OPEN_PREVIEW_TOOL_NAME,
 	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
 	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
+	ADMIN_REFRESH_FORM_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
 	adminNavigateTool,
 	adminOpenPreviewTool,
 	adminReadFormFieldsTool,
 	adminReadViewContextTool,
+	adminRefreshFormTool,
 	adminSetFormFieldsTool,
 } from '@flexicms/ai';
 import {
@@ -89,12 +91,15 @@ const fields: FormFieldMeta[] = [
 ];
 
 describe('adminTools: definiciones cliente', () => {
-	it('expone las cinco client tools con sus contratos y límites', () => {
+	it('expone las seis client tools con sus contratos y límites', () => {
 		assert.equal(adminReadFormFieldsTool.name, ADMIN_READ_FORM_FIELDS_TOOL_NAME);
 		assert.equal(adminSetFormFieldsTool.name, ADMIN_SET_FORM_FIELDS_TOOL_NAME);
 		assert.equal(adminReadViewContextTool.name, ADMIN_READ_VIEW_CONTEXT_TOOL_NAME);
 		assert.equal(adminNavigateTool.name, ADMIN_NAVIGATE_TOOL_NAME);
 		assert.equal(adminOpenPreviewTool.name, ADMIN_OPEN_PREVIEW_TOOL_NAME);
+		assert.equal(adminRefreshFormTool.name, ADMIN_REFRESH_FORM_TOOL_NAME);
+		assert.equal(adminRefreshFormTool.input.safeParse({}).success, true);
+		assert.equal(adminRefreshFormTool.input.safeParse({ extra: true }).success, false);
 		assert.equal(adminReadFormFieldsTool.input.safeParse({ paths: ['title'] }).success, true);
 		assert.equal(adminReadFormFieldsTool.input.safeParse({ paths: [] }).success, false);
 		assert.equal(
@@ -199,7 +204,7 @@ describe('adminTools: puente de formulario (draft local sin persistir)', () => {
 });
 
 describe('AdminChat: client tools, dirty guard y fallback de widgets', () => {
-	it('registra las cinco tools, valida navegación/preview y no incluye defaults en descriptor', () => {
+	it('registra las seis tools, valida navegación/preview y no incluye defaults en descriptor', () => {
 		const source = readFileSync(
 			new URL('../../packages/astro/src/components/admin/AI/AdminChat.svelte', import.meta.url),
 			'utf8',
@@ -210,6 +215,7 @@ describe('AdminChat: client tools, dirty guard y fallback de widgets', () => {
 			'adminReadViewContextTool',
 			'adminNavigateTool',
 			'adminOpenPreviewTool',
+			'adminRefreshFormTool',
 		]) {
 			assert.ok(source.includes(name), `AdminChat registra ${name}`);
 		}

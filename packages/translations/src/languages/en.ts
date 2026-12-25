@@ -70,6 +70,10 @@ const en = {
 		chatNoMatchingFields: 'No matching fields',
 		chatAppliedFields: 'Updated fields',
 		chatFieldConflict: 'Not applied: the field changed while the assistant was working',
+		reload: 'Reload',
+		contentChanged: 'Content changed by the assistant',
+		contentChangedDescription:
+			'Content used by this view changed. Reload to see the latest version; unsaved changes are not overwritten automatically.',
 	},
 	account: {
 		settingsTitle: 'FlexiCMS Settings',

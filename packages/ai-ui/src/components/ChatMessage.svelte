@@ -9,6 +9,7 @@
 		type ChatToolWidgets,
 	} from '../types';
 	import { DEFAULT_TOOL_WIDGETS } from '../tool-widgets';
+	import { summarizeApprovalInput } from '../approval-summary';
 	import { renderMarkdown } from '../markdown';
 
 	let {
@@ -77,6 +78,10 @@
 			{@const toolPart = part as ChatToolPart}
 			{@const toolName = getToolPartName(toolPart)}
 			{@const Widget = resolvedToolWidgets[toolName]}
+			{@const approvalSummary =
+				toolPart.state === 'approval-requested'
+					? summarizeApprovalInput(toolName, toolPart.input)
+					: null}
 			{#if Widget && toolPart.state === 'output-available'}
 				<div class="fc-chat-tool-widget" data-tool={toolName}>
 					<Widget part={toolPart} />
@@ -87,6 +92,16 @@
 					<span class="fc-chat-tool__state">{toolStateLabel(toolPart)}</span>
 					{#if toolPart.state === 'output-error' && toolPart.errorText}
 						<span class="fc-chat-tool__error">{toolPart.errorText}</span>
+					{/if}
+					{#if approvalSummary}
+						<div class="fc-chat-tool__approval">
+							<span class="fc-chat-tool__approval-title">{approvalSummary.title}</span>
+							<ul class="fc-chat-tool__approval-rows">
+								{#each approvalSummary.rows as row, rowIndex (rowIndex)}
+									<li>{row}</li>
+								{/each}
+							</ul>
+						</div>
 					{/if}
 					{#if toolPart.state === 'approval-requested' && toolPart.approval && onApprove}
 						<span class="fc-chat-tool__approval-actions">
@@ -288,6 +303,29 @@
 	.fc-chat-tool__error {
 		flex-basis: 100%;
 		color: var(--fc-chat-error, #d1242f);
+		overflow-wrap: anywhere;
+	}
+
+	.fc-chat-tool__approval {
+		flex-basis: 100%;
+		min-width: 0;
+		padding: 6px 8px;
+		border: 1px solid var(--fc-chat-border, #ddd);
+		border-radius: 8px;
+		background: var(--fc-chat-assistant-bubble-bg, #f6f8fa);
+		color: var(--fc-chat-fg, #1f2328);
+	}
+	.fc-chat-tool__approval-title {
+		display: block;
+		margin-bottom: 4px;
+		font-weight: 600;
+		font-size: 11px;
+	}
+	.fc-chat-tool__approval-rows {
+		margin: 0;
+		padding-inline-start: 1.2em;
+		font-size: 11px;
+		line-height: 1.45;
 		overflow-wrap: anywhere;
 	}
 

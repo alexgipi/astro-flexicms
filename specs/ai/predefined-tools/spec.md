@@ -69,7 +69,7 @@ Decisiones explícitas:
   | `content_findDistinct` | Valores únicos de un campo real de una colección permitida (`field`, `where?`, `limit?`, `locale?`, `fallbackLocale?`). |
 
 - **R2.2** Las tools se implementan con `defineFlexiTool` y reciben `{ flexicms, req, user, source, abortSignal }`. Toda operación llama a la Local API con `overrideAccess: false`, `user` y `req` del runtime; nunca con `overrideAccess: true` por defecto.
-- **R2.3** La validación de `collection`/`slug` rechaza valores fuera del scope configurado antes de invocar la Local API. `draft: true` solo se acepta si Drafts está habilitado en la colección/global; `select` no puede seleccionar campos ocultos/sin permiso (lo refuerza la Local API, además de la validación de scope).
+- **R2.3** La validación de `collection`/`slug` rechaza valores fuera del scope configurado antes de invocar la Local API. `draft: true` solo se acepta si Drafts está habilitado en la colección/global; `select` no puede seleccionar campos ocultos/sin permiso (lo refuerza la Local API, además de la validación de scope). En lecturas (`content_find`, `content_findByID`, `content_findGlobal`, `content_findOrCreate` y el merge de `content_validate`), con Drafts habilitado `draft` por defecto es `true` (última versión/snapshot draft o autosave); solo `draft: false` explícito lee la versión publicada.
 - **R2.4** Los parámetros y salidas tienen límites explícitos: `limit` máximo, `depth` máximo 2, `page` entero positivo, `select` acotado y salida serializada compacta. Los errores de access/validación/not found de la Local API se devuelven como error de tool seguro (sin stack, rutas ni secretos), manteniendo el mismo mensaje canónico que la Local API cuando sea seguro.
 - **R2.5** `content_describe` no expone campos `hidden` ni datos de configuración sensibles; no incluye valores de documentos, solo metadatos.
 - **R2.6** Las tools de lectura son independientes de la superficie: pueden resolverse en jobs con `resolveFlexiTools` / `createFlexiAgent({ runtime: { flexicms, req, user, source: 'job' } })` siempre que el proyecto las pase o use la factoría; no dependen de Svelte ni de `AdminChat`.
@@ -82,8 +82,10 @@ Decisiones explícitas:
   | Tool | Contrato |
   | --- | --- |
   | `content_create` | `collection`, `data` (objeto validado contra el schema de la colección), `draft?`, `locale?`. Requiere permiso `create` con `overrideAccess: false`, `user`, `req`. |
-  | `content_update` | `collection`, `id`, `data`, `draft?`, `locale?`, `autosave?` (solo si la config lo permite). Requiere permiso `update`. |
-  | `content_updateGlobal` | `slug`, `data`, `draft?`, `locale?`, `autosave?`. Requiere permiso `update`. |
+  | `content_update` | `collection`, `id`, `data`, `draft?`, `status?`, `locale?`, `autosave?` (solo si la config lo permite). Requiere permiso `update`. |
+  | `content_updateGlobal` | `slug`, `data`, `draft?`, `status?`, `locale?`, `autosave?`. Requiere permiso `update`. |
+
+- **R3.1b** `status?: 'draft' | 'published'` (solo en colecciones/globals con Drafts): `'published'` publica el último snapshot draft (incluidos sus campos pendientes) y `'draft'` despublica; `data` puede ir vacío si solo cambia el estado. No se combina con `autosave: true`. Requiere aprobación como el resto de escrituras.
 
 - **R3.2** Con `delete: true` (implica `write: true` en la práctica y se valida como error si `write` es `false`) se expone `content_delete`: `collection`, `id`, opcionalmente `where` no incluido en V1. Requiere permiso `delete`. El borrado debe ser explícito y con aprobación; no se expone por defecto.
 - **R3.3** Todas las tools de escritura/borrado tienen `needsApproval`/configuración de `toolApproval` de usuario (`'user-approval'`) en el agente del chat. Ninguna se ejecuta sin aprobación explícita del usuario. El agente/handler y la UI deben soportar el ciclo de aprobación (solicitud → aprobar/denegar → tool result) antes de habilitar `write`/`delete`.

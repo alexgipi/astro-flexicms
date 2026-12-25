@@ -52,11 +52,12 @@ interface ContentToolsOptions {
   delete?: boolean;                     // default false (requires write: true)
   collections?: true | '*' | string[];  // default '*'
   globals?: true | '*' | string[];      // default '*'
+  flowInstructions?: boolean;           // default true (guided-flow instructions)
 }
 ```
 
 - Omitting `contentTools` uses `{ read: true, write: false, delete: false,
-  collections: '*', globals: '*' }`.
+  collections: '*', globals: '*', flowInstructions: true }`.
 - `contentTools: false` disables every `content_*` tool.
 - `collections`/`globals` limit both reads and writes. `[]` means none;
   `true`/`'*'` means all configured collections/globals. Unknown slugs and
@@ -68,15 +69,19 @@ interface ContentToolsOptions {
 | Tool | Contract |
 | --- | --- |
 | `content_describe` | Lists allowed collections/globals and compact field metadata (name, type, `required`, `localized`, options, `relationTo`, blocks and block fields). Omits `hidden` fields and fields without `access.read`. |
-| `content_find` | Lists documents of an allowed collection: `collection`, `where?`, `sort?`, `limit?` (default 10, max 25), `page?`, `depth?` (0–2, default 0), `select?`, `locale?`, `fallbackLocale?`, `draft?`. Values of `limit`/`depth` above the maximum are clamped server-side (so a model asking for `limit: 100` still succeeds with 25). |
-| `content_findByID` | Reads one document by `collection` + `id`, with `depth?`, `select?`, `locale?`, `fallbackLocale?`, `draft?`. Returns the document or `null`. |
-| `content_findGlobal` | Reads an allowed global by `slug`, with `depth?`, `select?`, `locale?`, `fallbackLocale?`, `draft?`. |
+| `content_find` | Lists documents of an allowed collection: `collection`, `where?`, `sort?`, `limit?` (default 10, max 25), `page?`, `depth?` (0–2, default 0), `select?`, `locale?`, `fallbackLocale?`, `draft?`. With Drafts enabled `draft` defaults to `true` (latest version, including unpublished draft/autosave changes); pass `draft: false` only to read published content explicitly. `where`/`sort`/`select` only accept real non-hidden fields (errors list available fields; call `content_describe` first). Values of `limit`/`depth` above the maximum are clamped server-side (so a model asking for `limit: 100` still succeeds with 25). |
+| `content_findByID` | Reads one document by `collection` + `id`, with `depth?`, `select?`, `locale?`, `fallbackLocale?`, `draft?` (default `true` with Drafts). Returns the document or `null`. |
+| `content_findGlobal` | Reads an allowed global by `slug`, with `depth?`, `select?`, `locale?`, `fallbackLocale?`, `draft?` (default `true` with Drafts). |
 | `content_count` | Counts documents of an allowed collection with `where?`, `locale?`, `fallbackLocale?`; returns `{ totalDocs }`. |
 | `content_findDistinct` | Distinct values of a real data field: `collection`, `field`, `where?`, `limit?` (default 10, max 25, clamped server-side), `locale?`, `fallbackLocale?`. |
+| `content_validate` | Structural preflight without writing: `collection`, `id?`, `data`, `draft?`, `locale?`; returns `{ valid, missing, invalid, hints }` (no approval). See [agent flows](agent-flows.md). |
 
 All content tools call the Local API with `overrideAccess: false`, the runtime
 `user` and `req`. Access control, hooks and validations always run. `draft:
-true` is accepted only when Drafts is enabled for that collection/global.
+true` is accepted only when Drafts is enabled for that collection/global. For
+Drafts-enabled collections/globals, read tools default to `draft: true` so the
+assistant always searches and reads the most recent version (including drafts
+changed in the Admin); only an explicit `draft: false` reads the published row.
 
 ### Write and delete tools (opt-in)
 
@@ -85,9 +90,13 @@ Enabled with `write: true`, and `delete: true` additionally for delete:
 | Tool | Contract |
 | --- | --- |
 | `content_create` | `collection`, `data`, `draft?`, `locale?`. Requires `create` access. |
-| `content_update` | `collection`, `id`, `data`, `draft?`, `locale?`, `autosave?` (only if autosave is enabled). Requires `update` access. |
-| `content_updateGlobal` | `slug`, `data`, `draft?`, `locale?`, `autosave?`. Requires `update` access. |
+| `content_update` | `collection`, `id`, `data`, `draft?`, `status?` (`'published'` publishes the latest draft snapshot; `'draft'` unpublishes; Drafts only), `locale?`, `autosave?` (only if autosave is enabled). Requires `update` access. |
+| `content_updateGlobal` | `slug`, `data`, `draft?`, `status?` (`'published'`/`'draft'`), `locale?`, `autosave?`. Requires `update` access. |
 | `content_delete` | `collection`, `id`. Requires `delete` access. Deletion is by `id` only (no bulk `where` in V1). |
+| `content_findOrCreate` | `collection`, `match: { field, value }`, `data`, `draft?`, `locale?`. Single approval; hit returns existing doc untouched, miss creates, multiple candidates fail safely. |
+| `content_createMany` | `collection`, `docs: data[]` (1–25), `draft?`, `locale?`. Single approval; transactional all-or-nothing; no `where`. |
+| `content_updateMany` | `collection`, `updates: [{ id, data }]` (1–25), `draft?`, `status?` (`'published'` publishes all listed drafts; `'draft'` unpublishes), `locale?`, `autosave?`. Single approval; transactional all-or-nothing; no `where`. |
+| `content_deleteMany` | `collection`, `ids: []` (1–25). Requires `delete: true`; single approval; transactional all-or-nothing; no `where`. |
 
 Every write/delete tool has AI SDK `needsApproval: true`. The model cannot
 execute it until the user approves the tool call in the chat UI. Denied calls
@@ -104,13 +113,15 @@ interface AdminToolsOptions {
   readViewContext?: boolean;  // admin_read_view_context
   navigate?: boolean;         // admin_navigate
   openPreview?: boolean;      // admin_open_preview
+  refreshForm?: boolean;      // admin_refresh_form (default false)
 }
 ```
 
 Defaults are `true` for the Admin assistant when the host supports the client
-bridge. `adminTools: false` disables all of them; an object overrides only the
-given keys. `adminTools` is only valid for `assistants.admin`; using it in
-`assistants.site` is a configuration error.
+bridge, except `refreshForm` which is opt-in (`false`). `adminTools: false`
+disables all of them; an object overrides only the given keys. `adminTools` is
+only valid for `assistants.admin`; using it in `assistants.site` is a
+configuration error.
 
 A tool is announced to the model only when the Admin host sends the required
 context/bridge (`formMounted`, view context, navigation context, preview URL).
@@ -123,6 +134,7 @@ If there is no bridge, the tool is not offered.
 | `admin_read_view_context` | Returns collection/global/document, list vs edit mode, locale, filters/sort, and unsaved-changes flag. Read-only. |
 | `admin_navigate` | Navigates to a collection list, a document or a global inside the Admin. Blocks/asks confirmation when the current form has unsaved changes. |
 | `admin_open_preview` | Opens the configured `admin.preview` / Live Preview URL for the current document. Fails safely if no preview is available. |
+| `admin_refresh_form` | Reloads relationship/join options of the open form after content changed; never overwrites the draft and is a safe no-op without a mounted form. |
 
 `admin_*` tools are executed in the browser (`onToolCall`/`addToolOutput`).
 The server only validates context flags, announces the definitions and carries

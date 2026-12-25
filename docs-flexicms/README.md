@@ -20,6 +20,9 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 ## AI Assistant
 
 - [Predefined tools](ai/predefined-tools.md) — `contentTools` (Local API), `adminTools` (Admin UI client tools), approvals, default widgets/instructions, `responseInstructions` and `modelOutput` (`full`/`confirmation`)
+- [Agent flows](ai/agent-flows.md) — reference-aware describe, `content_validate`, `content_findOrCreate`, changed-content signal and form refresh, locks, explicit batches and guided-flow instructions
+- [Product flows](ai/product-flows.md) — app-level ecommerce recipes (`ensureVariantType`, `generateProductVariants`, `setProductCategories`), conversational script and D1 SKU strategy
+- [Evals](ai/evals.md) — deterministic/live eval harness for the assistant, scenario authoring, golden product flows and browser QA
 
 ## TypeScript
 

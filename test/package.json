@@ -12,15 +12,16 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "ai": "7.1.16",
-    "@flexicms/astro": "workspace:*",
     "@flexicms/ai": "workspace:*",
     "@flexicms/ai-ui": "workspace:*",
+    "@flexicms/astro": "workspace:*",
     "@flexicms/core": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-ai": "workspace:*",
     "@flexicms/plugin-messages": "workspace:*",
-    "@flexicms/translations": "workspace:*"
+    "@flexicms/translations": "workspace:*",
+    "ai": "7.1.16",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",

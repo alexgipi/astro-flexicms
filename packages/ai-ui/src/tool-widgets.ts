@@ -6,6 +6,7 @@ import ContentDescribeWidget from './components/tool-widgets/ContentDescribeWidg
 import ContentCountWidget from './components/tool-widgets/ContentCountWidget.svelte';
 import ContentFindDistinctWidget from './components/tool-widgets/ContentFindDistinctWidget.svelte';
 import ContentMutationWidget from './components/tool-widgets/ContentMutationWidget.svelte';
+import ContentBatchWidget from './components/tool-widgets/ContentBatchWidget.svelte';
 
 /**
  * Widgets por defecto de las tools built-in `content_*` (spec R9.1). Se activan
@@ -23,4 +24,7 @@ export const DEFAULT_TOOL_WIDGETS: Readonly<ChatToolWidgets> = Object.freeze({
 	content_update: ContentMutationWidget,
 	content_updateGlobal: ContentMutationWidget,
 	content_delete: ContentMutationWidget,
+	content_createMany: ContentBatchWidget,
+	content_updateMany: ContentBatchWidget,
+	content_deleteMany: ContentBatchWidget,
 });

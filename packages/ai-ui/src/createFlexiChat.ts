@@ -96,6 +96,19 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 		id: chatId,
 		messages: options.messages,
 		transport,
+		...(options.onData
+			? {
+					onData: (part: any) => {
+						if (!part || typeof part !== 'object' || typeof part.type !== 'string') return;
+						options.onData?.({
+							type: part.type,
+							...(part.data !== undefined ? { data: part.data } : {}),
+							...(typeof part.id === 'string' ? { id: part.id } : {}),
+							...(part.transient === true ? { transient: true } : {}),
+						});
+					},
+				}
+			: {}),
 		onError: (error: Error) => {
 			options.onError?.(error);
 		},

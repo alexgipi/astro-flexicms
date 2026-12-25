@@ -6,6 +6,7 @@ export const ADMIN_SET_FORM_FIELDS_TOOL_NAME = 'admin_set_form_fields' as const;
 export const ADMIN_READ_VIEW_CONTEXT_TOOL_NAME = 'admin_read_view_context' as const;
 export const ADMIN_NAVIGATE_TOOL_NAME = 'admin_navigate' as const;
 export const ADMIN_OPEN_PREVIEW_TOOL_NAME = 'admin_open_preview' as const;
+export const ADMIN_REFRESH_FORM_TOOL_NAME = 'admin_refresh_form' as const;
 
 export const ALL_ADMIN_TOOL_NAMES = [
 	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
@@ -13,6 +14,7 @@ export const ALL_ADMIN_TOOL_NAMES = [
 	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
 	ADMIN_NAVIGATE_TOOL_NAME,
 	ADMIN_OPEN_PREVIEW_TOOL_NAME,
+	ADMIN_REFRESH_FORM_TOOL_NAME,
 ] as const;
 
 export type AdminToolName = (typeof ALL_ADMIN_TOOL_NAMES)[number];
@@ -68,6 +70,9 @@ export type AdminNavigateInput = z.infer<typeof adminNavigateInputSchema>;
 export const adminOpenPreviewInputSchema = z.strictObject({});
 export type AdminOpenPreviewInput = z.infer<typeof adminOpenPreviewInputSchema>;
 
+export const adminRefreshFormInputSchema = z.strictObject({});
+export type AdminRefreshFormInput = z.infer<typeof adminRefreshFormInputSchema>;
+
 export interface AdminClientToolDefinition<Input = unknown> {
 	name: AdminToolName;
 	description: string;
@@ -109,6 +114,13 @@ export const adminOpenPreviewTool: AdminClientToolDefinition<AdminOpenPreviewInp
 	input: adminOpenPreviewInputSchema,
 };
 
+export const adminRefreshFormTool: AdminClientToolDefinition<AdminRefreshFormInput> = {
+	name: ADMIN_REFRESH_FORM_TOOL_NAME,
+	description:
+		'Reload relationship/join options of the currently open Admin form after content changed elsewhere. Never overwrites the draft; safe no-op when no form is mounted.',
+	input: adminRefreshFormInputSchema,
+};
+
 export const ADMIN_CLIENT_TOOLS: Readonly<
 	Record<AdminToolName, AdminClientToolDefinition<any>>
 > = Object.freeze({
@@ -117,5 +129,6 @@ export const ADMIN_CLIENT_TOOLS: Readonly<
 	[ADMIN_READ_VIEW_CONTEXT_TOOL_NAME]: adminReadViewContextTool,
 	[ADMIN_NAVIGATE_TOOL_NAME]: adminNavigateTool,
 	[ADMIN_OPEN_PREVIEW_TOOL_NAME]: adminOpenPreviewTool,
+	[ADMIN_REFRESH_FORM_TOOL_NAME]: adminRefreshFormTool,
 });
 

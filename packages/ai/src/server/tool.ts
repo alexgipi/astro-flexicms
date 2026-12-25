@@ -5,12 +5,22 @@ import type { FlexiCmsRequest } from '@flexicms/core/flexi/types';
 
 export type FlexiToolSource = 'admin-chat' | 'site-chat' | 'job' | 'direct';
 
+export interface FlexiToolChangedTarget {
+	collection?: string;
+	global?: string;
+}
+
+/** Señal de contenido afectado inyectada por el handler (agent-flows R4). */
+export type FlexiToolMarkChanged = (target: FlexiToolChangedTarget) => void;
+
 /** Contexto que FlexiCMS inyecta automáticamente en `defineFlexiTool`. */
 export interface FlexiToolRuntime {
 	flexicms?: FlexiCms;
 	req?: FlexiCmsRequest;
 	user?: Record<string, unknown> | null;
 	source?: FlexiToolSource;
+	/** El handler acumula los objetivos afectados por escrituras efectivas. */
+	markChanged?: FlexiToolMarkChanged;
 }
 
 export interface FlexiToolExecutionContext {
@@ -20,6 +30,7 @@ export interface FlexiToolExecutionContext {
 	source: FlexiToolSource;
 	toolCallId: string;
 	abortSignal?: AbortSignal;
+	markChanged?: FlexiToolMarkChanged;
 }
 
 /**
@@ -106,6 +117,7 @@ function resolveRuntime(runtime: FlexiToolRuntime = {}) {
 		req: runtime.req,
 		user: runtime.user !== undefined ? runtime.user : runtime.req?.user,
 		source: runtime.source ?? 'direct',
+		...(runtime.markChanged ? { markChanged: runtime.markChanged } : {}),
 	};
 }
 

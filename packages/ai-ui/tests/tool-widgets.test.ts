@@ -26,6 +26,9 @@ describe('widgets por defecto', () => {
 			'content_update',
 			'content_updateGlobal',
 			'content_delete',
+			'content_createMany',
+			'content_updateMany',
+			'content_deleteMany',
 		]) {
 			expect(keys).toContain(name);
 		}

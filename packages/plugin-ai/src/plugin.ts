@@ -6,6 +6,7 @@ import {
 	ADMIN_OPEN_PREVIEW_TOOL_NAME,
 	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
 	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
+	ADMIN_REFRESH_FORM_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
 	getDefaultWidgetResponseInstructions,
 	hasDefaultToolWidget,
@@ -22,6 +23,7 @@ import {
 	createChatHandler,
 	createContentTools,
 	resolveAdminToolsOptions,
+	resolveContentToolsOptions,
 	sanitizeAdminChatContext,
 	withWidgetModelOutput,
 	type AdminToolHostContext,
@@ -168,6 +170,7 @@ function enabledAdminToolNames(options: AdminToolsOptions | null): string[] {
 	if (options.readViewContext) names.push(ADMIN_READ_VIEW_CONTEXT_TOOL_NAME);
 	if (options.navigate) names.push(ADMIN_NAVIGATE_TOOL_NAME);
 	if (options.openPreview) names.push(ADMIN_OPEN_PREVIEW_TOOL_NAME);
+	if (options.refreshForm) names.push(ADMIN_REFRESH_FORM_TOOL_NAME);
 	return names;
 }
 
@@ -340,11 +343,17 @@ export function aiPlugin(options: AiPluginOptions = {}): FlexiCmsPlugin {
 			...chatOptions
 		} = admin;
 
+		const resolvedContentOptions = resolveContentToolsOptions(admin.contentTools, config);
+		const contentFlowInstructions = Boolean(
+			resolvedContentOptions && resolvedContentOptions.flowInstructions && contentToolNames.length > 0,
+		);
+
 		const endpoint: Endpoint = {
 			path: '/admin/ai/chat',
 			method: 'post',
 			handler: createChatHandler({
 				...chatOptions,
+				contentFlowInstructions,
 				...(Object.keys(composedTools).length > 0 || wrappedTools
 					? { tools: wrappedTools ?? composedTools }
 					: {}),

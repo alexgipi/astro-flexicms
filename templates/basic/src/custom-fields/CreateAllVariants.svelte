@@ -151,31 +151,16 @@
 
         try {
             const productURL = `/api/products/${encodeURIComponent(productID)}`;
-            const [productResponse, publishedProductResponse] = await Promise.all([
-                fetch(`${productURL}?depth=0${draftsEnabled ? '&draft=true' : ''}`),
-                draftsEnabled ? fetch(`${productURL}?depth=0`) : Promise.resolve(null),
-            ]);
+            const productResponse = await fetch(`${productURL}?depth=0${draftsEnabled ? '&draft=true' : ''}`);
             const productBody = await responseBody(productResponse) as RecordValue | null;
-            const publishedProductBody = publishedProductResponse
-                ? await responseBody(publishedProductResponse) as RecordValue | null
-                : productBody;
             if (!productResponse.ok || !productBody) {
                 throw new Error(errorFromBody(productBody, `No se pudo cargar el producto (HTTP ${productResponse.status}).`));
-            }
-            if (publishedProductResponse && (!publishedProductResponse.ok || !publishedProductBody)) {
-                throw new Error(errorFromBody(publishedProductBody, `No se pudo cargar la versión publicada del producto (HTTP ${publishedProductResponse.status}).`));
             }
 
             const formTitle = typeof productBody.title === 'string' ? productBody.title : '';
             const serverTypeIDs = relationshipIDs(productBody.variantTypes);
             if (formTitle.trim() !== snapshot.title || JSON.stringify(serverTypeIDs) !== JSON.stringify(snapshot.variantTypes) || productBody.enableVariants !== true) {
                 throw new Error('El producto guardado no coincide con el formulario. Guarda los cambios antes de continuar.');
-            }
-            if (draftsEnabled && (
-                publishedProductBody?.enableVariants !== true
-                || JSON.stringify(relationshipIDs(publishedProductBody.variantTypes)) !== JSON.stringify(snapshot.variantTypes)
-            )) {
-                throw new Error('La configuración de tipos del producto publicado no coincide con su draft. Publica primero esos cambios para gestionar las variantes.');
             }
 
             const optionFilters = new URLSearchParams();

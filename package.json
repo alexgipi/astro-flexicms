@@ -48,6 +48,7 @@
     "test:migrations": "pnpm --filter flexicms-test-suite exec vitest run migrations/",
     "test:transactions": "pnpm --filter flexicms-test-suite exec vitest run transactions/",
     "test:mongodb-adapter": "pnpm --filter flexicms-test-suite exec vitest run mongodb-adapter/",
+    "eval:ai": "pnpm --filter flexicms-test-suite exec vitest run --project eval",
     "test:plugin-ai": "pnpm --filter @flexicms/plugin-ai test",
     "test:ai": "pnpm --filter @flexicms/ai test && pnpm --filter @flexicms/ai-ui test && pnpm --filter @flexicms/plugin-ai test && pnpm --filter flexicms-test-suite exec vitest run ai/",
     "test:plugin-stripe": "pnpm --filter @flexicms/plugin-stripe test",

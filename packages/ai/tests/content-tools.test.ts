@@ -15,6 +15,7 @@ function makeConfig(): FlexiCmsConfig {
 		collections: [
 			{
 				slug: 'posts',
+				admin: { useAsTitle: 'title' },
 				fields: [
 					{ name: 'title', type: 'text', required: true },
 					{ name: 'slug', type: 'text' },
@@ -62,6 +63,7 @@ function makeConfig(): FlexiCmsConfig {
 			{
 				slug: 'users',
 				auth: true,
+				admin: { useAsTitle: 'name' },
 				fields: [{ name: 'name', type: 'text' }],
 			},
 		],
@@ -161,6 +163,7 @@ describe('contentTools: configuración y defaults', () => {
 			delete: false,
 			collections: '*',
 			globals: '*',
+			flowInstructions: true,
 		});
 		expect(resolveContentToolsOptions(false, config)).toBeNull();
 		expect(
@@ -168,7 +171,17 @@ describe('contentTools: configuración y defaults', () => {
 				{ read: false, collections: ['posts'], globals: [], delete: false },
 				config,
 			),
-		).toEqual({ read: false, write: false, delete: false, collections: ['posts'], globals: [] });
+		).toEqual({
+			read: false,
+			write: false,
+			delete: false,
+			collections: ['posts'],
+			globals: [],
+			flowInstructions: true,
+		});
+		expect(
+			resolveContentToolsOptions({ flowInstructions: false }, config),
+		).toMatchObject({ flowInstructions: false });
 		expect(
 			createContentTools({ config, options: { collections: [] } }).content_find,
 		).toBeUndefined();
@@ -192,9 +205,12 @@ describe('contentTools: configuración y defaults', () => {
 		expect(() =>
 			resolveContentToolsOptions({ globals: 'nope' as any }, config),
 		).toThrow(/globals/);
+		expect(() =>
+			resolveContentToolsOptions({ flowInstructions: 'yes' as any }, config),
+		).toThrow(/flowInstructions/);
 	});
 
-	it('por defecto expone solo las seis tools de lectura', () => {
+	it('por defecto expone solo las tools de lectura (incluido el preflight)', () => {
 		const config = makeConfig();
 		const tools = createContentTools({ config });
 		expect(Object.keys(tools).sort()).toEqual([
@@ -204,6 +220,7 @@ describe('contentTools: configuración y defaults', () => {
 			'content_findByID',
 			'content_findDistinct',
 			'content_findGlobal',
+			'content_validate',
 		]);
 		expect(createContentTools({ config, options: false })).toEqual({});
 	});
@@ -269,6 +286,16 @@ describe('contentTools: lectura', () => {
 			sort: [{ field: 'createdAt', direction: 'desc' }],
 		});
 		expect(calls[0].args.where).toEqual({ title: { like: 'hola' } });
+
+		// Con Drafts, omitir `draft` lee la última versión por defecto.
+		await run({ collection: 'posts' });
+		expect(calls.at(-1)?.args.draft).toBe(true);
+		// `draft: false` explícito mantiene la lectura publicada.
+		await run({ collection: 'posts', draft: false });
+		expect(calls.at(-1)?.args.draft).toBe(false);
+		// Sin Drafts no se envía `draft`.
+		await run({ collection: 'users' });
+		expect(calls.at(-1)?.args.draft).toBeUndefined();
 	});
 
 	it('valida limit/depth/select/draft y errores de Local API seguros', async () => {
@@ -299,7 +326,13 @@ describe('contentTools: lectura', () => {
 			/not selectable/,
 		);
 		await expect(run({ collection: 'posts', select: { nope: true } })).rejects.toThrow(
-			/Unknown select field/,
+			/Unknown select field 'nope'\. Available fields:.*title/,
+		);
+		await expect(run({ collection: 'posts', where: { nope: { equals: 'x' } } })).rejects.toThrow(
+			/Unknown where field 'nope'\. Available fields:.*title/,
+		);
+		await expect(run({ collection: 'posts', sort: 'nope' })).rejects.toThrow(
+			/Sort field 'nope' is not allowed\. Allowed fields:.*title/,
 		);
 		expect(resolved.toModelOutput).toBeTypeOf('function');
 		const modelOut = await resolved.toModelOutput({
@@ -335,7 +368,12 @@ describe('contentTools: lectura', () => {
 			id: 'p1',
 			title: 'Hola',
 		});
-		expect(calls.at(-1)?.args).toMatchObject({ depth: 1, select: { title: true }, overrideAccess: false });
+		expect(calls.at(-1)?.args).toMatchObject({
+			depth: 1,
+			select: { title: true },
+			draft: true,
+			overrideAccess: false,
+		});
 
 		const global = await toolEntry(tools, 'content_findGlobal', flexicms);
 		expect(await global.run({ slug: 'settings', draft: true })).toMatchObject({ slug: 'settings' });
@@ -438,6 +476,32 @@ describe('contentTools: escritura y borrado', () => {
 		).resolves.toBeDefined();
 		expect(calls.at(-1)?.args.autosave).toBe(true);
 
+		await expect(
+			update.run({ collection: 'posts', id: 'p1', data: {}, status: 'published' }),
+		).resolves.toBeDefined();
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'posts',
+			id: 'p1',
+			data: { _status: 'published' },
+			draft: true,
+			overrideAccess: false,
+		});
+		await expect(
+			update.run({ collection: 'posts', id: 'p1', data: {}, status: 'draft' }),
+		).resolves.toBeDefined();
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'posts',
+			id: 'p1',
+			data: { _status: 'draft' },
+			draft: false,
+		});
+		await expect(
+			update.run({ collection: 'posts', id: 'p1', data: {}, status: 'published', autosave: true }),
+		).rejects.toThrow(/status cannot be combined with autosave/);
+		await expect(
+			update.run({ collection: 'users', id: 'u1', data: {}, status: 'published' }),
+		).rejects.toThrow(/Status can only be set when Drafts is enabled/);
+
 		const updateGlobal = await toolEntry(tools, 'content_updateGlobal', flexicms);
 		await expect(
 			updateGlobal.run({ slug: 'settings', data: { siteName: 'Nuevo' } }),
@@ -446,6 +510,14 @@ describe('contentTools: escritura y borrado', () => {
 			slug: 'settings',
 			data: { siteName: 'Nuevo' },
 			overrideAccess: false,
+		});
+		await expect(
+			updateGlobal.run({ slug: 'settings', data: {}, status: 'published' }),
+		).resolves.toBeDefined();
+		expect(calls.at(-1)?.args).toMatchObject({
+			slug: 'settings',
+			data: { _status: 'published' },
+			draft: true,
 		});
 
 		const del = await toolEntry(tools, 'content_delete', flexicms);
@@ -472,6 +544,541 @@ describe('contentTools: escritura y borrado', () => {
 			overrideAccess: false,
 		});
 		expect(calls.at(-1)?.args.where).toBeUndefined();
+	});
+});
+
+/** Config con referencias cruzadas (agent-flows R1): joins, árbol y descriptions. */
+function makeRefConfig(): FlexiCmsConfig {
+	return {
+		collections: [
+			{
+				slug: 'products',
+				admin: {
+					useAsTitle: 'title',
+					tree: { parentField: 'parent', field: 'title', sortField: 'order' },
+				},
+				defaultSort: 'order',
+				fields: [
+					{
+						name: 'title',
+						type: 'text',
+						required: true,
+						admin: { description: 'Nombre visible del producto' },
+					},
+					{ name: 'order', type: 'text', hidden: true },
+					{ name: 'parent', type: 'relationship', relationTo: 'products' },
+					{ name: 'categories', type: 'relationship', relationTo: 'categories', hasMany: true },
+					{ name: 'variants', type: 'join', collection: 'variants', on: 'product', maxDepth: 1 },
+				],
+			},
+			{
+				slug: 'categories',
+				admin: {
+					useAsTitle: 'name',
+					tree: { parentField: 'parent', field: 'name', sortField: 'name' },
+				},
+				defaultSort: 'name',
+				fields: [
+					{ name: 'name', type: 'text', required: true },
+					{ name: 'parent', type: 'relationship', relationTo: 'categories' },
+					{ name: 'subcategories', type: 'join', collection: 'categories', on: 'parent' },
+				],
+			},
+			{
+				slug: 'variants',
+				admin: { useAsTitle: 'title' },
+				fields: [
+					{ name: 'title', type: 'text' },
+					{ name: 'product', type: 'relationship', relationTo: 'products' },
+				],
+			},
+		],
+		globals: [],
+	} as unknown as FlexiCmsConfig;
+}
+
+describe('contentTools: describe consciente de referencias (agent-flows R1)', () => {
+	it('R1.1: scope por objeto — solo el objeto pidió, sin parámetros todo el catálogo, mutuamente excluyentes', async () => {
+		const tools = createContentTools({ config: makeConfig() });
+		const flexicms = { config: makeConfig() } as any;
+		const describe = await toolEntry(tools, 'content_describe', flexicms);
+
+		const scoped = (await describe.run({ collection: 'posts' })) as any;
+		expect(scoped.collections.map((entry: any) => entry.slug)).toEqual(['posts']);
+		expect(scoped.globals).toEqual([]);
+
+		const scopedGlobal = (await describe.run({ global: 'settings' })) as any;
+		expect(scopedGlobal.collections).toEqual([]);
+		expect(scopedGlobal.globals.map((entry: any) => entry.slug)).toEqual(['settings']);
+
+		// Sin parámetros: compatibilidad total con predefined-tools R2.1.
+		const all = (await describe.run({})) as any;
+		expect(all.collections.map((entry: any) => entry.slug).sort()).toEqual(['posts', 'users']);
+		expect(all.globals.map((entry: any) => entry.slug).sort()).toEqual(['footer', 'settings']);
+
+		// collection + global juntos: rechazo de schema (input inválido).
+		const definition = tools.content_describe as any;
+		expect(definition.inputSchema.safeParse({ collection: 'posts', global: 'settings' }).success).toBe(false);
+		expect(definition.inputSchema.safeParse({ collection: 'nope' }).success).toBe(false);
+	});
+
+	it('R1.2: los joins son visibles como metadata read-only con pista de escritura y sin valores de documentos', async () => {
+		const config = makeRefConfig();
+		const tools = createContentTools({ config });
+		const describe = await toolEntry(tools, 'content_describe', { config } as any);
+		const result = (await describe.run({ collection: 'products' })) as any;
+		const products = result.collections[0];
+		const variants = products.fields.find((field: any) => field.name === 'variants');
+		expect(variants).toMatchObject({
+			name: 'variants',
+			type: 'join',
+			join: { collection: 'variants', on: 'product', maxDepth: 1 },
+		});
+		expect(String(variants.hint)).toContain("documents in 'variants'");
+		expect(String(variants.hint)).toContain("'product'");
+		// Sin valores de documentos: describe no lee la colección destino.
+		expect(JSON.stringify(variants)).not.toContain('docs');
+
+		// Join auto-referente también visible.
+		const categories = (await describe.run({ collection: 'categories' })) as any;
+		const subcategories = categories.collections[0].fields.find(
+			(field: any) => field.name === 'subcategories',
+		);
+		expect(subcategories.join).toEqual({ collection: 'categories', on: 'parent' });
+	});
+
+	it('R1.3: description de campo, useAsTitle, admin.tree y pista de IDs en relationship', async () => {
+		const config = makeRefConfig();
+		const tools = createContentTools({ config });
+		const describe = await toolEntry(tools, 'content_describe', { config } as any);
+		const result = (await describe.run({ collection: 'products' })) as any;
+		const products = result.collections[0];
+
+		expect(products.useAsTitle).toBe('title');
+		expect(products.tree).toEqual({ parentField: 'parent', field: 'title', sortField: 'order' });
+
+		const title = products.fields.find((field: any) => field.name === 'title');
+		expect(title.description).toBe('Nombre visible del producto');
+
+		const categories = products.fields.find((field: any) => field.name === 'categories');
+		expect(categories.relationTo).toBe('categories');
+		expect(String(categories.hint)).toContain('content_find');
+
+		// Colección sin tree no lo emite.
+		const variants = (await describe.run({ collection: 'variants' })) as any;
+		expect(variants.collections[0]).not.toHaveProperty('tree');
+	});
+
+	it('R1.4: los joins siguen sin ser escribibles en data (assertDataShape se mantiene)', async () => {
+		const config = makeRefConfig();
+		const tools = createContentTools({ config, options: { write: true } });
+		const create = await toolEntry(tools, 'content_create', { config } as any);
+		await expect(
+			create.run({ collection: 'products', data: { title: 'X', variants: [{ title: 'v' }] } }),
+		).rejects.toThrow(/not allowed/);
+	});
+});
+
+describe('contentTools: preflight y findOrCreate (agent-flows R2/R3)', () => {
+	it('R2.1: content_validate create detecta required/options/hasMany sin escribir ni pedir aprobación', async () => {
+		const { flexicms, calls } = makeFlexicms();
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		expect((tools.content_validate as any).needsApproval).toBeUndefined();
+		const validate = await toolEntry(tools, 'content_validate', flexicms, { id: 'u1' }, { marker: 'req' });
+
+		const missing = (await validate.run({
+			collection: 'posts',
+			data: { slug: 'notas' },
+		})) as any;
+		expect(missing.valid).toBe(false);
+		expect(missing.missing).toContain('title');
+		expect(missing.invalid).toEqual([]);
+		expect(missing.hints.some((hint: string) => hint.includes('draft: true'))).toBe(true);
+		expect(calls.filter((call) => call.op === 'create' || call.op === 'update')).toEqual([]);
+		expect(calls[0].args).toMatchObject({
+			overrideAccess: false,
+			user: { id: 'u1' },
+			req: { marker: 'req' },
+		});
+
+		const invalid = (await validate.run({
+			collection: 'posts',
+			data: { title: 'X', status: 'nope', relations: 'u1' },
+		})) as any;
+		expect(invalid.valid).toBe(false);
+		expect(invalid.invalid).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ field: 'status' }),
+				expect.objectContaining({ field: 'relations' }),
+			]),
+		);
+		expect(calls.filter((call) => call.op === 'create' || call.op === 'update')).toEqual([]);
+	});
+
+	it('R2.2/R2.3: relaciones existentes vía Local API, hints de useAsTitle/content_find y shape inválido', async () => {
+		const { flexicms } = makeFlexicms();
+		const findCalls: any[] = [];
+		flexicms.find = async (args: any) => {
+			findCalls.push(args);
+			return { docs: [{ id: 'u1' }] };
+		};
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		const validate = await toolEntry(tools, 'content_validate', flexicms);
+
+		const ok = (await validate.run({
+			collection: 'posts',
+			data: {
+				title: 'X',
+				status: 'live',
+				relations: [{ relationTo: 'users', value: 'u1' }],
+			},
+		})) as any;
+		expect(ok.valid).toBe(true);
+		expect(findCalls[0]).toMatchObject({
+			collection: 'users',
+			where: { id: { in: ['u1'] } },
+			overrideAccess: false,
+			disableErrors: true,
+		});
+		expect(ok.hints.join('\n')).toContain("'users'");
+		expect(ok.hints.join('\n')).toContain("useAsTitle: 'name'");
+		expect(ok.hints.join('\n')).toContain('content_find');
+
+		flexicms.find = async () => ({ docs: [] });
+		const badRef = (await validate.run({
+			collection: 'posts',
+			data: {
+				title: 'X',
+				relations: [{ relationTo: 'users', value: 'missing-id' }],
+			},
+		})) as any;
+		expect(badRef.valid).toBe(false);
+		expect(
+			badRef.invalid.some(
+				(issue: any) => issue.field === 'relations' && /unknown or inaccessible/.test(issue.message),
+			),
+		).toBe(true);
+
+		const shape = (await validate.run({
+			collection: 'posts',
+			data: { title: 'X', nope: 1 },
+		})) as any;
+		expect(shape.valid).toBe(false);
+		expect(shape.invalid[0].field).toBe('data');
+		expect(shape.invalid[0].message).toMatch(/unknown field/);
+	});
+
+	it('R2.1 update: con id valida parcial sobre el documento existente sin escribir', async () => {
+		const { flexicms, calls } = makeFlexicms();
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		const validate = await toolEntry(tools, 'content_validate', flexicms);
+
+		const ok = (await validate.run({
+			collection: 'posts',
+			id: 'p1',
+			data: { status: 'live' },
+		})) as any;
+		expect(ok.valid).toBe(true);
+		expect(calls.some((call) => call.op === 'findByID')).toBe(true);
+		expect(calls.find((call) => call.op === 'findByID')?.args).toMatchObject({
+			collection: 'posts',
+			id: 'p1',
+			overrideAccess: false,
+		});
+		expect(calls.filter((call) => call.op === 'update' || call.op === 'create')).toEqual([]);
+
+		const invalid = (await validate.run({
+			collection: 'posts',
+			id: 'p1',
+			data: { status: 'bad' },
+		})) as any;
+		expect(invalid.valid).toBe(false);
+		expect(invalid.invalid).toEqual([
+			expect.objectContaining({ field: 'status' }),
+		]);
+
+		flexicms.findByID = async () => null;
+		await expect(
+			validate.run({ collection: 'posts', id: 'missing', data: {} }),
+		).rejects.toThrow(/not found/);
+	});
+
+	it('R2.1 update parcial: solo valida los campos enviados (paridad con el update de la Local API)', async () => {
+		const { flexicms } = makeFlexicms({
+			findByID: async (args: any) => ({ id: args.id, title: null, status: 'draft' }),
+		});
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		const validate = await toolEntry(tools, 'content_validate', flexicms);
+
+		// El título existente está vacío, pero no forma parte del patch: el
+		// update real de la Local API lo admite (p. ej. inventario de un draft).
+		const ok = (await validate.run({
+			collection: 'posts',
+			id: 'p1',
+			data: { status: 'live' },
+		})) as any;
+		expect(ok.valid).toBe(true);
+		expect(ok.missing).toEqual([]);
+
+		const bad = (await validate.run({
+			collection: 'posts',
+			id: 'p1',
+			data: { title: null },
+		})) as any;
+		expect(bad.valid).toBe(false);
+		expect(bad.missing).toContain('title');
+	});
+
+	it('R2.2/R2.4: access denegado y draft no permitido devuelven errores seguros', async () => {
+		const { flexicms } = makeFlexicms();
+		const denied = makeFlexicms({
+			count: async () => {
+				const error = new Error('Forbidden') as Error & { status?: number };
+				error.status = 403;
+				throw error;
+			},
+		});
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		const validateDenied = await toolEntry(tools, 'content_validate', denied.flexicms);
+		await expect(
+			validateDenied.run({ collection: 'posts', data: { title: 'X' } }),
+		).rejects.toThrow(/Forbidden/);
+
+		const validate = await toolEntry(tools, 'content_validate', flexicms);
+		await expect(
+			validate.run({ collection: 'users', data: { name: 'X' }, draft: true }),
+		).rejects.toThrow(/Drafts is not enabled/);
+	});
+
+	it('R3: findOrCreate con aprobación resuelve hit/miss/múltiples sin elegir en silencio', async () => {
+		const { flexicms, calls } = makeFlexicms();
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		expect((tools.content_findOrCreate as any).needsApproval).toBe(true);
+		const findCalls: any[] = [];
+		flexicms.find = async (args: any) => {
+			findCalls.push(args);
+			return { docs: [{ id: 'p1', title: 'Hola', slug: 'hola' }] };
+		};
+		const foc = await toolEntry(tools, 'content_findOrCreate', flexicms, { id: 'u1' }, { marker: 'req' });
+
+		const hit = (await foc.run({
+			collection: 'posts',
+			match: { field: 'slug', value: 'hola' },
+			data: { title: 'Hola', slug: 'hola' },
+		})) as any;
+		expect(hit).toMatchObject({ created: false, doc: { id: 'p1', title: 'Hola' } });
+		expect(calls.filter((call) => call.op === 'create')).toEqual([]);
+		expect(findCalls[0]).toMatchObject({
+			collection: 'posts',
+			where: { slug: { equals: 'hola' } },
+			overrideAccess: false,
+			user: { id: 'u1' },
+			req: { marker: 'req' },
+		});
+		const modelOut = await foc.resolved.toModelOutput({
+			toolCallId: 'c1',
+			input: { collection: 'posts', match: { field: 'slug', value: 'hola' }, data: {} },
+			output: { created: false, doc: { id: 'p1' } },
+		});
+		expect(modelOut).toEqual({ type: 'json', value: { created: false, id: 'p1' } });
+
+		flexicms.find = async () => ({ docs: [] });
+		const miss = (await foc.run({
+			collection: 'posts',
+			match: { field: 'slug', value: 'nuevo' },
+			data: { title: 'Nuevo', slug: 'nuevo' },
+		})) as any;
+		expect(miss).toMatchObject({ created: true, doc: { id: 'new-1', title: 'Nuevo' } });
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'posts',
+			data: { title: 'Nuevo', slug: 'nuevo' },
+			overrideAccess: false,
+			user: { id: 'u1' },
+			req: { marker: 'req' },
+		});
+
+		flexicms.find = async () => ({
+			docs: [
+				{ id: 'p1', title: 'Duplicada' },
+				{ id: 'p2', title: 'Duplicada' },
+			],
+		});
+		const createsBefore = calls.filter((call) => call.op === 'create').length;
+		await expect(
+			foc.run({
+				collection: 'posts',
+				match: { field: 'title', value: 'Duplicada' },
+				data: { title: 'Duplicada' },
+			}),
+		).rejects.toThrow(/Multiple documents match title=.*p1.*Duplicada.*p2/);
+		expect(calls.filter((call) => call.op === 'create').length).toBe(createsBefore);
+	});
+
+	it('R3.2/R3.3: valida match.field real, data shape, drafts y access denegado', async () => {
+		const { flexicms } = makeFlexicms();
+		const refFlexicms = makeFlexicms();
+		refFlexicms.flexicms.config = makeRefConfig();
+		const refTools = createContentTools({ config: makeRefConfig(), options: { write: true } });
+		const refFoc = await toolEntry(refTools, 'content_findOrCreate', refFlexicms.flexicms);
+		await expect(
+			refFoc.run({
+				collection: 'products',
+				match: { field: 'missing', value: 'x' },
+				data: { title: 'X' },
+			}),
+		).rejects.toThrow(/Unknown field/);
+		await expect(
+			refFoc.run({
+				collection: 'products',
+				match: { field: 'variants', value: 'x' },
+				data: { title: 'X' },
+			}),
+		).rejects.toThrow(/not available|not a data field/);
+		await expect(
+			refFoc.run({
+				collection: 'products',
+				match: { field: 'title', value: 'X' },
+				data: { title: 'X', nope: true },
+			}),
+		).rejects.toThrow(/unknown field/);
+
+		const tools = createContentTools({ config: makeConfig(), options: { write: true } });
+		const foc = await toolEntry(tools, 'content_findOrCreate', flexicms);
+		await expect(
+			foc.run({
+				collection: 'users',
+				match: { field: 'name', value: 'X' },
+				data: { name: 'X' },
+				draft: true,
+			}),
+		).rejects.toThrow(/Drafts is not enabled/);
+
+		const denied = makeFlexicms({
+			find: async () => {
+				const error = new Error('Forbidden') as Error & { status?: number };
+				error.status = 403;
+				throw error;
+			},
+		});
+		const deniedFoc = await toolEntry(tools, 'content_findOrCreate', denied.flexicms);
+		await expect(
+			deniedFoc.run({
+				collection: 'posts',
+				match: { field: 'title', value: 'X' },
+				data: { title: 'X' },
+			}),
+		).rejects.toThrow(/Forbidden/);
+	});
+});
+
+describe('contentTools: señal de cambios y locks (agent-flows R4)', () => {
+	it('R4.1: solo las escrituras efectivas marcan colección/global afectadas', async () => {
+		const { flexicms } = makeFlexicms();
+		const tools = createContentTools({
+			config: makeConfig(),
+			options: { write: true, delete: true },
+		});
+		const changes: Array<{ collection?: string; global?: string }> = [];
+		const runtime = {
+			flexicms,
+			req: { marker: 'req' } as never,
+			user: { id: 'u1' },
+			source: 'admin-chat' as const,
+			markChanged: (target: { collection?: string; global?: string }) => changes.push(target),
+		};
+		const run = async (name: string, input: Record<string, unknown>) => {
+			const resolved = resolveFlexiTools({ [name]: tools[name] }, runtime)!;
+			return (resolved[name] as any).execute(input, { toolCallId: 'call-1', messages: [] });
+		};
+
+		await run('content_find', { collection: 'posts' });
+		expect(changes).toEqual([]);
+
+		await run('content_create', { collection: 'posts', data: { title: 'X' } });
+		await run('content_update', { collection: 'posts', id: 'p1', data: { title: 'Y' } });
+		await run('content_updateGlobal', { slug: 'settings', data: { siteName: 'S' } });
+		await run('content_delete', { collection: 'posts', id: 'p1' });
+		expect(changes).toEqual([
+			{ collection: 'posts' },
+			{ collection: 'posts' },
+			{ global: 'settings' },
+			{ collection: 'posts' },
+		]);
+
+		changes.length = 0;
+		flexicms.find = async () => ({ docs: [{ id: 'p1', title: 'Hola' }] });
+		await run('content_findOrCreate', {
+			collection: 'posts',
+			match: { field: 'slug', value: 'hola' },
+			data: { title: 'Hola', slug: 'hola' },
+		});
+		expect(changes).toEqual([]);
+
+		flexicms.find = async () => ({ docs: [] });
+		await run('content_findOrCreate', {
+			collection: 'posts',
+			match: { field: 'slug', value: 'nuevo' },
+			data: { title: 'Nuevo', slug: 'nuevo' },
+		});
+		expect(changes).toEqual([{ collection: 'posts' }]);
+
+		changes.length = 0;
+		flexicms.create = async () => {
+			const error = new Error('Validation error') as Error & {
+				status?: number;
+				errors?: Array<{ field: string; message: string }>;
+			};
+			error.status = 400;
+			error.errors = [{ field: 'title', message: 'required' }];
+			throw error;
+		};
+		await expect(
+			run('content_create', { collection: 'posts', data: { title: '' } }),
+		).rejects.toThrow(/required/);
+		expect(changes).toEqual([]);
+	});
+
+	it('R4.5: update/updateGlobal/delete pasan overrideLock false y propagan 423 seguro', async () => {
+		const { flexicms, calls } = makeFlexicms();
+		const tools = createContentTools({
+			config: makeConfig(),
+			options: { write: true, delete: true },
+		});
+		const update = await toolEntry(tools, 'content_update', flexicms, { id: 'u1' });
+		const updateGlobal = await toolEntry(tools, 'content_updateGlobal', flexicms);
+		const del = await toolEntry(tools, 'content_delete', flexicms);
+		await update.run({ collection: 'posts', id: 'p1', data: { title: 'Y' } });
+		await updateGlobal.run({ slug: 'settings', data: { siteName: 'S' } });
+		await del.run({ collection: 'posts', id: 'p1' });
+		for (const op of ['update', 'updateGlobal', 'delete']) {
+			const call = [...calls].reverse().find((entry) => entry.op === op);
+			expect(call?.args.overrideLock).toBe(false);
+		}
+
+		const locked = new Error(
+			'This document is currently locked by user other. Unlock it or pass overrideLock: true to proceed.',
+		) as Error & { status?: number };
+		locked.status = 423;
+		flexicms.update = async (args: any) => {
+			expect(args.overrideLock).toBe(false);
+			throw locked;
+		};
+		await expect(
+			update.run({ collection: 'posts', id: 'p1', data: { title: 'Y' } }),
+		).rejects.toThrow(/locked by user other/);
+
+		// Lock propio: con overrideLock false la Local API no bloquea (semántica enforceDocumentLock).
+		let ownLockPassed = false;
+		flexicms.update = async (args: any) => {
+			expect(args.overrideLock).toBe(false);
+			expect(args.user).toEqual({ id: 'u1' });
+			ownLockPassed = true;
+			return { id: args.id, ...args.data };
+		};
+		await expect(
+			update.run({ collection: 'posts', id: 'p1', data: { title: 'Y' } }),
+		).resolves.toBeDefined();
+		expect(ownLockPassed).toBe(true);
 	});
 });
 

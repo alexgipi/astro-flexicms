@@ -71,6 +71,10 @@ const es = {
 		chatNoMatchingFields: 'Sin campos que coincidan',
 		chatAppliedFields: 'Campos actualizados',
 		chatFieldConflict: 'No aplicado: el campo cambió mientras el asistente trabajaba',
+		reload: 'Recargar',
+		contentChanged: 'El asistente ha modificado contenido',
+		contentChangedDescription:
+			'El contenido que usa esta vista ha cambiado. Recarga para ver la última versión; los cambios sin guardar no se sobrescriben automáticamente.',
 	},
 	account: {
 		settingsTitle: 'Configuración de FlexiCMS',

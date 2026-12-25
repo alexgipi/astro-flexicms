@@ -62,16 +62,28 @@ function requireFlexicms(args: CollectionHookArgs) {
 	return flexicms;
 }
 
-async function findByID(args: CollectionHookArgs, collection: string, id: string): Promise<RecordValue> {
+async function findByID(
+	args: CollectionHookArgs,
+	collection: string,
+	id: string,
+	options: { draft?: boolean } = {},
+): Promise<RecordValue> {
 	const doc = await requireFlexicms(args).findByID({
 		collection,
 		id,
 		depth: 0,
 		joins: false,
 		showHiddenFields: true,
+		...(args.req ? { req: args.req } : {}),
+		...(options.draft === true ? { draft: true } : {}),
 	});
 	if (!doc) fail(collection, `No existe el documento relacionado '${id}'.`);
 	return doc;
+}
+
+function collectionHasDrafts(args: CollectionHookArgs, slug: string): boolean {
+	const collection = requireFlexicms(args).config.collections.find((candidate) => candidate.slug === slug);
+	return Boolean(collection && normalizeVersionsConfig(collection, 'collection').drafts.enabled);
 }
 
 async function findAll(args: CollectionHookArgs, collection: string, where?: Where): Promise<RecordValue[]> {
@@ -87,6 +99,7 @@ async function findAll(args: CollectionHookArgs, collection: string, where?: Whe
 			depth: 0,
 			joins: false,
 			showHiddenFields: true,
+			...(args.req ? { req: args.req } : {}),
 		});
 		docs.push(...result.docs);
 		if (result.docs.length < limit) return docs;
@@ -101,6 +114,7 @@ async function hasOptions(args: CollectionHookArgs, variantTypeID: string): Prom
 		pagination: false,
 		depth: 0,
 		joins: false,
+		...(args.req ? { req: args.req } : {}),
 	});
 	return result.docs.length > 0;
 }
@@ -171,6 +185,7 @@ export async function prepareVariantType(args: CollectionHookArgs): Promise<Reco
 		pagination: false,
 		depth: 0,
 		showHiddenFields: true,
+		...(args.req ? { req: args.req } : {}),
 	});
 	const currentID = String(args.id ?? args.originalDoc?.id ?? '');
 	if (matches.docs.some((doc) => String(doc.id) !== currentID)) fail('name', 'Ya existe un tipo con ese name.');
@@ -202,6 +217,7 @@ export async function prepareVariantOption(args: CollectionHookArgs): Promise<Re
 		pagination: false,
 		depth: 0,
 		showHiddenFields: true,
+		...(args.req ? { req: args.req } : {}),
 	});
 	if (matches.docs.some((doc) => String(doc.id) !== currentID)) {
 		fail('value', 'Ya existe ese valor para este tipo.');
@@ -256,16 +272,25 @@ export async function prepareVariant(args: CollectionHookArgs): Promise<RecordVa
 	// hook no debe bloquear el guardado del draft: la validación completa corre
 	// al publicar.
 	const drafts = normalizeVersionsConfig(args.collection, 'collection').drafts;
-	const allowIncompleteDraft = drafts.enabled && !drafts.validate && data._status === 'draft';
+	const isDraft = drafts.enabled && data._status === 'draft';
+	const allowIncompleteDraft = drafts.enabled && !drafts.validate && isDraft;
+	if (!productID) {
+		if (allowIncompleteDraft) return args.data ?? {};
+		fail('product', 'Selecciona el producto de esta variante.');
+	}
+	// Un draft de variante debe validarse contra el draft del producto cuando
+	// existe: si el producto está publicado y sus tipos se añadieron en un draft
+	// aún sin publicar, la fila base conserva la configuración publicada antigua.
+	const product = await findByID(args, 'products', productID, {
+		draft: isDraft && collectionHasDrafts(args, 'products'),
+	});
 	if (allowIncompleteDraft) {
 		const fallbackOptionIDs = relationshipIDs(data.options);
-		const variantTypeIDs = productID ? relationshipIDs((await findByID(args, 'products', productID)).variantTypes) : [];
-		if (!productID || fallbackOptionIDs.length === 0 || fallbackOptionIDs.length < variantTypeIDs.length) {
+		const variantTypeIDs = relationshipIDs(product.variantTypes);
+		if (fallbackOptionIDs.length === 0 || fallbackOptionIDs.length < variantTypeIDs.length) {
 			return args.data ?? {};
 		}
 	}
-	if (!productID) fail('product', 'Selecciona el producto de esta variante.');
-	const product = await findByID(args, 'products', productID);
 
 	const variantTypeIDs = relationshipIDs(product.variantTypes);
 	if (variantTypeIDs.length === 0) fail('product', 'El producto no tiene tipos de variante configurados.');

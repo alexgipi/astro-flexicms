@@ -1,6 +1,12 @@
 export { createFlexiAgent } from './agent';
 export type { CreateAgentOptions, FlexiAgent } from './agent';
 export { createChatHandler, formatStreamError } from './chat-handler';
+export { CHANGED_DATA_PART_NAME, CHANGED_DATA_PART_TYPE } from '../changes';
+export type { ChangedContentPayload } from '../changes';
+export {
+	CONTENT_FLOW_INSTRUCTIONS,
+	buildContentFlowInstructions,
+} from '../flow-instructions';
 export type { ChatHandler, CreateChatHandlerOptions } from './chat-handler';
 export {
 	AiToolError,
@@ -12,8 +18,10 @@ export {
 export type {
 	AssistantToolSet,
 	DefineFlexiToolConfig,
+	FlexiToolChangedTarget,
 	FlexiToolDefinition,
 	FlexiToolExecutionContext,
+	FlexiToolMarkChanged,
 	FlexiToolRuntime,
 	FlexiToolSource,
 } from './tool';
@@ -32,12 +40,22 @@ export type {
 } from './widgets';
 export {
 	CONTENT_TOOL_LIMITS,
+	MAX_BATCH_DOCS,
 	__contentToolsInternals,
 	createContentTools,
 	resolveAllowedCollectionSlugs,
 	resolveAllowedGlobalSlugs,
 	resolveContentToolsOptions,
 } from './content-tools';
+export {
+	runBatchWrite,
+	safeBatchError,
+} from './batch-write';
+export type {
+	BatchWriteFailure,
+	BatchWriteOutcome,
+	RunBatchWriteArgs,
+} from './batch-write';
 export type {
 	ContentToolsOptions,
 	ResolvedContentToolsOptions,

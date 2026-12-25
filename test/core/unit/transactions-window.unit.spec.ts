@@ -153,4 +153,51 @@ describe('transactions F2 — ventana de la Local API (R2)', () => {
 		expect(begin).toHaveBeenCalledTimes(1);
 		expect(await db.count('orders')).toBe(0);
 	});
+
+	it('los hooks de operaciones anidadas reciben el transactionID y sus lecturas usan el handle transaccional (R2.2)', async () => {
+		const db = new MemoryDatabase();
+		const seen: { hookTx?: string; visibleOrders: number } = { visibleOrders: 0 };
+		const transactionAdapter = vi.spyOn(db, 'transactionAdapter');
+		const flexicms = createFlexicms({
+			name: 'transactions-hook-req-test',
+			db,
+			collections: [
+				{
+					slug: 'orders',
+					fields: [{ name: 'title', type: 'text' }],
+					hooks: {
+						afterChange: [async ({ req }) => {
+							await req.flexicms!.create({
+								collection: 'items',
+								data: { label: 'desde hook' },
+								req,
+							});
+						}],
+					},
+				},
+				{
+					slug: 'items',
+					fields: [{ name: 'label', type: 'text' }],
+					hooks: {
+						beforeValidate: [async ({ req }) => {
+							seen.hookTx = req.transactionID;
+							const found = await req.flexicms!.find({
+								collection: 'orders',
+								limit: 1,
+								req,
+							});
+							seen.visibleOrders = found.docs.length;
+						}],
+					},
+				},
+			],
+			globals: [],
+		} as unknown as FlexiCmsConfig);
+
+		await flexicms.create({ collection: 'orders', data: { title: 'A' } });
+		expect(seen.hookTx).toEqual(expect.any(String));
+		expect(seen.visibleOrders).toBe(1);
+		expect(transactionAdapter.mock.calls.some(([id]) => id === seen.hookTx)).toBe(true);
+		expect(await db.count('items')).toBe(1);
+	});
 });

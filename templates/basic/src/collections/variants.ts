@@ -21,14 +21,7 @@ const variants: Collection = {
 	versions: { drafts: { autosave: true } },
 	access: { read: () => true },
 	hooks: {
-	  beforeValidate: [prepareVariant],
-		beforeChange: [
-      ({ data }:any) => {
-        data.inventory = 100
-        console.log({data: data})
-        return data;
-      },
-    ],
+		beforeValidate: [prepareVariant],
 	},
 	admin: {
 		useAsTitle: 'title',

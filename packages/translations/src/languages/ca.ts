@@ -61,6 +61,10 @@ const ca = {
 		chatNoMatchingFields: 'Cap camp coincideix',
 		chatAppliedFields: 'Camps actualitzats',
 		chatFieldConflict: "No aplicat: el camp va canviar mentre l'assistent treballava",
+		reload: 'Recarrega',
+		contentChanged: "L'assistent ha modificat contingut",
+		contentChangedDescription:
+			'El contingut que fa servir aquesta vista ha canviat. Recarrega per veure la darrera versió; els canvis sense desar no se sobreescriuen automàticament.',
 	},
 	account: {
 		settingsTitle: 'Configuració de FlexiCMS',

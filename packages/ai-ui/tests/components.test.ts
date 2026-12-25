@@ -20,6 +20,7 @@ const TOOL_WIDGETS = [
 	'ContentCountWidget.svelte',
 	'ContentFindDistinctWidget.svelte',
 	'ContentMutationWidget.svelte',
+	'ContentBatchWidget.svelte',
 ];
 
 describe('ai-ui: componentes Svelte 5 mínimos', () => {
@@ -71,6 +72,8 @@ describe('ai-ui: componentes Svelte 5 mínimos', () => {
 		assert.ok(message.includes('<Widget part={toolPart} />'));
 		assert.ok(message.includes('approval-requested'));
 		assert.ok(message.includes('onApprove'));
+		assert.ok(message.includes('summarizeApprovalInput'));
+		assert.ok(message.includes('fc-chat-tool__approval-rows'));
 		assert.ok(composer.includes('<textarea'));
 		assert.ok(composer.includes('handleKeydown'));
 		assert.ok(composer.includes('stopLabel'));
@@ -99,5 +102,18 @@ describe('ai-ui: componentes Svelte 5 mínimos', () => {
 			assert.ok(!source.includes('@flexicms/translations'));
 			assert.ok(!source.includes('@flexicms/astro'));
 		}
+	});
+
+	it('los widgets no pasan callbacks a $derived sin .by (Svelte 5 devolvería la función)', () => {
+		const widgetsDir = new URL('../src/components/tool-widgets/', import.meta.url);
+		for (const file of TOOL_WIDGETS) {
+			const source = readFileSync(new URL(file, widgetsDir), 'utf8');
+			assert.ok(
+				!/\$derived\s*(?:<[^>]+>)?\s*\(\s*(?:async\s*)?\([^)]*\)\s*=>/.test(source),
+				`${file} debe usar $derived.by(() => ...) para callbacks`,
+			);
+		}
+		const batchWidget = readFileSync(new URL('ContentBatchWidget.svelte', widgetsDir), 'utf8');
+		assert.ok(batchWidget.includes('$derived.by((): \'created\' | \'updated\' | \'deleted\' =>'));
 	});
 });

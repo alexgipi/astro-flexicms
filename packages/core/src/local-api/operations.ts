@@ -113,6 +113,19 @@ import type {
  * Los adapters custom con solo el callback `transaction` usan el modo 3 vía
  * callback (compatibilidad, adapter-interface F1).
  */
+/**
+ * DB efectiva de una operación: si `req` trae una transacción activa
+ * (anidada o ventana exterior), las lecturas también corren sobre el mismo
+ * handle para ver escrituras aún no confirmadas (transactions R2.2).
+ */
+function operationDb(config: FlexiCmsConfig, req?: OperationRequest): DatabaseAdapter {
+	const id = operationTransactionID(req);
+	if (id !== undefined && config.db.transactionAdapter) {
+		return config.db.transactionAdapter(id);
+	}
+	return config.db;
+}
+
 async function runWriteTransaction<T>(
 	config: FlexiCmsConfig,
 	window: { reqs?: (OperationRequest | undefined)[]; disableTransaction?: boolean },
@@ -177,8 +190,9 @@ async function findGlobalRow(
 	config: FlexiCmsConfig,
 	slug: string,
 	select?: string[],
+	db: DatabaseAdapter = config.db,
 ): Promise<Document | null> {
-	const rows = await config.db.list(slug, {
+	const rows = await db.list(slug, {
 		where: { globalType: { equals: slug } },
 		limit: 1,
 		...(select ? { select } : {}),
@@ -745,6 +759,7 @@ export async function resolveJoins(
  */
 export async function findOperation(flexicms: FlexiCms, options: FindOptions): Promise<FindResponse> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	if (options.draft === true && !draftsEnabled(collection, 'collection')) {
 		throw new APIError(`Drafts is not enabled for '${collection.slug}'`, 400);
@@ -795,7 +810,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 
 	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
 	const resolved = geoResolved.where;
 
@@ -835,7 +850,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	delete draftAllRowsOptions.select;
 	delete draftAllRowsOptions.where;
 
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'read', args: { options, depth } }),
@@ -844,7 +859,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	const prepareReadRows = async (rows: Record<string, unknown>[]) => {
 		if (options.draft === true) {
 			rows = await Promise.all(rows.map(async (row) => {
-				const snapshot = await latestVersionSnapshot(config.db, collection, 'collection', row.id as string | number);
+				const snapshot = await latestVersionSnapshot(db, collection, 'collection', row.id as string | number);
 				if (!snapshot) return row;
 				// El estado de papelera no es versionable: el snapshot puede ser anterior
 				// al trash/restore. Sin esto, `where: deletedAt exists:false` se evalúa
@@ -877,7 +892,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 			select,
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
 			localization,
-		}, config.db, config);
+		}, db, config);
 		docs = restoreOrderFields(docs, sourceDocs, collection, config, options.showHiddenFields);
 		if (!options.skipJoins) {
 			docs = await resolveJoins(flexicms, collection, docs, {
@@ -907,7 +922,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	};
 
 	if (!pagination) {
-		const rows = await config.db.list(
+		const rows = await db.list(
 			collection.slug,
 			draftWhereInMemory ? draftAllRowsOptions : listOptions,
 		);
@@ -927,7 +942,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	if (draftWhereInMemory || applyDraftReadAccess) {
 		// Un único escaneo: se preparan los snapshots y se aplican tanto el
 		// where del usuario como el filtro de access y el search de drafts.
-		const allRows = await config.db.list(collection.slug, draftAllRowsOptions);
+		const allRows = await db.list(collection.slug, draftAllRowsOptions);
 		let visibleRows = await prepareReadRows(allRows);
 		if (draftWhereInMemory) visibleRows = visibleRows.filter((r) => matchesAccessWhere(r, resolved));
 		if (draftSearchTerm) visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
@@ -936,14 +951,14 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
 	} else if (draftSearchTerm) {
 		const allRowsOptions: ListOptions = { ...listOptions, limit: 0, offset: 0 };
 		delete allRowsOptions.select;
-		const allRows = await config.db.list(collection.slug, allRowsOptions);
+		const allRows = await db.list(collection.slug, allRowsOptions);
 		let visibleRows = await prepareReadRows(allRows);
 		visibleRows = visibleRows.filter((r) => matchesSearch(collection, r, draftSearchTerm));
 		totalDocs = visibleRows.length;
 		rows = visibleRows.slice(offset, offset + limit);
 	} else {
-		totalDocs = await config.db.count(collection.slug, resolved);
-		rows = await config.db.list(collection.slug, listOptions);
+		totalDocs = await db.count(collection.slug, resolved);
+		rows = await db.list(collection.slug, listOptions);
 		rows = await prepareReadRows(rows);
 	}
 	const docs = await readDocs(rows);
@@ -962,6 +977,7 @@ export async function findOperation(flexicms: FlexiCms, options: FindOptions): P
  */
 export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOptions): Promise<Document | null> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	if (options.draft === true && !draftsEnabled(collection, 'collection')) {
 		throw new APIError(`Drafts is not enabled for '${collection.slug}'`, 400);
@@ -984,7 +1000,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 
 	const depth = options.depth ?? config.defaultDepth ?? 2;
 	const select = resolveSelectColumns(knownColumns(collection), options.select, collection.forceSelect ?? []);
-	let doc = await config.db.get(collection.slug, id, select && !applyDraftReadAccess ? { select } : undefined);
+	let doc = await db.get(collection.slug, id, select && !applyDraftReadAccess ? { select } : undefined);
 	if (!doc) throw notFoundError();
 	// Un documento en papelera no se devuelve por la API sin `trash: true` (S15).
 	if (collection.trash && options.trash !== true && isTrashed(doc)) throw notFoundError();
@@ -996,13 +1012,13 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
-		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+		const matches = await db.list(collection.slug, { where: constrained.where, limit: 1 });
 		if (!matches[0]) throw notFoundError();
 	}
 	if (options.draft === true) {
 		const baseDeletedAt = doc.deletedAt;
 		const hasDeletedAt = Object.prototype.hasOwnProperty.call(doc, 'deletedAt');
-		doc = await latestVersionSnapshot(config.db, collection, 'collection', id) ?? doc;
+		doc = await latestVersionSnapshot(db, collection, 'collection', id) ?? doc;
 		// Igual que en `find`: `deletedAt` es estado de ciclo de vida, no contenido
 		// versionable; el snapshot puede ser anterior al trash/restore.
 		if (hasDeletedAt) doc = { ...doc, deletedAt: baseDeletedAt };
@@ -1010,7 +1026,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 	if (localization) doc = resolveLocalizedDoc(collection, doc, localization, config);
 	if (applyDraftReadAccess && !matchesAccessWhere(doc, readResolution as Where)) throw notFoundError();
 
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'read', args: { id, depth } }),
@@ -1030,7 +1046,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
 		localization,
-	}, config.db, config);
+	}, db, config);
 	docs = restoreOrderFields(docs, sourceDocs, collection, config, options.showHiddenFields);
 	docs = await resolveJoins(flexicms, collection, docs, {
 		user: options.user,
@@ -1070,6 +1086,7 @@ export async function findByIDOperation(flexicms: FlexiCms, options: FindByIDOpt
  */
 export async function countOperation(flexicms: FlexiCms, options: CountOptions): Promise<CountResult> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	// R7.4: se valida el locale (error sin `localization`); el conteo no depende de él.
 	resolveLocaleContext(config, options);
@@ -1087,9 +1104,9 @@ export async function countOperation(flexicms: FlexiCms, options: CountOptions):
 	const where = readResolution === true ? options.where : mergeWhere(options.where, readResolution);
 	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
-	const totalDocs = await config.db.count(collection.slug, geoResolved.where);
+	const totalDocs = await db.count(collection.slug, geoResolved.where);
 	return { totalDocs };
 }
 
@@ -1105,6 +1122,7 @@ export async function findDistinctOperation(
 	options: FindDistinctOptions,
 ): Promise<FindDistinctResult> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const field = options.field;
 	if (!field) throw new APIError('Missing parameters: `field` es obligatorio', 400);
@@ -1133,7 +1151,7 @@ export async function findDistinctOperation(
 
 	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
+	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
 
 	const sort: SortKey[] | undefined =
@@ -1156,7 +1174,7 @@ export async function findDistinctOperation(
 			500,
 		);
 	}
-	const { values, total } = await config.db.distinct!(collection.slug, field, {
+	const { values, total } = await db.distinct!(collection.slug, field, {
 		where: geoResolved.where,
 		...(sort?.length ? { sort } : {}),
 		limit,
@@ -1191,6 +1209,7 @@ export async function findDistinctOperation(
  */
 export async function createOperation(flexicms: FlexiCms, options: CreateOptions): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const draftMode = resolveDraftWriteMode(collection, 'collection', { draft: options.draft });
 	if (isUploadCollection(collection) && options.data.filename !== undefined) {
@@ -1201,7 +1220,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	const localization = resolveLocaleContext(config, options);
 
 	// L14 `duplicateFromID`: parte del documento origen, ejecuta `beforeDuplicate`
@@ -1217,7 +1236,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		if (collection.disableDuplicate) {
 			throw new APIError('Duplicating is disabled for this collection.', 403);
 		}
-		const source = await config.db.get(collection.slug, options.duplicateFromID);
+		const source = await db.get(collection.slug, options.duplicateFromID);
 		if (!source) throw notFoundError();
 		rawBase = { ...source };
 		for (const key of DUPLICATE_RESET_FIELDS) delete rawBase[key];
@@ -1253,7 +1272,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 					modified = true;
 				}
 			}
-			if (!modified || !(await collides(config.db, collection.slug, suffixNames, c))) {
+			if (!modified || !(await collides(db, collection.slug, suffixNames, c))) {
 				candidate = c;
 				found = true;
 				break;
@@ -1397,7 +1416,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	ensureRowIds(collection.fields, record, config);
 	try {
 		record = await assignOrderKeys({
-			db: config.db,
+			db,
 			config,
 			collection,
 			data: record,
@@ -1444,7 +1463,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		emailVerificationEnabled: hasVerify,
 	});
 	if (hasAuth(collection) && (data.username === undefined || data.username === null || data.username === '')) {
-		data.username = await generateUsername(config.db, collection.slug, data.email);
+		data.username = await generateUsername(db, collection.slug, data.email);
 	}
 	const validationData = localization
 		? resolveLocalizedDoc(collection, data, validationLocaleView(localization), config)
@@ -1455,7 +1474,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		data: validationData,
 		fullData: validationData,
 		operation: 'create',
-		db: config.db,
+		db,
 		req: options.req,
 	});
 	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
@@ -1471,7 +1490,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		req: options.req,
 	});
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
-	const invalid = await findInvalidRelations(collection, validationData, config.db);
+	const invalid = await findInvalidRelations(collection, validationData, db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 	// App-layer unique validation (defensa en profundidad sobre el índice de BD).
@@ -1482,7 +1501,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		if ((field as CollectionField & { localized?: boolean }).localized === true) continue;
 		const value = (record as Record<string, unknown>)[field.name];
 		if (value === undefined || value === null || value === '') continue;
-		const existing = await config.db.list(collection.slug, { where: { [field.name]: { equals: value as any } }, limit: 1 });
+		const existing = await db.list(collection.slug, { where: { [field.name]: { equals: value as any } }, limit: 1 });
 		if (existing.length > 0) {
 			throw new APIError(`A document with this ${field.name} already exists.`, 409);
 		}
@@ -1552,7 +1571,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
 			localization,
-		}, config.db, config);
+		}, db, config);
 		doc = populated ?? doc;
 	}
 
@@ -1589,12 +1608,13 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
  */
 export async function restoreOperation(flexicms: FlexiCms, options: RestoreOptions): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	if (collection.trash !== true) {
 		throw new APIError(`Trash is not enabled for '${collection.slug}'`, 400);
 	}
 	const id = options.id;
-	const existing = await config.db.get(collection.slug, id);
+	const existing = await db.get(collection.slug, id);
 	if (!existing) throw notFoundError();
 	if (!isTrashed(existing)) throw new APIError('Document is not in trash', 400);
 
@@ -1620,7 +1640,7 @@ export async function restoreOperation(flexicms: FlexiCms, options: RestoreOptio
 				config,
 			);
 			if ('error' in constrained) throw new APIError(constrained.error, 400);
-			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+			const matches = await db.list(collection.slug, { where: constrained.where, limit: 1 });
 			if (!matches[0]) throw notFoundError();
 		}
 	}
@@ -1765,13 +1785,14 @@ async function readDuplicateSource(
  */
 export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateOptions): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const { id } = options;
 	const override = options.overrideAccess ?? true;
 
 	const context = createHookContext(options.context);
 	const req = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 
 	const readResolution = await opAccess({
 		flexicms,
@@ -1782,7 +1803,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		overrideAccess: options.overrideAccess,
 		id,
 	});
-	const row = await config.db.get(collection.slug, id);
+	const row = await db.get(collection.slug, id);
 	if (!row) throw notFoundError();
 	if (readResolution !== true) {
 		const constrained = await resolveNestedWhere(
@@ -1791,7 +1812,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
-		const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+		const matches = await db.list(collection.slug, { where: constrained.where, limit: 1 });
 		if (!matches[0]) throw notFoundError();
 	}
 
@@ -1835,7 +1856,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		}
 		const customID = base.id as string | number;
 		base.id = customIDField.type === 'number' ? Number(customID) : customID;
-		if (await config.db.get(collection.slug, customID)) {
+		if (await db.get(collection.slug, customID)) {
 			throw new APIError(`duplicate: ya existe un documento con id '${String(base.id)}'`, 409);
 		}
 	}
@@ -1865,7 +1886,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 				modified = true;
 			}
 		}
-		if (modified && (await collides(config.db, collection.slug, collideNames, candidate))) continue;
+		if (modified && (await collides(db, collection.slug, collideNames, candidate))) continue;
 
 		const writeBody = override
 			? candidate
@@ -1881,7 +1902,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		}
 		try {
 			Object.assign(writeBody, await assignOrderKeys({
-				db: config.db,
+				db,
 				config,
 				collection,
 				data: writeBody,
@@ -1891,7 +1912,7 @@ export async function duplicateOperation(flexicms: FlexiCms, options: DuplicateO
 		} catch (error) {
 			throw new APIError(error instanceof Error ? error.message : String(error), 400);
 		}
-		const invalid = await findInvalidRelations(collection, writeBody, config.db);
+		const invalid = await findInvalidRelations(collection, writeBody, db);
 		if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 		// transactions R2.2: ventana con los hooks `afterChange` dentro.
@@ -1960,6 +1981,7 @@ async function updateByIdOperation(
 	restore = false,
 ): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const draftMode = resolveDraftWriteMode(collection, 'collection', options);
 	if (draftMode.isDraft && (options.file !== undefined || options.filePath !== undefined || removeFile || options.uploadEdits?.crop !== undefined)) {
@@ -1994,13 +2016,13 @@ async function updateByIdOperation(
 	const context = createHookContext(options.context);
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 	const localization = resolveLocaleContext(config, options);
-	const mainExisting = await config.db.get(collection.slug, id);
+	const mainExisting = await db.get(collection.slug, id);
 	if (!mainExisting) throw notFoundError();
 	// Un documento en papelera no es editable por la API sin `trash: true` (S15).
 	if (collection.trash && options.trash !== true && isTrashed(mainExisting)) throw notFoundError();
 	await enforceDocumentLock({ config, owner: collection, docId: id, user: options.user, overrideLock: options.overrideLock });
 	const rawExisting = draftMode.isDraft
-		? await latestVersionSnapshot(config.db, collection, 'collection', id) ?? mainExisting
+		? await latestVersionSnapshot(db, collection, 'collection', id) ?? mainExisting
 		: mainExisting;
 	// localization/spec R7.5: hooks/validación ven el doc al locale activo; el
 	// raw conserva todos los locales para el merge de escritura y el snapshot.
@@ -2044,12 +2066,12 @@ async function updateByIdOperation(
 				config,
 			);
 			if ('error' in constrained) throw new APIError(constrained.error, 400);
-			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+			const matches = await db.list(collection.slug, { where: constrained.where, limit: 1 });
 			if (!matches[0]) throw notFoundError();
 		}
 	}
 
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	if (isUploadCollection(collection) && typeof inputData.prefix === 'string') {
 		try {
 			inputData.prefix = normalizeUploadPrefix(inputData.prefix);
@@ -2133,7 +2155,7 @@ async function updateByIdOperation(
 	ensureRowIds(collection.fields, patchData, config);
 	try {
 		patchData = await assignChangedJoinOrderKeys({
-			db: config.db,
+			db,
 			config,
 			collection,
 			existing,
@@ -2228,7 +2250,7 @@ async function updateByIdOperation(
 		data: validationData,
 		fullData: { ...existing, ...validationData },
 		operation: 'update',
-		db: config.db,
+		db,
 		req: options.req,
 	});
 	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
@@ -2244,7 +2266,7 @@ async function updateByIdOperation(
 		req: options.req,
 	});
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
-	const invalid = await findInvalidRelations(collection, validationData, config.db);
+	const invalid = await findInvalidRelations(collection, validationData, db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 	let storedUpload: StoredUpload | undefined;
@@ -2380,7 +2402,7 @@ async function updateByIdOperation(
 		const [populated] = await populate(collection, [doc], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, override),
 			localization,
-		}, config.db, config);
+		}, db, config);
 		doc = populated ?? doc;
 	}
 
@@ -2408,6 +2430,7 @@ export async function updateOrderOperation(flexicms: FlexiCms, options: UpdateOp
 		throw new APIError('La mutation de orden solo admite un documento y una clave interna.', 400);
 	}
 	const collection = resolveCollection(flexicms.config, options.collection);
+	const db = operationDb(flexicms.config, options.req);
 	const fields = Object.keys(options.data);
 	const [field] = fields;
 	const orderFields = new Set(getOrderRankDefinitions(flexicms.config, collection.slug).map((definition) => definition.field));
@@ -2419,10 +2442,10 @@ export async function updateOrderOperation(flexicms: FlexiCms, options: UpdateOp
 	} catch (error) {
 		throw new APIError(error instanceof Error ? error.message : String(error), 400);
 	}
-	const mainDoc = await flexicms.config.db.get(collection.slug, options.id);
+	const mainDoc = await db.get(collection.slug, options.id);
 	if (!mainDoc) throw notFoundError();
 	const activeSnapshot = draftsEnabled(collection, 'collection')
-		? await latestVersionSnapshot(flexicms.config.db, collection, 'collection', options.id)
+		? await latestVersionSnapshot(db, collection, 'collection', options.id)
 		: null;
 	const activeDoc = activeSnapshot ?? mainDoc;
 	const draft = draftsEnabled(collection, 'collection') && activeDoc._status === 'draft';
@@ -2431,6 +2454,7 @@ export async function updateOrderOperation(flexicms: FlexiCms, options: UpdateOp
 
 async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): Promise<ManyResult> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const draftMode = resolveDraftWriteMode(collection, 'collection', options);
 	const override = options.overrideAccess ?? true;
@@ -2467,10 +2491,10 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		if (updateResolution === false) throw forbiddenError();
 	}
 
-	const invalid = await findInvalidRelations(collection, patchData, config.db);
+	const invalid = await findInvalidRelations(collection, patchData, db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, {
@@ -2489,7 +2513,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 		: effectiveWhere;
 	const resolvedWhere = await resolveNestedWhere(collection.slug, trashScopedWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
+	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);
 
 	const docs: Document[] = [];
@@ -2670,7 +2694,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 	// del bulk, y una fila fallida no deshace las demás (los `errors` por fila
 	// ya lo aislaban: el persist fallido no escribe nada que deshacer).
 	if (config.db.bulkOperationsSingleTransaction === true) {
-		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
+		const rows = await db.list(collection.slug, { where: geoResolvedWhere.where });
 		for (const row of rows) {
 			// Ventanas secuenciales: el ID de la ventana anterior permanece en
 			// los `req` (R2.4) y no puede reutilizarse — se limpia antes de
@@ -2729,6 +2753,7 @@ export async function deleteOperation(flexicms: FlexiCms, options: DeleteOptions
 
 async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const id = options.id!;
 	const override = options.overrideAccess ?? true;
@@ -2739,7 +2764,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 	const accessReq = buildAccessRequest(collection, options.user ?? null, config, context, flexicms);
 	// El access `delete` recibe el documento objetivo (parity Payload): permite
 	// distinguir trashear de borrar definitivamente también por el doc.
-	const target = await config.db.get(collection.slug, id);
+	const target = await db.get(collection.slug, id);
 	if (!target) throw notFoundError();
 	await enforceDocumentLock({ config, owner: collection, docId: id, user: options.user, overrideLock: options.overrideLock });
 
@@ -2760,12 +2785,12 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 				config,
 			);
 			if ('error' in constrained) throw new APIError(constrained.error, 400);
-			const matches = await config.db.list(collection.slug, { where: constrained.where, limit: 1 });
+			const matches = await db.list(collection.slug, { where: constrained.where, limit: 1 });
 			if (!matches[0]) throw notFoundError();
 		}
 	}
 
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'delete', args: { id, trash: softDelete } }),
@@ -2840,6 +2865,7 @@ async function deleteByIdOperation(flexicms: FlexiCms, options: DeleteOptions): 
 
 async function deleteManyOperation(flexicms: FlexiCms, options: DeleteOptions): Promise<ManyResult> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const collection = resolveCollection(config, options.collection);
 	const override = options.overrideAccess ?? true;
 	const localization = resolveLocaleContext(config, options);
@@ -2862,7 +2888,7 @@ async function deleteManyOperation(flexicms: FlexiCms, options: DeleteOptions): 
 
 const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
-	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, config.db);
+	const geoResolvedWhere = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolvedWhere) throw new APIError(geoResolvedWhere.error, 400);
 
 	const docs: Document[] = [];
@@ -2892,7 +2918,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 		}
 	};
 
-	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms);
+	const ctx = createCollectionOpCtx(config, collection, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runCollectionEffect(
 		collection.hooks?.beforeOperation,
 		collectionHookArgs(ctx, { operation: 'delete', args: { where: options.where, trash: softDelete } }),
@@ -2902,7 +2928,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
 	// mongodb-adapter R3.2 (`bulkOperationsSingleTransaction`): igual que el
 	// bulk update, la opción procesa cada documento en su propia ventana.
 	if (config.db.bulkOperationsSingleTransaction === true) {
-		const rows = await config.db.list(collection.slug, { where: geoResolvedWhere.where });
+		const rows = await db.list(collection.slug, { where: geoResolvedWhere.where });
 		for (const row of rows) {
 			for (const req of [options.req, ctx.req]) {
 				if (req !== undefined) setOperationTransactionID(req, undefined);
@@ -2957,6 +2983,7 @@ const resolvedWhere = await resolveNestedWhere(collection.slug, effectiveWhere, 
  */
 export async function findGlobalOperation(flexicms: FlexiCms, options: FindGlobalOptions): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const resolvedGlobal = resolveGlobal(config, options.slug);
 	const global = { ...resolvedGlobal, fields: injectGlobalSlugFields(resolvedGlobal) };
 	if (options.draft === true && !draftsEnabled(global, 'global')) {
@@ -2978,14 +3005,14 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 
 	const depth = options.depth ?? config.defaultDepth ?? 2;
 	const select = resolveSelectColumns(knownColumns(global), options.select);
-	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
+	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'read', args: { depth } }));
 
-	let doc = await findGlobalRow(config, global.slug, select && !applyDraftReadAccess ? select : undefined);
+	let doc = await findGlobalRow(config, global.slug, select && !applyDraftReadAccess ? select : undefined, db);
 	if (!doc) {
 		const bootstrapFields = flattenContainerFields(global.fields)
 			.filter((field) => !['join', 'ui'].includes(field.type));
-		doc = await config.db.create(
+		doc = await db.create(
 			global.slug,
 			globalBootstrapData(global, bootstrapFields, config, {}, {
 				user: options.user ?? null,
@@ -2995,7 +3022,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		);
 	}
 	if (options.draft === true) {
-		doc = await latestVersionSnapshot(config.db, global, 'global') ?? doc;
+		doc = await latestVersionSnapshot(db, global, 'global') ?? doc;
 	}
 	if (localization) doc = resolveLocalizedDoc(global, doc, localization, config);
 
@@ -3006,7 +3033,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 			config,
 		);
 		if ('error' in constrained) throw new APIError(constrained.error, 400);
-		const matches = await config.db.list(global.slug, { where: constrained.where, limit: 1 });
+		const matches = await db.list(global.slug, { where: constrained.where, limit: 1 });
 		if (!matches[0]) throw notFoundError();
 	}
 	if (applyDraftReadAccess && !matchesAccessWhere(doc, readResolution as Where)) throw notFoundError();
@@ -3021,7 +3048,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
 		select,
 		canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
 		localization,
-	}, config.db, config);
+	}, db, config);
 	docs = await resolveJoins(flexicms, global, docs, options);
 	if (options.overrideAccess === false) {
 		docs = await stripFieldAccess({ owner: global, req: accessReq, docs });
@@ -3060,6 +3087,7 @@ export async function findGlobalOperation(flexicms: FlexiCms, options: FindGloba
  */
 export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateGlobalOptions): Promise<Document> {
 	const { config } = flexicms;
+	const db = operationDb(config, options.req);
 	const resolvedGlobal = resolveGlobal(config, options.slug);
 	const global = { ...resolvedGlobal, fields: injectGlobalSlugFields(resolvedGlobal) };
 	const draftMode = resolveDraftWriteMode(global, 'global', options);
@@ -3092,12 +3120,12 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	}
 
 	await enforceDocumentLock({ config, owner: global, docId: null, user: options.user, overrideLock: options.overrideLock });
-	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms);
+	const ctx = createGlobalOpCtx(config, global, options.user ?? null, context, flexicms, operationTransactionID(options.req));
 	await runGlobalEffect(global.hooks?.beforeOperation, globalHookArgs(ctx, { operation: 'update', args: { body: options.data } }));
 
-	const mainExisting = await findGlobalRow(config, global.slug);
+	const mainExisting = await findGlobalRow(config, global.slug, undefined, db);
 	const rawExisting = draftMode.isDraft
-		? await latestVersionSnapshot(config.db, global, 'global') ?? mainExisting
+		? await latestVersionSnapshot(db, global, 'global') ?? mainExisting
 		: mainExisting;
 	// localization/spec R7.5: el pipeline ve el global al locale activo; el raw
 	// conserva todos los locales para el merge de escritura y el snapshot.
@@ -3171,7 +3199,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		data: validationData,
 		fullData: { ...(existing ?? {}), ...validationData },
 		operation: 'update',
-		db: config.db,
+		db,
 		req: options.req,
 	});
 	if (relationshipErrors.length > 0) throw new ValidationError(relationshipErrors);
@@ -3188,7 +3216,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 	});
 	if (uploadErrors.length > 0) throw new ValidationError(uploadErrors);
 
-	const invalid = await findInvalidRelations(global, validationData, config.db);
+	const invalid = await findInvalidRelations(global, validationData, db);
 	if (invalid.length > 0) throw new APIError(invalidRelationsMessage(invalid), 400);
 
 	const changeArgs = globalHookArgs(ctx, {
@@ -3278,7 +3306,7 @@ export async function updateGlobalOperation(flexicms: FlexiCms, options: UpdateG
 		const [populated] = await populate(global, [out], options.depth, {
 			canRead: populateReadAccess(flexicms, options.user, context, options.overrideAccess),
 			localization,
-		}, config.db, config);
+		}, db, config);
 		out = populated ?? out;
 	}
 	[out] = await finalDocs([out], global, options.showHiddenFields);

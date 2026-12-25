@@ -62,6 +62,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Implementar flujo de aprobación de usuario (`toolApproval`/`needsApproval`) en `createFlexiAgent`/`createChatHandler` y UI de aprobar/denegar en `ai-ui`.
 - [x] Rechazar en validación `write: true`/`delete: true` mientras no exista soporte de aprobación (mensaje claro, sin habilitar tools peligrosas).
 - [x] Implementar `content_create`, `content_update`, `content_updateGlobal` con `defineFlexiTool`, aprobación obligatoria y permisos/validaciones de Local API (`overrideAccess: false`, `user`, `req`).
+- [x] Añadir `status: 'draft' | 'published'` a `content_update`/`content_updateGlobal` (solo con Drafts) para publicar el último snapshot draft o despublicar. *Evidencia: `content-tools.ts`, tests `content-tools.test.ts` y `test/ai/content-status.unit.spec.ts`.*
 - [x] Implementar `content_delete` opt-in con `delete: true` + `write: true`, aprobación obligatoria, solo por `id` (sin bulk `where` en V1).
 - [x] Tests de aprobar/denegar, no ejecución sin aprobación, access denegado, validación de datos y ausencia de borrado por defecto.
 

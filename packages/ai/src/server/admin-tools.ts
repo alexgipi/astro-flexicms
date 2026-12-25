@@ -5,6 +5,7 @@ import {
 	ADMIN_OPEN_PREVIEW_TOOL_NAME,
 	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
 	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
+	ADMIN_REFRESH_FORM_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
 	type AdminToolName,
 	type AdminToolsOptions,
@@ -43,6 +44,7 @@ export interface ResolvedAdminToolsOptions {
 	readViewContext: boolean;
 	navigate: boolean;
 	openPreview: boolean;
+	refreshForm: boolean;
 }
 
 export function resolveAdminToolsOptions(
@@ -54,7 +56,16 @@ export function resolveAdminToolsOptions(
 	}
 	const raw = (options ?? {}) as Record<string, unknown>;
 	for (const key of Object.keys(raw)) {
-		if (!['readFormFields', 'setFormFields', 'readViewContext', 'navigate', 'openPreview'].includes(key)) {
+		if (
+			![
+				'readFormFields',
+				'setFormFields',
+				'readViewContext',
+				'navigate',
+				'openPreview',
+				'refreshForm',
+			].includes(key)
+		) {
 			throw new Error(`[flexicms:ai] adminTools: opción desconocida: ${key}`);
 		}
 		if (raw[key] !== undefined && typeof raw[key] !== 'boolean') {
@@ -67,6 +78,8 @@ export function resolveAdminToolsOptions(
 		readViewContext: raw.readViewContext !== false,
 		navigate: raw.navigate !== false,
 		openPreview: raw.openPreview !== false,
+		// R4.4: opt-in explícito, default false.
+		refreshForm: raw.refreshForm === true,
 	};
 }
 
@@ -367,6 +380,9 @@ export function createAdminTools(args: {
 	}
 	if (context.previewAvailable && resolved.openPreview) {
 		included.push(ADMIN_OPEN_PREVIEW_TOOL_NAME);
+	}
+	if (context.formMounted && resolved.refreshForm) {
+		included.push(ADMIN_REFRESH_FORM_TOOL_NAME);
 	}
 	const tools: AssistantToolSet = {};
 	for (const name of included) {

@@ -138,6 +138,28 @@ describe('createFlexiChat', () => {
 		]);
 	});
 
+	it('reenvía los data parts custom por onData (p. ej. flexicms-changed)', () => {
+		const received: unknown[] = [];
+		createFlexiChat({
+			endpoint: '/api/admin/ai/chat',
+			onData: (part) => received.push(part),
+		});
+		const init = chatState.init;
+		expect(typeof init.onData).toBe('function');
+		init.onData({
+			type: 'data-flexicms-changed',
+			data: { collections: ['tags'], globals: [] },
+			transient: true,
+		});
+		expect(received).toEqual([
+			{
+				type: 'data-flexicms-changed',
+				data: { collections: ['tags'], globals: [] },
+				transient: true,
+			},
+		]);
+	});
+
 	it('clona mensaje y partes al actualizar el estado para reactividad en streaming', () => {
 		const chat = createFlexiChat({ endpoint: '/api/admin/ai/chat' });
 		const instance = chatState.instances[0];

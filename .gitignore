@@ -22,3 +22,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# transcripts de los live evals del asistente (specs/ai/evals R2.6)
+test/ai/evals/transcripts/

@@ -8,12 +8,13 @@ import HeaderActions_6 from './src/admin-custom-components/HeaderActions.svelte'
 import LogoutButton_7 from './src/admin-custom-components/LogoutButton.svelte';
 import SettingsMenuInfo_8 from './src/admin-custom-components/SettingsMenuInfo.svelte';
 import SettingsMenuLink_9 from './src/admin-custom-components/SettingsMenuLink.svelte';
-import WeatherWidget_10 from './src/ai/widgets/WeatherWidget.svelte';
-import CustomCheckbox_11 from './src/custom-fields/CustomCheckbox.svelte';
-import PriceCell_12 from './src/custom-fields/PriceCell.svelte';
-import PriceDescription_13 from './src/custom-fields/PriceDescription.svelte';
-import PriceError_14 from './src/custom-fields/PriceError.svelte';
-import PriceLabel_15 from './src/custom-fields/PriceLabel.svelte';
+import ProductVariantsWidget_10 from './src/ai/widgets/ProductVariantsWidget.svelte';
+import WeatherWidget_11 from './src/ai/widgets/WeatherWidget.svelte';
+import CustomCheckbox_12 from './src/custom-fields/CustomCheckbox.svelte';
+import PriceCell_13 from './src/custom-fields/PriceCell.svelte';
+import PriceDescription_14 from './src/custom-fields/PriceDescription.svelte';
+import PriceError_15 from './src/custom-fields/PriceError.svelte';
+import PriceLabel_16 from './src/custom-fields/PriceLabel.svelte';
 
 export const importMap = {
 	'/src/admin-custom-components/AfterDashboard.svelte': AfterDashboard_0,
@@ -26,10 +27,11 @@ export const importMap = {
 	'/src/admin-custom-components/LogoutButton.svelte': LogoutButton_7,
 	'/src/admin-custom-components/SettingsMenuInfo.svelte': SettingsMenuInfo_8,
 	'/src/admin-custom-components/SettingsMenuLink.svelte': SettingsMenuLink_9,
-	'/src/ai/widgets/WeatherWidget.svelte': WeatherWidget_10,
-	'/src/custom-fields/CustomCheckbox.svelte': CustomCheckbox_11,
-	'/src/custom-fields/PriceCell.svelte': PriceCell_12,
-	'/src/custom-fields/PriceDescription.svelte': PriceDescription_13,
-	'/src/custom-fields/PriceError.svelte': PriceError_14,
-	'/src/custom-fields/PriceLabel.svelte': PriceLabel_15,
+	'/src/ai/widgets/ProductVariantsWidget.svelte': ProductVariantsWidget_10,
+	'/src/ai/widgets/WeatherWidget.svelte': WeatherWidget_11,
+	'/src/custom-fields/CustomCheckbox.svelte': CustomCheckbox_12,
+	'/src/custom-fields/PriceCell.svelte': PriceCell_13,
+	'/src/custom-fields/PriceDescription.svelte': PriceDescription_14,
+	'/src/custom-fields/PriceError.svelte': PriceError_15,
+	'/src/custom-fields/PriceLabel.svelte': PriceLabel_16,
 };

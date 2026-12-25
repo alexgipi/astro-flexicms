@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { simulateReadableStream, tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { createChatHandler, formatStreamError } from '../src/server/index';
+import { createChatHandler, defineFlexiTool, formatStreamError } from '../src/server/index';
+import { CHANGED_DATA_PART_NAME } from '../src/changes';
 
 const usage = {
 	inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -114,6 +115,69 @@ describe('createChatHandler', () => {
 		expect(text).toContain('HTTP 400');
 		expect(text).toContain('invalid_request_error');
 		expect(text).toContain('Invalid tool call: limit too high');
+	});
+
+	it('emite el data part flexicms-changed con las colecciones/globals afectados (agent-flows R4.2)', async () => {
+		const model = new MockLanguageModelV4({
+			doStream: [
+				{
+					stream: simulateReadableStream({
+						chunks: [
+							{
+								type: 'tool-call',
+								toolCallId: 'call-1',
+								toolName: 'write_thing',
+								input: JSON.stringify({}),
+							},
+							{
+								type: 'finish',
+								finishReason: { unified: 'tool-calls', raw: undefined },
+								usage,
+							},
+						],
+					}),
+				},
+				{
+					stream: simulateReadableStream({ chunks: textChunks('Hecho') }),
+				},
+			] as any,
+		});
+		const handler = createChatHandler({
+			model,
+			tools: {
+				write_thing: defineFlexiTool({
+					description: 'Write thing.',
+					inputSchema: z.object({}),
+					execute: async (_input, ctx) => {
+						ctx.markChanged?.({ collection: 'tags' });
+						ctx.markChanged?.({ collection: 'tags' });
+						ctx.markChanged?.({ global: 'settings' });
+						return { ok: true };
+					},
+				}),
+			},
+		});
+		const response = await handler(makeRequest());
+		expect(response.status).toBe(200);
+		const raw = await response.text();
+		const chunks = raw
+			.split('\n\n')
+			.flatMap((block) => block.split('\n'))
+			.filter((line) => line.startsWith('data:'))
+			.map((line) => line.slice(5).trim())
+			.filter((payload) => payload !== '' && payload !== '[DONE]')
+			.map((payload) => JSON.parse(payload) as { type?: string; data?: any });
+		const changed = chunks.filter((chunk) => chunk.type === `data-${CHANGED_DATA_PART_NAME}`);
+		expect(changed).toHaveLength(1);
+		expect(changed[0]!.data).toEqual({ collections: ['tags'], globals: ['settings'] });
+	});
+
+	it('no emite el data part si la respuesta no tuvo escrituras', async () => {
+		const handler = createChatHandler({ model: streamingModel('Solo texto') });
+		const response = await handler(makeRequest());
+		const raw = await response.text();
+		expect(raw).toContain('Solo texto');
+		expect(raw).not.toContain(`data-${CHANGED_DATA_PART_NAME}`);
 	});
 
 	it('sanea stacks, rutas, URLs y secretos en el detalle de error', () => {
