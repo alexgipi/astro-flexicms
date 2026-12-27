@@ -73,7 +73,11 @@ chat handler emits a custom transient UI message stream data part before
 `planChangedRefresh`:
 
 - View does not reference an affected collection/global → ignored.
-- Current document/list/global affected and form is clean → silent reload.
+- Current document/list/global affected and form is clean → in-place refresh
+  without reloading the page or cutting the chat stream: collection lists call
+  their own `load()` through `admin-list-bridge`, and an open document/global
+  form re-fetches its document data (`DocForm.refreshDocument`) only when it is
+  clean. Full page reload is only a fallback when no in-place bridge is mounted.
 - Only relationship/upload/join options reference an affected collection →
   reloads those options/join rows without touching the draft.
 - Form has unsaved changes → toast with a **Reload** action; the draft is never
@@ -121,10 +125,13 @@ as their single counterparts (`write: true`; `delete: true` additionally for
   `@flexicms/ai/server` so project recipes (`specs/ecommerce/ai-product-flows/`)
   reuse the same loop/transaction/reporting semantics.
 - Approval cards render a compact per-document summary (title/key fields, not
-  raw JSON). Default compact table widgets are registered in `@flexicms/ai-ui`
-  (`content_createMany`, `content_updateMany`, `content_deleteMany`) with
-  `toModelOutput` `{ created: n, ids }` / `{ updated: n }` /
-  `{ deleted: n, ids }` (plus `failed` when degraded).
+  raw JSON). The same `summarizeApprovalInput` helper summarizes app-level
+  tools: the product recipes have specific summaries (variant type/options,
+  product/selections, product/categories/flags) and any other project tool gets
+  a readable generic input summary. Default compact table widgets are
+  registered in `@flexicms/ai-ui` (`content_createMany`, `content_updateMany`,
+  `content_deleteMany`) with `toModelOutput` `{ created: n, ids }` /
+  `{ updated: n }` / `{ deleted: n, ids }` (plus `failed` when degraded).
 
 ```ts
 import { runBatchWrite } from '@flexicms/ai/server';

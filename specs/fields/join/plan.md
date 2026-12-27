@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-20
-- **Estado:** ✅ Local API, prefill contextual, Admin sin Type con drawers Edit/create y paridad visual Payload del campo Join (tabla, column selector y acciones) verificados en navegador; ⚠️ pendiente QA visual/teclado del drawer (`specs/admin-panel/form-drawer/`).
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Local API, prefill contextual, Admin sin Type con drawers Edit/create y paridad visual Payload del campo Join (tabla, column selector y acciones) verificados en navegador; QA visual/teclado del drawer completada el 2026-12-26 (`specs/admin-panel/form-drawer/`).
 - **Prerrequisitos:** infraestructura común, `relationship` (lado directo), capa de queries + auth y Local API (G2).
 
 ## Estado actual (implementado)

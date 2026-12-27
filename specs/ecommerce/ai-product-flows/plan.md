@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-25
-- **Estado:** ✅ Implementada y verificada (Fases 0–7 + QA sesión 4): recipes app-level en `templates/basic/src/ai/tools/` (`ensureVariantType`, `generateProductVariants`, `setProductCategories`) con `defineFlexiTool` + `runBatchWrite`, guion en instructions del template, widget de tabla, `contentTools.delete: true`, contract tests (`test/ai/ai-product-flows.unit.spec.ts`), golden flows live (`pnpm eval:ai` 15/15 memory y PostgreSQL real) y QA navegador de los 4 golden flows; D1 fijada a opción 2.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (Fases 0–7 + QA sesión 4 + follow-up 2026-12-26): recipes app-level en `templates/basic/src/ai/tools/` (`ensureVariantType`, `generateProductVariants`, `setProductCategories`) con `defineFlexiTool` + `runBatchWrite`, D1 opción 2, guion en instructions, widget de tabla, `contentTools.delete: true`, contract tests, golden flows live 15/15 (memory y PostgreSQL real), QA navegador de los 4 golden flows, resumen legible de aprobación de las recipes y refresco en sitio en vistas propias (`agent-flows` R4.3).
 
 ## Estado actual
 
@@ -38,4 +38,4 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 - `MAX_COMBINATIONS = 256` y `MAX_BATCH_DOCS = 25` exportados/usados en el template.
 - `setProductCategories` con `append` default `false` (replace) documentado en la description y en docs.
 - Widgets: `generateProductVariants` tiene widget tabla app-level (`ProductVariantsWidget.svelte`); `ensureVariantType`/`setProductCategories` usan el chip genérico y su resultado compacto (`toModelOutput`), evaluar widget propio si el QA lo pide.
-- Observación QA (no bloqueante): las cards de aprobación de recipes de proyecto muestran nombre de tool + Approve/Deny (sin resumen de input); su legibilidad depende del mensaje/memoria del chat. Candidato futuro: resumen genérico de aprobación para tools de proyecto.
+- ~~Observación QA (no bloqueante): las cards de aprobación de recipes de proyecto muestran nombre de tool + Approve/Deny (sin resumen de input)~~ → **cerrada 2026-12-26:** `summarizeApprovalInput` resume input legible para `ensureVariantType` (tipo/opciones), `generateProductVariants` (producto/selecciones) y `setProductCategories` (producto/categorías/flags), más fallback genérico para tools app-level; tests en `packages/ai-ui/tests/approval-summary.test.ts`.

@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/rest-api/overview.mdx` (Payload)
 - **Ámbito:** REST API únicamente (colecciones, auth, globals, custom endpoints, method override).
-- **Última actualización:** 2026-11-27
-- **Estado:** CRUD, parámetros de consulta, auth, globals, custom endpoints, method override y `locale`/`fallback-locale` (R17/R18, vía `configuration/localization/` F1–F3) implementados (37/38 del contrato previo); R40–R46 implementados delegando en Local API. Pendiente: HTTP E2E específico de Versions.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ CRUD, parámetros de consulta, auth, globals, custom endpoints, method override, `locale`/`fallback-locale` (R17/R18, vía `configuration/localization/` F1–F3) y Versions/Drafts/Autosave (R40–R46) implementados (37/38 del contrato previo + R40–R46); HTTP E2E de Versions verificado (2026-12-26) en `test/rest-api/versions-rest.int.spec.ts`.
 
 ## Requisitos
 

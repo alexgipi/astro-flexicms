@@ -186,10 +186,10 @@ it('renders translated SSR titles and marks owned markup and document language',
 	assert.ok(!i18nRuntime.includes("import { ca } from '@flexicms/translations/languages/ca'"));
 	assert.ok(!i18nRuntime.includes("import { fr } from '@flexicms/translations/languages/fr'"));
 	const clientRuntime = readFileSync('../packages/astro/src/svelte-i18n.svelte.ts', 'utf8');
-	assert.ok(clientRuntime.includes('detail.instanceId !== currentConfig.instanceId'));
+	assert.ok(clientRuntime.includes('nextAdminLanguageFromChange('));
 	assert.ok(clientRuntime.includes('return () => document.removeEventListener'));
 	assert.ok(clientRuntime.includes('element.textContent ='));
-	assert.ok(clientRuntime.includes('document.dispatchEvent(new CustomEvent<LanguageChangeDetail>'));
+	assert.ok(clientRuntime.includes('document.dispatchEvent(new CustomEvent<AdminLanguageChangeDetail>'));
 	assert.ok(clientRuntime.includes('void fetch(\'/api/admin/preferences\''));
 	assert.ok(clientRuntime.includes('.catch(() => {'));
 	assert.ok(!sidebar.includes('LanguageSelector'));

@@ -2,13 +2,13 @@
 
 Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progreso se mantiene en `specs/README.md`.
 
-- **Última actualización:** 2026-12-18 (`_status` oculto del formulario Admin como en Payload; antes, corrección del status localizado en el Admin: Changed / Currently Published / Document status)
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. Corrección 2026-12-18: el `_status` inyectado lleva `admin.components.Field = false` (sin `position: 'sidebar'`), por lo que no se renderiza como campo editable; el estado se gestiona con la cabecera y las acciones publish/draft/unpublish (`packages/core/src/versions/status.ts`, `packages/core/src/admin/field-access.ts`, `test/versions/versions-config-test.int.spec.ts`, `test/core/unit/field-access.unit.spec.ts`). `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` en verde (154 passed, 3 skipped). Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. Corrección 2026-12-15: `isPublishedForLocale`/`statusFromCookie` resuelven el `_status` localizado (fila + snapshots) en las vistas Admin, restaurando `Changed`, `Currently Published` y `Document status` (`test/core/integration/localization-status.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts`). GraphQL queda diferido.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-26): paridad Autosave→Publish, schedulePublish, Local API/REST HTTP E2E (test/rest-api/versions-rest.int.spec.ts), adapters PG+Mongo live (pnpm test:versions 16/16) y QA Admin lista/compare/teclado/responsive; riesgos residuales documentados (uploads en draft siguen devolviendo 400 hasta política de storage versionado; revisiones autosave monotónicas cubren escritores fuera de orden).
 
 ## Estado actual
 
 - `src/lib/versions/config.ts`, `status.ts` y `store.ts` implementan defaults, `_status`, stores/snapshots, atribución y retención; las operaciones de create/update/global guardan historial.
-- Mongo y PostgreSQL implementan stores dedicados; PostgreSQL añade `versionsSuffix` y transacciona documento + snapshot cuando la operación usa el adapter transaccional. Live check PG: `pnpm test:versions:adapter`; Mongo live queda sin entorno de conformidad.
+- Mongo y PostgreSQL implementan stores dedicados; PostgreSQL añade `versionsSuffix` y transacciona documento + snapshot cuando la operación usa el adapter transaccional. Live checks ejecutados 2026-12-26: `pnpm test:versions` 16/16 con PostgreSQL real y `mongod` temporal (incluye `versions-adapter.int.spec.ts` y `schedule-publish`).
 - `src/lib/versions/operations.ts`, `src/lib/local-api/` y `src/pages/api/**/versions*` implementan las seis operaciones Local API, rutas REST, `readVersions`, paginación y restore.
 - Drafts/Autosave atraviesan CRUD Local/REST, conservan el principal en edits draft, inyectan `_status` y reutilizan un autosave solo mientras su `autosaveBaseVersionId` coincide con la versión no-autosave que inició el ciclo. Publicar conserva el autosave anterior y una edición posterior crea otro ciclo. El Admin expone acciones/debounce en `DocForm`/`GlobalView`; un payload autosave fallido no se reintenta hasta que cambie el contenido, y errores de validación manuales aparecen junto al campo afectado. El botón Crear del listado crea el draft por POST y abre directamente el editor para colecciones no-upload, mientras `/admin/c/{collection}/create` mantiene el flujo de prefills/fallback. Índices string `unique` ignoran `''` para permitir borradores incompletos, manteniendo unicidad de valores no vacíos.
 - El Admin tiene listas SSR para collections/globals con badges de estado combinables y referencia publicada disponible durante la edición draft, además de `VersionDiff.svelte`; comparador estructural y adapter line-mode viven en `src/lib/versions/compare.ts` y `line-diff.ts`.
@@ -18,12 +18,12 @@ Brechas frente al contrato de `spec.md` y enfoque propuesto. La fuente de progre
 
 | # | Brecha | Requisitos | Dependencia/estado |
 |---|---|---|---|
-| G1 | Config/version schema y snapshots | V1–V2 | ✅ Implementado en Mongo/PostgreSQL; verificación live pendiente en Mongo |
+| G1 | Config/version schema y snapshots | V1–V2 | ✅ Implementado en Mongo/PostgreSQL; verificación live PG+Mongo ejecutada 2026-12-26 |
 | G2 | `readVersions` y operaciones de Local API | V3 | ✅ Implementado y cubierto por `test/core/integration/versions-api-test.int.spec.ts` |
-| G3 | Rutas REST y query params `draft`/`autosave` | V3/V5 | ✅ Rutas delegan en Local API; falta suite HTTP específica de Versions |
+| G3 | Rutas REST y query params `draft`/`autosave` | V3/V5 | ✅ Rutas delegan en Local API y HTTP E2E específico verificado (`test/rest-api/versions-rest.int.spec.ts`) |
 | G4 | Drafts, `_status`, publish/unpublish/revert | V4 | ✅ Implementado en collection/global; Changed y revert reaccionan al primer autosave posterior a publicar, también con `_status` localizado (locale activo del Admin); `_status` registrado en `fields/default-fields`; `_status` inyectado con `admin.components.Field = false` (no se pinta como campo del formulario) |
 | G5 | Autosave y reutilización de versión | V5–V6 | ✅ Debounce/UI, reuso por ciclo, nuevo ciclo tras publicar y contención de reintentos idénticos tras error; falta test de carreras cross-tab/multiwriter |
-| G6 | Tabla, JSON diff, selector y restore en Admin | V7–V8 | ✅ SSR + Svelte, badges combinables y `Currently Published`/`Document status` correctos con `_status` localizado; falta QA visual/teclado en navegador |
+| G6 | Tabla, JSON diff, selector y restore en Admin | V7–V8 | ✅ SSR + Svelte; QA navegador lista/compare/teclado/640px completada 2026-12-26 |
 | G7 | Publicación programada | V1.7/V4.11 | ✅ Cableado: job con `waitUntil`, task interno ejecutado por el worker, UI y endpoint; `test/versions/schedule-publish.int.spec.ts` |
 | G8 | ~~Status localizado~~ (opción retirada) | V1.6 | ✅ Sustituido por `../configuration/localization/` F4 (localización automática del `_status`); no depende de i18n de interfaz |
 | G9 | GraphQL | V9 | Diferido fuera del alcance del proyecto |

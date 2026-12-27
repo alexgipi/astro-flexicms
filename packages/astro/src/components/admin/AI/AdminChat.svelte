@@ -17,6 +17,7 @@
     } from "@flexicms/ai";
     import { toast } from "svelte-sonner";
     import { planChangedRefresh } from "../../../lib/admin-changed-refresh";
+    import { getCollectionListBridge } from "../../../lib/admin-list-bridge";
     import {
         ChatPanel,
         createFlexiChat,
@@ -246,6 +247,30 @@
                         onClick: () => window.location.reload(),
                     },
                 });
+                return;
+            }
+            if (action === "refresh-list") {
+                const slug = typeof view.collection === "string" ? view.collection : undefined;
+                const listBridge = getCollectionListBridge(slug);
+                if (listBridge) {
+                    void Promise.resolve(listBridge.refresh()).catch(() => {
+                        // Si el refresco en sitio falla no se rompe el chat; la
+                        // lista conserva sus datos y el usuario puede recargar.
+                    });
+                    return;
+                }
+                if (typeof window !== "undefined") window.location.reload();
+                return;
+            }
+            if (action === "refresh-document") {
+                const refreshDocument = bridge?.refreshDocument;
+                if (refreshDocument) {
+                    void Promise.resolve(refreshDocument()).catch(() => {
+                        // Igual que la lista: el refresco en sitio no corta el chat.
+                    });
+                    return;
+                }
+                if (typeof window !== "undefined") window.location.reload();
                 return;
             }
             if (action === "refresh-form") {

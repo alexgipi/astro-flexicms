@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-20
-- **Estado:** ✅ Local API, prefill contextual, Admin sin Type con drawers Edit/create y paridad visual Payload del campo Join (tabla, column selector y acciones) verificados en navegador; ⚠️ pendiente QA visual/teclado del drawer (`specs/admin-panel/form-drawer/`).
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Local API, prefill contextual, Admin sin Type con drawers Edit/create y paridad visual Payload del campo Join (tabla, column selector y acciones) verificados en navegador; QA visual/teclado del drawer completada el 2026-12-26 (`specs/admin-panel/form-drawer/`).
 
 ## Fase 0 — Bloqueante (roadmap Local API)
 
@@ -66,6 +66,6 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Sin permiso `read` sobre `collection` no se expone (`overrideAccess:false` → `{docs:[],hasNextPage:false}`; con override, paridad Payload)
 - [x] Admin SSR resuelve la tabla con columnas efectivas sin Type; durante la hidratación se habilita Edit tras resolver permisos; sin volcar secrets (`password`/`_verificationToken`). `test/fields/joins-test.int.spec.ts` verifica 32 casos.
 - [x] El formulario hijo iniciado desde Join muestra la relación padre preseleccionada; `pnpm run test:join-create-prefill`, typecheck, SSR y build pasan.
-- [ ] QA visual/teclado del drawer Join en navegador.
+- [x] QA visual/teclado del drawer Join en navegador (2026-12-26: `jf-edit` abre Variant en `FormDrawer` embebido con badge ID/estado Published, cierre por backdrop/Escape y foco restaurado; drawer anidado Pants→Clothing y focus trap en 640px; reorder por teclado ↑/↓ con `aria-live`; evidencia en `specs/admin-panel/form-drawer/tasks.md`).
 
 > Verificado en `test/local-api/local-api-test.int.spec.ts` (90/90) + `test/fields/joins-test.int.spec.ts` (32/32): shape/parity de Local API y REST, errores 400, formularios relacionados autorizados, prefill/draft bootstrap, Join SSR sin Type, columnas/useAsTitle/sin secrets y aislamiento entre docs. Tipo `join` no persistido y `select:{}` (no se proyecta) siguen cubiertos. Paridad visual del campo Join (tabla y selector de columnas) verificada en navegador contra Payload; QA visual/teclado del drawer pendiente.

@@ -2,8 +2,8 @@
 
 - **Referencia:** `specs/README.md`; documentación de referencia `docs/configuration/i18n.mdx` (Astro y Payload como inspiración conceptual, no como contrato).
 - **Ámbito:** traducción de la interfaz de administración de FlexiCMS en Astro y Svelte 5, incluida la preferencia de idioma de interfaz y los labels configurados de colecciones y campos.
-- **Última actualización:** 2026-11-08
-- **Estado:** Fases 1–4 completadas; Fase 5 parcialmente verificada. Tests SSR, typecheck Astro y build de plantilla pasan; interacción hidratada y QA manual pendientes.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Fases 1–5 completadas y verificadas (2026-12-26): tests SSR, traducciones, typecheck/build, test de sincronización entre islas/instancia/listeners (`admin-i18n-sync.spec.ts`) y QA manual en navegador del selector (sin reload, `html lang`, persistencia SSR, aislamiento por `instanceId`).
 - **Depende de:** configuración `FlexiCmsConfig` en `@flexicms/core`, integración/rutas Admin de `@flexicms/astro` y suite Vitest existente.
 
 ## Contexto y arquitectura actual
@@ -230,7 +230,7 @@ El inventario se amplía durante la migración a partir de las cadenas reales de
 - [x] R5: contexto `getTranslation()` Svelte 5, reactividad sin recarga, propagación entre islas e aislamiento SSR funcionan.
 - [x] R6: cookie validada permite idioma SSR y preferencia anónima; un idioma obsoleto cae al predeterminado.
 - [x] R7: las cadenas propias del Admin del inventario inicial y las identificadas durante la migración se traducen en `en`, `es`, `ca` y `fr`; los labels de colecciones/campos se resuelven desde su mapa por idioma con fallback, sin traducir valores ni contenido. Evidencia: `packages/translations/src/languages/{en,es,ca,fr}.ts`, `packages/core/src/flexi/labels.ts` y componentes/rutas Admin.
-- [ ] R8: los tests SSR de configuración/cookie/`html lang`/strings y persistencia anónima/fallback pasan (`test/astro/ssr/admin-i18n-ssr.spec.ts`); también pasan tests de traducciones, `pnpm test:ssr`, typecheck de Astro y build de `templates/basic`. Falta test de interacción hidratada entre islas y QA visual/manual.
+- [x] R8: los tests SSR de configuración/cookie/`html lang`/strings y persistencia anónima/fallback pasan (`test/astro/ssr/admin-i18n-ssr.spec.ts`); también pasan tests de traducciones, `pnpm test:ssr`, typecheck de Astro y build de `templates/basic`. Test de sincronización entre islas/aislamiento por `instanceId`/listeners añadido en `test/astro/ssr/admin-i18n-sync.spec.ts` (helper `packages/astro/src/admin-i18n-sync.ts` usado por `svelte-i18n.svelte.ts`). QA manual/visual 2026-12-26 en Chrome real: `/admin/account` cambió `en→es` sin reload (marker preservado, `<html lang="es">`, `Configuración de FlexiCMS`, labels `Idioma`/`Tema del Admin`, sidebar `Artículos`, botón `Guardar`, `aria-label="Idioma"`), persistió SSR en `/admin/c/products` (`Productos`, `Crear nuevo`, `Acciones`); evento de otra instancia ignorado y evento de la misma instancia cambió `h1 Productos→Productes` y sidebar `Artículos→Articles` entre islas; preferencia restaurada a `en`.
 
 ## Fuera de alcance
 

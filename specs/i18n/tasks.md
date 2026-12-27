@@ -1,6 +1,6 @@
 # Tasks i18n de la interfaz Admin — FlexiCMS
 
-- **Estado:** Fases 1–4 completadas; Fase 5 parcialmente completada (tests SSR, typecheck y build verificados; interacción hidratada y QA manual pendientes).
+- **Estado:** ✅ Fases 1–5 completadas (2026-12-26): tests SSR, sincronización entre islas/instancia/listeners (`admin-i18n-sync.spec.ts`), typecheck/build y QA visual del selector en navegador.
 
 ## Fase 0 — Contrato y planificación ✅
 
@@ -56,8 +56,8 @@
 - [x] Añadir tests SSR de configuración, cookie, `html lang` y strings renderizadas (`test/astro/ssr/admin-i18n-ssr.spec.ts`).
 - [x] Añadir tests de persistencia sin usuario y fallback para idioma deshabilitado (`test/astro/ssr/admin-i18n-ssr.spec.ts`).
 - [x] Añadir tests para labels simples/localizados, fallback y generación desde slug (`test/core/unit/collection-labels.unit.spec.ts`).
-- [ ] Añadir tests de integración para cambio entre islas, aislamiento por `instanceId` y listeners.
+- [x] Añadir tests de integración para cambio entre islas, aislamiento por `instanceId` y listeners. *Evidencia: `packages/astro/src/admin-i18n-sync.ts` (`nextAdminLanguageFromChange`/`ADMIN_I18N_CHANGE_EVENT`), `test/astro/ssr/admin-i18n-sync.spec.ts` (misma instancia, instancia ajena, idioma no habilitado, EventTarget + cleanup) y QA navegador 2026-12-26 (evento de instancia ajena ignorado, misma instancia sincroniza sidebar + CollectionView).*
 - [x] Ejecutar tests específicos de traducciones y Admin SSR (`pnpm --filter @flexicms/translations test`, `pnpm test:ssr`).
 - [x] Ejecutar typecheck de Astro y build de la plantilla (`pnpm --filter @flexicms/astro typecheck`, `pnpm --dir templates/basic build`).
-- [ ] Realizar QA manual del cambio de idioma, accesibilidad del selector, rutas de auth, colecciones, formularios, uploads y versiones.
-- [ ] Al cerrar la funcionalidad, actualizar DoD, estado de `plan.md` y `tasks.md`, y la tabla de `specs/README.md` en el mismo commit.
+- [x] Realizar QA manual del cambio de idioma, accesibilidad del selector, rutas de auth, colecciones, formularios, uploads y versiones. *Evidencia 2026-12-26 (Chrome real, `templates/basic`): `/admin/account` selector con opciones English/español/català y `aria-label`; `en→es` sin reload (marker preservado, `<html lang="es">`, `Configuración de FlexiCMS`, Idioma/Tema del Admin, sidebar Artículos, Guardar, labels de form); SSR persistido en `/admin/c/products` (`Productos`, `Crear nuevo`, `Acciones`); aislamiento/instancia verificados con evento `flexicms:admin-language-change`; preferencia restaurada a `en`. (El selector vive actualmente en Account Settings; sidebar/auth conservan su composición SSR sin selector).*
+- [x] Al cerrar la funcionalidad, actualizar DoD, estado de `plan.md` y `tasks.md`, y la tabla de `specs/README.md` en el mismo commit. *Evidencia: actualización 2026-12-26 con `spec.md`, `plan.md`, `tasks.md` y fila de `i18n` en `specs/README.md`.*

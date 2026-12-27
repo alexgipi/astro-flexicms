@@ -29,7 +29,11 @@ aiPlugin({
 All recipes call the Local API with `overrideAccess: false`, the runtime
 `user` and `req`, reuse the shared `runBatchWrite` helper from
 `@flexicms/ai/server` (`specs/ai/agent-flows/` R6.6) and mark the affected
-collections so the Admin form refreshes through `flexicms-changed`.
+collections so the Admin form refreshes in place through `flexicms-changed`
+(without reloading the page or cutting the chat stream). Their approval cards
+show a readable summary of the input (type/options, product/selections,
+product/categories/flags) instead of raw JSON; any other app-level tool gets a
+generic readable input summary.
 
 ## Recipes
 

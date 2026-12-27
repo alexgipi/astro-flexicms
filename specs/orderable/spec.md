@@ -3,8 +3,8 @@
 - **Referencia:** `docs/configuration/collections.md#orderable` y `docs/fields/join.md` (Payload; guía conceptual adaptada a FlexiCMS).
 - **Referencias algorítmicas:** [Implementing Fractional Indexing](https://observablehq.com/@dgreensp/implementing-fractional-indexing) (David Greenspan, CC0); [`rocicorp/fractional-indexing`](https://github.com/rocicorp/fractional-indexing) (API JavaScript); implementación de Payload en [`config/orderable`](https://github.com/payloadcms/payload/tree/3.x/packages/payload/src/config/orderable) y [`sanitizeJoinField.ts`](https://github.com/payloadcms/payload/blob/3.x/packages/payload/src/fields/config/sanitizeJoinField.ts). Son referencias, no contratos literales de FlexiCMS.
 - **Ámbito:** orden manual de documentos de una Collection y de los documentos relacionados que presenta un Join, con claves de fractional indexing, APIs y Admin.
-- **Última actualización:** 2026-12-20
-- **Estado:** ⚠️ Runtime, APIs y Admin implementados; faltan HTTP E2E de la mutation, conformance live PostgreSQL/MongoDB y QA visual/teclado.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-26): runtime/APIs/Admin, HTTP E2E de la mutation (`test/orderable/reorder-http.int.spec.ts`), conformance live PostgreSQL/MongoDB (`pnpm test:orderable` con DATABASE_URL/MONGO_URI, 3/3) y QA visual/teclado en navegador (drag handles, sort manual/alternativo, alternativa ↑/↓ con `aria-live` y foco retenido, rollback).
 - **Relacionado:** [`../fields/join/spec.md`](../fields/join/spec.md), [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../admin-panel/collection-list/spec.md`](../admin-panel/collection-list/spec.md).
 
 ## Contexto y decisiones
@@ -95,9 +95,9 @@ Decisiones de FlexiCMS:
 - [x] O4: create/duplicate/move-parent asignan claves correctamente; backfill de datos existentes determinista, lazy e idempotente.
 - [x] O5: Local API y REST respetan sort manual y permiten programar claves; sort explícito conserva prioridad.
 - [x] O6: mutation Admin protegida por Access Control y validación de pertenencia/scope.
-- [x] O7: drag-and-drop optimista de Collection y Join, rollback de error y alternativa accesible por teclado con `aria-live`.
-- [ ] O8: conformance live PostgreSQL/MongoDB para sort; lifecycle Versions/Drafts del target cubierto por pruebas locales, falta ejecutar la matriz de adapters.
-- [ ] O9: `pnpm test:orderable`, `pnpm test:ssr`, typecheck y `pnpm build` pasan; faltan HTTP E2E de la mutation, QA visual/teclado y conformance live; documentos sincronizados.
+- [x] O7: drag-and-drop optimista de Collection y Join, rollback de error y alternativa accesible por teclado con `aria-live` (flechas ↑/↓ en el handle enfocado, foco restaurado tras el refresco y anuncio de posición nueva; QA navegador 2026-12-26).
+- [x] O8: conformance live PostgreSQL/MongoDB para sort; lifecycle Versions/Drafts del target cubierto por pruebas locales y live (`pnpm test:orderable` con DATABASE_URL/MONGO_URI, 3/3; `versions-adapter.int.spec.ts` PG+Mongo).
+- [x] O9: `pnpm test:orderable`, `pnpm test:ssr`, typecheck y `pnpm build` pasan; HTTP E2E de la mutation (`test/orderable/reorder-http.int.spec.ts`, 6 tests), QA visual/teclado y conformance live; documentos sincronizados.
 
 ## Decisiones y límites
 

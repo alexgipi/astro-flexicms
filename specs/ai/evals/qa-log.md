@@ -21,6 +21,18 @@ Guardrails de enmienda (R4.3, reglas de `AGENTS.md`): aditivas, con fecha y evid
 
 ---
 
+## 2026-12-26 — Follow-up QA: refresco en sitio de vista propia y aprobaciones legibles de tools de proyecto
+
+- **Hallazgo que cierra (sesión 4, 2026-12-25):** en la lista de la colección propia (`products`), `planChangedRefresh` devolvía `reload` y recargaba la página en mitad del stream del chat; las cards de `ensureVariantType`, `generateProductVariants` y `setProductCategories` mostraban solo nombre + Approve/Deny.
+- **Cambio aplicado (rama b, contra R4.3 y recipes):** `planChangedRefresh` devuelve `refresh-list`/`refresh-document`/`refresh-form` (fallback `reload` solo sin puente); `CollectionView` registra `admin-list-bridge` (`load()` en sitio) y `DocForm` expone `refreshDocumentFromServer` solo con formulario limpio (nunca pisa dirty; recarga si el doc ya no existe). `summarizeApprovalInput` añade resúmenes específicos para las tres recipes + fallback genérico legible para tools app-level (nunca JSON crudo), y `docs-flexicms/ai/{agent-flows,product-flows}.md` actualizados.
+- **Verificación:** `pnpm --filter @flexicms/ai-ui test` **23/23**, `pnpm --filter flexicms-test-suite exec vitest run --project unit ai/` **47 pass + 1 skip**, typechecks `@flexicms/{ai-ui,astro}` y `templates/basic` en verde; `test/ai/admin-changed-refresh.unit.spec.ts` 7/7 (plan `refresh-list`/`refresh-document`, puente de lista, wiring en `AdminChat`/`CollectionView`/`DocForm`) y `packages/ai-ui/tests/approval-summary.test.ts` (recipes + genérico).
+- **QA navegador 2026-12-26 (Admin real `templates/basic`, `localhost:4321`, Chrome vía browse):**
+  - **Aprobación legible + refresco de lista propia:** en `/admin/c/products`, pedir `setProductCategories` para asignar `Men` a `Pantalón deportivo`; la card renderizó `Assign 1 category to product 'f393ea65-…'` + filas `Categories (1): fc8af091-…`, `Include ancestors: yes`, `Append: no`. Antes de aprobar se fijó `window.__qaMarker = 'followup-2026-12-26'`; tras Approve el tool quedó `Done`, el marker y la conversación completa siguieron presentes (sin reload de página), la tabla conservó sus 10 filas y la URL no cambió. ✅
+  - **Refresco de documento propio:** en `/admin/c/products/f393ea65-…` (formulario limpio), repetir `setProductCategories` con `Men`; card con el mismo resumen, Approve → `Done`, marker `followup-edit-2026-12-26` y chat presentes, formulario actualizado (`Clothing → Pants → Men`, `Clothing → Pants`, `Clothing`) sin reload de página. ✅
+  - **Datos:** ninguna escritura neta cambió los datos del usuario (el producto ya tenía esa categoría y sus ancestros); las tablas de `content_find` del chat mostraron los duplicados `Men` existentes sin tocarlos.
+
+---
+
 ## 2026-12-25 — Cuarta sesión QA navegador (golden flows completos + F3 vista ajena) + live PostgreSQL real
 
 Sesión con `templates/basic` en dev server background (`astro dev` pid 11136, reiniciado tras config), Chrome real vía extensión browse (`qa-ai`), usuario QA admin `qa-ai@flexicms.test` (creado en la DB local del template). Capturas en `test/ai/evals/transcripts/2026-12-25-1102--qa-browser-ai-golden-f3/`. Al cierre se limpió la fila autosave de `_posts_versions` creada por la prueba F3 y se paró el dev server; no quedaron bases `flexicms_eval_*`.

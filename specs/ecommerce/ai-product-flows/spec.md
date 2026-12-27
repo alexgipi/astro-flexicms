@@ -2,8 +2,8 @@
 
 - **Referencia:** contrato de [`product-variations`](../product-variations/) (V1–V14: slugs/fields canónicos, cardinalidad, `combinationKey`, título server-side), [`ai/predefined-tools`](../../ai/predefined-tools/) (punto de extensión `tools`, widgets, aprobaciones) y [`ai/agent-flows`](../../ai/agent-flows/) (helper de ejecución batch R6.6, describe consciente de referencias R1, instructions de flujo guiado R5).
 - **Ámbito:** tools de dominio ecommerce para el asistente Admin en `templates/basic`: `ensureVariantType`, `generateProductVariants`, `setProductCategories`, y el guion conversacional en las instructions del asistente. **App-level** vía `assistants.admin.tools` — sin cambios en el core del CMS.
-- **Última actualización:** 2026-12-25
-- **Estado:** ✅ Implementada y verificada (2026-12-25; Fases 0–7 + QA sesión 4): recipes app-level, D1 opción 2, guion en instructions, widget tabla, `contentTools.delete: true` en el template, contract tests, golden flows live 15/15 (memory y PostgreSQL real) y QA navegador de los 4 golden flows (crear producto desde cero, añadir opción, borrar variante sin existencias, categorías con ancestros).
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-25; Fases 0–7 + QA sesión 4 + follow-up 2026-12-26): recipes app-level, D1 opción 2, guion en instructions, widget tabla, `contentTools.delete: true` en el template, contract tests, golden flows live 15/15 (memory y PostgreSQL real) y QA navegador de los 4 golden flows (crear producto desde cero, añadir opción, borrar variante sin existencias, categorías con ancestros). Follow-up 2026-12-26: card de aprobación legible para las tres recipes (resumen de input sin JSON crudo) y refresco en sitio de la vista propia sin cortar el chat.
 - **Depende de:** [`product-variations`](../product-variations/) (colecciones/campos canónicos y sus hooks), [`ai/predefined-tools`](../../ai/predefined-tools/), [`ai/agent-flows`](../../ai/agent-flows/) (helper R6.6 y señal `changedCollections`), [`ai/evals`](../../ai/evals/) (iteración y verificación de los flujos).
 - **Relacionado:** `templates/basic/src/collections/{products,variants,variant-types,variant-options,product-categories}.ts`, `templates/basic/flexicms.config.ts` (registro en `tools`), `templates/basic/src/ai/` (ubicación de las recipes).
 
@@ -57,6 +57,11 @@ Decisiones explícitas:
 - **R5.2** Golden flows de `specs/ai/evals/` (Fase 5 de esa spec) + QA navegador con el protocolo de iteración hasta que pasen.
 - **R5.3** Typecheck/build de `templates/basic`; suites existentes (`test:product-variations`, `test:join-create-prefill`) intactas.
 
+### R6 — Aprobación legible de las recipes (aclarado 2026-12-26)
+
+- **R6.1** La card de aprobación de `ensureVariantType`, `generateProductVariants` y `setProductCategories` muestra un resumen legible del input vía `summarizeApprovalInput` (`@flexicms/ai-ui`): tipo + opciones, producto + selecciones por tipo, y producto + categorías + flags `includeAncestors`/`append`, respectivamente; nunca el JSON crudo.
+- **R6.2** El resumen es genérico para cualquier tool app-level adicional (fallback legible de arrays/objetos inline) y no cambia el comportamiento de los built-ins `content_*`/`admin_*` no batch.
+
 ## Definition of Done
 
 - [x] R1: `ensureVariantType` idempotente con una aprobación, validación V2/V8 y `changedCollections`. *Evidencia: `templates/basic/src/ai/tools/ensure-variant-type.ts`, tests R1 en `test/ai/ai-product-flows.unit.spec.ts` y golden live `golden-add-option-to-type`; QA navegador 2026-12-25 añadió XXL a Talla reutilizando tipo sin duplicar (`g2-a1-ensureVariantType.png`); corrida PG detectó y cerró el 404 de lectura transaccional en `prepareVariantOption` (fix core `operationDb`/req de hooks).*
@@ -64,6 +69,7 @@ Decisiones explícitas:
 - [x] R3: `setProductCategories` con ancestros (con protección de ciclos) y semántica `append`/`replace`. *Evidencia: `set-product-categories.ts`, tests R3, golden live `golden-assign-categories-ancestors` y QA `f6-categories-after-approve.png`.*
 - [x] R4: guion conversacional en las instructions del template con los principios de R4.1 y documentación del patrón; `contentTools.delete: true` para el borrado de variantes. *Evidencia: `templates/basic/src/ai/product-flow-instructions.ts`, `templates/basic/flexicms.config.ts` (`delete: true` + meta-test de paridad en `harness.meta.unit.spec.ts`), `docs-flexicms/ai/product-flows.md`, `qa-log.md` 2026-12-25 (`content_delete` aprobado en navegador y XL reportado como nunca existido, `g3b-*`).*
 - [x] R5: contract tests, golden flows de evals y QA navegador en verde; suites existentes intactas; `spec.md`/`plan.md`/`tasks.md`/`specs/README.md` actualizados en el mismo commit al cerrar fase. *Evidencia: `test/ai/ai-product-flows.unit.spec.ts` 8/8, `pnpm eval:ai` 15/15 en memory y 15/15 con `EVAL_DATABASE_URL` PostgreSQL, `test/ai/evals/qa-log.md` sesiones 3 y 4 (`2026-12-25-1102--qa-browser-ai-golden-f3/`), `pnpm --dir templates/basic typecheck` y `build`, unit central ai.*
+- [x] R6: resumen legible de aprobación de las tres recipes + fallback genérico app-level, sin JSON crudo. *Evidencia: `packages/ai-ui/src/approval-summary.ts` (ramas `ensureVariantType`/`generateProductVariants`/`setProductCategories` + fallback genérico), `packages/ai-ui/tests/approval-summary.test.ts` (8/8), render en `ChatMessage.svelte`; follow-up 2026-12-26.*
 
 ## Fuera de alcance
 

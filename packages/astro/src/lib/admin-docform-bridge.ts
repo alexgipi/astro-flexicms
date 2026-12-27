@@ -45,6 +45,8 @@ export interface DocFormBridge {
 	endAiWrites?: () => void;
 	/** Recarga las opciones de relationship/join del formulario abierto (R4.3/R4.4). */
 	refreshForm?: () => void | Promise<void>;
+	/** Recarga los datos del documento abierto sin recargar la página (R4.3). */
+	refreshDocument?: () => void | Promise<void>;
 	/** Colecciones destino referenciadas por campos relationship/upload/join del formulario. */
 	getReferencedCollections?: () => string[];
 }

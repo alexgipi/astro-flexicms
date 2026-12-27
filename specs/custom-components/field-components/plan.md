@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-18
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` (R8) y `Label`/`Error`/`Description` (R9–R11). ✅ `Field: false` desactiva el render del campo en el formulario (R5.6). ⏳ Solo queda el QA visual en navegador del ejemplo. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (Fases 1–6 + QA visual en navegador 2026-12-26): `Field`/`beforeInput`/`afterInput` (SSR), `Cell` y `Label`/`Error`/`Description` con QA visual del ejemplo activo; `Field: false` desactiva el campo.
 
 ## Estado actual
 
@@ -25,7 +25,7 @@ Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuent
 | G5 | Reemplazo por `Field` e inserción antes/después sin render duplicado | R5 | ✅ Fase 3 (ODD T4/T7). |
 | G6 | Props compartidos y escritura en el draft por path | R6 | ✅ Fase 3. |
 | G7 | Delimitación frente a otros componentes y a React/Payload | R7 | ✅ Fase 3 (documental; `Filter`/`Diff` diferidos). |
-| G8 | Verificación SSR de los tres slots y QA visual del ejemplo | DoD | ✅ SSR (`test/astro/ssr/field-components.spec.ts`); ⏳ QA visual en navegador. |
+| G8 | Verificación SSR de los tres slots y QA visual del ejemplo | DoD | ✅ SSR (`test/astro/ssr/field-components.spec.ts`) y QA navegador 2026-12-26 (celda `priceInEUR`, Label/Description/Error del form y `Field` en `variants`; `beforeInput`/`afterInput` por SSR). |
 | G9 | `Cell` tipado, descubierto y renderizado en la tabla del List View con props de celda | R8 | ✅ Fase 5 (`CollectionView.svelte` + meta de columnas en las dos páginas del listado). |
 | G10 | `Label` en `FieldWrapper` (solo rama estándar, Opción A) | R9 | ✅ Fase 6. |
 | G11 | `Error` en `FieldWrapper` para el error de validación del campo | R10 | ✅ Fase 6. |
@@ -49,6 +49,6 @@ Brechas frente al contrato de `spec.md` y enfoque. `specs/README.md` es la fuent
 1. **Contrato (Fase 0):** crear `spec.md`/`plan.md`/`tasks.md`, enlazar desde `fields/common`, `root-components` y `specs/README.md`. ✅
 2. **Tipos + import map (Fases 1–2):** ✅ ya ejecutado en ODD T1–T3/T5–T7; documentado con rutas de código.
 3. **Render del Admin (Fase 3):** ✅ ya ejecutado en ODD T4; `FieldRenderer.svelte` con props y `handleCustomInput`.
-4. **Verificación (Fase 4):** ✅ test SSR de reemplazo/orden (`test/astro/ssr/field-components.spec.ts`); ⏳ QA visual en navegador y cierre del upkeep en `specs/README.md`.
+4. **Verificación (Fase 4):** ✅ test SSR de reemplazo/orden (`test/astro/ssr/field-components.spec.ts`); ✅ QA visual en navegador 2026-12-26 sobre el ejemplo activo y cierre del upkeep en `specs/README.md`.
 5. **`Cell` en el List View (Fase 5):** ✅ tipos + descubrimiento + render en `CollectionView.svelte` con props de celda y fallback estándar.
 6. **`Label`/`Error`/`Description` en el form (Fase 6):** ✅ render en `FieldWrapper.svelte` (Opción A), precedencia de `Description` sobre `admin.description`, ejemplo ampliado y tests.

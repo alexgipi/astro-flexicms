@@ -931,6 +931,59 @@
         }
     }
 
+    /**
+     * agent-flows R4.3 (aclarado 2026-12-26): recarga el documento abierto desde
+     * el servidor sin recargar la página (no corta el stream del chat). Solo en
+     * edición y con el formulario limpio: nunca pisa cambios sin guardar.
+     */
+    async function refreshDocumentFromServer(): Promise<boolean> {
+        if (mode !== "edit" || trashed) return false;
+        if (formDirty) return false;
+        if (
+            !isGlobal &&
+            (initial?.id === undefined || initial?.id === null || initial?.id === "")
+        ) {
+            return false;
+        }
+        try {
+            const res = await fetch(
+                `${documentItemUrl(documentTarget)}${draftsEnabled ? "?draft=true" : ""}`,
+            );
+            if (!res.ok) {
+                if (res.status === 404 && typeof window !== "undefined") {
+                    // El documento abierto ya no existe (p. ej. borrado desde el chat).
+                    window.location.reload();
+                }
+                return false;
+            }
+            const data: unknown = await res.json();
+            if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+            if (formDirty) return false;
+            const previousCurrent = current;
+            current = data as Record<string, unknown>;
+            if (localeContext) await refreshLocalizedDoc();
+            if (formDirty) {
+                current = previousCurrent;
+                return false;
+            }
+            draft = initDraft(activeLocale);
+            fieldErrors = {};
+            submittedErrors = {};
+            const fingerprint = autosaveFingerprint(toBody());
+            savedDraftFingerprints[activeLocale] = autosaveFingerprint(draft);
+            lastAutosaveFingerprints[activeLocale] = fingerprint;
+            lastPersistedFingerprints[activeLocale] = fingerprint;
+            delete lastFailedAutosaveFingerprints[activeLocale];
+            delete draftsByLocale[activeLocale];
+            if (typeof data.updatedAt === "string") lastSavedAt = data.updatedAt;
+            await refreshVersionsCount();
+            refreshReferenceOptions();
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
     function syncDraftFromServer() {
         const serverDraft = initDraft();
         for (const f of effectiveFields(fields)) {
@@ -1291,6 +1344,7 @@
                 ),
             getFieldValue: (path) => readDraftPathValue(draft, path),
             refreshForm: () => refreshReferenceOptions(),
+            refreshDocument: () => refreshDocumentFromServer(),
             getReferencedCollections: () => referencedCollections(),
         });
         return () => {

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-16
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23, 2026-12-16) y generación de tipos (L36) implementados. Único pendiente: la parity HTTP específica de Versions (verificación). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`; permisos en `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions`, 14/14).
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-26): CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23), generación de tipos (L36) y parity HTTP de Versions verificada.
 
 ## Corrección de `where` en lecturas draft (2026-12-15)
 
@@ -149,8 +149,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Añadir métodos collection/global `find*Versions`, `find*VersionByID` y `restore*Version`.
 - [x] Tipar versiones completas con snapshot, ID string, metadata y `parent` solo para colección; resultado paginado y opciones comunes.
 - [x] Aplicar `readVersions` con `overrideAccess:false`; restore también requiere update access.
-- [ ] Verificar REST HTTP de Versions y los escenarios de transacción/concurrency; paginación, depth, hidden fields y errores tienen unit coverage.
-- [ ] Cobertura Local API live con PostgreSQL y Mongo; suites unitarias `versions-api-test.ts`/`versions-drafts-test.ts` pasan con adapter de memoria.
+- [x] Verificar REST HTTP de Versions y los escenarios de transacción/concurrency; paginación, depth, hidden fields y errores tienen unit coverage. *Evidencia: `test/rest-api/versions-rest.int.spec.ts` (creación draft, publish, edición draft aislada, autosave con revisión 200→100 descartando la obsoleta, listado paginado/depth, detalle, restore colección y global, errores 400/404/403, `drafts.validate` vs autosave, parity Local API).*
+- [x] Cobertura Local API live con PostgreSQL y Mongo; suites unitarias `versions-api-test.ts`/`versions-drafts-test.ts` pasan con adapter de memoria. *Evidencia: `test/rest-api/versions-rest.int.spec.ts` compara Local API ↔ REST sobre config inyectada; `versions-adapter.int.spec.ts` ejecutado con PostgreSQL real y `mongod` temporal (2026-12-26); `pnpm test:versions` 16/16 con live PG+Mongo.*
 
 ## Fase 9 — Query options `joins` (L34.1, fields/join R5)
 

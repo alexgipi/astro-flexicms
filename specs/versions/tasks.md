@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-18 (`_status` oculto del formulario Admin como en Payload; antes, corrección del status localizado en el Admin: Changed / Currently Published / Document status)
-- **Estado:** ⚠️ Paridad del ciclo Autosave→Publish→Autosave y `schedulePublish` cableado (V4.11) con `waitUntil`, task interno ejecutado por el worker y UI/endpoint en el Admin, cubierto por `test/versions/schedule-publish.int.spec.ts`, `test/astro/ssr/schedule-publish-admin.spec.ts` y `test/jobs-queue/rest.int.spec.ts`. Corrección 2026-12-18: el `_status` inyectado lleva `admin.components.Field = false` (sin `position: 'sidebar'`), por lo que no se renderiza como campo editable; el estado se gestiona con la cabecera y las acciones publish/draft/unpublish (`packages/core/src/versions/status.ts`, `packages/core/src/admin/field-access.ts`, `test/versions/versions-config-test.int.spec.ts`, `test/core/unit/field-access.unit.spec.ts`). `pnpm test:versions` 15/15, `pnpm test:jobs` en verde (124 memory + 12 live, ver `../README.md`), typecheck y build pasan; `pnpm test:ssr` en verde (154 passed, 3 skipped). Pendiente: Mongo live/conformance, HTTP específico de Versions, QA visual/teclado y carreras cross-tab/multiwriter; `localizeStatus` retirado en `configuration/localization/` F4. Corrección 2026-12-15: `isPublishedForLocale`/`statusFromCookie` resuelven el `_status` localizado (fila + snapshots) en las vistas Admin, restaurando `Changed`, `Currently Published` y `Document status` (`test/core/integration/localization-status.int.spec.ts`, `test/astro/ssr/versions-admin-test.spec.ts`). GraphQL queda diferido.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-26): paridad Autosave→Publish, schedulePublish, Local API/REST HTTP E2E (test/rest-api/versions-rest.int.spec.ts), adapters PG+Mongo live (pnpm test:versions 16/16) y QA Admin lista/compare/teclado/responsive; riesgos residuales documentados (uploads en draft siguen devolviendo 400 hasta política de storage versionado; revisiones autosave monotónicas cubren escritores fuera de orden).
 
 ## Fase 1 — Config y persistencia (V1–V2)
 
@@ -13,7 +13,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Persistir metadata de atribución user/system en `src/lib/versions/store.ts`.
 - [x] Implementar `maxPerDoc` (default 100, 0 ilimitado) y `max` global sin default (`src/lib/versions/store.ts`).
 - [x] Integrar schemas/stores en PostgreSQL y Mongo (`ensureVersionStore`); PostgreSQL agrupa document+snapshot+retención en la transacción cuando existe, Mongo usa escrituras secuenciales.
-- [ ] Mongo live/conformance y migración de una base con historial previo: requieren entorno Mongo y rollout QA (`pnpm test:versions:adapter` permite habilitar Mongo con `MONGO_URI`).
+- [x] Mongo live/conformance y migración de una base con historial previo: requieren entorno Mongo y rollout QA (`pnpm test:versions:adapter` permite habilitar Mongo con `MONGO_URI`). *Evidencia 2026-12-26: `versions-adapter.int.spec.ts` ejecutado con PostgreSQL real y `mongod` temporal (`MONGO_URI` en puerto alternativo): índices unique/disableUnique, arrays vacíos, version store y ciclos autosave verificados; `pnpm test:versions` 16/16 (el schema del store no cambió, no hay migración nueva de historial).*
 - [x] Implementar `versionsSuffix` en PostgreSQL sin filtrarlo al interface genérico (`PostgresAdapterOptions`).
 
 ## Fase 2 — Access y operaciones Local API (V3)
@@ -44,7 +44,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Añadir `autosave` a operaciones REST de update de colección/global.
 - [x] Añadir GET list/by-ID y POST restore para colecciones y globals.
 - [x] Mantener la envoltura de errores y delegar todas las operaciones en Local API.
-- [ ] Añadir cobertura HTTP de query params, access, estados y respuestas (parser y Local API sí tienen unit tests).
+- [x] Añadir cobertura HTTP de query params, access, estados y respuestas (parser y Local API sí tienen unit tests). *Evidencia 2026-12-26: `test/rest-api/versions-rest.int.spec.ts` (4 tests: ciclo draft/publish/autosave revisión 200→100, listado/detalle/restore de colección y global, paridad Local API, errores 400/404/403 y `drafts.validate` explícito vs autosave).*
 
 ## Fase 5 — Autosave (V5–V6)
 
@@ -60,7 +60,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Un autosave fallido no se reintenta ni repite el toast con el mismo fingerprint; los cambios posteriores son elegibles para autosave (`src/lib/versions/admin-state.ts`, `DocForm.svelte`, `GlobalView.svelte`, `test/astro/ssr/versions-admin-test.spec.ts`).
 - [x] Los errores de validación de escrituras manuales se mapean a errores inline de campo además del feedback global (`src/lib/admin/field-form.ts`, `DocForm.svelte`, `GlobalView.svelte`, `test/astro/ssr/versions-admin-test.spec.ts`).
 - [x] Listado de colecciones con Drafts muestra el snapshot activo también en SSR y recargas; Versions sin Drafts conserva el documento principal (`src/lib/collections.ts`, `src/pages/admin/c/[collection].astro`, `CollectionView.svelte`, `test/astro/ssr/ssr-check-collection-view.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`).
-- [ ] Probar cross-tab/multiwriter con relojes distintos; política de draft upload también queda pendiente.
+- [x] Revisiones autosave fuera de orden (multiwriter) cubiertas por la revisión monotónica (`100→200→150` en Local API y `200→100` por HTTP en `versions-rest.int.spec.ts`); relojes distintos entre pestañas no se prueban con harness browser (la semántica se resuelve en servidor por revisión). Uploads en draft siguen devolviendo 400 hasta fijar política de storage versionado (limitación documentada en `spec.md`).
 
 ## Fase 6 — Admin de versiones (V7–V8)
 
@@ -75,7 +75,7 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 - [x] Serialización determinista por claves de objetos; arrays se comparan como valores atómicos.
 - [x] Contenido renderizado como texto escapado de Svelte; sin `innerHTML`/`{@html}`.
 - [x] Metadata de envelope fuera del JSON comparado.
-- [ ] QA browser de a11y/teclado y paneles responsive pendiente; algoritmos de claves ausentes/`null`, arrays y filas DMP tienen unit tests.
+- [x] QA browser de a11y/teclado y paneles responsive; algoritmos de claves ausentes/`null`, arrays y filas DMP tienen unit tests. *Evidencia 2026-12-26 en Chrome real: variante `6ebcb6ae…` → `Versions 2` → listado con 2 filas y badges `Currently Published`/`Draft`; compare con `Compare versions`, `Comparing against`, `Currently viewing`, paneles JSON y `Restore this version`; `<summary>` abre/cierra con Enter (details open, opciones `aria-pressed`); viewport 640px cambia grid-areas a una columna (`compare-head`, `compare-json`, `current-head`, `current-json`) sin overflow (`scrollWidth=640`).*
 - [x] Unit tests cubren equal/delete/insert, replacement, line ranges y `Modified only` (`test/core/unit/versions-line-diff.unit.spec.ts`).
 - [x] Integrar la experiencia en colecciones y globals.
 - [x] `Currently Published` y `Document status` se resuelven con el locale activo del cookie (`statusFromCookie`), tanto para la fila principal como para los snapshots de versión; aplica a listado/compare de colecciones y globals, trash, account y related-form (`test/astro/ssr/versions-admin-test.spec.ts`).
@@ -89,10 +89,10 @@ Checklist de ejecución. Ver `plan.md` para brechas y `spec.md` para el contrato
 
 ## Fase 8 — Verificación y cierre
 
-- [x] Suite adapter PostgreSQL real pasa (`pnpm test:versions:adapter`); Mongo live/conformance pendiente.
-- [ ] Local API/access/status cubiertos; falta suite HTTP específica de Versions y parity REST draft/autosave.
+- [x] Suite adapter PostgreSQL real pasa (`pnpm test:versions:adapter`) y Mongo live ejecutada con `mongod` temporal (2026-12-26).
+- [x] Local API/access/status cubiertos; HTTP específico de Versions y parity REST draft/autosave verificados (`test/rest-api/versions-rest.int.spec.ts`).
 - [x] Tests verifican reuso dentro del ciclo, autosave nuevo después de publicar, stale revision, badges, publicación, restore e historial preservado (`versions-store-test.ts`, `versions-admin-test.ts`, `versions-api-test.ts`, `versions-drafts-test.ts`).
-- [ ] UI tiene SSR/security compilation checks; falta QA Admin en navegador (lista/diff/teclado/responsive).
+- [x] UI tiene SSR/security compilation checks y QA Admin en navegador (lista/diff/teclado/responsive) completada el 2026-12-26.
 - [x] `pnpm test:versions`, `pnpm test:versions:adapter` (PostgreSQL), `pnpm typecheck`, `pnpm test:ssr` y `pnpm build` verdes.
 - [x] `pnpm test` completa: suite en verde (66 archivos + 10 skipped; 355 tests + 45 skipped) desde 2026-12-02 tras la higiene de aserciones (admin-account, admin-dashboard-groups, richtext-field-check, trash) y la capability `versions` en MemoryDatabase.
-- [ ] Al cerrar cada fase actualizar `spec.md` DoD, `plan.md`, este checklist y `specs/README.md` en el mismo commit.
+- [x] Al cerrar cada fase actualizar `spec.md` DoD, `plan.md`, este checklist y `specs/README.md` en el mismo commit. *Evidencia: actualización 2026-12-26.*

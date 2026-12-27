@@ -4,10 +4,16 @@ import type { TranslationDictionary, TranslationKey, TranslationVariables } from
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
 import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 import { ADMIN_I18N_RESOURCES_ELEMENT_ID } from './admin-i18n-constants';
+import {
+	ADMIN_I18N_CHANGE_EVENT,
+	nextAdminLanguageFromChange,
+	type AdminLanguageChangeDetail,
+} from './admin-i18n-sync';
 import type { AdminI18nClientConfig } from './i18n.js';
 
+export { ADMIN_I18N_CHANGE_EVENT } from './admin-i18n-sync';
+
 const ADMIN_I18N_CONTEXT = Symbol('flexicms-admin-i18n');
-export const ADMIN_I18N_CHANGE_EVENT = 'flexicms:admin-language-change';
 
 let cachedClientResources: Record<string, TranslationDictionary> | undefined;
 
@@ -32,11 +38,6 @@ function resolveResources(config: AdminI18nClientConfig): Record<string, Transla
 		}
 	}
 	return {};
-}
-
-interface LanguageChangeDetail {
-	language: string;
-	instanceId: string;
 }
 
 export interface AdminTranslationContext {
@@ -142,7 +143,7 @@ export function provideTranslation(config?: AdminI18nClientConfig): AdminTransla
 		language = nextLanguage;
 		if (typeof document !== 'undefined') {
 			updateMarkedMarkup(nextLanguage);
-			document.dispatchEvent(new CustomEvent<LanguageChangeDetail>(ADMIN_I18N_CHANGE_EVENT, {
+			document.dispatchEvent(new CustomEvent<AdminLanguageChangeDetail>(ADMIN_I18N_CHANGE_EVENT, {
 				detail: { language: nextLanguage, instanceId: currentConfig.instanceId },
 			}));
 		}
@@ -199,9 +200,12 @@ export function provideTranslation(config?: AdminI18nClientConfig): AdminTransla
 
 	onMount(() => {
 		const onLanguageChange = (event: Event) => {
-			const detail = (event as CustomEvent<LanguageChangeDetail>).detail;
-			if (!detail || detail.instanceId !== currentConfig.instanceId || !currentConfig.availableLanguages.includes(detail.language)) return;
-			language = detail.language;
+			const next = nextAdminLanguageFromChange(
+				(event as CustomEvent<AdminLanguageChangeDetail>).detail,
+				currentConfig.instanceId,
+				currentConfig.availableLanguages,
+			);
+			if (next !== null) language = next;
 		};
 		document.addEventListener(ADMIN_I18N_CHANGE_EVENT, onLanguageChange);
 		return () => document.removeEventListener(ADMIN_I18N_CHANGE_EVENT, onLanguageChange);

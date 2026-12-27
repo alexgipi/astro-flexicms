@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-25
-- **Estado:** ✅ Implementada y verificada (Fases 0–7 + QA sesión 4 completadas): recipes app-level, D1 opción 2, guion en instructions, widget tabla, `contentTools.delete: true` + meta-test, contract tests, golden flows live 15/15 (memory y PostgreSQL real) y QA navegador de los 4 golden flows en verde.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (Fases 0–7 + QA sesión 4 + follow-up 2026-12-26): recipes app-level en `templates/basic/src/ai/tools/` (`ensureVariantType`, `generateProductVariants`, `setProductCategories`) con `defineFlexiTool` + `runBatchWrite`, D1 opción 2, guion en instructions, widget de tabla, `contentTools.delete: true`, contract tests, golden flows live 15/15 (memory y PostgreSQL real), QA navegador de los 4 golden flows, resumen legible de aprobación de las recipes y refresco en sitio en vistas propias (`agent-flows` R4.3).
 
 ## Fase 0 — Contrato
 
@@ -63,3 +63,8 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Ejecutar en navegador los golden flows restantes (crear producto con variantes desde cero, añadir opción XXL a Talla, borrar variante S sin existencias y distinguir XL nunca existió) con capturas y asserts de estado. *Evidencia: `specs/ai/evals/qa-log.md` 2026-12-25, `test/ai/evals/transcripts/2026-12-25-1102--qa-browser-ai-golden-f3/` (`g1-*`, `g2-*`, `g3b-*`), DB verificada: Camiseta QA Flujo draft con variantes M/L inventario 10, S eliminada, XXL en Talla sin duplicar tipo.*
 - [x] Corregir el hallazgo de borrado en Admin real: `contentTools.delete: true` en `templates/basic/flexicms.config.ts` + meta-test de paridad + doc; re-verificar en navegador. *Evidencia: `templates/basic/flexicms.config.ts`, `test/ai/evals/harness.meta.unit.spec.ts` ("contentTools habilita delete…"), `docs-flexicms/ai/product-flows.md`, `g3a-no-delete-tool-failed.png` → `g3b-a1-content_delete.png`/`g3b-final.png`.*
 - [x] Re-run live contra PostgreSQL real (`EVAL_DATABASE_URL`) con las recipes y hooks del template. *Evidencia: `pnpm eval:ai` 15/15, `last-run.json` `database: "postgres"`; fixes asociados en `specs/ai/agent-flows/plan.md` (transacciones anidadas + `content_validate` parcial).*
+
+## Cierre 2026-12-26 — follow-up QA de aprobaciones legibles (R6)
+
+- [x] Resumen legible en la card de aprobación de las tres recipes (tipo/opciones, producto/selecciones, producto/categorías+flags) y fallback genérico para tools app-level, nunca JSON crudo. *Evidencia: `packages/ai-ui/src/approval-summary.ts`, `packages/ai-ui/tests/approval-summary.test.ts` (3 tests nuevos + genérico), `pnpm --filter @flexicms/ai-ui test` 23/23.*
+- [x] Refresco en sitio de la vista propia (`products` lista/documento) para que las escrituras del asistente no recarguen la página ni corten el chat (depende de `agent-flows` R4.3 aclarado). *Evidencia: `packages/astro/src/lib/admin-list-bridge.ts`, `packages/astro/src/components/admin/{CollectionView,DocForm,AI/AdminChat}.svelte`, `test/ai/admin-changed-refresh.unit.spec.ts` 7/7.*

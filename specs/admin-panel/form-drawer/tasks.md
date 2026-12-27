@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.md`](spec.md) para el contrato.
 
-- **Última actualización:** 2026-11-11
-- **Estado:** ⚠️ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementado y verificado (2026-12-26): pruebas API/SSR, fallback `drafts.validate` y ciclo polimórfico (`form-drawer.int.spec.ts`) y QA visual/teclado en navegador.
 
 ## Fase 1 — Resolución autorizada del formulario (FD3)
 
@@ -27,7 +27,7 @@ Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.
 - [x] `+` abre create de la colección activa, sin nueva pestaña.
 - [x] Sin Drafts: no precrear; al guardar con éxito, incorporar la referencia y cerrar.
 - [x] Con Drafts: bootstrap con `draft: true`, mostrar ID/status Draft y seleccionar la referencia tras bootstrap válido.
-- [ ] Añadir prueba E2E del caso `drafts.validate` que rechaza el bootstrap vacío y del fallback create sin documento/selección prematuros.
+- [x] Añadir prueba E2E del caso `drafts.validate` que rechaza el bootstrap vacío y del fallback create sin documento/selección prematuros. *Evidencia: `test/astro/integration/form-drawer.int.spec.ts` (Join y Relationship con `drafts.validate: true`: devuelve `mode: 'create'`, sin `initial.id`, sin filas creadas y con prefill del Join; al completar y guardar, el editor lo reabre).*
 - [x] Cubrir target no permitido, errores API/contexto y create/edit Relationship en `test/fields/joins-test.int.spec.ts` y `test/astro/ssr/relationship-field-hydration-check.spec.ts`.
 
 ## Fase 4 — Join (FD1, FD4, FD6)
@@ -44,7 +44,7 @@ Checklist de ejecución. Ver [`plan.md`](plan.md) para brechas/enfoque y [`spec.
 ## Fase 5 — Verificación integrada (FD7)
 
 - [x] Tests cubren API create/edit Relationship, Join, permisos, pertenencia del hijo, relación preseleccionada, draft bootstrap y errores (`test/fields/joins-test.int.spec.ts`).
-- [ ] Añadir tests de `drafts.validate` fallback y ciclo polimórfico completo desde el drawer.
-- [ ] QA de capturas, drawer anidado, teclado/foco y viewport estrecho; el browser de esta sesión no está conectado.
+- [x] Añadir tests de `drafts.validate` fallback y ciclo polimórfico completo desde el drawer. *Evidencia: `test/astro/integration/form-drawer.int.spec.ts` (3 tests: fallback Join/Relationship, ciclo polimórfico `labels`/`topics` create/edit y rechazo de target ajeno, bootstrap de draft permisivo).*
+- [x] QA de capturas, drawer anidado, teclado/foco y viewport estrecho (2026-12-26 en Chrome real sobre `templates/basic`): Relationship edit abre `role="dialog" aria-modal="true"` con foco en `.fd-close`, `body.overflow=hidden`, 0 forms anidados y `DocForm embedded`; Escape cierra y devuelve foco al trigger; focus trap (último→primer foco en 640px), panel width=640; drawer anidado `Pants`→`Clothing` con 2 paneles y Escape cierra solo el superior; Join variant drawer con badge ID/estado Published y cierre por backdrop; sin errores de consola en la apertura/cierre.
 - [x] `pnpm test:relationship`, `pnpm test:join-create-prefill`, `pnpm test:joins`, `pnpm test:ssr`, `pnpm test:versions`, `pnpm typecheck` y `pnpm build` pasan.
 - [x] Actualizar el DoD de `spec.md`, `plan.md`, este checklist y `specs/README.md` con implementación y pendientes reales.

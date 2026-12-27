@@ -7,9 +7,9 @@ it('listado jerárquico: SSR calcula niveles y CollectionView pinta los guiones'
 	const source = readFileSync('../packages/astro/src/components/admin/CollectionView.svelte', 'utf8');
 	compile(source, { filename: 'CollectionView.svelte', generate: 'server' });
 	assert.ok(source.includes("import { formatTreeCell } from '@flexicms/core/admin/collection-tree'"));
-	assert.ok(source.includes("if (treeActive) params.set('tree', 'true')"), 'las recargas piden los niveles al servidor');
+	assert.ok(source.includes("if (treeMode) params.set('tree', 'true')"), 'las recargas piden los niveles al servidor');
 	assert.ok(source.includes('return formatTreeCell(value, level)'), 'la celda antepen el prefijo según el nivel');
-	assert.ok(source.includes('if (treeActive) levels = { ...(data.treeLevels ?? {}) }'), 'los niveles se aplican antes de pintar las filas');
+	assert.ok(source.includes('if (treeMode) levels = { ...(data.treeLevels ?? {}) }'), 'los niveles se aplican antes de pintar las filas');
 
 	const page = readFileSync('../packages/astro/src/pages/admin/c/[collection].astro', 'utf8');
 	assert.ok(page.includes('loadTreeLevels(getFlexicms(), coll'));

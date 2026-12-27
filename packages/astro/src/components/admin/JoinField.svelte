@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
-	import { getContext, untrack } from 'svelte';
+	import { getContext, tick, untrack } from 'svelte';
 	import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 	import type { ConfiguredLabel } from '@flexicms/core/flexi/types';
 	import type { OpenFormDrawer } from '@flexicms/core/admin/form-drawer';
@@ -110,6 +110,7 @@
 	let reordering = $state(false);
 	let reorderMessage = $state('');
 	let reorderError = $state('');
+	let pendingKeyboardFocusId = $state<string | null>(null);
 	const refreshRequests = createLatestRequestTracker();
 	const latestRelatedDocs = new Map<string, Record<string, unknown>>();
 	const manualOrderActive = $derived(field.orderable === true && field.manualOrderActive === true);
@@ -297,6 +298,35 @@
 		if (!id || !anchorId) return;
 		void reorderRow(id, anchorId, oldIndex < newIndex ? 'after' : 'before');
 	}
+
+	/** Alternativa de teclado al drag (orderable O7.4): ↑/↓ mueven la fila enfocada. */
+	function onJoinReorderKeydown(event: KeyboardEvent, id: string) {
+		if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+		event.preventDefault();
+		if (!manualOrderActive || disabled || reordering || sortColumn !== null) return;
+		const rows = displayedDocs as Array<Record<string, unknown>>;
+		const index = rows.findIndex((doc) => String(doc.id ?? '') === id);
+		if (index < 0) return;
+		const targetIndex = event.key === 'ArrowUp' ? index - 1 : index + 1;
+		const target = rows[targetIndex];
+		const targetId = String(target?.id ?? '');
+		if (!targetId) return;
+		pendingKeyboardFocusId = id;
+		void reorderRow(id, targetId, event.key === 'ArrowUp' ? 'before' : 'after');
+	}
+
+	// El reorden del Join revalida permisos de las filas (checkingActions) y
+	// re-renderiza: recupera el foco en el handle movido cuando vuelve a estar activo.
+	$effect(() => {
+		const id = pendingKeyboardFocusId;
+		if (!id || reordering || checkingActions || !editableIds.includes(id)) return;
+		if (typeof document === 'undefined') return;
+		pendingKeyboardFocusId = null;
+		void tick().then(() => {
+			const handles = Array.from(document.querySelectorAll<HTMLButtonElement>('.jf-drag-handle'));
+			handles.find((handle) => handle.dataset.orderId === id)?.focus();
+		});
+	});
 
 	function openEdit(doc: Record<string, unknown>, event: MouseEvent) {
 		const id = doc.id;
@@ -515,9 +545,12 @@
 										type="button"
 										class="jf-drag-handle"
 										class:jf-drag-handle--disabled={dragDisabled}
+										data-order-id={rowId}
 										aria-label={t('fields.dragToReorder')}
-										title={t('fields.dragToReorder')}
+										aria-keyshortcuts="ArrowUp ArrowDown"
+										title={`${t('fields.dragToReorder')} (↑/↓)`}
 										disabled={dragDisabled}
+										onkeydown={(event) => onJoinReorderKeydown(event, rowId)}
 									>
 										<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 											<circle cx="8" cy="5.3333" r="0.6667" fill="currentColor"></circle>

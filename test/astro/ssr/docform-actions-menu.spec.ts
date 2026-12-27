@@ -21,7 +21,7 @@ it('DocForm acciones secundarias: menú flotante con floating-ui estilo Payload'
 	assert.ok(menu.includes('onPointerDown') && menu.includes("event.key === 'Escape'"), 'Click-outside and Escape must close the popup');
 	assert.ok(menu.includes("event.key === 'ArrowDown'") && menu.includes("event.key === 'ArrowUp'"));
 	assert.ok(menu.includes('visibility: hidden') && menu.includes('.more-actions__panel.positioned'), 'The panel is only visible after floating-ui positions it');
-	assert.ok(menu.includes('z-index: 1001'), 'The panel must sit above the sticky action bar (z-index 1000)');
+	assert.ok(menu.includes('z-index: 1300'), 'The panel must sit above the sticky action bar (1000) and drawers (1200)');
 });
 
 it('DocForm: las cinco acciones condicionadas viven en el menú, no en la barra', () => {

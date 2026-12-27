@@ -32,7 +32,13 @@ export interface ChangedRefreshView {
 	mode?: string;
 }
 
-export type ChangedRefreshAction = 'ignore' | 'reload' | 'refresh-form' | 'toast-reload';
+export type ChangedRefreshAction =
+	| 'ignore'
+	| 'reload'
+	| 'refresh-list'
+	| 'refresh-document'
+	| 'refresh-form'
+	| 'toast-reload';
 
 export function planChangedRefresh(args: {
 	payload: unknown;
@@ -57,5 +63,13 @@ export function planChangedRefresh(args: {
 		(args.referencedCollections ?? []).some((slug) => signal.collections.includes(slug));
 	if (!ownAffected && !relatedAffected) return 'ignore';
 	if (args.dirty === true) return 'toast-reload';
-	return ownAffected ? 'reload' : 'refresh-form';
+	if (!ownAffected) return 'refresh-form';
+	// agent-flows R4.3 (aclarado 2026-12-26): la vista propia se refresca en
+	// sitio (lista o documento) para no recargar la página ni cortar el stream
+	// del chat; `reload` queda solo como fallback para modos sin refresco en
+	// sitio (p. ej. create) o si no hay puente montado.
+	if (args.view.mode === 'list' && collection) return 'refresh-list';
+	if (args.view.mode === 'edit') return 'refresh-document';
+	if (args.view.mode === 'create') return 'refresh-form';
+	return 'reload';
 }

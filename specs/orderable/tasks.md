@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-20
-- **Estado:** ⚠️ Runtime, APIs y Admin implementados; faltan HTTP E2E de la mutation, conformance live PostgreSQL/MongoDB y QA visual/teclado.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-26): HTTP E2E de mutation, conformance live PostgreSQL/MongoDB y QA visual/teclado en Admin (↑/↓, foco, `aria-live`).
 
 ## Fase 0 — Contrato
 
@@ -53,7 +53,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 - [x] Añadir `test/orderable/orderable.int.spec.ts` para algoritmo, config/schema, lifecycle, scopes locales, backfill y Versions.
 - [x] Añadir casos conformance PostgreSQL/Mongo condicionales a `DATABASE_URL`/`MONGO_URI`.
-- [ ] Añadir/ejecutar HTTP E2E de la mutation Admin: Access, scope Join, anchor stale y rollback.
-- [ ] Ejecutar la matriz live de adapters y verificar Admin visual/teclado, custom sort, limit, Drafts y rollback.
+- [x] Añadir/ejecutar HTTP E2E de la mutation Admin: Access, scope Join, anchor stale y rollback. *Evidencia: `test/orderable/reorder-http.int.spec.ts` (6 tests en verde: validación 400/404, 403 sin cambio, reorder admin 200, anchor stale 409 sin cambio, fallo adapter 5xx con orden intacto, Join scope/access/ajeno 409, Drafts rank-only con contenido/snapshot intactos).*
+- [x] Ejecutar la matriz live de adapters y verificar Admin visual/teclado, custom sort, limit, Drafts y rollback. *Evidencia 2026-12-26: `pnpm test:orderable` 3/3 con PostgreSQL (`DATABASE_URL` del template) y `mongod` temporal en puerto alternativo; QA navegador: Products 10 handles con ↑/↓ + `aria-live` + foco retenido y sort por Title deshabilitándolos (`not-allowed`) + sort manual reactivándolos; Join de variantes 7 handles reordenados/restaurados por teclado; rank-only Drafts cubierto por HTTP E2E.*
 - [x] Correr `pnpm test:orderable`, `pnpm test:ssr`, `pnpm typecheck` y `pnpm build`.
-- [x] Sincronizar DoD, estados y README; la fase de QA/conformance live queda pendiente.
+- [x] Sincronizar DoD, estados y README; la fase de QA/conformance live queda cerrada (2026-12-26).

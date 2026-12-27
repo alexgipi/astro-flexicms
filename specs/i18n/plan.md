@@ -1,7 +1,7 @@
 # Plan i18n de la interfaz Admin — FlexiCMS
 
-- **Última actualización:** 2026-11-08
-- **Estado:** Fases 1–4 completadas; Fase 5 parcialmente completada (tests SSR, typecheck y build verificados; interacción hidratada y QA manual pendientes).
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Fases 1–5 completadas (2026-12-26): tests SSR, sincronización entre islas/instancia/listeners (`admin-i18n-sync.spec.ts`), typecheck/build y QA visual del selector en navegador.
 - **Referencia:** `spec.md`.
 - **Depende de:** `@flexicms/core` (`FlexiCmsConfig`/`AdminConfig`), `@flexicms/astro` (rutas, layouts, preferencias y Svelte) y la suite Vitest.
 
@@ -24,7 +24,7 @@
 4. **Resuelto en Fase 2:** existe `@flexicms/astro/client`, separado de la raíz Node (`packages/astro/package.json`).
 5. **Resuelto en Fase 3:** cada isla Svelte recibe configuración serializable por request, crea contexto aislado y sincroniza cambios por evento filtrado por `instanceId`.
 6. **Resuelto en Fase 3:** el selector está disponible en Admin y auth; `/api/admin/preferences` valida y persiste el idioma en cookie anónima.
-7. **Resuelto parcialmente en Fase 3/Fase 5:** tests SSR cubren cookie obsoleta, fallback, configuración aislada y validación/persistencia anónima (`test/astro/ssr/admin-i18n-ssr.spec.ts`); la interacción hidratada entre islas y QA visual siguen pendientes porque Vitest no tiene proyecto DOM/browser.
+7. **Completado — Fase 3/Fase 5 (2026-12-26):** tests SSR cubren cookie obsoleta, fallback, configuración aislada y validación/persistencia anónima (`test/astro/ssr/admin-i18n-ssr.spec.ts`); la sincronización entre islas, aislamiento por `instanceId` y limpieza de listeners se cubre con el helper puro `admin-i18n-sync.ts` y `test/astro/ssr/admin-i18n-sync.spec.ts`; QA manual/visual en navegador completada el 2026-12-26 (selector en `/admin/account`, cambio sin reload, `html lang`, SSR persistido y evento de instancia ajena ignorado).
 8. **Labels configurados:** `Collection.labels.singular/plural` y `Field.label` admiten strings o mapas por idioma; el Admin resuelve idioma activo → fallback configurado → default derivado de slug/nombre y conserva los mapas serializados para el cambio de idioma. Evidencia: `packages/core/src/flexi/labels.ts`, `packages/core/src/flexi/client-field.ts` y componentes Admin.
 
 ## Enfoque y progreso
@@ -34,7 +34,7 @@
 3. **Completado — Fase 3:** `getTranslation()`/`provideTranslation()` implementan contexto privado Svelte 5, estado por root y sincronización por evento de documento filtrado por `instanceId`; el markup Astro marcado y `html lang` se actualizan sin reload. Evidencia: `packages/astro/src/svelte-i18n.svelte.ts`, componentes raíz Svelte y `test/astro/ssr/admin-i18n-ssr.spec.ts`.
 4. **Completado — Fase 3:** `/api/admin/preferences` valida y guarda el idioma como cookie anónima; selector presente en layouts Admin/auth.
 5. **Completado — Fase 4:** catálogo ampliado y migración de navegación, colecciones, formularios, campos, auth, uploads, drawers, versiones y SSR restante. Los labels configurados de colecciones/campos se localizan desde `admin.i18n` sin traducir datos ni valores. Evidencia: `packages/astro/src/components/admin/`, `packages/astro/src/pages/admin/`, `packages/core/src/flexi/labels.ts` y `packages/translations/src/languages/`.
-6. **Fase 5 parcialmente verificada:** el test i18n SSR (7 tests), traducciones (8 tests), `pnpm test:ssr` (13 archivos/19 tests), typecheck Astro y build de `templates/basic` pasan. Pendientes: interacción hidratada entre islas y QA manual; no se añade infraestructura browser nueva.
+6. **Fase 5 completada (2026-12-26):** el test i18n SSR (7 tests), traducciones (8 tests), `pnpm test:ssr`, `test/astro/ssr/admin-i18n-sync.spec.ts`, typecheck Astro y build de `templates/basic` pasan. QA manual/visual realizada en navegador real (ver `tasks.md`); no se añadió infraestructura browser al test stack.
 
 ## Referencias y decisiones
 
@@ -48,7 +48,7 @@
 
 ## Riesgos y decisiones pendientes de implementación
 
-- **Varias islas:** todas las raíces de una respuesta reciben el mismo `instanceId` desde `Astro.locals`; falta una prueba automatizada browser en el test stack actual y la QA manual sigue pendiente de Fase 5.
+- **Varias islas:** todas las raíces de una respuesta reciben el mismo `instanceId` desde `Astro.locals`; la sincronización está cubierta por `admin-i18n-sync.ts` + `admin-i18n-sync.spec.ts` y QA manual en navegador (2026-12-26); no se añadió runner DOM/browser al test stack.
 - **Markup Astro estático:** el SSR ya emite claves/variables/atributos en `data-flexicms-i18n-*`; la Fase 3 debe actualizar solo esos nodos y atributos, sin modificar texto del usuario.
 - **Cookie rechazada/fallo de persistencia:** el cambio actual debe seguir aplicándose localmente; la próxima navegación resolverá cookie válida o `fallbackLanguage`.
 - **Extensiones tipadas:** las traducciones de consumidor pueden contener namespaces adicionales. Las claves integradas deben inferirse desde inglés; los consumidores tipan explícitamente sus propias claves al usarlas en componentes custom.

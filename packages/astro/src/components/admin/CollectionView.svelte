@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { getTranslation, provideTranslation } from '../../svelte-i18n.svelte';
 	import type { AdminI18nClientConfig } from '../../i18n';
 	import { Toaster, toast } from 'svelte-sonner';
@@ -7,6 +7,7 @@
 	import ConfirmModal from './ConfirmModal.svelte';
 	import PerPageSelect from './PerPageSelect.svelte';
 	import MoreActionsMenu from './MoreActionsMenu.svelte';
+	import { registerCollectionListBridge } from '../../lib/admin-list-bridge';
 	import { collectionViewKey, columnsKey, type CollectionViewMode } from '@flexicms/core/preferences';
 	import { formatCollectionCellValue } from '@flexicms/core/admin/collection-cell';
 	import { formatTreeCell } from '@flexicms/core/admin/collection-tree';
@@ -267,6 +268,7 @@
 	let notFoundId = $state(initialNotFound);
 	let searchTimer: ReturnType<typeof setTimeout> | null = null;
 	let reordering = $state(false);
+	let orderAnnouncement = $state('');
 	let deleteModalOpen = $state(false);
 	let deleteTargetIds = $state<string[]>([]);
 	let skipTrash = $state(false);
@@ -511,13 +513,35 @@
 			}
 			await load();
 			const newPosition = items.findIndex((item) => String(item.id) === id) + 1;
-			toast.success(t('notifications.orderUpdated', { position: newPosition }));
+			const message = t('notifications.orderUpdated', { position: newPosition });
+			orderAnnouncement = message;
+			toast.success(message);
 		} catch (e) {
 			items = previous;
-			toast.error(e instanceof Error ? e.message : String(e));
+			const message = e instanceof Error ? e.message : String(e);
+			orderAnnouncement = message;
+			toast.error(message);
 		} finally {
 			reordering = false;
 		}
+	}
+
+	/** Alternativa de teclado al drag (orderable O7.4): ↑/↓ mueven la fila enfocada. */
+	function onOrderHandleKeydown(event: KeyboardEvent, id: unknown) {
+		if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+		event.preventDefault();
+		if (orderDragDisabled) return;
+		const currentId = String(id);
+		const index = items.findIndex((item) => String(item.id) === currentId);
+		if (index < 0) return;
+		const targetIndex = event.key === 'ArrowUp' ? index - 1 : index + 1;
+		const target = items[targetIndex];
+		if (!target) return;
+		void reorderRow(currentId, String(target.id), event.key === 'ArrowUp' ? 'before' : 'after').then(async () => {
+			await tick();
+			const handles = Array.from(document.querySelectorAll<HTMLButtonElement>('.admin-collection-drag-handle'));
+			handles.find((handle) => handle.dataset.orderId === currentId)?.focus();
+		});
 	}
 
 	function onCollectionSortEnd(event: SortableEvent) {
@@ -953,11 +977,24 @@
 		if (manageUrl) updateUrl();
 		if (autoLoad) void load();
 		window.addEventListener('pageshow', refreshAfterHistoryRestore);
-		return () => window.removeEventListener('pageshow', refreshAfterHistoryRestore);
+		// agent-flows R4.3: refresco en sitio del listado ante `flexicms-changed`
+		// sin recargar la página ni cortar el stream del chat. Los pickers de
+		// drawers no se registran para no pisar el listado principal.
+		const unregisterListBridge = picker
+			? undefined
+			: registerCollectionListBridge({
+					slug,
+					refresh: () => load(),
+				});
+		return () => {
+			window.removeEventListener('pageshow', refreshAfterHistoryRestore);
+			unregisterListBridge?.();
+		};
 	});
 </script>
 
 <section class="admin-collection gutter--left gutter--right">
+	<span class="admin-order-announcement" aria-live="polite">{orderAnnouncement}</span>
 	<div class="admin-collection-header">
 		<div class="admin-collection-header__content">
 			<div class="admin-collection-heading">
@@ -1231,9 +1268,12 @@
     								type="button"
     								class="admin-collection-drag-handle"
     								class:admin-collection-drag-handle--disabled={orderDragDisabled}
+    								data-order-id={String(item.id)}
     								aria-label={t('fields.dragToReorder')}
-    								title={t('fields.dragToReorder')}
+    								aria-keyshortcuts="ArrowUp ArrowDown"
+    								title={`${t('fields.dragToReorder')} (↑/↓)`}
     								disabled={orderDragDisabled}
+    								onkeydown={(event) => onOrderHandleKeydown(event, item.id)}
     							>
     								<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     									<circle cx="8" cy="5.3333" r="0.6667" fill="currentColor"></circle>
@@ -1532,6 +1572,18 @@
 <style>
 	.admin-collection {
 		padding-bottom: var(--admin-space-3);
+	}
+
+	.admin-order-announcement {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	.admin-collection-header {

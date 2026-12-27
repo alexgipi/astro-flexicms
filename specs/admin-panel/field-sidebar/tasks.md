@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-10-13
-- **Estado:** ⚠️ Implementado; pendiente QA visual en navegador.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementado y verificado, incluida QA visual responsive en navegador (2026-12-26).
 
 ## Fase 1 — Contrato y metadata (AS1, AS2)
 
@@ -24,6 +24,6 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] Tests de config/meta: omitido, `'main'`, `'sidebar'`, valores inválidos y paso a `FormFieldMeta` (`pnpm test:admin-field-sidebar`).
 - [x] Tests de render/CSS y compilación SSR: columnas, `<aside>`, orden, contenedor indivisible y breakpoint (`pnpm test:admin-field-sidebar`, `pnpm test:ssr`).
-- [ ] QA visual en navegador de escritorio y viewport estrecho (pendiente: navegador no conectado a la sesión).
+- [x] QA visual en navegador de escritorio y viewport estrecho (2026-12-26: escritorio main x=275 w=833 / aside x=1108 w=417 con Slug y Categories; 640px apilado `main→aside`, grid 625px, sin overflow horizontal; ver `plan.md`).
 - [x] Comprobar que submit/validación recorren `effectiveRoot` y que field access no depende de la columna (`pnpm test:ssr`, `pnpm test:access`).
 - [x] Typecheck, build y pruebas relevantes del Admin (`pnpm typecheck`, `pnpm build`, pruebas listadas arriba).

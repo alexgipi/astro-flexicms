@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-18
-- **Estado:** ✅ `Field`/`beforeInput`/`afterInput` implementados (Fases 1–3; R1–R6) y verificados por SSR (Fase 4). ✅ Fases 5–6 implementadas y verificadas: `Cell` en el List View (R8) y `Label`/`Error`/`Description` en `FieldWrapper` (R9–R11, Opción A). ✅ `components.Field: false` desactiva el render del campo (`test/core/unit/field-access.unit.spec.ts`). ⏳ Queda solo el QA visual en navegador del ejemplo de `templates/basic`. `pnpm test:field-components` (11), `pnpm test` (776 passed), typechecks y build del template en verde.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (Fases 1–6 + QA visual en navegador 2026-12-26): `Field`/`beforeInput`/`afterInput` (SSR), `Cell` y `Label`/`Error`/`Description` con QA visual del ejemplo activo; `Field: false` desactiva el campo.
 
 ## Fase 0 — Contrato y reconciliación
 
@@ -47,7 +47,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Evidencia de generación real: `templates/basic/importMap.js` versionado con las refs de campo.
 - [x] Cobertura unitaria de descubrimiento del import map en `packages/core/src/import-map/discover.test.ts` (slots raíz, dedup y caso vacío).
 - [x] Unit/SSR spec específica de campo: `Field` sustituye al input estándar y `beforeInput`/`afterInput` renderizan en orden, con un config de prueba que use los tres slots. Evidencia: `test/astro/ssr/field-components.spec.ts` y `test/core/unit/field-components-discover.unit.spec.ts` (11 tests).
-- [ ] QA visual en navegador del formulario de `products` en `templates/basic` (campo `priceInEUREnabled` y botón `CreateAllVariants`; ampliado con celda de listado y label/error/description del campo `priceInEUR`).
+- [x] QA visual en navegador del ejemplo activo de `templates/basic` (2026-12-26): celda custom `priceInEUR` del listado (`10,00 €`/`24,99 €`/`24,00 €`/`—` con `data-field`/`data-link`), `Label`/`Description`/`Error` custom en el form (`Price (EUR cents)`, `Descripción custom: 1000 ¢ en priceInEUR` reactiva y `⚠ El importe no puede ser negativo.` al publicar `-5`) y `Field` custom `CustomCheckbox` en `variants` (`[x] CUSTOM CHECKBOX`). `beforeInput`/`afterInput` siguen verificados por SSR (`test/astro/ssr/field-components.spec.ts`) porque el ejemplo de `products` los desactivó en `aff85fe`.
 - [x] Al cerrar la fase: actualizar en el mismo commit `spec.md` (DoD), `plan.md`/`tasks.md` (`Estado`) y `specs/README.md`.
 
 ## Fase 5 — `Cell` en el List View (R8)

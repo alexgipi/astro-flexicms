@@ -5,6 +5,10 @@ import {
 	parseChangedContentSignal,
 	planChangedRefresh,
 } from '../../packages/astro/src/lib/admin-changed-refresh';
+import {
+	getCollectionListBridge,
+	registerCollectionListBridge,
+} from '../../packages/astro/src/lib/admin-list-bridge';
 
 describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => {
 	it('parsea collections/globals como listas únicas de strings no vacíos', () => {
@@ -42,7 +46,7 @@ describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => 
 		);
 	});
 
-	it('recarga en silencio la vista propia (form/lista/global) sin dirty', () => {
+	it('refresca en sitio la vista propia (lista/documento/global) sin dirty', () => {
 		const payload = { collections: ['tags'], globals: ['settings'] };
 		assert.equal(
 			planChangedRefresh({
@@ -51,7 +55,7 @@ describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => 
 				referencedCollections: [],
 				dirty: false,
 			}),
-			'reload',
+			'refresh-list',
 		);
 		assert.equal(
 			planChangedRefresh({
@@ -59,7 +63,7 @@ describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => 
 				view: { collection: 'tags', mode: 'edit' },
 				referencedCollections: [],
 			}),
-			'reload',
+			'refresh-document',
 		);
 		assert.equal(
 			planChangedRefresh({
@@ -67,7 +71,15 @@ describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => 
 				view: { global: 'settings', mode: 'edit' },
 				referencedCollections: [],
 			}),
-			'reload',
+			'refresh-document',
+		);
+		assert.equal(
+			planChangedRefresh({
+				payload,
+				view: { collection: 'tags', mode: 'create' },
+				referencedCollections: [],
+			}),
+			'refresh-form',
 		);
 	});
 
@@ -113,8 +125,43 @@ describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => 
 		assert.ok(source.includes('planChangedRefresh'));
 		assert.ok(source.includes('onData'));
 		assert.ok(source.includes('refreshForm'));
+		assert.ok(source.includes('refreshDocument'));
+		assert.ok(source.includes('getCollectionListBridge'));
 		assert.ok(source.includes('getReferencedCollections'));
 		assert.ok(source.includes('adminRefreshFormTool'));
 		assert.ok(source.includes('window.location.reload'));
+		const collectionView = readFileSync(
+			new URL('../../packages/astro/src/components/admin/CollectionView.svelte', import.meta.url),
+			'utf8',
+		);
+		assert.ok(collectionView.includes('registerCollectionListBridge'));
+		const docForm = readFileSync(
+			new URL('../../packages/astro/src/components/admin/DocForm.svelte', import.meta.url),
+			'utf8',
+		);
+		assert.ok(docForm.includes('refreshDocumentFromServer'));
+		assert.ok(docForm.includes('refreshDocument'));
+	});
+
+	it('puente de lista: registra, resuelve por slug y se limpia al desmontar', () => {
+		const calls: string[] = [];
+		const unregisterA = registerCollectionListBridge({
+			slug: 'products',
+			refresh: () => calls.push('products'),
+		});
+		const unregisterB = registerCollectionListBridge({
+			slug: 'tags',
+			refresh: () => calls.push('tags'),
+		});
+		assert.equal(getCollectionListBridge('products')?.slug, 'products');
+		assert.equal(getCollectionListBridge('tags')?.slug, 'tags');
+		assert.equal(getCollectionListBridge('missing'), null);
+		void getCollectionListBridge('products')?.refresh();
+		assert.deepEqual(calls, ['products']);
+		unregisterB();
+		assert.equal(getCollectionListBridge('tags'), null);
+		assert.equal(getCollectionListBridge()?.slug, 'products');
+		unregisterA();
+		assert.equal(getCollectionListBridge(), null);
 	});
 });

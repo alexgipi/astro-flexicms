@@ -2,8 +2,8 @@
 
 - **Referencia:** capturas de referencia proporcionadas por el usuario (tabla Join, drawer de edición/creación de Join y campo Relationship con sus drawers); formularios de colección definidos en [`../collection-form/`](../collection-form/).
 - **Ámbito:** abrir en un drawer el formulario normal del documento relacionado desde acciones de los campos `relationship`, `join` y `upload`, en lugar de navegar a otra página. Incluye crear, editar, permisos, versiones/drafts y refresco del campo anfitrión.
-- **Última actualización:** 2026-12-18
-- **Estado:** ✅ Implementación y pruebas API/SSR completadas; pendiente QA visual/teclado en navegador y prueba E2E específica del fallback `drafts.validate`. El campo `upload` reutiliza el drawer para crear/editar el documento destino (`fieldType: 'upload'`); su selección de existentes sigue usando un drawer propio de listado.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementación, pruebas API/SSR y QA visual/teclado en navegador completadas (2026-12-26); fallback `drafts.validate` y ciclo polimórfico cubiertos en `test/astro/integration/form-drawer.int.spec.ts`. El campo `upload` reutiliza el drawer para crear/editar el documento destino (`fieldType: 'upload'`); su selección de existentes sigue usando un drawer propio de listado.
 - **Depende de:** [`../collection-form/`](../collection-form/), [`../field-sidebar/`](../field-sidebar/), [`../../fields/relationship/`](../../fields/relationship/), [`../../fields/join/`](../../fields/join/), [`../../fields/upload/`](../../fields/upload/) y [`../../versions/`](../../versions/).
 - **Fuera de alcance deliberado:** el drawer de selección de existentes del campo `upload` (listado reutilizando `CollectionView`) y el widget de archivo del formulario Media.
 
@@ -87,8 +87,8 @@ Las capturas muestran un panel blanco anclado a la derecha que ocupa casi todo e
 - [x] FD6: tabla Join sin Type, acción Edit y creación contextual en drawer con refresh inline.
 - [x] FD6.8: cierre refresca la fila y se descartan respuestas antiguas; `test/astro/admin/join-refresh.spec.ts` verifica orden de solicitudes y overlay de snapshots sobre las filas base.
 - [x] FD7: Version/Draft/Autosave y permisos conservan sus semánticas; `upload` reutiliza el drawer para create/edit y su picker de existentes mantiene drawer de listado.
-- [ ] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `test/fields/joins-test.int.spec.ts`.
-- [ ] QA visual/teclado en navegador para capturas, focus trap y viewport ancho/estrecho.
+- [x] Pruebas de componente/API de drawer cubren fallback `drafts.validate` y callbacks polimórficos de extremo a extremo; pruebas API principales pasan en `test/fields/joins-test.int.spec.ts`. *Evidencia 2026-12-26: `test/astro/integration/form-drawer.int.spec.ts` (3 tests: fallback Join/Relationship con `drafts.validate: true` sin documento prematuro, ciclo polimórfico `labels`/`topics` create/edit y rechazo de target ajeno, bootstrap de draft permisivo).*
+- [x] QA visual/teclado en navegador para capturas, focus trap y viewport ancho/estrecho. *Evidencia 2026-12-26 (producto `439f01bf…` y `Clothing → Pants` en `templates/basic`): diálogo `role="dialog" aria-modal="true"` con foco inicial en `.fd-close`, `body.style.overflow=hidden`, cero `<form>` anidados, `embedded DocForm`; Escape cierra y restaura foco al trigger; focus trap en 640px (último→primer foco dentro del panel), panel width=640, drawer anidado Pants→Clothing (2 `.fd-panel`, Escape cierra solo el superior); Join variant drawer con badge ID/estado Published y cierre por backdrop; foco/teclado verificados.*
 - [x] `pnpm test:ssr`, `pnpm typecheck` y `pnpm build` pasan.
 
 ## Fuera de alcance

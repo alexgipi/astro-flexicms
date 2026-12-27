@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-16
-- **Estado:** CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23, 2026-12-16) y generación de tipos (L36) implementados. Único pendiente: la parity HTTP específica de Versions (verificación). Versions se prueba en `test/core/integration/versions-api-test.int.spec.ts` y `test/core/integration/versions-drafts-test.int.spec.ts`; permisos en `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions`, 14/14).
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementada y verificada (2026-12-26): CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23), generación de tipos (L36) y parity HTTP de Versions verificada.
 
 > **Corrección (2026-12-13):** los globals usan la identidad de Payload: tabla/colección por global con `id` normal generado por el adapter y un campo `globalType` (el slug) que identifica el singleton. Antes el `id` era el propio slug, lo que bajo `postgresAdapter({ idType: 'uuid' })` lanzaba `invalid input syntax for type uuid` en L29 y mostraba un falso 404 en el Admin. `findGlobal` localiza la fila por `globalType`, el bootstrap aplica `defaultValue` (R6.2) y la capacidad opcional `normalizeGlobalTable` migra tablas legacy conservando los datos (id regenerado). `globalType` entra en `knownColumns` y en los tipos generados (`GlobalDocument`). Evidencia: `test/core/unit/global-schema-identity.unit.spec.ts`, `test/local-api/globals-uuid-postgres.int.spec.ts` (live) y `GET /api/globals/site_settings` en `templates/basic` → `{ id: <uuid>, globalType: 'site_settings', ... }`.
 
@@ -60,7 +60,7 @@ Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque 
 12. **F12 — `findDistinct`**: capacidad `distinct` en `DatabaseAdapter` (postgres + mongo) y la operación con el access control de lectura.
 13. **F13 — `permissions` (2026-12-16)**: `computePermissions` en `packages/core/src/access/permissions.ts` reutiliza `resolveAccess` sin documentos; `AuthResult.permissions` y `GET /api/{col}/me` incluyen el mapa; endpoint `POST /api/access` (`packages/astro/src/pages/api/access.ts` + `injector/api.ts` + prefijo reservado en el middleware). Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts`, `test/astro/integration/access-operation.int.spec.ts`, `pnpm test:permissions` (14/14) y `pnpm test` (763 passed).
 
-G8 quedó cerrado el 2026-12-16 con la F13 (`permissions` en `auth` + `/api/access`). G7 (`overrideLock`) quedó cerrado el 2026-12-12 por `../../admin/locked-documents/`; G6 (L12) y G9 (L36) por `../../configuration/localization/` y `../../typescript/generating-types/`; Versions/Drafts/Autosave (G11) implementado. Resta solo verificación HTTP de Versions.
+G8 quedó cerrado el 2026-12-16 con la F13 (`permissions` en `auth` + `/api/access`). G7 (`overrideLock`) quedó cerrado el 2026-12-12 por `../../admin/locked-documents/`; G6 (L12) y G9 (L36) por `../../configuration/localization/` y `../../typescript/generating-types/`; Versions/Drafts/Autosave (G11) implementado. Resta solo verificación HTTP de Versions, cubierta el 2026-12-26 por `test/rest-api/versions-rest.int.spec.ts`.
 
 ## Resultado (2026-09-27)
 
@@ -71,7 +71,7 @@ F1–F12 completados y verificados:
 - `duplicate` con acceso `read`+`create`, hooks con `operation: 'duplicate'` (incluido `beforeDuplicate`) y sufijo ` (Duplicated)` con reintentos; cierra el pendiente de `../hooks/fields/`.
 - `findDistinct` con `SELECT DISTINCT`/`COUNT(DISTINCT)` en postgres y `distinct` nativo en mongo, reutilizando el `where` y el access de lectura.
 - `pnpm typecheck` + `pnpm build` verdes; `test/local-api/local-api-test.int.spec.ts` 127/127; `test/fields/joins-test.int.spec.ts` 22/22; suites REST HTTP y de uploads verdes (ver `tasks.md`).
-- Versions/Drafts/Autosave en Local API: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`; la parity HTTP específica de Versions sigue pendiente.
+- Versions/Drafts/Autosave en Local API: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`; parity HTTP verificada con `test/rest-api/versions-rest.int.spec.ts` (2026-12-26, 4 tests).
 - Decisiones de contrato documentadas en `spec.md` § Desviaciones (strip de hidden en lecturas, `findGlobal` con defaults, transacciones en multi-doc, `auth` desde `headers`, `duplicate` sin operación de access propia, `perPage`/`nulls` de `findDistinct`).
 
 ## Riesgos

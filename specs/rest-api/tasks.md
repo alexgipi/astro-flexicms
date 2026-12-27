@@ -2,14 +2,14 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-13
-- **Estado:** 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API. Único pendiente: HTTP E2E específico de Versions.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API y verificados por HTTP E2E (2026-12-26, `test/rest-api/versions-rest.int.spec.ts`).
 
 ## Corrección de middleware (2026-12-13)
 
 - [x] `RESERVED_API_PREFIXES` excluye `globals`, `flexicms` y `flexicms-jobs` del gate de `Unknown collection` (`packages/astro/src/middleware.ts`) — evidencia `test/astro/ssr/globals-api-middleware.spec.ts` + HTTP live en `templates/basic`.
 
-> Recuento del contrato previo: R17 (`locale`) y R18 (`fallback-locale`) están implementados vía `../configuration/localization/` F3 (evidencia `test/rest-api/localization-rest.int.spec.ts`). R40–R46 ya están implementados; falta cerrar su cobertura HTTP E2E.
+> Recuento del contrato previo: R17 (`locale`) y R18 (`fallback-locale`) están implementados vía `../configuration/localization/` F3 (evidencia `test/rest-api/localization-rest.int.spec.ts`). R40–R46 implementados y con cobertura HTTP E2E cerrada el 2026-12-26 (`test/rest-api/versions-rest.int.spec.ts`).
 
 ## Fase 1 — CRUD de colecciones (R1–R8)
 
@@ -113,8 +113,8 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 - [x] GET list/by-ID y POST restore de versiones para colecciones y globals.
 - [x] Query options/paginación y envelopes de respuesta definidos en `spec.md`.
 - [x] `readVersions` para lectura; restore comprueba también update access.
-- [ ] Errores/config no habilitada y query parsing requieren pruebas HTTP E2E específicas (errores usan handlers canónicos R35–R36).
-- [ ] Suite de parity REST↔Local API para draft/version/autosave requiere test HTTP específico.
+- [x] Errores/config no habilitada y query parsing requieren pruebas HTTP E2E específicas (errores usan handlers canónicos R35–R36). *Evidencia 2026-12-26: `test/rest-api/versions-rest.int.spec.ts` cubre limit/page/depth/trash inválidos (400), colección/global desconocidos (404), sin Versions (400), `readVersions`/restore denegados (403), autosave revision inválida (400) y `drafts.validate` explícito (400) vs autosave (200).*
+- [x] Suite de parity REST↔Local API para draft/version/autosave requiere test HTTP específico. *Evidencia 2026-12-26: `test/rest-api/versions-rest.int.spec.ts` compara listado de versiones y draft/autosave/restore contra `flexicms.findVersions`/`findGlobalVersions` y handlers REST reales (4 tests en verde).*
 
 ## Notas de verificación
 

@@ -2,8 +2,8 @@
 
 - **Referencia:** [`../../../docs/fields/overview.md`](../../../docs/fields/overview.md), opción `admin.position` de Payload (concepto, adaptado a FlexiCMS).
 - **Ámbito:** ubicar campos raíz del formulario de colección (`DocForm.svelte`) en el área principal o en un sidebar a la derecha, tanto en create como en edit.
-- **Última actualización:** 2026-10-13
-- **Estado:** ⚠️ Implementado; pendiente QA visual en navegador.
+- **Última actualización:** 2026-12-26
+- **Estado:** ✅ Implementado y verificado, incluida QA visual responsive en navegador (2026-12-26).
 - **Depende de:** [`../collection-form/`](../collection-form/) y [`../../fields/common/`](../../fields/common/).
 
 ## Contexto
@@ -72,7 +72,7 @@ La configuración de campos ya declara `position` como `'left' | 'center' | 'rig
 - [x] AS2: `position` se transporta de forma tipada y serializable hasta el formulario.
 - [x] AS3: los campos raíz se distribuyen en main y `<aside>` derecho; contenedores completos y CSS responsive.
 - [x] AS4: validación, access, draft y operaciones CRUD/upload no cambian por la ubicación visual.
-- [ ] AS5: tests de metadata/render, QA visual responsive, typecheck y build en verde.
+- [x] AS5: tests de metadata/render, QA visual responsive, typecheck y build en verde. *Evidencia QA navegador 2026-12-26 (producto `439f01bf…` en `templates/basic`): en escritorio 1920px `main` ocupa x=275 ancho=833 (borde derecho 1108) y `<aside aria-label="Sidebar fields">` x=1108 ancho=417 con Slug y Categories en la misma fila; en viewport 640px `gridTemplateColumns: 625px`, `main` y=‑192..2101 y `aside` y=2101 apilado debajo, `scrollWidth 625 <= innerWidth 640` sin overflow horizontal.*
 
 ## Fuera de alcance
 
