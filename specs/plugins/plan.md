@@ -26,7 +26,7 @@
 2. Ejecutar plugins en orden, acumulando el resultado; cada plugin debe copiar las estructuras que modifica.
 3. Registrar bloques desde la configuración ya transformada y devolver la config efectiva sin la lista `plugins`.
 4. Añadir pruebas unitarias de composición, disabled en factory, errores y registro de bloques.
-5. Validar el contrato con `@flexicms/plugin-stripe`, que compone endpoints existentes; S3 y Redirects quedan para fases posteriores.
+5. Validar el contrato con `@flexicms/plugin-stripe`, que compone endpoints existentes; Redirects queda para fases posteriores.
 
 ## Decisiones
 

@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-96 specs en 25 áreas:
+95 specs en 25 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [i18n](i18n/) | 1 | ✅ Fases 1–5 completadas: labels localizados de colecciones/campos, sincronización entre islas (`admin-i18n-sync.ts` + test) y QA visual del selector en navegador (2026-12-26) |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave + `locale`/`fallbackLocale` + `overrideLock` + tipos generados + `permissions` en `auth` (L23); correcciones 2026-12-13/15; parity HTTP de Versions verificada 2026-12-26 (`test/rest-api/versions-rest.int.spec.ts`) |
 | [orderable](orderable/) | 1 | ✅ Runtime/API/Admin + HTTP E2E de mutation + conformance live PostgreSQL/MongoDB + QA visual/teclado (↑/↓, foco, aria-live) completados 2026-12-26 |
-| [plugins](plugins/) | 5 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; S3 y Redirects pendientes |
+| [plugins](plugins/) | 4 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` y `@flexicms/plugin-messages` implementados; Redirects pendiente |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 37/38 del contrato previo (R17/R18 cerrados) + Versions/Drafts/Autosave; fix middleware 2026-12-13; HTTP E2E de Versions verificado 2026-12-26 (`test/rest-api/versions-rest.int.spec.ts`) |
 | [trash](trash/) | 1 | ✅ Soft delete, restore, access y Admin verificados con `pnpm test:trash` |
@@ -228,8 +228,7 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [plugins](plugins/) | ✅ Pipeline síncrono y composición verificados con Stripe y Messages | Plugins S3 y Redirects (diferidos) | `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm test:plugin-messages`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
-| [plugins/storage-s3](plugins/storage-s3/) | 📐 Wrapper multi-colección propuesto sobre `@flexicms/storage-s3` (spec revisada 2026-12-27: selección booleana, validación de colección upload y conflictos, inmutable); adapter directo ya existe | Factory `s3Storage`, selección de colecciones, validaciones y tests | `pnpm test:storage-s3` + tests plugin (pendientes) |
+| [plugins](plugins/) | ✅ Pipeline síncrono y composición verificados con Stripe y Messages | Redirects (diferido) | `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm test:plugin-messages`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 | [plugins/redirects](plugins/redirects/) | 📐 Spec propuesta sobre el core de plugins disponible | Package/colección de reglas; sin runtime redirect | Tests del plugin (pendientes) |
 | [plugins/messages](plugins/messages/) | ✅ Plugin demostrador añade `messages` y sus campos; relación a `users` validada | — | `pnpm test:plugin-messages`, typecheck, `pnpm test`, `pnpm build` |
 | [plugins/stripe](plugins/stripe/) | ✅ Nested REST/`stripeProxy`, sync customers/products, webhooks y link Admin Svelte | Checkout/carrito lo valida la aplicación; sync limitado a customers/products | `pnpm test:plugin-stripe`, `pnpm test`, `pnpm typecheck`, `pnpm build` |

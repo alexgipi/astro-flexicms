@@ -116,4 +116,4 @@ export default defineConfig({
 
 - `clientUploads`, chunked uploads, signed downloads, client-side direct URLs y auto-provision de buckets/containers.
 - Publicación npm/dist, changesets y compatibilidad de adapters con versiones no fijadas del SDK.
-- Plugins globales que reconfiguran varias colecciones no forman parte de esta spec de adapters; la infraestructura y el wrapper multi-colección S3 se especifican por separado en [`specs/plugins`](../../plugins/spec.md) y [`specs/plugins/storage-s3`](../../plugins/storage-s3/spec.md). El adapter sigue configurándose en `upload` de cada colección.
+- Plugins globales que reconfiguran varias colecciones no forman parte de esta spec de adapters; el adapter se configura en `upload` de cada colección. Si un consumidor quiere encapsular la aplicación del adapter a varias colecciones mediante un plugin de configuración, puede hacerlo fuera de este contrato.
