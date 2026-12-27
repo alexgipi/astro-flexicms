@@ -3,7 +3,7 @@ import type { Collection, FlexiCmsConfig } from '../flexi/types';
 import { jsonError } from '../api/errors';
 import { handleLocalError } from '../local-api/errors';
 import type { FlexiCms } from '../local-api/types';
-import { externalUploadURL, getStoredVariant, readUpload, uploadURL } from './runtime';
+import { externalUploadURL, getStoredVariant, readUpload, signedUploadURL, uploadURL } from './runtime';
 import { publicVariantFilename } from './image-processing';
 
 export interface ServeUploadFileArgs {
@@ -61,6 +61,22 @@ export async function serveUploadFile(args: ServeUploadFileArgs): Promise<Respon
 			return new Response(null, {
 				status: 302,
 				headers: { Location: external, 'Cache-Control': 'no-store' },
+			});
+		}
+
+		const signed = await signedUploadURL(collection, doc, target.storageKey, currentFilename, request);
+		if (signed) {
+			if (filename !== undefined && filename !== currentFilename) {
+				const canonicalURL = await uploadURL(collection, doc, config, sizeName);
+				if (!canonicalURL) return jsonError('The requested file was not found.', 404);
+				return new Response(null, {
+					status: 308,
+					headers: { Location: canonicalURL, 'Cache-Control': 'no-store' },
+				});
+			}
+			return new Response(null, {
+				status: 302,
+				headers: { Location: signed, 'Cache-Control': 'no-store' },
 			});
 		}
 

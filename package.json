@@ -67,7 +67,7 @@
     "test:uploads:prefixes": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-prefixes-test.int.spec.ts",
     "test:uploads:conformance": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-conformance-test.int.spec.ts",
     "test:uploads:public-url": "pnpm --filter flexicms-test-suite exec vitest run core/integration/uploads-public-url-test.int.spec.ts",
-    "test:storage-s3": "pnpm --filter flexicms-test-suite exec vitest run plugins/storage-s3.int.spec.ts",
+    "test:storage-s3": "pnpm --filter flexicms-test-suite exec vitest run plugins/storage-s3.int.spec.ts plugins/storage-s3-plugin.unit.spec.ts",
     "test:uploads:http": "pnpm --filter flexicms-test-suite exec vitest run upload/uploads-http-test.int.spec.ts",
     "test:upload-field": "pnpm --filter flexicms-test-suite exec vitest run core/unit/upload-field-config.unit.spec.ts core/unit/upload-field-runtime.unit.spec.ts core/integration/upload-field-local-api.int.spec.ts",
     "test:upload-field:local-api": "pnpm --filter flexicms-test-suite exec vitest run core/integration/upload-field-local-api.int.spec.ts",

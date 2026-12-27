@@ -292,6 +292,30 @@ export function externalURLAdapter(collection: Collection): UploadStorageAdapter
 	return adapter && typeof adapter.generateURL === 'function' ? adapter : undefined;
 }
 
+/**
+ * URL firmada temporal para descarga directa. El endpoint solo la solicita
+ * después de validar el access `read` del documento (signedDownloads).
+ */
+export async function signedUploadURL(
+	collection: Collection,
+	doc: Record<string, unknown>,
+	storageKey: string,
+	filename: string,
+	request?: Request,
+): Promise<string | undefined> {
+	const upload = collection.upload === true ? undefined : collection.upload;
+	const adapter = upload?.adapter;
+	if (!adapter?.generateSignedURL || doc.id === undefined) return undefined;
+	const url = await adapter.generateSignedURL({
+		collection: collection.slug,
+		id: doc.id as string | number,
+		key: storageKey,
+		filename,
+		req: request,
+	});
+	return typeof url === 'string' && url ? url : undefined;
+}
+
 /** URL externa del objeto (original o variante) generada por el adapter, si aplica. */
 export async function externalUploadURL(
 	collection: Collection,

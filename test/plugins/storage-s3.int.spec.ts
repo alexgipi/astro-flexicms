@@ -6,8 +6,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { s3StorageAdapter } from '@flexicms/storage-s3';
-import type { FlexiCmsConfig } from '@flexicms/core/flexi';
+import { s3Storage, s3StorageAdapter } from '@flexicms/storage-s3';
+import { defineConfig, type FlexiCmsConfig } from '@flexicms/core/flexi';
 import { createFlexicms } from '@flexicms/core/local-api';
 import { serveUploadFile } from '@flexicms/core/uploads/endpoint';
 import { MemoryDatabase } from '../__helpers/memory-db';
@@ -170,7 +170,7 @@ async function main(): Promise<void> {
 		const root = await mkdtemp(join(tmpdir(), 'flexicms-s3-adapter-'));
 		try {
 			const db = new MemoryDatabase();
-			const config: FlexiCmsConfig = {
+			const runtimeConfig: FlexiCmsConfig = {
 				name: 'storage-s3-test',
 				db,
 				collections: [
@@ -178,18 +178,18 @@ async function main(): Promise<void> {
 					{ slug: 's3-private-media', labels: { singular: 'S3 Private Media', plural: 'S3 Private Media' }, access: { create: () => true, read: () => false }, upload: { adapter }, fields: [] },
 				],
 			};
-			const flexicms = createFlexicms(config);
-			const collection = config.collections.find((entry) => entry.slug === 's3-media')!;
+			const flexicms = createFlexicms(runtimeConfig);
+			const collection = runtimeConfig.collections.find((entry) => entry.slug === 's3-media')!;
 			const conformance = await runUploadConformance({
 				label: 'adapter S3-compatible (endpoint mockeado)',
-				config,
+				config: runtimeConfig,
 				flexicms,
 				collection,
 				readRaw: (id) => db.get(collection.slug, id),
 			});
 			assert.equal(conformance.failed, 0, conformance.failures.map((failure) => failure.detail).join('\n'));
 
-			const privateCollection = config.collections.find((entry) => entry.slug === 's3-private-media')!;
+			const privateCollection = runtimeConfig.collections.find((entry) => entry.slug === 's3-private-media')!;
 			const privateDoc = await flexicms.create({
 				collection: privateCollection.slug,
 				data: {},
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
 			const getCountBeforeDeniedRead = requests.filter((request) => request.method === 'GET').length;
 			const denied = await serveUploadFile({
 				collection: privateCollection,
-				config,
+				config: runtimeConfig,
 				flexicms,
 				id: String(privateDoc.id),
 				filename: 'private.txt',
@@ -210,6 +210,122 @@ async function main(): Promise<void> {
 			assert.equal(requests.filter((request) => request.method === 'GET').length, getCountBeforeDeniedRead,
 				'debe denegar el acceso antes de invocar get en S3');
 			assert.ok(privateRaw);
+
+			const pluginDb = new MemoryDatabase();
+			const pluginConfig = defineConfig({
+				name: 'storage-s3-plugin-runtime',
+				db: pluginDb,
+				collections: [
+					{
+						slug: 's3-signed',
+						labels: { singular: 'S3 Signed', plural: 'S3 Signed' },
+						access: { create: () => true, read: () => true },
+						fields: [],
+					},
+					{
+						slug: 's3-signed-private',
+						labels: { singular: 'S3 Signed Private', plural: 'S3 Signed Private' },
+						access: { create: () => true, read: () => false },
+						fields: [],
+					},
+				],
+				plugins: [
+					s3Storage({
+						bucket: 'flexicms-test-bucket',
+						config,
+						collections: {
+							's3-signed': {
+								signedDownloads: {
+									expiresIn: 120,
+									shouldUseSignedURL: ({ filename }) => filename.endsWith('.mp4'),
+								},
+							},
+							's3-signed-private': { signedDownloads: true },
+						},
+					}),
+				],
+			});
+			const pluginFlexicms = createFlexicms(pluginConfig);
+			const signedCollection = pluginConfig.collections.find((entry) => entry.slug === 's3-signed')!;
+			const privateSignedCollection = pluginConfig.collections.find((entry) => entry.slug === 's3-signed-private')!;
+
+			const mp4Doc = await pluginFlexicms.create({
+				collection: signedCollection.slug,
+				data: {},
+				file: {
+					name: 'clip.mp4',
+					size: 12,
+					mimeType: 'video/mp4',
+					data: new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
+				},
+			});
+			const signedResponse = await serveUploadFile({
+				collection: signedCollection,
+				config: pluginConfig,
+				flexicms: pluginFlexicms,
+				id: String(mp4Doc.id),
+				filename: 'clip.mp4',
+				request: new Request(`http://localhost/api/${signedCollection.slug}/${mp4Doc.id}/file/clip.mp4`),
+				user: null,
+			});
+			assert.equal(signedResponse.status, 302);
+			const signedLocation = signedResponse.headers.get('Location') ?? '';
+			assert.match(signedLocation, /flexicms-test-bucket/);
+			assert.match(signedLocation, /\.mp4\?/);
+			assert.match(signedLocation, /X-Amz-Signature=/);
+			assert.match(signedLocation, /X-Amz-Expires=120/);
+			assert.equal(signedResponse.headers.get('Cache-Control'), 'no-store');
+
+			const wrongFilename = await serveUploadFile({
+				collection: signedCollection,
+				config: pluginConfig,
+				flexicms: pluginFlexicms,
+				id: String(mp4Doc.id),
+				filename: 'old-name.mp4',
+				request: new Request(`http://localhost/api/${signedCollection.slug}/${mp4Doc.id}/file/old-name.mp4`),
+				user: null,
+			});
+			assert.equal(wrongFilename.status, 308);
+			assert.match(wrongFilename.headers.get('Location') ?? '', new RegExp(`/api/${signedCollection.slug}/${mp4Doc.id}/file/clip\\.mp4$`));
+
+			const txtDoc = await pluginFlexicms.create({
+				collection: signedCollection.slug,
+				data: {},
+				file: { name: 'notes.txt', size: 5, mimeType: 'text/plain', data: new TextEncoder().encode('notes') },
+			});
+			const streamedResponse = await serveUploadFile({
+				collection: signedCollection,
+				config: pluginConfig,
+				flexicms: pluginFlexicms,
+				id: String(txtDoc.id),
+				filename: 'notes.txt',
+				request: new Request(`http://localhost/api/${signedCollection.slug}/${txtDoc.id}/file/notes.txt`),
+				user: null,
+			});
+			assert.equal(streamedResponse.status, 200);
+			assert.equal(await streamedResponse.text(), 'notes');
+
+			const privateSignedDoc = await pluginFlexicms.create({
+				collection: privateSignedCollection.slug,
+				data: {},
+				file: {
+					name: 'secret.mp4',
+					size: 12,
+					mimeType: 'video/mp4',
+					data: new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
+				},
+			});
+			const deniedSigned = await serveUploadFile({
+				collection: privateSignedCollection,
+				config: pluginConfig,
+				flexicms: pluginFlexicms,
+				id: String(privateSignedDoc.id),
+				filename: 'secret.mp4',
+				request: new Request(`http://localhost/api/${privateSignedCollection.slug}/${privateSignedDoc.id}/file/secret.mp4`),
+				user: null,
+			});
+			assert.equal(deniedSigned.status, 403);
+			assert.equal(deniedSigned.headers.get('Location'), null);
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

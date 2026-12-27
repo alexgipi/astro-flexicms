@@ -1030,6 +1030,18 @@ export interface UploadStorageAdapter {
 	get(args: { collection: string; key: string }): Promise<UploadReadResult | null>;
 	delete(args: { collection: string; key: string }): Promise<void>;
 	generateURL?(args: { collection: string; id: string | number; key: string }): string | Promise<string>;
+	/**
+	 * URL temporal firmada para descarga directa. El core solo la usa tras
+	 * comprobar el access `read` del documento; devolver `null`/`undefined`
+	 * mantiene el serving en streaming por el proxy.
+	 */
+	generateSignedURL?(args: {
+		collection: string;
+		id: string | number;
+		key: string;
+		filename: string;
+		req?: Request;
+	}): string | null | undefined | Promise<string | null | undefined>;
 }
 
 export type ImageSizeFit = 'cover' | 'contain' | 'fill' | 'inside' | 'outside';
