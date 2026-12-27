@@ -229,7 +229,7 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [plugins](plugins/) | ✅ Pipeline síncrono y composición verificados con Stripe y Messages | Plugins S3 y Redirects (diferidos) | `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm test:plugin-messages`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
-| [plugins/storage-s3](plugins/storage-s3/) | 📐 Wrapper multi-colección propuesto sobre `@flexicms/storage-s3`; adapter directo ya existe | Factory `s3Storage`, selección de colecciones y tests | `pnpm test:storage-s3` + tests plugin (pendientes) |
+| [plugins/storage-s3](plugins/storage-s3/) | 📐 Wrapper multi-colección propuesto sobre `@flexicms/storage-s3` (spec revisada 2026-12-27: selección booleana, validación de colección upload y conflictos, inmutable); adapter directo ya existe | Factory `s3Storage`, selección de colecciones, validaciones y tests | `pnpm test:storage-s3` + tests plugin (pendientes) |
 | [plugins/redirects](plugins/redirects/) | 📐 Spec propuesta sobre el core de plugins disponible | Package/colección de reglas; sin runtime redirect | Tests del plugin (pendientes) |
 | [plugins/messages](plugins/messages/) | ✅ Plugin demostrador añade `messages` y sus campos; relación a `users` validada | — | `pnpm test:plugin-messages`, typecheck, `pnpm test`, `pnpm build` |
 | [plugins/stripe](plugins/stripe/) | ✅ Nested REST/`stripeProxy`, sync customers/products, webhooks y link Admin Svelte | Checkout/carrito lo valida la aplicación; sync limitado a customers/products | `pnpm test:plugin-stripe`, `pnpm test`, `pnpm typecheck`, `pnpm build` |
