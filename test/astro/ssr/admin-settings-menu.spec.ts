@@ -131,6 +131,10 @@ it('Admin settings menu: ejemplo consumidor en templates/basic', () => {
 	);
 	const link = readFileSync('../templates/basic/src/admin-custom-components/SettingsMenuLink.svelte', 'utf8');
 	assert.ok(link.includes('close'), 'el ejemplo de enlace demuestra el contrato close()');
+	assert.ok(
+		link.includes('var(--theme-elevation-100)') && !link.includes('#f3f4f6'),
+		'el hover del enlace usa una variable del tema compatible con light/dark',
+	);
 });
 
 it('Root components: orden de arrays y compilación SSR en cada superficie implementada', () => {

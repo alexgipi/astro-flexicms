@@ -27,7 +27,7 @@
 
     .settings-menu-link:hover,
     .settings-menu-link:focus-visible {
-        background: #f3f4f6;
+        background: var(--theme-elevation-100);
         text-decoration: underline;
     }
 </style>

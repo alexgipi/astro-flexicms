@@ -593,9 +593,9 @@
 					{/if}
 					<div class="urf-card-details">
 						{#if preview}
-							<a class="urf-card-filename" href={preview} target="_blank" rel="noopener noreferrer">{name}</a>
+							<a class="urf-card-filename" href={preview} target="_blank" rel="noopener noreferrer" title={name}>{name}</a>
 						{:else}
-							<span class="urf-card-filename">{name}</span>
+							<span class="urf-card-filename" title={name}>{name}</span>
 						{/if}
 						{#if meta}<p class="urf-card-meta">{meta}</p>{/if}
 						{#if polymorphic}
@@ -697,6 +697,7 @@
 <style>
 	.urf {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 5px;
 		min-width: 0;
 		color: var(--theme-elevation-800);
@@ -735,7 +736,9 @@
 
 	.urf-list {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 5px;
+		min-width: 0;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -747,6 +750,8 @@
 		gap: 10px;
 		box-sizing: border-box;
 		width: 100%;
+		min-width: 0;
+		max-width: 100%;
 		min-height: 62px;
 		padding: 10px;
 		border: 1px solid var(--theme-elevation-150);
@@ -808,6 +813,8 @@
 
 	.urf-card-filename {
 		display: block;
+		min-width: 0;
+		max-width: 100%;
 		overflow: hidden;
 		color: var(--theme-elevation-800);
 		font-size: 13px;
@@ -824,6 +831,8 @@
 
 	.urf-card-meta {
 		margin: 0;
+		min-width: 0;
+		max-width: 100%;
 		overflow: hidden;
 		color: var(--theme-elevation-500);
 		font-size: 13px;
@@ -833,9 +842,14 @@
 	}
 
 	.urf-card-collection {
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
 		color: var(--theme-elevation-450);
 		font-size: 12px;
 		line-height: 16px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.urf-card-actions {
