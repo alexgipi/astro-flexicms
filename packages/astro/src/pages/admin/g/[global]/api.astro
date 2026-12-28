@@ -1,0 +1,162 @@
+---
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import DocumentHeader from '../../../../components/admin/DocumentHeader.astro';
+import ApiView from '../../../../components/admin/ApiView.svelte';
+import flexicmsConfig from '@flexicms/config';
+import { getGlobal, ensureSchema } from '@flexicms/core/collections';
+import { getFlexicms } from '@flexicms/core/local-api';
+import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
+import { normalizeVersionsConfig } from '@flexicms/core/versions/config';
+import {
+	getAdminI18nConfig,
+	getAdminI18nPageContext,
+	getAdminI18nTextAttributes,
+	getAdminI18nClientConfig,
+	LANGUAGE_KEY,
+} from '../../../../i18n';
+import { getAdminLocaleClientConfig, LOCALE_KEY } from '../../../../localization';
+import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
+import { documentApiViewUrl } from '../../../../lib/admin/document-endpoints';
+import { buildApiViewUrl, initialApiViewLocale } from '../../../../lib/admin/api-view';
+
+const { global: slug = '' } = Astro.params;
+const global = getGlobal(slug);
+const user = Astro.locals.user ?? null;
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const { fallbackLanguage } = getAdminI18nConfig(flexicmsConfig);
+const adminI18nClientConfig = getAdminI18nClientConfig(
+	Astro.cookies.get(LANGUAGE_KEY)?.value,
+	flexicmsConfig,
+	Astro.locals,
+);
+const adminLocaleClientConfig = await getAdminLocaleClientConfig(
+	Astro.cookies.get(LOCALE_KEY)?.value,
+	flexicmsConfig,
+	Astro.locals,
+	{ user },
+);
+const versionsConfig = global ? normalizeVersionsConfig(global, 'global') : null;
+const draftsEnabled = versionsConfig?.drafts.enabled ?? false;
+const defaultDepth = flexicmsConfig.defaultDepth ?? 2;
+const initialLocale = initialApiViewLocale(adminLocaleClientConfig);
+const target = { entity: 'global' as const, slug };
+const apiUrls = global
+	? buildApiViewUrl(target, Astro.url.origin, {
+		depth: defaultDepth,
+		draft: false,
+		locale: initialLocale,
+	})
+	: null;
+
+let doc: Record<string, unknown> | null = null;
+let initialJson: unknown = null;
+let versionsHref: string | null = null;
+let versionsCount = 0;
+let notFound = true;
+
+if (global) {
+	await ensureSchema();
+	const flexicms = getFlexicms();
+	const loaded = await flexicms.findGlobal({
+		slug,
+		depth: defaultDepth,
+		draft: false,
+		...(initialLocale ? { locale: initialLocale } : {}),
+		user,
+		overrideAccess: false,
+		disableErrors: true,
+	});
+	if (loaded) {
+		doc = loaded;
+		initialJson = loaded;
+		notFound = false;
+		if (versionsConfig?.enabled) {
+			const req = buildAccessRequest(global, user, flexicmsConfig);
+			const versionsAccess = await resolveAccess({ owner: global, operation: 'readVersions', req });
+			if (versionsAccess !== false) {
+				try {
+					const history = await flexicms.findGlobalVersions({
+						slug,
+						limit: 1,
+						user,
+						overrideAccess: false,
+					});
+					versionsHref = `/admin/g/${encodeURIComponent(global.slug)}/versions`;
+					versionsCount = history.totalDocs;
+				} catch {
+					// readVersions denied: hide the Versions tab.
+				}
+			}
+		}
+	}
+}
+
+const globalTitle = global ? (global.label ?? global.slug) : '';
+const title = global ? `${global.label} · API` : 'API';
+const description = global
+	? resolveConfiguredLabel(global.admin?.description, language, fallbackLanguage, '')
+	: '';
+const editHref = global ? `/admin/g/${encodeURIComponent(global.slug)}` : '';
+const apiHref = global
+	? documentApiViewUrl({ entity: 'global', slug: global.slug })
+	: '';
+---
+
+<AdminLayout
+	title={title}
+	breadcrumbs={global ? [
+		{ label: global.label ?? (slug ?? ''), href: `/admin/g/${encodeURIComponent(global.slug)}` },
+		{ label: 'API' },
+	] : [{ label: t('admin.notFound'), translationKey: 'admin.notFound' }]}
+>
+	{global && !notFound && apiUrls ? (
+		<>
+			<DocumentHeader
+				title={globalTitle}
+				description={description}
+				editHref={editHref}
+				versionsHref={versionsHref ?? undefined}
+				apiHref={apiHref}
+				versionsCount={versionsCount}
+				active="api"
+				labels={{ edit: t('version.edit'), versions: t('version.versions'), api: 'API' }}
+			/>
+			<ApiView
+				client:load
+				target={target}
+				origin={Astro.url.origin}
+				draftsEnabled={draftsEnabled}
+				localeConfig={adminLocaleClientConfig}
+				initialLocale={initialLocale}
+				defaultDepth={defaultDepth}
+				initialJson={initialJson}
+				i18n={adminI18nClientConfig}
+			/>
+		</>
+	) : (
+		<section class="admin-notfound gutter--left gutter--right">
+			<h1 {...getAdminI18nTextAttributes('admin.notFound')}>{t('admin.notFound')}</h1>
+			<p {...getAdminI18nTextAttributes('version.noGlobalPermission')}>{t('version.noGlobalPermission')}</p>
+			<a href="/admin" {...getAdminI18nTextAttributes('version.back')}>{t('version.back')}</a>
+		</section>
+	)}
+</AdminLayout>
+
+<style>
+	.admin-notfound {
+		padding-block: var(--admin-space-4);
+	}
+
+	.admin-notfound h1 {
+		margin: 0 0 var(--admin-space-2);
+		font-size: 1.5rem;
+	}
+
+	.admin-notfound p {
+		color: var(--admin-fg-muted);
+	}
+
+	.admin-notfound a {
+		color: var(--admin-accent);
+	}
+</style>

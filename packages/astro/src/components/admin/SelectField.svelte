@@ -2,6 +2,8 @@
 	interface Option {
 		label: string;
 		value: string;
+		description?: string;
+		action?: boolean;
 	}
 
 	interface Props {
@@ -10,10 +12,14 @@
 		multiple?: boolean;
 		placeholder?: string;
 		isClearable?: boolean;
+		searchable?: boolean;
 		disabled?: boolean;
 		required?: boolean;
 		id?: string;
+		ariaLabel?: string;
 		oninput?: (value: string | string[] | null) => void;
+		/** Acción auxiliar del menú (p. ej. "More versions") sin cerrar el desplegable. */
+		onaction?: (value: string) => void;
 	}
 
 	let {
@@ -22,10 +28,13 @@
 		multiple = false,
 		placeholder = undefined,
 		isClearable = true,
+		searchable = true,
 		disabled = false,
 		required = false,
 		id = undefined,
+		ariaLabel = undefined,
 		oninput = undefined,
+		onaction = undefined,
 	}: Props = $props();
 
 	let open = $state(false);
@@ -98,6 +107,13 @@
 
 	function selectOption(option: Option) {
 		if (disabled) return;
+		if (option.action) {
+			onaction?.(option.value);
+			query = '';
+			open = true;
+			activeIndex = 0;
+			return;
+		}
 		if (multiple) {
 			const next = selectedValues.includes(option.value)
 				? selectedValues.filter((v) => v !== option.value)
@@ -128,12 +144,18 @@
 	function handleControlClick(e: MouseEvent) {
 		if (disabled) return;
 		if ((e.target as HTMLElement | null)?.closest('button')) return;
+		if (!searchable) {
+			if (open) closeMenu();
+			else openMenu();
+			inputEl?.focus();
+			return;
+		}
 		if (!open) openMenu();
 		inputEl?.focus();
 	}
 
 	function handleInput(e: Event) {
-		if (disabled) return;
+		if (disabled || !searchable) return;
 		query = (e.currentTarget as HTMLInputElement).value;
 		if (!open) open = true;
 		activeIndex = visibleOptions.length > 0 ? 0 : -1;
@@ -203,6 +225,7 @@
 		class:sf-open={open}
 		class:sf-multi={multiple}
 		class:sf-disabled={disabled}
+		class:sf-non-searchable={!searchable}
 		onclick={handleControlClick}
 		onkeydown={(e) => {
 			if (e.target === e.currentTarget) handleKeyDown(e);
@@ -248,22 +271,29 @@
 				class="sf-input"
 				type="text"
 				role="combobox"
+				aria-label={ariaLabel}
 				autocomplete="off"
 				autocapitalize="none"
 				autocorrect="off"
 				spellcheck="false"
-				aria-autocomplete="list"
+				aria-autocomplete={searchable ? 'list' : 'none'}
 				aria-expanded={open}
 				aria-haspopup="listbox"
 				aria-controls={open ? listId : undefined}
 				aria-activedescendant={open && activeIndex >= 0 && listId ? `${listId}-option-${activeIndex}` : undefined}
 				aria-required={required || undefined}
 				aria-disabled={disabled || undefined}
+				aria-readonly={!searchable || undefined}
+				readonly={!searchable}
+				inputmode={searchable ? undefined : 'none'}
 				disabled={disabled}
 				value={query}
 				oninput={handleInput}
 				onkeydown={handleKeyDown}
 			/>
+			{#if !multiple && query === '' && singleOption?.description}
+				<span class="sf-single-description">{singleOption.description}</span>
+			{/if}
 		</div>
 
 		<div class="sf-indicators">
@@ -320,6 +350,7 @@
 					class="sf-option"
 					class:sf-option-active={index === activeIndex}
 					class:sf-option-selected={selectedValues.includes(option.value)}
+					class:sf-option-action={option.action}
 					role="option"
 					tabindex="-1"
 					aria-selected={selectedValues.includes(option.value)}
@@ -336,7 +367,10 @@
 					}}
 					onmousemove={() => (activeIndex = index)}
 				>
-					{option.label}
+					<span class="sf-option-label">{option.label}</span>
+					{#if option.description}
+						<span class="sf-option-description">{option.description}</span>
+					{/if}
 				</div>
 			{/each}
 		</div>
@@ -366,6 +400,15 @@
 		transition-property: border, box-shadow, background-color;
 		transition-duration: 0.1s, 0.1s, 0.5s;
 		transition-timing-function: cubic-bezier(0, 0.2, 0.2, 1);
+	}
+
+	.sf-control.sf-non-searchable,
+	.sf-control.sf-non-searchable .sf-input {
+		cursor: pointer;
+	}
+
+	.sf-control.sf-non-searchable .sf-input {
+		caret-color: transparent;
 	}
 
 	.sf-control:hover:not(.sf-disabled) {
@@ -402,6 +445,15 @@
 	.sf-placeholder {
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.sf-single-description {
+		flex: 0 0 auto;
+		padding-left: 12px;
+		color: var(--theme-elevation-500);
+		font-size: 13px;
+		line-height: 20px;
 		white-space: nowrap;
 	}
 
@@ -517,11 +569,31 @@
 	}
 
 	.sf-option {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
 		padding: 7.5px 15px;
 		color: var(--theme-elevation-800);
 		font-size: 13px;
 		line-height: 20px;
 		cursor: default;
+	}
+
+	.sf-option-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.sf-option-description {
+		flex: 0 0 auto;
+		color: var(--theme-elevation-500);
+		white-space: nowrap;
+	}
+
+	.sf-option-action .sf-option-label {
+		color: var(--theme-elevation-500);
 	}
 
 	.sf-option:hover,

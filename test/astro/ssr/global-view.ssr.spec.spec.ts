@@ -37,9 +37,10 @@ it('GlobalView: adaptador de globals sobre DocForm', async () => {
 		'El último guardado debe formatearse con el helper relativo compartido',
 	);
 	assert.ok(
-		docForm.includes('href={documentItemUrl(documentTarget)}') &&
+		docForm.includes('documentApiViewUrl(documentTarget)') &&
+			docForm.includes('href={apiTabHref}') &&
 			!docForm.includes('/admin/collections/products/1/api'),
-		'La pestaña API debe enlazar al endpoint REST real del documento/global',
+		'La pestaña API debe enlazar al visor API del documento/global',
 	);
 	assert.ok(compiled.length > 0, 'GlobalView debe compilar en SSR');
 });

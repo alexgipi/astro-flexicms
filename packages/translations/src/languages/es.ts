@@ -338,6 +338,16 @@ const es = {
 		field: 'Campo',
 		empty: 'No hay acciones de IA disponibles para este campo.',
 	},
+	queryInspector: {
+		apiUrl: 'API URL',
+		copy: 'Copiar',
+		draft: 'Borrador',
+		authenticated: 'Autenticado',
+		locale: 'Idioma',
+		depth: 'Profundidad',
+		selectValue: 'Selecciona un valor',
+		toggleFullscreen: 'alternar pantalla completa',
+	},
 	richTextAi: {
 		title: 'Cambios propuestos',
 		before: 'Antes',

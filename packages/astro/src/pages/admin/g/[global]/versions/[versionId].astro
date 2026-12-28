@@ -8,11 +8,14 @@ import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { defaultVersionComparisonID } from '@flexicms/core/versions/admin-state';
 import { isPublishedForLocale } from '@flexicms/core/versions/status';
-import { getAdminI18nClientConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, LANGUAGE_KEY } from '../../../../../i18n';
+import { getAdminI18nClientConfig, getAdminI18nConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, LANGUAGE_KEY } from '../../../../../i18n';
+import { resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 import { statusFromCookie } from '../../../../../lib/admin-status-locale';
+import { documentApiViewUrl } from '../../../../../lib/admin/document-endpoints';
 
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
-const { t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const { fallbackLanguage } = getAdminI18nConfig(flexicmsConfig);
 const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 
 const { global: slug = '', versionId = '' } = Astro.params;
@@ -59,6 +62,10 @@ if (global && versionId && global.versions !== undefined) {
 const title = global ? `${global.label} · ${t('version.compare')}` : t('version.compare');
 const backURL = `/admin/g/${slug}`;
 const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? selected.createdAt) : "";
+const description = global
+	? resolveConfiguredLabel(global.admin?.description, language, fallbackLanguage, '')
+	: '';
+const apiURL = documentApiViewUrl({ entity: 'global', slug });
 ---
 
 <AdminLayout title={title} breadcrumbs={global && selected ? [
@@ -74,8 +81,10 @@ const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? sel
 			currentlyPublishedId={currentlyPublishedId}
 			{statusLocale}
 			recordTitle={global.label}
+			description={description}
 			editURL={`/admin/g/${global.slug}`}
 			versionsURL={`/admin/g/${global.slug}/versions`}
+			apiURL={apiURL}
 			versionsCount={versionsCount}
 			restoreURL={`/api/globals/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionId)}`}
 			backURL={backURL}

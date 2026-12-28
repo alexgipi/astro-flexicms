@@ -41,6 +41,15 @@ export function documentItemUrl(target: DocumentEndpointTarget): string {
 	return collectionUrl(target);
 }
 
+/** URL del visor API del documento dentro del Admin (parity Payload). */
+export function documentApiViewUrl(target: DocumentEndpointTarget): string {
+	if (target.entity === 'global') {
+		return `/admin/g/${encode(target.slug)}/api`;
+	}
+	const id = target.id === undefined || target.id === null ? '' : String(target.id);
+	return `/admin/c/${encode(target.slug)}/${encode(id)}/api`;
+}
+
 /** URL de create: solo las colecciones crean documentos por esta vía. */
 export function documentCreateUrl(slug: string): string {
 	return `/api/${encode(slug)}`;

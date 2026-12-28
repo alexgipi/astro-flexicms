@@ -79,6 +79,7 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             ssr: {
               noExternal: [
                 '@flexicms/live-preview',
+                '@flexicms/json-tree-viewer',
                 '@flexicms/ai',
                 '@flexicms/ai-ui',
                 '@flexicms/plugin-ai',

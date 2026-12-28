@@ -265,6 +265,16 @@ const ca = {
 		field: 'Camp',
 		empty: 'No hi ha accions d’IA disponibles per a aquest camp.',
 	},
+	queryInspector: {
+		apiUrl: 'API URL',
+		copy: 'Copia',
+		draft: 'Esborrany',
+		authenticated: 'Autenticat',
+		locale: 'Idioma',
+		depth: 'Profunditat',
+		selectValue: 'Selecciona un valor',
+		toggleFullscreen: 'alterna la pantalla completa',
+	},
 	richTextAi: {
 		title: 'Canvis proposats',
 		before: 'Abans',

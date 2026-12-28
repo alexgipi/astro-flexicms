@@ -11,12 +11,14 @@ import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { defaultVersionComparisonID, formatVersionTimestamp } from '@flexicms/core/versions/admin-state';
 import { isPublishedForLocale } from '@flexicms/core/versions/status';
 import { documentTitle as computeDocumentTitle } from '@flexicms/core/admin/document-title';
-import { getAdminI18nClientConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from '../../../../../../i18n';
-import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+import { getAdminI18nClientConfig, getAdminI18nConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminCollectionLabels, LANGUAGE_KEY } from '../../../../../../i18n';
+import { resolveCollectionLabels, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 import { statusFromCookie } from '../../../../../../lib/admin-status-locale';
+import { documentApiViewUrl } from '../../../../../../lib/admin/document-endpoints';
 
 const adminI18nClientConfig = getAdminI18nClientConfig(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig, Astro.locals);
 const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const { fallbackLanguage } = getAdminI18nConfig(flexicmsConfig);
 const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 
 const { collection: slug = '', id = '', versionId = '' } = Astro.params;
@@ -68,6 +70,10 @@ if (collection && id && versionId && collection.versions !== undefined) {
 const title = collection ? `${collectionLabels?.singular ?? collection.slug} · ${t('version.compare')}` : t('version.compare');
 const versionStamp = selected ? formatVersionTimestamp(selected.updatedAt ?? selected.createdAt) : "";
 const parentURL = `/admin/c/${slug}/${id}`;
+const description = collection
+	? resolveConfiguredLabel(collection.admin?.description, language, fallbackLanguage, '')
+	: '';
+const apiURL = documentApiViewUrl({ entity: 'collection', slug, id });
 ---
 
 <AdminLayout title={title} titleLabel={collection?.labels?.singular} titleLabelFallback={defaultCollectionLabels?.singular} titleLabelSuffix={collection ? ` · ${t('version.compare')}` : ''} breadcrumbs={collection && selected ? [
@@ -84,8 +90,10 @@ const parentURL = `/admin/c/${slug}/${id}`;
 			currentlyPublishedId={currentlyPublishedId}
 			{statusLocale}
 			recordTitle={documentTitle}
+			description={description}
 			editURL={parentURL}
 			versionsURL={`/admin/c/${collection.slug}/${id}/versions`}
+			apiURL={apiURL}
 			versionsCount={versionsCount}
 			restoreURL={`/api/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionId)}`}
 			backURL={parentURL}

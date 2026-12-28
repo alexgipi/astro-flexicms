@@ -1,19 +1,21 @@
 ---
 import AdminLayout from '../../../../../layouts/AdminLayout.astro';
+import DocumentHeader from '../../../../../components/admin/DocumentHeader.astro';
 import flexicmsConfig from '@flexicms/config';
 import { getCollection, getDb, ensureSchema } from '@flexicms/core/collections';
 import { parseDocumentID } from '@flexicms/core/custom-id';
 import { getFlexicms } from '@flexicms/core/local-api';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
-import { createHookContext } from '@flexicms/core/hooks/context';
 import type { VersionDocument } from '@flexicms/core/local-api/types';
 import { adminVersionStatusLabels, currentDraftVersionID } from '@flexicms/core/versions/admin-state';
 import { isPublishedForLocale } from '@flexicms/core/versions/status';
 import { documentTitle } from '@flexicms/core/admin/document-title';
-import { getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminI18nAttributeAttributes, getAdminCollectionLabels } from '../../../../../i18n';
-import { resolveCollectionLabels } from '@flexicms/core/flexi/labels';
+import { getAdminI18nConfig, getAdminI18nPageContext, getAdminI18nTextAttributes, getAdminI18nAttributeAttributes, getAdminCollectionLabels } from '../../../../../i18n';
+import { resolveCollectionLabels, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 import { LANGUAGE_KEY } from '@flexicms/core/preferences';
 import { statusFromCookie } from '../../../../../lib/admin-status-locale';
+import { documentApiViewUrl } from '../../../../../lib/admin/document-endpoints';
+import { resolveVersionUpdatedByLabels } from '../../../../../lib/admin-version-attribution';
 
 const { collection: slug = '', id = '' } = Astro.params;
 const collection = getCollection(slug);
@@ -22,10 +24,12 @@ const requestedPage = Number(Astro.url.searchParams.get('page') ?? 1);
 const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 const sortDirection = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
 const { language, t } = getAdminI18nPageContext(Astro.cookies.get(LANGUAGE_KEY)?.value, flexicmsConfig);
+const { fallbackLanguage } = getAdminI18nConfig(flexicmsConfig);
 const statusLocale = statusFromCookie(Astro.cookies, flexicmsConfig);
 const collectionLabels = collection ? getAdminCollectionLabels(collection, language, flexicmsConfig) : undefined;
 const defaultCollectionLabels = collection ? resolveCollectionLabels(collection.slug, undefined, language, language) : undefined;
 let versions: VersionDocument[] = [];
+let updatedByLabels = new Map<string, string>();
 let totalDocs = 0;
 let allowed = false;
 let canRestore = false;
@@ -78,6 +82,11 @@ if (collection && id && collection.versions !== undefined) {
 			latestNonAutosave = nonAutosaveHistory.docs[0] ?? null;
 			latestAutosave = autosaveHistory.docs[0] ?? null;
 			latestPublished = nonAutosaveHistory.docs.find((version) => isPublishedForLocale(version.version._status, statusLocale)) ?? null;
+			updatedByLabels = await resolveVersionUpdatedByLabels({
+				versions,
+				config: flexicmsConfig,
+				user,
+			});
 		} catch {
 			allowed = false;
 		}
@@ -89,12 +98,19 @@ const currentDraftId = currentDraftVersionID(latestNonAutosave, latestAutosave);
 // el locale activo del Admin evita perder "Currently Published" y "Published".
 const isCurrentlyPublished = isPublishedForLocale(currentDoc?._status, statusLocale);
 const currentlyPublishedId = isCurrentlyPublished ? latestPublished?.id ?? null : null;
-const documentState = isCurrentlyPublished
-	? currentDraftId ? 'Changed' : 'Published'
-	: 'Draft';
 const totalPages = Math.ceil(totalDocs / 10);
 const title = collection ? `${collectionLabels?.singular ?? collection.slug} · ${t('version.versions')}` : t('version.versions');
 const docTitle = collection ? documentTitle(collection.admin?.useAsTitle, currentDoc, id) : (id ?? "");
+const description = collection
+	? resolveConfiguredLabel(collection.admin?.description, language, fallbackLanguage, '')
+	: '';
+const editHref = collection
+	? `/admin/c/${encodeURIComponent(collection.slug)}/${encodeURIComponent(id)}`
+	: '';
+const versionsHref = collection ? `${editHref}/versions` : '';
+const apiHref = collection
+	? documentApiViewUrl({ entity: 'collection', slug: collection.slug, id })
+	: '';
 
 function statusFor(version: VersionDocument): string[] {
 	return adminVersionStatusLabels(
@@ -115,6 +131,22 @@ function statusTranslationKey(status: string) {
 		default: return 'version.previousVersion' as const;
 	}
 }
+
+function formatVersionDate(value: unknown): string {
+	const date = value instanceof Date ? value : new Date(String(value));
+	return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(language);
+}
+
+function compareHref(version: VersionDocument): string {
+	return collection
+		? `/admin/c/${encodeURIComponent(collection.slug)}/${encodeURIComponent(id)}/versions/${encodeURIComponent(version.id)}`
+		: '';
+}
+
+function updatedByLabel(version: VersionDocument): string {
+	if (version.createdBy?.type !== 'user') return t('version.system');
+	return updatedByLabels.get(version.id) ?? version.createdBy.id;
+}
 ---
 
 <AdminLayout title={title} titleLabel={collection?.labels?.singular} titleLabelFallback={defaultCollectionLabels?.singular} titleLabelSuffix={collection ? ` · ${t('version.versions')}` : ''} breadcrumbs={collection ? [
@@ -123,41 +155,84 @@ function statusTranslationKey(status: string) {
     { label: t('version.versions'), translationKey: "version.versions" },
 ] : [{ label: t('admin.notFound'), translationKey: "admin.notFound" }]}>
 	{collection && allowed ? (
-		<section class="versions-page gutter--left gutter--right">
-			<header>
-				<div>
-					<a href={`/admin/c/${collection.slug}/${id}`} {...getAdminI18nTextAttributes('version.backToDocument')}>{t('version.backToDocument')}</a>
-					<h1 {...getAdminI18nTextAttributes('version.versions')}>{t('version.versions')}</h1>
-					<p><span {...getAdminI18nTextAttributes('version.totalVersions', { count: totalDocs })}>{t('version.totalVersions', { count: totalDocs })}</span> · <span {...getAdminI18nTextAttributes('version.documentStatus')}>{t('version.documentStatus')}</span> <strong {...getAdminI18nTextAttributes(documentState === 'Changed' ? 'form.statusChanged' : documentState === 'Draft' ? 'form.statusDraft' : 'form.statusPublished')}>{t(documentState === 'Changed' ? 'form.statusChanged' : documentState === 'Draft' ? 'form.statusDraft' : 'form.statusPublished')}</strong></p>
-				</div>
-			</header>
-			{versions.length > 0 ? (
-				<div class="table-wrap">
-					<table>
-					<thead><tr><th><a href={`?page=1&sort=${sortDirection === 'desc' ? 'asc' : 'desc'}`}><span {...getAdminI18nTextAttributes('version.updated')}>{t('version.updated')}</span> {sortDirection === 'desc' ? '↓' : '↑'}</a></th><th {...getAdminI18nTextAttributes('version.versionId')}>{t('version.versionId')}</th><th {...getAdminI18nTextAttributes('version.status')}>{t('version.status')}</th><th {...getAdminI18nTextAttributes('version.updatedBy')}>{t('version.updatedBy')}</th><th></th></tr></thead>
-						<tbody>
-							{versions.map((version) => (
+		<>
+			<DocumentHeader
+				title={docTitle}
+				description={description}
+				editHref={editHref}
+				versionsHref={versionsHref}
+				apiHref={apiHref}
+				versionsCount={totalDocs}
+				active="versions"
+				labels={{ edit: t('version.edit'), versions: t('version.versions'), api: 'API' }}
+			/>
+			<section class="versions-page gutter--left gutter--right">
+				{versions.length > 0 ? (
+					<div class="admin-collection-table-wrap">
+						<table class="admin-collection-table">
+							<thead>
 								<tr>
-									<td>{new Date(String(version.updatedAt ?? version.createdAt)).toLocaleString(language)}</td>
-									<td><code>{version.id}</code></td>
-									<td>{statusFor(version).map((status) => (
-										<span class={`badge ${status === 'Currently Published' ? 'badge--currently-published' : ''}`} {...getAdminI18nTextAttributes(statusTranslationKey(status))}>{t(statusTranslationKey(status))}</span>
-									))}</td>
-								<td>{version.createdBy?.type === 'user' ? `${version.createdBy.id}${version.createdBy.collection ? ` · ${version.createdBy.collection}` : ''}` : t('version.system')}</td>
-									<td><a href={`/admin/c/${collection.slug}/${id}/versions/${version.id}`} {...getAdminI18nTextAttributes('version.compareAction')}>{t('version.compareAction')}</a></td>
+									<th class="admin-collection-th">
+										<div class="sort-column">
+											<span class="sort-column__label" {...getAdminI18nTextAttributes('version.updated')}>{t('version.updated')}</span>
+											<div class="sort-column__buttons">
+												<a
+													class={`sort-column__button sort-column__asc${sortDirection === 'asc' ? ' sort-column__button--active' : ''}`}
+													href={`?page=1&sort=asc`}
+													aria-label={`Sort by ${t('version.updated')} Ascending`}
+												>
+													<svg class="icon icon--chevron" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+												</a>
+												<a
+													class={`sort-column__button sort-column__desc${sortDirection === 'desc' ? ' sort-column__button--active' : ''}`}
+													href={`?page=1&sort=desc`}
+													aria-label={`Sort by ${t('version.updated')} Descending`}
+												>
+													<svg class="icon icon--chevron" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="stroke" d="M14 8L10 12L6 8" stroke-linecap="square"></path></svg>
+												</a>
+											</div>
+										</div>
+									</th>
+									<th class="admin-collection-th"><div class="sort-column"><span class="sort-column__label" {...getAdminI18nTextAttributes('version.versionId')}>{t('version.versionId')}</span></div></th>
+									<th class="admin-collection-th"><div class="sort-column"><span class="sort-column__label" {...getAdminI18nTextAttributes('version.status')}>{t('version.status')}</span></div></th>
+									<th class="admin-collection-th"><div class="sort-column"><span class="sort-column__label" {...getAdminI18nTextAttributes('version.updatedBy')}>{t('version.updatedBy')}</span></div></th>
+									<th class="admin-collection-th admin-collection-th-actions"></th>
 								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
-			) : <p {...getAdminI18nTextAttributes('version.noVersionsAvailable')}>{t('version.noVersionsAvailable')}</p>}
-			<nav aria-label={t('version.pages')} {...getAdminI18nAttributeAttributes({ 'aria-label': { key: 'version.pages' } })}>
-				{page > 1 && <a href={`?page=${page - 1}&sort=${sortDirection}`} {...getAdminI18nTextAttributes('general.previousPage')}>{t('general.previousPage')}</a>}
-				<span {...getAdminI18nTextAttributes('version.pageOf', { page, total: Math.max(1, totalPages) })}>{t('version.pageOf', { page, total: Math.max(1, totalPages) })}</span>
-				{page < totalPages && <a href={`?page=${page + 1}&sort=${sortDirection}`} {...getAdminI18nTextAttributes('general.nextPage')}>{t('general.nextPage')}</a>}
-			</nav>
-			{canRestore && <p class="muted" {...getAdminI18nTextAttributes('version.restoreAdvice')}>{t('version.restoreAdvice')}</p>}
-		</section>
+							</thead>
+							<tbody>
+								{versions.map((version) => (
+									<tr class="admin-collection-row">
+										<td class="admin-collection-td">
+											<a class="admin-collection-cell-link" href={compareHref(version)}>
+												{formatVersionDate(version.updatedAt ?? version.createdAt)}
+											</a>
+										</td>
+										<td class="admin-collection-td">{version.id}</td>
+										<td class="admin-collection-td">
+											{statusFor(version).map((status) => (
+												<span class={`badge ${status === 'Currently Published' ? 'badge--currently-published' : ''}`} {...getAdminI18nTextAttributes(statusTranslationKey(status))}>{t(statusTranslationKey(status))}</span>
+											))}
+										</td>
+										<td class="admin-collection-td">{updatedByLabel(version)}</td>
+										<td class="admin-collection-td-actions">
+											<a class="admin-collection-cell-link" href={compareHref(version)} {...getAdminI18nTextAttributes('version.compareAction')}>{t('version.compareAction')}</a>
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				) : (
+					<p class="admin-collection-empty" {...getAdminI18nTextAttributes('version.noVersionsAvailable')}>{t('version.noVersionsAvailable')}</p>
+				)}
+				<nav class="versions-pagination" aria-label={t('version.pages')} {...getAdminI18nAttributeAttributes({ 'aria-label': { key: 'version.pages' } })}>
+					{page > 1 && <a href={`?page=${page - 1}&sort=${sortDirection}`} {...getAdminI18nTextAttributes('general.previousPage')}>{t('general.previousPage')}</a>}
+					<span {...getAdminI18nTextAttributes('version.pageOf', { page, total: Math.max(1, totalPages) })}>{t('version.pageOf', { page, total: Math.max(1, totalPages) })}</span>
+					{page < totalPages && <a href={`?page=${page + 1}&sort=${sortDirection}`} {...getAdminI18nTextAttributes('general.nextPage')}>{t('general.nextPage')}</a>}
+				</nav>
+				{canRestore && <p class="muted" {...getAdminI18nTextAttributes('version.restoreAdvice')}>{t('version.restoreAdvice')}</p>}
+			</section>
+		</>
 	) : (
 		<section class="admin-notfound gutter--left gutter--right"><h1 {...getAdminI18nTextAttributes('admin.notFound')}>{t('admin.notFound')}</h1><p {...getAdminI18nTextAttributes('version.noDocumentPermission')}>{t('version.noDocumentPermission')}</p><a href={collection ? `/admin/c/${collection.slug}` : '/admin'} {...getAdminI18nTextAttributes('version.back')}>{t('version.back')}</a></section>
 	)}
@@ -165,14 +240,9 @@ function statusTranslationKey(status: string) {
 
 <style>
 	.versions-page { display: grid; gap: 1rem; padding-block: var(--admin-space-4); }
-	.versions-page header { display: flex; justify-content: space-between; }
-	.versions-page h1 { margin: .5rem 0; }
-	.table-wrap { overflow-x: auto; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-md); }
-	table { width: 100%; border-collapse: collapse; text-align: left; }
-	th, td { padding: .75rem; border-bottom: 1px solid var(--admin-border); white-space: nowrap; }
 	.badge { display: inline-flex; padding: .2rem .5rem; border-radius: 999px; background: var(--theme-elevation-150); font-size: .8rem; }
 	.badge + .badge { margin-left: .35rem; }
 	.badge--currently-published { background: var(--admin-accent-subtle); }
-	nav { display: flex; gap: 1rem; align-items: center; }
+	.versions-pagination { display: flex; gap: 1rem; align-items: center; }
 	.muted { color: var(--admin-fg-muted); }
 </style>

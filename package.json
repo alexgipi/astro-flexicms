@@ -120,6 +120,7 @@
     "@flexicms/cli": "workspace:*",
     "@flexicms/core": "workspace:*",
     "@flexicms/db": "workspace:*",
+    "@flexicms/json-tree-viewer": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-ai": "workspace:*",
     "@flexicms/plugin-messages": "workspace:*",

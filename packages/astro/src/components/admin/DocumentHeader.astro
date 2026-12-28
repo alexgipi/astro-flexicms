@@ -1,0 +1,133 @@
+---
+interface Props {
+	title: string;
+	description?: string;
+	editHref: string;
+	versionsHref?: string;
+	apiHref: string;
+	versionsCount: number;
+	active?: 'edit' | 'versions' | 'api';
+	labels: {
+		edit: string;
+		versions: string;
+		api?: string;
+	};
+}
+
+const {
+	title,
+	description = '',
+	editHref,
+	versionsHref,
+	apiHref,
+	versionsCount,
+	active = 'versions',
+	labels,
+} = Astro.props;
+const apiLabel = labels.api ?? 'API';
+const showVersions = Boolean(versionsHref) || active === 'versions';
+const resolvedVersionsHref = versionsHref ?? `${editHref.replace(/\/$/, '')}/versions`;
+const tabClass = 'btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup';
+const activeTabClass = `${tabClass} doc-tab--active btn--disabled`;
+---
+
+<div class="doc-header gutter--left gutter--right">
+	<div class="doc-header__header">
+		<h1 class="doc-header__title render-title" title={title}>{title}</h1>
+		<div class="doc-tabs">
+			<div class="doc-tabs__tabs-container">
+				<ul class="doc-tabs__tabs">
+					{active === 'edit' ? (
+						<span
+							aria-disabled="true"
+							aria-current="page"
+							class={activeTabClass}
+							title={labels.edit}
+						>
+							<span class="btn__content">
+								<span class="btn__label">
+									<span class="doc-tab__label">{labels.edit}</span>
+								</span>
+							</span>
+						</span>
+					) : (
+						<a
+							class={tabClass}
+							title={labels.edit}
+							href={editHref}
+						>
+							<span class="btn__content">
+								<span class="btn__label">
+									<span class="doc-tab__label">{labels.edit}</span>
+								</span>
+							</span>
+						</a>
+					)}
+
+					{showVersions && (active === 'versions' ? (
+						<span
+							aria-disabled="true"
+							aria-current="page"
+							class={activeTabClass}
+							title={labels.versions}
+						>
+							<span class="btn__content">
+								<span class="btn__label">
+									<span class="doc-tab__label">
+										{labels.versions}&nbsp;<span class="pill-version-count">{versionsCount}</span>
+									</span>
+								</span>
+							</span>
+						</span>
+					) : (
+						<a
+							class={tabClass}
+							title={labels.versions}
+							href={resolvedVersionsHref}
+						>
+							<span class="btn__content">
+								<span class="btn__label">
+									<span class="doc-tab__label">
+										{labels.versions}&nbsp;<span class="pill-version-count">{versionsCount}</span>
+									</span>
+								</span>
+							</span>
+						</a>
+					))}
+
+					{active === 'api' ? (
+						<span
+							aria-disabled="true"
+							aria-current="page"
+							class={activeTabClass}
+							title={apiLabel}
+						>
+							<span class="btn__content">
+								<span class="btn__label">
+									<span class="doc-tab__label">{apiLabel}</span>
+								</span>
+							</span>
+						</span>
+					) : (
+						<a
+							class={tabClass}
+							title={apiLabel}
+							href={apiHref}
+						>
+							<span class="btn__content">
+								<span class="btn__label">
+									<span class="doc-tab__label">{apiLabel}</span>
+								</span>
+							</span>
+						</a>
+					)}
+				</ul>
+			</div>
+		</div>
+	</div>
+	{description && (
+		<div class="doc-header__after-header">
+			<div class="custom-view-description">{description}</div>
+		</div>
+	)}
+</div>

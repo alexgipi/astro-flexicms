@@ -55,6 +55,7 @@
     import { isLockConflict, startLockSession } from "../../locks-client";
     import { fetchPreviewUrl } from "../../lib/preview-client";
     import {
+        documentApiViewUrl,
         documentCreateUrl,
         documentItemUrl,
         documentPreviewPayload,
@@ -220,6 +221,13 @@
         entity,
         slug,
         id: (initial?.id ?? current?.id) as string | number | undefined,
+    });
+    const apiTabHref = $derived.by(() => {
+        const docId = initial?.id ?? current?.id;
+        if (mode === "edit" && docId !== undefined && docId !== null && docId !== "") {
+            return documentApiViewUrl(documentTarget);
+        }
+        return documentItemUrl(documentTarget);
     });
     let currentVersionsCount = $state(versionsCount);
     let selectedFiles = $state<File[]>([]);
@@ -2214,9 +2222,9 @@
                                 aria-label="API"
                                 class="btn doc-tab btn--icon-style-without-border btn--size-medium btn--withoutPopup btn--no-margin btn--style-tab btn--withoutPopup"
                                 title="API"
-                                href={documentItemUrl(documentTarget)}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                                href={apiTabHref}
+                                target={mode === "edit" ? undefined : "_blank"}
+                                rel={mode === "edit" ? undefined : "noopener noreferrer"}
                             >
                                 <span class="btn__content">
                                     <span class="btn__label">

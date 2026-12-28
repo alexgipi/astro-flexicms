@@ -50,6 +50,7 @@
     "@flexicms/core": "workspace:*",
     "@flexicms/ai": "workspace:*",
     "@flexicms/ai-ui": "workspace:*",
+    "@flexicms/json-tree-viewer": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
     "@flexicms/translations": "workspace:*",
     "@floating-ui/dom": "^1.8.0",

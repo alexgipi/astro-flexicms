@@ -253,6 +253,16 @@ const fr = {
 		field: 'Champ',
 		empty: 'Aucune action IA n’est disponible pour ce champ.',
 	},
+	queryInspector: {
+		apiUrl: 'API URL',
+		copy: 'Copier',
+		draft: 'Brouillon',
+		authenticated: 'Authentifié',
+		locale: 'Langue',
+		depth: 'Profondeur',
+		selectValue: 'Sélectionnez une valeur',
+		toggleFullscreen: 'basculer en plein écran',
+	},
 	richTextAi: {
 		title: 'Modifications proposées',
 		before: 'Avant',
