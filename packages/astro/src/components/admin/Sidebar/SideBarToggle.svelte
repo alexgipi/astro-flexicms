@@ -1,8 +1,10 @@
 <script lang="ts">
     import { NAV_OPEN_KEY } from "@flexicms/core/preferences";
+    import { onMount } from "svelte";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
     import type { AdminI18nClientConfig } from "../../../i18n";
     import {
+        NAV_COMPACT_MEDIA_QUERY,
         NAV_OPEN_CHANGE_EVENT,
         syncAdminNavShell,
     } from "../../../lib/admin-nav-shell";
@@ -56,6 +58,30 @@
         );
         persist();
     }
+
+    onMount(() => {
+        if (
+            typeof window === "undefined" ||
+            typeof window.matchMedia !== "function"
+        ) {
+            return;
+        }
+        const compact = window.matchMedia(NAV_COMPACT_MEDIA_QUERY);
+        const closeIfCompact = () => {
+            if (!compact.matches || !navOpen) return;
+            navOpen = false;
+            syncAdminNavShell(false);
+            document.dispatchEvent(
+                new CustomEvent(NAV_OPEN_CHANGE_EVENT, {
+                    detail: { open: false },
+                }),
+            );
+            persist();
+        };
+        closeIfCompact();
+        compact.addEventListener("change", closeIfCompact);
+        return () => compact.removeEventListener("change", closeIfCompact);
+    });
 </script>
 
 <div

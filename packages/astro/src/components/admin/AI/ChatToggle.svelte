@@ -1,8 +1,10 @@
 <script lang="ts">
     import { CHAT_OPEN_KEY } from "@flexicms/core/preferences";
+    import { onMount } from "svelte";
     import { provideTranslation } from "../../../svelte-i18n.svelte";
     import type { AdminI18nClientConfig } from "../../../i18n";
     import {
+        CHAT_COMPACT_MEDIA_QUERY,
         CHAT_OPEN_CHANGE_EVENT,
         syncAdminChatShell,
     } from "../../../lib/admin-chat-shell";
@@ -22,6 +24,8 @@
             const open = (event as CustomEvent<{ open: boolean }>).detail?.open;
             if (typeof open !== "boolean" || open === chatOpen) return;
             chatOpen = open;
+            syncAdminChatShell(open);
+            persist();
         };
         document.addEventListener(CHAT_OPEN_CHANGE_EVENT, handler);
         return () =>
@@ -40,6 +44,25 @@
             // sin persistencia si la petición falla
         });
     }
+
+    onMount(() => {
+        if (
+            typeof window === "undefined" ||
+            typeof window.matchMedia !== "function"
+        ) {
+            return;
+        }
+        const compact = window.matchMedia(CHAT_COMPACT_MEDIA_QUERY);
+        const closeIfCompact = () => {
+            if (!compact.matches || !chatOpen) return;
+            chatOpen = false;
+            syncAdminChatShell(false);
+            persist();
+        };
+        closeIfCompact();
+        compact.addEventListener("change", closeIfCompact);
+        return () => compact.removeEventListener("change", closeIfCompact);
+    });
 
     function toggleChat() {
         chatOpen = !chatOpen;

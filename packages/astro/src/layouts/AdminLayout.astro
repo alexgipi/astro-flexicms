@@ -574,6 +574,40 @@ const pageTitle = visibleTitle
         flex: auto;
     }
 
+    @media (max-width: 1024px) {
+        .admin-shell.template-default {
+            grid-template-columns:
+                var(--admin-sidebar-current-width, var(--admin-sidebar-width))
+                minmax(0, 1fr);
+        }
+
+        /* En pantallas compactas el chat sale del grid y se abre como overlay
+           de ancho completo, sin reservar columna ni romper el contenido. */
+        .admin-shell-chat {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100dvh;
+            z-index: 320;
+            background: var(--admin-bg);
+            transform: translateX(100%);
+            transition:
+                transform 0.2s ease,
+                opacity 0.2s ease,
+                visibility 0s linear 0.2s;
+            box-shadow: none;
+        }
+
+        .admin-shell.template-default--chat-open .admin-shell-chat,
+        .template-default--chat-open .admin-shell-chat {
+            transform: translateX(0);
+            transition:
+                transform 0.2s ease,
+                opacity 0.2s ease,
+                visibility 0s;
+        }
+    }
+
     @media (max-width: 720px) {
         .admin-shell {
             display: block;
@@ -598,27 +632,6 @@ const pageTitle = visibleTitle
         }
 
         .admin-shell-sidebar.sidebar-nav--open {
-            transform: translateX(0);
-        }
-
-        .admin-shell-chat {
-            position: fixed;
-            top: 0;
-            right: 0;
-            bottom: 0;
-            width: min(92vw, var(--admin-chat-width));
-            height: 100dvh;
-            z-index: 310;
-            background: var(--admin-bg);
-            transform: translateX(100%);
-            transition:
-                transform 0.2s ease,
-                opacity 0.2s ease,
-                visibility 0s linear 0.2s;
-            box-shadow: -4px 0 16px rgb(0 0 0 / 12%);
-        }
-
-        .template-default--chat-open .admin-shell-chat {
             transform: translateX(0);
         }
     }

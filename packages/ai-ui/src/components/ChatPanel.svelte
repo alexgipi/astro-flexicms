@@ -25,6 +25,8 @@
 		onsend = undefined,
 		onstop = undefined,
 		onapprove = undefined,
+		onclose = undefined,
+		closeLabel = undefined,
 	}: {
 		title?: string;
 		messages?: UIMessage[];
@@ -40,6 +42,8 @@
 		onsend?: (text: string) => void;
 		onstop?: () => void;
 		onapprove?: (approvalId: string, approved: boolean) => void;
+		onclose?: () => void;
+		closeLabel?: string;
 	} = $props();
 
 	const resolvedLabels = $derived({ ...DEFAULT_CHAT_LABELS, ...(labels ?? {}) });
@@ -87,7 +91,7 @@
 </script>
 
 <section class="fc-chat" aria-label={title}>
-	<ChatHeader {title} />
+	<ChatHeader {title} {onclose} {closeLabel} />
 	<ChatMessages
 		{messages}
 		label={messagesLabel}

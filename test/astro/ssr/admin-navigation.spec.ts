@@ -90,6 +90,21 @@ it('Admin hidden: guards direct nested routes on the server and does not seriali
 	assert.ok(!readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8').includes('admin.hidden'));
 });
 
+it('Admin navigation: el sidebar se cierra automáticamente en pantallas compactas sin tocar el width', () => {
+	const toggle = readFileSync('../packages/astro/src/components/admin/Sidebar/SideBarToggle.svelte', 'utf8');
+	const shell = readFileSync('../packages/astro/src/lib/admin-nav-shell.ts', 'utf8');
+
+	compile(toggle, { filename: 'SideBarToggle.svelte', generate: 'server' });
+
+	assert.ok(shell.includes('NAV_COMPACT_BREAKPOINT_PX = 1024'));
+	assert.ok(shell.includes('NAV_COMPACT_MEDIA_QUERY'));
+	assert.ok(toggle.includes('NAV_COMPACT_MEDIA_QUERY'));
+	assert.ok(toggle.includes('window.matchMedia'));
+	assert.ok(toggle.includes('addEventListener("change"'));
+	assert.ok(toggle.includes('syncAdminNavShell(false)'));
+	assert.ok(toggle.includes('persist();'));
+});
+
 it('Admin navigation: the header toggle replaces the sticky wrapper on narrow screens', () => {
 	const layout = readFileSync('../packages/astro/src/layouts/AdminLayout.astro', 'utf8');
 	const toggle = readFileSync('../packages/astro/src/components/admin/Sidebar/SideBarToggle.svelte', 'utf8');

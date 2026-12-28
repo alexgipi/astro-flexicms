@@ -17,6 +17,7 @@
         adminSetFormFieldsTool,
         type AdminChatDescriptor,
     } from "@flexicms/ai";
+    import { onDestroy } from "svelte";
     import { toast } from "svelte-sonner";
     import { planChangedRefresh } from "../../../lib/admin-changed-refresh";
     import { getCollectionListBridge } from "../../../lib/admin-list-bridge";
@@ -38,6 +39,10 @@
     import { readFormFieldContexts } from "../../../lib/admin-form-context";
     import { getRichTextChatContext } from "../../../lib/admin-richtext-bridge";
     import { runRichTextProposeTool } from "../../../lib/admin-richtext-tool";
+    import {
+        CHAT_OPEN_CHANGE_EVENT,
+        syncAdminChatShell,
+    } from "../../../lib/admin-chat-shell";
 
     let {
         i18n,
@@ -380,6 +385,18 @@
         }
         return resolved;
     });
+
+    function closeChat() {
+        syncAdminChatShell(false);
+        if (typeof document === "undefined") return;
+        document.dispatchEvent(
+            new CustomEvent(CHAT_OPEN_CHANGE_EVENT, { detail: { open: false } }),
+        );
+    }
+
+    onDestroy(() => {
+        void chat.dispose();
+    });
 </script>
 
 <div class="admin-chat-host">
@@ -394,6 +411,8 @@
         {labels}
         {toolWidgets}
         disabledToolWidgets={descriptor.disabledToolWidgets ?? []}
+        onclose={closeChat}
+        closeLabel={t("general.closeChat")}
         onsend={(text) => {
             void chat.sendMessage({ text });
         }}
@@ -430,9 +449,10 @@
         --fc-chat-code-bg: var(--theme-elevation-100);
     }
 
-    @media (max-width: 720px) {
+    @media (max-width: 1024px) {
         .admin-chat-host {
             width: 100%;
+            border-inline-start: 0;
         }
     }
 </style>

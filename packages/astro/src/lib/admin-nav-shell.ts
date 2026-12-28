@@ -7,6 +7,10 @@
  */
 export const NAV_OPEN_CHANGE_EVENT = "flexicms:nav-open-change";
 
+/** Ancho máximo (px) en el que la navegación lateral se cierra sola. */
+export const NAV_COMPACT_BREAKPOINT_PX = 1024;
+export const NAV_COMPACT_MEDIA_QUERY = `(max-width: ${NAV_COMPACT_BREAKPOINT_PX}px)`;
+
 export function syncAdminNavShell(open: boolean): void {
     if (typeof document === "undefined") return;
 
