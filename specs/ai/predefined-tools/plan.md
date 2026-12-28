@@ -2,8 +2,8 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-23
-- **Estado:** ✅ Implementada y verificada (Fases 0–4, incluida 1b: widgets/instrucciones default y `modelOutput`).
+- **Última actualización:** 2026-12-27
+- **Estado:** ✅ Implementada y verificada (Fases 0–6, incluida 1b: widgets/instrucciones default y `modelOutput`; Fase 5: tools trash-aware `content_findTrash`/`content_count` con dos contadores/`content_restore`/`content_restoreMany`/`content_emptyTrash` y `permanent` en delete; Fase 6: integración `richtext-editing` con lectura estructurada, bloqueo de `admin_set_form_fields`, tool `admin_richtext_propose`, widget por defecto y `richTextSelection`).
 
 ## Estado actual
 
@@ -30,6 +30,9 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 | G7 | Docs de usuario, ejemplo y compatibilidad de descriptor/host | R7 | ✅ Implementado |
 | G8 | Cobertura de tests de configuración, tools, seguridad, client tools y aprobaciones | R8 | ✅ Implementado |
 | G9 | Widgets por defecto en `@flexicms/ai-ui` (sin config/importMap), instrucciones por defecto en manifiesto compartido y `modelOutput` (`full` default vs `confirmation`) separado del `toModelOutput` propio de la tool; overrides de built-ins (`component`/`responseInstructions`/`modelOutput`/`false`), precedencia, fallback y omisión de la capa widget en jobs/servidor (sin tocar el `toModelOutput` de la tool) | R9, R5, R7 | ✅ Implementado |
+| G10 | Tools trash-aware: metadata `trash` en describe, `content_findTrash`, dos contadores en count, `content_restore`/`content_restoreMany`/`content_emptyTrash`, `permanent` en delete, errores guiados de `deletedAt`, widgets y resúmenes de aprobación | R2.8, R3.2, R9.1 | ✅ Implementado (2026-12-27) |
+| G11 | Localización multi-locale en Admin: `locales`/`defaultLocale` en contexto, lectura por locale/`valuesByLocale` y escritura atómica de varios locales en `admin_set_form_fields` | R4.9 | ✅ Implementado (2026-12-27) |
+| G12 | Integración `richtext-editing`: lectura estructurada `richtext`, bloqueo/normalización de escritura richText, tool `admin_richtext_propose` con flag/widget, contexto `richTextSelection` e instrucciones | R4.1–R4.10, R9.1 | ✅ Implementado (2026-12-27) |
 
 ## Enfoque
 

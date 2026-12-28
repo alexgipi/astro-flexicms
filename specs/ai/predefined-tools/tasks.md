@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-23
-- **Estado:** ✅ Implementada y verificada (Fases 0–4, incluida 1b: widgets/instrucciones default y `modelOutput`).
+- **Última actualización:** 2026-12-27
+- **Estado:** ✅ Implementada y verificada (Fases 0–6, incluida 1b: widgets/instrucciones default y `modelOutput`; Fase 5: tools trash-aware `content_findTrash`/`content_count` con dos contadores/`content_restore`/`content_restoreMany`/`content_emptyTrash` y `permanent` en delete; Fase 6: integración `richtext-editing` con lectura estructurada, bloqueo de `admin_set_form_fields`, `admin_richtext_propose`, widget por defecto y `richTextSelection`).
 
 ## Fase 0 — Contrato
 
@@ -73,4 +73,21 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] Añadir/ajustar script de test de la spec y ejecutar `pnpm run test:ai`, tests de core/Local API aplicables, `pnpm --filter @flexicms/{ai,ai-ui,plugin-ai,astro} typecheck` y `pnpm --filter flexicms-basic typecheck`.
 - [x] Verificar que `admin.chat` mantiene compatibilidad con hosts sin client tools y que jobs usan tools de contenido con `runtime`.
 - [x] Actualizar en el mismo commit `spec.md` (DoD), `plan.md`/`tasks.md` (Estado) y la tabla de `specs/README.md`.
+
+## Fase 5 — Tools trash-aware (R2.8, R3.2, R9.1)
+
+- [x] Core: `CountOptions`/`FindDistinctOptions` con `trash?` y filtro por defecto `deletedAt exists:false` (parity `find`); REST `GET /api/{col}/count?trash=true`; tests `test/core/integration/trash.int.spec.ts`.
+- [x] `content_describe` expone `trash:true`; `content_count` devuelve `{ totalDocs, trashedDocs }` en colecciones con trash; `content_findTrash` (solo colecciones con trash, read access) lista la papelera.
+- [x] `validateWhere`/`assertRealField` rechazan `deletedAt` con mensaje que redirige a `content_findTrash`/`content_count`; `content_find`/`findDistinct`/`findByID` excluyen papelera.
+- [x] `content_delete`/`content_deleteMany` con `permanent?: boolean` (soft delete por defecto en colecciones con trash); `content_restore`, `content_restoreMany` y `content_emptyTrash` con aprobación bajo `delete: true`.
+- [x] Widgets (`ContentCountWidget` con dos contadores, `ContentDescribeWidget` badge trash, `ContentFindWidget` título Trash, `ContentMutationWidget`/`ContentBatchWidget` restore/empty), manifiesto `PREDEFINED_TOOL_WIDGETS`, resúmenes de aprobación legibles y `flowInstructions` (regla f).
+- [x] Tests: `packages/ai/tests/content-tools.test.ts` (bloque trash), `packages/ai-ui/tests/{tool-widgets,approval-summary,document-display,components}.test.ts`, integración real `test/ai/trash-tools.unit.spec.ts`; docs `docs-flexicms/ai/predefined-tools.md`.
+- [x] Presentación legible: `content_describe` sin argumentos devuelve catálogo ligero sin campos; outputs de find/batch incluyen metadata de colección/labels (fuera de `toModelOutput`); widgets usan `useAsTitle`/`defaultColumns`, enlazan al documento en pestaña nueva y aprobaciones resuelven título/slug desde el historial (`collectApprovalDisplayIndex`). Evidencia: `document-display.test.ts`, `approval-summary.test.ts`, `components.test.ts`, `content-tools.test.ts`.
+- [x] Localización multi-locale en Admin: `locales`/`defaultLocale` en contexto Admin e instrucciones; `admin_read_form_fields({ locale, allLocales })` con `valuesByLocale`; `admin_set_form_fields` con `locale` por cambio (draft activo o `draftsByLocale` con líneas base, snapshot atómico); `DocForm` expone `updateDraftPathForLocale`/`getFieldValuesByLocale`/`getAvailableLocales`; `AdminLayout` pasa locales; `content_describe.localization`. Evidencia: `test/ai/admin-client-tools.unit.spec.ts`, `packages/ai/tests/{admin-tools,content-tools}.test.ts`, typecheck astro/ai.
+
+## Fase 6 — Integración `richtext-editing` (2026-12-27, coordinada con `../richtext-editing/`)
+
+- [x] `admin_read_form_fields` ampliado con `richtext` estructurado (`revision`/`outline`/`markdown`, `richTextFormat`, `nodeRefs`), manteniendo `value`; evidencia `packages/astro/src/lib/admin-form-context.ts`, `packages/richtext/src/ai.ts`, tests.
+- [x] `admin_set_form_fields` rechaza `richText` con editor montado y normaliza el fallback sin editor; evidencia `packages/astro/src/lib/admin-docform-bridge.ts`, `admin-form-context.ts`, `test/ai/admin-client-tools.unit.spec.ts`.
+- [x] `admin_richtext_propose` (flag `proposeRichText` default `true`, schema, handler cliente con espera/abort/fallback, widget por defecto, instrucciones y `richTextSelection` en el contexto); evidencia `packages/ai/src/{admin-tools,server/admin-tools,tool-widget-instructions}.ts`, `packages/plugin-ai/src/plugin.ts`, `packages/astro/src/lib/admin-richtext-{bridge,operations,tool}.ts`, `packages/ai-ui/src/components/tool-widgets/RichTextProposalWidget.svelte`, tests `packages/{ai,ai-ui,plugin-ai}` y `test/ai/`.
 

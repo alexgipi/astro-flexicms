@@ -149,12 +149,15 @@ const outcome = await runBatchWrite({
 
 `contentTools.flowInstructions` (default `true`) adds additive instructions to
 the Admin chat handler when `content_*` tools are active. They encode the
-principles (a)–(e):
+principles (a)–(f):
 
 - (a) validate with `content_validate` and ask about missing/ambiguous data
   before writing;
 - (b) resolve relations with `content_find` and propose candidates; never
-  invent IDs;
+  invent IDs; call `content_describe({ collection })` before using
+  `select`/`where`/`sort` and never assume fields of a related/joined
+  collection belong to the parent (e.g. a variant's `sku` is only on
+  `variants`);
 - (c) for `admin.tree` hierarchies include the full chain of ancestors;
 - (d) with Drafts enabled, reads default to the latest version (latest
   draft/autosave snapshot; never pass `draft: false` unless the user explicitly
@@ -163,7 +166,13 @@ principles (a)–(e):
   `content_update`/`content_updateMany` and `status: 'published' | 'draft'`
   when the user asks (requires approval), or suggest publishing from the form;
 - (e) joins are written by creating documents in the target collection with
-  the `on` field pointing to the parent.
+  the `on` field pointing to the parent;
+- (f) for collections with `trash: true`, use `content_findTrash` to list
+  documents in trash and `content_count` to read both `totalDocs` and
+  `trashedDocs`; never filter by `deletedAt`. Restore with `content_restore` /
+  `content_restoreMany`, permanently delete with `permanent: true` on
+  `content_delete`/`content_deleteMany`, and empty the trash with
+  `content_emptyTrash` (normal delete moves to trash when trash is enabled).
 
 The literal text is tunable through the eval iteration protocol; project
 `instructions` are preserved (additive composition). Jobs/server agents never
