@@ -213,6 +213,11 @@ it('DocForm edits per locale: all-locales bootstrap, per-locale save and all-loc
 	assert.ok(src.includes('const saveLocale = activeLocale'), 'save() must capture the active locale when the request starts');
 	assert.ok(src.includes('lastAutosaveFingerprints[saveLocale] = fingerprint'), 'Successful saves refresh the autosave fingerprint of the saved locale only');
 	assert.ok(src.includes('Object.hasOwn(lastAutosaveFingerprints, next)'), 'Switching locale must seed the new locale baseline before autosave can compare');
+	assert.ok(src.includes('@flexicms/core/admin/localized-draft'), 'DocForm must use the shared-field draft helper');
+	assert.ok(src.includes('overlaySharedDraftFields(nextDraft, previousDraft, fields)'), 'Switching locale must carry the live value of non-localized fields into the target draft');
+	assert.ok(src.includes('refreshOtherLocaleBaselines'), 'Saving in one locale must refresh the baselines of the other locales for shared non-localized fields');
+	assert.ok(src.includes('activeLocale === saveLocale &&') && src.includes('JSON.stringify(toBody(draft, saveAction !== "autosave")) === inputFingerprint'), 'A late save response must not reset the draft or baselines of another active locale');
+	assert.ok(src.includes('current = { ...(current ?? {}), ...fetched }'), 'Refreshing locale=all must also merge fresh non-localized fields into current');
 });
 
 it('GlobalView edits globals per locale with the same guarantees (R8.2/R8.4)', () => {

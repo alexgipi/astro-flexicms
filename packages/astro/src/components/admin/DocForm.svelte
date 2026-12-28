@@ -19,6 +19,7 @@
         type DraftFmt,
     } from "@flexicms/core/admin/field-form";
     import { describeFieldErrors } from "@flexicms/core/admin/field-errors";
+    import { overlaySharedDraftFields } from "@flexicms/core/admin/localized-draft";
     import {
         isSerializedFieldFunction,
         rehydrateFieldFunction,
@@ -858,14 +859,37 @@
         delete draftsByLocale[locale];
     }
 
+    /**
+     * R8.2: recalcula las líneas base de los demás locales desde el estado
+     * persistido (`current` con mapas `locale=all`). Los campos no localizados
+     * son compartidos, así que un guardado en un locale los promociona como
+     * persistidos para todos y deja de marcar el formulario como sucio o de
+     * programar autosaves espurios al cambiar de idioma. Los borradores en
+     * memoria de otros locales se conservan: si tienen ediciones propias
+     * siguen difiriendo de su nueva línea base.
+     */
+    function refreshOtherLocaleBaselines(skipLocale = ""): void {
+        if (!localeContext) return;
+        for (const option of localeContext.locale.locales) {
+            const code = option.code;
+            if (code === skipLocale) continue;
+            const persisted = initDraft(code);
+            savedDraftFingerprints[code] = autosaveFingerprint(persisted);
+            const fingerprint = autosaveFingerprint(toBody(persisted));
+            lastAutosaveFingerprints[code] = fingerprint;
+            lastPersistedFingerprints[code] = fingerprint;
+        }
+    }
+
     $effect(() => {
         if (!localeContext) return;
         const next = localeContext.locale.activeLocale;
         if (next === lastLocale) return;
         untrack(() => {
+            const previousDraft = draft;
             const dirty =
                 lastLocale !== "" &&
-                autosaveFingerprint(draft) !== (savedDraftFingerprints[lastLocale] ?? "");
+                autosaveFingerprint(previousDraft) !== (savedDraftFingerprints[lastLocale] ?? "");
             // Con autosave operativo el contenido se persiste solo: no se
             // interrumpe el cambio de locale con el aviso (R8.2). El borrador
             // pendiente queda en memoria y se autosava al volver al locale.
@@ -877,7 +901,7 @@
                     localeContext.locale.setLocale(lastLocale);
                     return;
                 }
-                draftsByLocale[lastLocale] = { ...draft };
+                draftsByLocale[lastLocale] = { ...previousDraft };
             }
             lastLocale = next;
             const cachedDraft = draftsByLocale[next];
@@ -887,7 +911,12 @@
             // pasar por el borrador. Al restaurar un borrador en memoria se
             // re-sincroniza el status con el persistido del locale; el
             // contenido no guardado se conserva intacto.
-            draft = cachedDraft ? { ...cachedDraft, _status: freshDraft._status } : freshDraft;
+            const nextDraft = cachedDraft ? { ...cachedDraft, _status: freshDraft._status } : freshDraft;
+            // R8.2: los campos no localizados son compartidos por todos los
+            // locales. El borrador destino hereda su valor vivo del locale
+            // saliente (aunque aún no esté persistido) en lugar de la copia
+            // obsoleta de `current` o del borrador en caché.
+            draft = overlaySharedDraftFields(nextDraft, previousDraft, fields);
             // La primera visita a cada locale establece su propia base persistida;
             // no debe compararse contra la cadena vacía como si estuviera sucio.
             // `_status` queda fuera: publish/unpublish cambian el status sin ser
@@ -904,13 +933,14 @@
         });
     });
 
-    /** Fusiona en `current` solo los campos localizados de un doc entregado con `locale=all`. */
+    /**
+     * Fusiona en `current` el documento entregado con `locale=all`: mapas por
+     * locale completos y campos no localizados frescos (compartidos entre
+     * locales). Conserva claves de `current` que la lectura no devuelva (p. ej.
+     * joins populados).
+     */
     function mergeLocalizedDoc(fetched: Record<string, unknown>): void {
-        const merged: Record<string, unknown> = { ...(current ?? {}) };
-        for (const f of effectiveFields(fields)) {
-            if (f.localized === true) merged[f.name] = fetched[f.name];
-        }
-        current = merged;
+        current = { ...(current ?? {}), ...fetched };
     }
 
     /** Recarga los mapas por locale completos tras escribir (R8.2, sin recargar la página). */
@@ -961,7 +991,7 @@
             if (formDirty) return false;
             const previousCurrent = current;
             current = data as Record<string, unknown>;
-            if (localeContext) await refreshLocalizedDoc();
+            const localizedRefreshed = localeContext ? await refreshLocalizedDoc() : true;
             if (formDirty) {
                 current = previousCurrent;
                 return false;
@@ -975,6 +1005,7 @@
             lastPersistedFingerprints[activeLocale] = fingerprint;
             delete lastFailedAutosaveFingerprints[activeLocale];
             delete draftsByLocale[activeLocale];
+            if (localizedRefreshed) refreshOtherLocaleBaselines(activeLocale);
             if (typeof data.updatedAt === "string") lastSavedAt = data.updatedAt;
             await refreshVersionsCount();
             refreshReferenceOptions();
@@ -1552,10 +1583,16 @@
                         );
                     }
                 }
-                formUnchanged = JSON.stringify(toBody(draft, saveAction !== "autosave")) === inputFingerprint;
+                // R8.2: si el usuario cambió de locale mientras el guardado
+                // estaba en vuelo, la respuesta no debe resetear el borrador
+                // ni aplicar huellas al locale activo (que ya es otro).
+                formUnchanged =
+                    activeLocale === saveLocale &&
+                    JSON.stringify(toBody(draft, saveAction !== "autosave")) === inputFingerprint;
                 current = refreshedDoc;
-                // Tras escribir un locale se recargan los mapas completos (R8.2).
-                await refreshLocalizedDoc();
+                // Tras escribir un locale se recargan los mapas completos (R8.2)
+                // y los campos no localizados frescos.
+                const localizedRefreshed = await refreshLocalizedDoc();
                 if (formUnchanged) {
                     if (saveAction === "autosave") {
                         syncDraftFromServer();
@@ -1567,6 +1604,11 @@
                         draft = initDraft(activeLocale);
                         markDraftSaved(activeLocale);
                     }
+                }
+                // Los campos no localizados son compartidos: un guardado en un
+                // locale refresca también las líneas base de los demás locales.
+                if (!localeContext || localizedRefreshed) {
+                    refreshOtherLocaleBaselines(formUnchanged ? saveLocale : "");
                 }
             }
             if (embedded && current && updatedDoc) onSaved?.(current, saveAction);

@@ -221,6 +221,11 @@
       "import": "./src/admin/join-create-prefill.ts",
       "default": "./src/admin/join-create-prefill.ts"
     },
+    "./admin/localized-draft": {
+      "types": "./src/admin/localized-draft.ts",
+      "import": "./src/admin/localized-draft.ts",
+      "default": "./src/admin/localized-draft.ts"
+    },
     "./admin/path": {
       "types": "./src/admin/path.ts",
       "import": "./src/admin/path.ts",
