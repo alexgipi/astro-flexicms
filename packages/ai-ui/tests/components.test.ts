@@ -21,6 +21,7 @@ const TOOL_WIDGETS = [
 	'ContentFindDistinctWidget.svelte',
 	'ContentMutationWidget.svelte',
 	'ContentBatchWidget.svelte',
+	'RichTextProposalWidget.svelte',
 ];
 
 describe('ai-ui: componentes Svelte 5 mínimos', () => {
@@ -74,6 +75,7 @@ describe('ai-ui: componentes Svelte 5 mínimos', () => {
 		assert.ok(message.includes('onApprove'));
 		assert.ok(message.includes('summarizeApprovalInput'));
 		assert.ok(message.includes('fc-chat-tool__approval-rows'));
+		assert.ok(message.includes("text.trim() !== ''"), 'no pinta burbujas de texto vacío');
 		assert.ok(composer.includes('<textarea'));
 		assert.ok(composer.includes('handleKeydown'));
 		assert.ok(composer.includes('stopLabel'));

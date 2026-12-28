@@ -18,6 +18,7 @@ describe('adminTools: opciones y gating por contexto', () => {
 			navigate: true,
 			openPreview: true,
 			refreshForm: false,
+			proposeRichText: true,
 		});
 		expect(resolveAdminToolsOptions(false)).toBeNull();
 		expect(resolveAdminToolsOptions({ navigate: false, setFormFields: false })).toMatchObject({
@@ -36,7 +37,7 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(Object.keys(createAdminTools({}))).toEqual([]);
 		expect(
 			Object.keys(createAdminTools({ context: { formMounted: true } })).sort(),
-		).toEqual(['admin_read_form_fields', 'admin_set_form_fields']);
+		).toEqual(['admin_read_form_fields', 'admin_richtext_propose', 'admin_set_form_fields']);
 		expect(
 			Object.keys(createAdminTools({ context: { viewContext: true } })),
 		).toEqual(['admin_read_view_context']);
@@ -80,6 +81,12 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(
 			createAdminTools({ options: false, context: { formMounted: true, viewContext: true } }),
 		).toEqual({});
+		expect(
+			createAdminTools({
+				options: { proposeRichText: false },
+				context: { formMounted: true },
+			}),
+		).not.toHaveProperty('admin_richtext_propose');
 	});
 
 	it('las client tools no tienen execute servidor y validan su input', () => {
@@ -101,6 +108,27 @@ describe('adminTools: opciones y gating por contexto', () => {
 			}).success,
 		).toBe(false);
 		expect(
+			(tools.admin_set_form_fields as any).inputSchema.safeParse({
+				changes: [
+					{ path: 'title', value: 'The Fibonacci Sequence', locale: 'en' },
+					{ path: 'title', value: 'La sucesión de Fibonacci', locale: 'es' },
+				],
+			}).success,
+		).toBe(true);
+		expect(
+			(tools.admin_set_form_fields as any).inputSchema.safeParse({
+				changes: [{ path: 'title', value: 'La sucesión de Fibonacci' }],
+				locale: 'es',
+			}).success,
+		).toBe(true);
+		expect(
+			(tools.admin_read_form_fields as any).inputSchema.safeParse({
+				paths: ['title'],
+				locale: 'es',
+				allLocales: true,
+			}).success,
+		).toBe(true);
+		expect(
 			(tools.admin_navigate as any).inputSchema.safeParse({ collection: 'posts' }).success,
 		).toBe(true);
 		expect(
@@ -116,6 +144,37 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect((withRefresh.admin_refresh_form as any).inputSchema.safeParse({}).success).toBe(
 			true,
 		);
+		const richTool = tools.admin_richtext_propose as any;
+		expect(
+			richTool.inputSchema.safeParse({
+				path: 'rich_body',
+				summary: 'Reescribir',
+				operations: [{ op: 'replace_node', ref: '1', content: { markdown: 'Hola' } }],
+			}).success,
+		).toBe(true);
+		expect(
+			richTool.inputSchema.safeParse({
+				path: 'rich_body',
+				summary: 'Reescribir selección',
+				operations: [
+					{ op: 'replace_nodes', refs: ['1', '2'], content: { markdown: 'Hola' } },
+				],
+			}).success,
+		).toBe(true);
+		expect(
+			richTool.inputSchema.safeParse({
+				path: 'rich_body',
+				summary: 'x',
+				operations: [{ op: 'delete_node', ref: 'bad ref' }],
+			}).success,
+		).toBe(false);
+		expect(
+			richTool.inputSchema.safeParse({
+				path: 'rich_body',
+				summary: 'x',
+				operations: [{ op: 'update_block', ref: '2', attrs: { content: 'x' } }],
+			}).success,
+		).toBe(true);
 	});
 
 	it('sanea el contexto del body como dato no confiable', () => {
@@ -142,8 +201,17 @@ describe('adminTools: opciones y gating por contexto', () => {
 			docId: 'p1',
 			mode: 'edit',
 			locale: 'es',
+			locales: ['en', 'es'],
+			defaultLocale: 'en',
 			url: '/admin/c/pages/p1',
 			dirty: true,
+			richTextSelection: {
+				fieldPath: 'body',
+				locale: 'es',
+				ref: '1.0',
+				selectionText: 'texto seleccionado',
+				revision: 'rt-12345678',
+			},
 			filters: 'x'.repeat(600),
 			fields: [
 				{
@@ -188,6 +256,8 @@ describe('adminTools: opciones y gating por contexto', () => {
 			docId: 'p1',
 			mode: 'edit',
 			locale: 'es',
+			locales: ['en', 'es'],
+			defaultLocale: 'en',
 			dirty: true,
 		});
 		expect(sanitized.filters).toBeUndefined();
@@ -202,6 +272,18 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(sanitized.fields?.[2].options).toEqual([{ value: 'draft', label: 'Draft' }]);
 		expect(sanitized.fields?.[3].relationTo).toEqual(['users', 'members']);
 		expect(sanitized.fields?.[4].relationTo).toBe('media');
+		expect(sanitized.richTextSelection).toEqual({
+			fieldPath: 'body',
+			locale: 'es',
+			ref: '1.0',
+			selectionText: 'texto seleccionado',
+			revision: 'rt-12345678',
+		});
+		expect(
+			sanitizeAdminChatContext({
+				richTextSelection: { fieldPath: 'body', ref: 'not-a-ref', extra: 1 },
+			}).richTextSelection,
+		).toBeUndefined();
 		expect(sanitizeAdminChatContext({ collection: 123, mode: 'other', fields: 'nope' })).toEqual({});
 	});
 
@@ -228,7 +310,46 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(instructions).toContain('admin_read_form_fields');
 		expect(instructions).toContain('Never say that no document was specified');
 		expect(instructions).toContain('admin_set_form_fields');
+		expect(instructions).toContain('admin_richtext_propose');
+		expect(instructions).toContain('NOT `admin_set_form_fields`');
+		expect(instructions).toContain('Content language rule');
+		expect(instructions).toContain('preserve the language of the existing content');
+		expect(
+			buildAdminContextInstructions(
+				sanitizeAdminChatContext({
+					formMounted: true,
+					richTextSelection: { fieldPath: 'body', ref: '1', selectionText: 'Hola' },
+				}),
+			),
+		).toContain('richTextSelection');
 		expect(buildAdminContextInstructions(sanitizeAdminChatContext({}))).toBeUndefined();
+	});
+
+	it('incluye locales disponibles y guía de traducción multi-locale en las instrucciones', () => {
+		const context = sanitizeAdminChatContext({
+			formMounted: true,
+			viewContext: true,
+			collection: 'pages',
+			docId: 'p1',
+			mode: 'edit',
+			locale: 'en',
+			locales: ['en', 'es', 'fr', 'en', ''],
+			defaultLocale: 'en',
+			fields: [{ name: 'title', type: 'text', localized: true }],
+		});
+		expect(context.locales).toEqual(['en', 'es', 'fr']);
+		expect(context.defaultLocale).toBe('en');
+		const instructions = buildAdminContextInstructions(context)!;
+		expect(instructions).toContain('- locale: "en"');
+		expect(instructions).toContain('- availableLocales: ["en","es","fr"]');
+		expect(instructions).toContain('- defaultLocale: "en"');
+		expect(instructions).toContain('Never ask the user which locales exist');
+		expect(instructions).toContain('admin_set_form_fields with locale-tagged changes');
+		expect(instructions).toContain('valuesByLocale');
+		expect(instructions).toContain('locale: "es"');
+		expect(instructions).toContain('top-level locale');
+		expect(instructions).toContain('never answer that it only edits the active locale');
+		expect(instructions).toContain('Do not use content_update to persist a translation');
 	});
 
 	it('createChatHandler inyecta el contexto sanitizado en el system prompt del modelo', async () => {
@@ -255,6 +376,9 @@ describe('adminTools: opciones y gating por contexto', () => {
 					viewContext: true,
 					collection: 'pages',
 					docId: 'p1',
+					locale: 'en',
+					locales: ['en', 'es'],
+					defaultLocale: 'en',
 					fields: [{ name: 'body', type: 'richText', label: 'Body' }],
 					evil: '<script>',
 				},
@@ -272,6 +396,7 @@ describe('adminTools: opciones y gating por contexto', () => {
 		expect(system).toContain('Current FlexiCMS Admin request context');
 		expect(system).toContain('admin_read_form_fields');
 		expect(system).toContain('body');
+		expect(system).toContain('availableLocales');
 		expect(system).not.toContain('<script>');
 	});
 });

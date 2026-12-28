@@ -11,6 +11,10 @@ import { flattenContainerFields } from '../layout';
 import type { BlockConfig } from '../flexi/types';
 import type { RichTextEditorConfig } from '@flexicms/richtext/server';
 import type { SortKey, Where } from '@flexicms/db';
+import {
+	FIELD_AI_DESCRIPTOR_SYMBOL,
+	type FieldAiActionDescriptorMap,
+} from './field-ai-meta';
 
 /**
  * Meta de cada campo que el formulario del Admin necesita para renderizar y
@@ -148,6 +152,8 @@ export interface FormFieldMeta {
 	localized?: boolean;
 	/** Config JSON-serializable del editor richText (R5.7–R5.10). */
 	editor?: RichTextEditorConfig;
+	/** Descriptor saneado de acciones IA del campo (field-ai R7.1). */
+	ai?: FieldAiActionDescriptorMap;
 }
 
 /** Meta de un bloque para el Admin (blocks/spec R3). */
@@ -329,6 +335,9 @@ export async function toNestedFieldMeta(
 		validate: client.validate,
 		defaultValue: client.defaultValue,
 		editor: client.editor,
+		ai: (field as unknown as Record<symbol, FieldAiActionDescriptorMap | undefined>)[
+			FIELD_AI_DESCRIPTOR_SYMBOL
+		],
 		localized: (field as { localized?: boolean }).localized === true ? true : undefined,
 		...(field.type === 'slug'
 			? {

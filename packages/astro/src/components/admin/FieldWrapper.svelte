@@ -6,6 +6,7 @@
 	import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
 	import { importMap } from '@flexicms/import-map';
 	import type { Snippet } from 'svelte';
+	import FieldAiActions from './FieldAI/FieldAiActions.svelte';
 	const translation = getTranslation();
 	const { t } = translation;
 	interface Props {
@@ -62,6 +63,17 @@
 	const CustomLabel = $derived(components?.Label ? (importMap as Record<string, any>)[components.Label] : undefined);
 	const CustomError = $derived(components?.Error ? (importMap as Record<string, any>)[components.Error] : undefined);
 	const CustomDescription = $derived(components?.Description ? (importMap as Record<string, any>)[components.Description] : undefined);
+	const showFieldAi = $derived(
+		Boolean(
+			field &&
+			path &&
+			field.type !== 'richText' &&
+			(field.ai?.actions?.length ?? 0) > 0 &&
+			!readOnlyHint &&
+			field.admin?.readOnly !== true &&
+			field.readOnly !== true,
+		),
+	);
 </script>
 
 {#snippet labelContent()}
@@ -93,13 +105,39 @@
 	<div class="fw-row" class:fw-row--error={Boolean(error)}>
 		{@render children?.()}
 		{#if !hideLabel}
-			{@render labelContent()}
+			<div class="fw-label-row">
+				{@render labelContent()}
+				{#if showFieldAi && field && path}
+					<FieldAiActions
+						{field}
+						{path}
+						{value}
+						{data}
+						{sibling}
+						{mode}
+						disabled={readOnlyHint}
+					/>
+				{/if}
+			</div>
 		{/if}
 		{@render errorContent()}
 	</div>
 {:else}
 	{#if !hideLabel}
-		{@render labelContent()}
+		<div class="fw-label-row">
+			{@render labelContent()}
+			{#if showFieldAi && field && path}
+				<FieldAiActions
+					{field}
+					{path}
+					{value}
+					{data}
+					{sibling}
+					{mode}
+					disabled={readOnlyHint}
+				/>
+			{/if}
+		</div>
 	{/if}
 {/if}
 
@@ -131,6 +169,18 @@
 
 	.fw-control {
 		position: relative;
+	}
+
+	.fw-label-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-2);
+	}
+
+	.fw-label-row :global(.field-label) {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 
 	.fw-row {

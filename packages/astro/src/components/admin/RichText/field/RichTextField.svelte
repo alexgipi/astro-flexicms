@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { isEmptyDoc, isRichTextDoc, type RichTextDoc, type RichTextEditorConfig } from '@flexicms/richtext/server';
-	import type { FormBlocksMeta } from '@flexicms/core/admin/form-meta';
+	import type { FormBlocksMeta, FormFieldMeta } from '@flexicms/core/admin/form-meta';
+	import { getAdminLocale } from '../../../../svelte-locale.svelte';
 	import RichTextEditor from '../editor/RichTextEditor.svelte';
 
 	interface Props {
@@ -14,6 +15,8 @@
 		blocks?: FormBlocksMeta[];
 		/** R5.7–R5.10: config del editor propagada desde FormFieldMeta.editor. */
 		editor?: RichTextEditorConfig;
+		/** field-ai: descriptor saneado de acciones IA del campo. */
+		ai?: FormFieldMeta['ai'];
 		/** Errores por path del formulario (incluye `<path>.block.<n>.<campo>`). */
 		errors?: Record<string, string>;
 		/** Errores originados por validación de submit/servidor (asociados al toast). */
@@ -22,6 +25,10 @@
 		initBlocksCollapsed?: boolean;
 		/** Bloques nuevos colapsados al insertar (admin.insertBlocksCollapsed). */
 		insertBlocksCollapsed?: boolean;
+		/** Campo localizado: el puente del editor se direcciona por path + locale. */
+		localized?: boolean;
+		/** Locale de contenido activo (si hay localization). */
+		locale?: string;
 		mode?: 'create' | 'edit';
 		oninput?: (raw: unknown) => void;
 	}
@@ -34,13 +41,19 @@
 		path = '',
 		blocks = [],
 		editor = undefined,
+		ai = undefined,
 		errors = {},
 		submittedErrors = {},
 		initBlocksCollapsed = false,
 		insertBlocksCollapsed = false,
+		localized = false,
+		locale = undefined,
 		mode = 'edit',
 		oninput = undefined,
 	}: Props = $props();
+
+	const adminLocale = getAdminLocale();
+	const activeLocale = $derived(locale ?? adminLocale?.locale.activeLocale ?? undefined);
 
 	const doc = $derived(isRichTextDoc(value) ? (value as RichTextDoc) : null);
 	const isEmpty = $derived(isEmptyDoc(doc));
@@ -69,6 +82,7 @@
 		{blocks}
 		{errors}
 		{submittedErrors}
+		{ai}
 		features={editor?.features}
 		toolbar={editor?.toolbar}
 		bubbleMenu={editor?.bubbleMenu}
@@ -76,6 +90,8 @@
 		insertMenu={editor?.insertMenu}
 		{initBlocksCollapsed}
 		{insertBlocksCollapsed}
+		{localized}
+		locale={activeLocale}
 		{mode}
 		onupdate={handleUpdate}
 	/>

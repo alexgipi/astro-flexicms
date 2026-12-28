@@ -5,6 +5,7 @@ import { isPlainWhere, validateFieldConfig } from './config-helpers';
 import { effectiveUnique } from '../slug';
 import { formatFieldLabel } from './labels';
 import { resolveBlocks } from './blocks';
+import { FIELD_AI_DESCRIPTOR_SYMBOL } from '../admin/field-ai-meta';
 import {
 	serializeFieldFunction,
 	type SerializedFieldFunction,
@@ -245,6 +246,16 @@ export function sanitizeFields(fields: readonly CollectionField[]): CollectionFi
 				...block,
 				fields: sanitizeFields(block.fields),
 			}));
+		}
+		// Preserva el descriptor saneado de field-ai (clave símbolo no enumerable).
+		const aiDescriptor = (field as unknown as Record<symbol, unknown>)[FIELD_AI_DESCRIPTOR_SYMBOL];
+		if (aiDescriptor !== undefined) {
+			Object.defineProperty(sanitized, FIELD_AI_DESCRIPTOR_SYMBOL, {
+				value: aiDescriptor,
+				enumerable: false,
+				configurable: true,
+				writable: true,
+			});
 		}
 		return sanitized as unknown as CollectionField;
 	});

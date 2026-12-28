@@ -29,6 +29,8 @@ export interface AdminToolsOptions {
 	openPreview?: boolean;
 	/** Habilita `admin_refresh_form` (default `false`; agent-flows R4.4). */
 	refreshForm?: boolean;
+	/** Habilita `admin_richtext_propose` (default `true` en Admin; rich-text-editing R3.1). */
+	proposeRichText?: boolean;
 }
 
 export const CONTENT_TOOL_LIMITS = {
@@ -56,6 +58,13 @@ export const ADMIN_TOOL_LIMITS = {
 	maxFieldRefChars: 2000,
 	maxFieldLabelChars: 300,
 	maxContextOptionValueChars: 500,
+	maxContextLocales: 50,
+	maxLocaleChars: 64,
+	maxRichTextOperations: 20,
+	maxRichTextSummaryChars: 200,
+	maxRichTextOperationChars: 20000,
+	maxRichTextSelectionChars: 4000,
+	maxRichTextBlocks: 50,
 } as const;
 
 export const RESERVED_TOOL_NAME_PREFIXES = ['content_', 'admin_'] as const;

@@ -3,6 +3,9 @@ import {
 	type AiChatContext,
 	type AiFieldContext,
 } from '@flexicms/ai';
+import type { FormFieldMeta } from '@flexicms/core/admin/form-meta';
+import { normalizeRichTextFieldValue } from './admin-form-context';
+import { hasMountedRichTextEditor } from './admin-richtext-bridge';
 
 /**
  * Puerto del `updateDraftPath` de DocForm hacia la isla AdminChat (R4.10/R10.3).
@@ -29,8 +32,26 @@ export interface DocFormBridge {
 	flushDraft?: () => Promise<void> | void;
 	/** Esquema compacto de campos editables del formulario (R13.1). */
 	getFields?: () => AiFieldContext[];
-	/** Valor actual del draft en un path (R13.1). */
-	getFieldValue?: (path: string) => unknown;
+	/** Meta del campo en un path (para validar/normalizar richText y bloques). */
+	getFieldMeta?: (path: string) => FormFieldMeta | undefined;
+	/** Normaliza un valor richText con la config real del campo (opcional). */
+	normalizeRichTextFieldValue?: (
+		path: string,
+		value: unknown,
+		locale?: string,
+	) => unknown;
+	/** Valor actual del draft en un path (R13.1); con `locale`, el draft de ese locale. */
+	getFieldValue?: (path: string, locale?: string) => unknown;
+	/** Valores por locale del draft actual de un path localized. */
+	getFieldValuesByLocale?: (path: string) => Record<string, unknown> | undefined;
+	/** Vista del draft completo para un locale (activo por defecto); field-ai R7.5. */
+	getDraftView?: (locale?: string) => Record<string, unknown> | undefined;
+	/** Locales de contenido disponibles en el Admin (localeContext). */
+	getAvailableLocales?: () => string[];
+	/** Locale por defecto de contenido (localeContext). */
+	getDefaultLocale?: () => string | undefined;
+	/** Escribe un path localized en el borrador local de un locale concreto. */
+	updateDraftPathForLocale?: (path: string, value: unknown, locale: string) => boolean | void;
 	/** Último campo editable enfocado dentro del formulario (R13.1). */
 	getActiveField?: () => string | undefined;
 	/** Revisión global de ediciones del usuario en el draft (R13.1/R14.2). */
@@ -92,10 +113,19 @@ export interface ApplyFormFieldChangesOptions {
 
 export interface ApplyFormFieldChangesResult {
 	applied: number;
+	/** Locales tocados por cambios con `locale` (para confirmar al usuario). */
+	locales?: string[];
 	/** `true` si el usuario editó algún path objetivo durante el turno. */
 	conflict?: true;
 	/** Paths en conflicto (solo nombres, nunca valores). */
 	paths?: string[];
+}
+
+export interface ApplyFormFieldChange {
+	path: string;
+	value: unknown;
+	/** Locale de contenido destino para campos localized; omitido = locale activo. */
+	locale?: string;
 }
 
 /**
@@ -107,7 +137,7 @@ export interface ApplyFormFieldChangesResult {
  * sin tocar el draft (R14.2).
  */
 export function applyFormFieldChanges(
-	changes: Array<{ path: string; value: unknown }>,
+	changes: Array<ApplyFormFieldChange>,
 	options?: ApplyFormFieldChangesOptions,
 ): ApplyFormFieldChangesResult {
 	const bridge = currentBridge;
@@ -120,22 +150,76 @@ export function applyFormFieldChanges(
 	if (changes.length > AI_DEFAULTS.maxChanges) {
 		throw new Error(`changes cannot exceed ${AI_DEFAULTS.maxChanges} items.`);
 	}
-	const normalized: Array<{ path: string; value: unknown }> = [];
+	const normalized: ApplyFormFieldChange[] = [];
+	const availableLocales = bridge.getAvailableLocales?.();
+	const locales = new Set<string>();
 	for (const change of changes) {
 		if (!change || typeof change !== 'object' || Array.isArray(change)) {
 			throw new Error('Invalid change entry.');
 		}
-		const { path, value } = change;
+		const { path } = change;
+		let { value } = change;
 		if (typeof path !== 'string' || path.trim() === '') {
 			throw new Error('Invalid form field path.');
 		}
 		if (!Object.prototype.hasOwnProperty.call(change, 'value')) {
 			throw new Error('Change value is required.');
 		}
+		let locale: string | undefined;
+		if (change.locale !== undefined) {
+			if (typeof change.locale !== 'string' || change.locale.trim() === '') {
+				throw new Error('Invalid locale.');
+			}
+			locale = change.locale.trim();
+			if (!bridge.updateDraftPathForLocale) {
+				throw new Error('Localized form edits are not supported by the open form.');
+			}
+			if (
+				Array.isArray(availableLocales) &&
+				availableLocales.length > 0 &&
+				!availableLocales.includes(locale)
+			) {
+				throw new Error(
+					`Unknown locale "${locale}". Available locales: ${availableLocales.join(', ')}.`,
+				);
+			}
+			locales.add(locale);
+		}
 		if (bridge.validatePath && !bridge.validatePath(path)) {
 			throw new Error(`Unknown form field path "${path}".`);
 		}
-		normalized.push({ path, value });
+		const fieldMeta = bridge.getFieldMeta?.(path);
+		const aiField = fieldMeta
+			? undefined
+			: bridge.getFields?.().find((field) => field.name === path);
+		const isRichText = fieldMeta?.type === 'richText' || aiField?.type === 'richText';
+		const effectiveLocale = locale ?? bridge.getLocale?.();
+		// R1.4: con el editor richText montado no se escribe el draft a ciegas:
+		// la IA debe proponer cambios revisables sobre el documento del editor.
+		if (hasMountedRichTextEditor(path, effectiveLocale)) {
+			throw new Error(
+				`Field "${path}" is a richText field with a mounted editor; use admin_richtext_propose to propose changes for review instead of admin_set_form_fields.`,
+			);
+		}
+		if (isRichText) {
+			if (bridge.normalizeRichTextFieldValue) {
+				value = bridge.normalizeRichTextFieldValue(path, value, locale);
+			} else if (fieldMeta && fieldMeta.type === 'richText') {
+				value = normalizeRichTextFieldValue(fieldMeta, value, bridge.mode ?? 'edit');
+			} else {
+				const synthetic: FormFieldMeta = {
+					name: path,
+					type: 'richText',
+					label: '',
+					required: false,
+					allowedCreate: true,
+					allowedUpdate: true,
+					allowedRead: true,
+				};
+				value = normalizeRichTextFieldValue(synthetic, value, bridge.mode ?? 'edit');
+			}
+		}
+		normalized.push({ path, value, ...(locale !== undefined ? { locale } : {}) });
 	}
 	// Si el puente no expone validación (p. ej. mocks mínimos), se exige al
 	// menos una forma de path válida.
@@ -167,7 +251,10 @@ export function applyFormFieldChanges(
 	bridge.beginAiWrites?.();
 	try {
 		for (const change of normalized) {
-			const result = bridge.updateDraftPath(change.path, change.value);
+			const result =
+				change.locale !== undefined
+					? bridge.updateDraftPathForLocale?.(change.path, change.value, change.locale)
+					: bridge.updateDraftPath(change.path, change.value);
 			if (result === false) {
 				throw new Error(`Unknown form field path "${change.path}".`);
 			}
@@ -178,7 +265,10 @@ export function applyFormFieldChanges(
 	} finally {
 		bridge.endAiWrites?.();
 	}
-	return { applied: normalized.length };
+	return {
+		applied: normalized.length,
+		...(locales.size > 0 ? { locales: [...locales] } : {}),
+	};
 }
 
 export function subscribeDocFormBridge(listener: Listener): () => void {
@@ -193,12 +283,16 @@ export function bridgeChatContext(): AiChatContext | undefined {
 	const bridge = currentBridge;
 	if (!bridge) return undefined;
 	const locale = bridge.getLocale?.();
+	const locales = bridge.getAvailableLocales?.();
+	const defaultLocale = bridge.getDefaultLocale?.();
 	return {
 		formMounted: true,
 		...(bridge.document?.collection ? { collection: bridge.document.collection } : {}),
 		...(bridge.document?.global ? { global: bridge.document.global } : {}),
 		...(bridge.document?.id ? { docId: bridge.document.id } : {}),
 		...(locale ? { locale } : {}),
+		...(locales && locales.length > 0 ? { locales } : {}),
+		...(defaultLocale ? { defaultLocale } : {}),
 		...(bridge.mode ? { mode: bridge.mode } : {}),
 		...(bridge.isDirty?.() ? { dirty: true } : {}),
 	};

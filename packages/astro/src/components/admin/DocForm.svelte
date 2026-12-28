@@ -67,10 +67,11 @@
     } from "../../lib/admin/document-endpoints";
     import { createLivePreviewEmitter, type LivePreviewEmitter } from "../../lib/live-preview-emitter";
     import { registerDocFormBridge } from "../../lib/admin-docform-bridge";
-    import { validateFormFieldPath } from "../../lib/admin-form-path";
+    import { resolveFormFieldMeta, validateFormFieldPath } from "../../lib/admin-form-path";
     import {
         collectFormFieldContexts,
         formatAiFieldDraftValue,
+        normalizeRichTextFieldValue,
         readDraftPathValue,
     } from "../../lib/admin-form-context";
     import { flattenFieldPaths } from "@flexicms/core/layout";
@@ -1084,44 +1085,149 @@
         );
     }
 
-    function updateDraftPath(path: string, value: unknown) {
+    function setDraftObjectPath(
+        source: Record<string, unknown>,
+        path: string,
+        value: unknown,
+    ): Record<string, unknown> | null {
         const parts = path.split(".").filter(Boolean);
-        if (parts.length === 0) return;
-        const next = { ...draft };
+        if (parts.length === 0) return null;
+        const next: Record<string, unknown> = { ...source };
         let current: Record<string, unknown> | unknown[] = next;
-        let source: Record<string, unknown> | unknown[] = draft;
+        let cursor: Record<string, unknown> | unknown[] = source;
         for (const part of parts.slice(0, -1)) {
             const index = /^\d+$/.test(part) ? Number(part) : -1;
-            const sourceValue = index >= 0
-                ? Array.isArray(source) ? source[index] : undefined
-                : !Array.isArray(source) ? source[part] : undefined;
+            const sourceValue =
+                index >= 0
+                    ? Array.isArray(cursor)
+                        ? cursor[index]
+                        : undefined
+                    : !Array.isArray(cursor)
+                      ? cursor[part]
+                      : undefined;
             const child = Array.isArray(sourceValue)
                 ? [...sourceValue]
                 : sourceValue && typeof sourceValue === "object"
-                    ? { ...(sourceValue as Record<string, unknown>) }
-                    : {};
+                  ? { ...(sourceValue as Record<string, unknown>) }
+                  : {};
             if (index >= 0) {
-                if (!Array.isArray(current)) return;
+                if (!Array.isArray(current)) return null;
                 current[index] = child;
             } else {
-                if (Array.isArray(current)) return;
+                if (Array.isArray(current)) return null;
                 current[part] = child;
             }
             current = child as Record<string, unknown> | unknown[];
-            source = (sourceValue && typeof sourceValue === "object" ? sourceValue : {}) as Record<string, unknown> | unknown[];
+            cursor = (sourceValue && typeof sourceValue === "object"
+                ? sourceValue
+                : {}) as Record<string, unknown> | unknown[];
         }
         const last = parts[parts.length - 1];
         const lastIndex = /^\d+$/.test(last) ? Number(last) : -1;
         if (lastIndex >= 0) {
-            if (!Array.isArray(current)) return;
+            if (!Array.isArray(current)) return null;
             current[lastIndex] = value;
         } else {
-            if (Array.isArray(current)) return;
+            if (Array.isArray(current)) return null;
             current[last] = value;
         }
+        return next;
+    }
+
+    function updateDraftPath(path: string, value: unknown) {
+        const next = setDraftObjectPath(draft, path, value);
+        if (!next) return;
         draft = next;
         fieldErrors[path] = "";
         delete submittedErrors[path];
+    }
+
+    function isLocalizedFormPath(path: string): boolean {
+        const top = path.split(".")[0];
+        if (!top) return false;
+        return effectiveFields(fields).some(
+            (field) => field.name === top && field.localized === true,
+        );
+    }
+
+    function cloneDraftForSnapshot(source: Record<string, unknown>): Record<string, unknown> {
+        try {
+            return structuredClone(source);
+        } catch {
+            return { ...source };
+        }
+    }
+
+    /**
+     * Escritura del draft para un locale concreto (admin_set_form_fields con
+     * `locale`): el locale activo se edita en `draft`; los demás se guardan en
+     * `draftsByLocale` con su propia línea base para que al cambiar de locale se
+     * vean como cambios pendientes y se puedan guardar.
+     */
+    function updateDraftPathForLocale(path: string, value: unknown, locale: string) {
+        if (!localeContext) {
+            throw new Error("Localization is not enabled for this form.");
+        }
+        const codes = localeContext.locale.locales.map((option) => option.code);
+        if (!codes.includes(locale)) {
+            throw new Error(`Unknown locale "${locale}". Available locales: ${codes.join(", ")}.`);
+        }
+        if (!isLocalizedFormPath(path)) {
+            throw new Error(
+                `Field "${path}" is not localized; omit locale for non-localized fields.`,
+            );
+        }
+        if (locale === activeLocale) {
+            updateDraftPath(path, value);
+            const normalized = formatAiFieldDraftValue(fields, draft, path, mode, fmt);
+            if (normalized) draft[normalized.field] = normalized.value;
+            return;
+        }
+        const fresh = initDraft(locale);
+        // Los campos no localizados son compartidos: se parte de su valor vivo
+        // del locale activo para no persistir una copia obsoleta al guardar el
+        // borrador de otro locale.
+        const base = overlaySharedDraftFields(draftsByLocale[locale] ?? fresh, draft, fields);
+        const next = setDraftObjectPath(base, path, value);
+        if (!next) throw new Error(`Invalid form field path "${path}".`);
+        const normalized = formatAiFieldDraftValue(fields, next, path, mode, fmt);
+        const result = normalized ? { ...next, [normalized.field]: normalized.value } : next;
+        if (!Object.prototype.hasOwnProperty.call(savedDraftFingerprints, locale)) {
+            savedDraftFingerprints[locale] = autosaveFingerprint(fresh);
+        }
+        if (!Object.prototype.hasOwnProperty.call(lastAutosaveFingerprints, locale)) {
+            lastAutosaveFingerprints[locale] = autosaveFingerprint(toBody(fresh));
+        }
+        if (!Object.prototype.hasOwnProperty.call(lastPersistedFingerprints, locale)) {
+            lastPersistedFingerprints[locale] = autosaveFingerprint(toBody(fresh));
+        }
+        draftsByLocale[locale] = result;
+    }
+
+    function getDraftValueForLocale(path: string, locale?: string): unknown {
+        const target =
+            locale && locale !== activeLocale
+                ? overlaySharedDraftFields(draftsByLocale[locale] ?? initDraft(locale), draft, fields)
+                : draft;
+        return readDraftPathValue(target, path);
+    }
+
+    function getDraftValuesByLocale(path: string): Record<string, unknown> | undefined {
+        if (!localeContext) return undefined;
+        const values: Record<string, unknown> = {};
+        for (const option of localeContext.locale.locales) {
+            const target =
+                option.code === activeLocale
+                    ? draft
+                    : overlaySharedDraftFields(
+                        draftsByLocale[option.code] ?? initDraft(option.code),
+                        draft,
+                        fields,
+                    );
+            const value = readDraftPathValue(target, path);
+            if (value !== undefined) values[option.code] = value;
+        }
+        return values;
     }
 
     // Context makes the general custom-field update API available even when a
@@ -1349,12 +1455,52 @@
                 const normalized = formatAiFieldDraftValue(fields, draft, path, mode, fmt);
                 if (normalized) draft[normalized.field] = normalized.value;
             },
+            updateDraftPathForLocale: (path, value, locale) => {
+                updateDraftPathForLocale(path, value, locale);
+            },
             validatePath: (path) => validateFormFieldPath(fields, draft, path),
-            snapshot: () => draft,
+            getFieldMeta: (path) => resolveFormFieldMeta(fields, draft, path),
+            normalizeRichTextFieldValue: (path, value) => {
+                const meta = resolveFormFieldMeta(fields, draft, path);
+                if (!meta || meta.type !== "richText") return value;
+                return normalizeRichTextFieldValue(meta, value, mode, fmt);
+            },
+            snapshot: () => ({
+                draft: cloneDraftForSnapshot(draft),
+                draftsByLocale: Object.fromEntries(
+                    Object.entries(draftsByLocale).map(([code, localeDraft]) => [
+                        code,
+                        cloneDraftForSnapshot(localeDraft),
+                    ]),
+                ),
+                savedDraftFingerprints: { ...savedDraftFingerprints },
+                lastAutosaveFingerprints: { ...lastAutosaveFingerprints },
+                lastPersistedFingerprints: { ...lastPersistedFingerprints },
+            }),
             restore: (snapshot) => {
-                if (snapshot && typeof snapshot === "object") {
-                    draft = snapshot as Record<string, unknown>;
+                if (!snapshot || typeof snapshot !== "object") return;
+                if ("draft" in snapshot && "draftsByLocale" in snapshot) {
+                    const state = snapshot as {
+                        draft: Record<string, unknown>;
+                        draftsByLocale: Record<string, Record<string, unknown>>;
+                        savedDraftFingerprints?: Record<string, string>;
+                        lastAutosaveFingerprints?: Record<string, string>;
+                        lastPersistedFingerprints?: Record<string, string>;
+                    };
+                    draft = state.draft;
+                    draftsByLocale = state.draftsByLocale ?? {};
+                    if (state.savedDraftFingerprints) {
+                        savedDraftFingerprints = state.savedDraftFingerprints;
+                    }
+                    if (state.lastAutosaveFingerprints) {
+                        lastAutosaveFingerprints = state.lastAutosaveFingerprints;
+                    }
+                    if (state.lastPersistedFingerprints) {
+                        lastPersistedFingerprints = state.lastPersistedFingerprints;
+                    }
+                    return;
                 }
+                draft = snapshot as Record<string, unknown>;
             },
             document: {
                 ...(isGlobal ? { global: slug } : { collection: slug }),
@@ -1363,9 +1509,12 @@
                     : {}),
             },
             mode,
-            isDirty: () => formDirty,
+            isDirty: () => formDirty || Object.keys(draftsByLocale).length > 0,
             getPreviewUrl: () => previewUrl ?? livePreviewUrl ?? undefined,
             getLocale: () => activeLocale || undefined,
+            getAvailableLocales: () =>
+                localeContext ? localeContext.locale.locales.map((option) => option.code) : [],
+            getDefaultLocale: () => localeContext?.locale.defaultLocale,
             flushDraft,
             getFields: () =>
                 collectFormFieldContexts(
@@ -1373,7 +1522,16 @@
                     translation.i18n.language,
                     translation.i18n.fallbackLanguage,
                 ),
-            getFieldValue: (path) => readDraftPathValue(draft, path),
+            getFieldValue: (path, locale) => getDraftValueForLocale(path, locale),
+            getFieldValuesByLocale: (path) => getDraftValuesByLocale(path),
+            getDraftView: (locale) =>
+                locale && locale !== activeLocale
+                    ? overlaySharedDraftFields(
+                        draftsByLocale[locale] ?? initDraft(locale),
+                        draft,
+                        fields,
+                    )
+                    : draft,
             refreshForm: () => refreshReferenceOptions(),
             refreshDocument: () => refreshDocumentFromServer(),
             getReferencedCollections: () => referencedCollections(),

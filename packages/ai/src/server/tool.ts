@@ -3,7 +3,7 @@ import type { infer as ZodInfer, ZodType } from 'zod';
 import { getFlexicms, type FlexiCms } from '@flexicms/core/local-api';
 import type { FlexiCmsRequest } from '@flexicms/core/flexi/types';
 
-export type FlexiToolSource = 'admin-chat' | 'site-chat' | 'job' | 'direct';
+export type FlexiToolSource = 'admin-chat' | 'site-chat' | 'job' | 'direct' | 'field-action';
 
 export interface FlexiToolChangedTarget {
 	collection?: string;
@@ -49,7 +49,7 @@ export function redactToolErrorText(message: unknown): string {
 	if (typeof message !== 'string') return 'Tool execution failed';
 	const text = message.trim();
 	if (!text) return 'Tool execution failed';
-	if (text.length > 300) return 'Tool execution failed';
+	if (text.length > 500) return 'Tool execution failed';
 	if (
 		/(stack|at\s+\w+\s+\(|node_modules|ECONN|ENOENT|password|secret|api[_-]?key|sk-[A-Za-z0-9])/i.test(
 			text,

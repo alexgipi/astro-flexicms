@@ -78,3 +78,30 @@ export {
 } from './components/icons';
 export { docToPlainText, isEmptyDoc, isRichTextDoc, plainTextToDoc, validateRichTextDoc, RICH_TEXT_NODES, RICH_TEXT_MARKS } from './doc';
 export type { RichTextDoc } from './doc';
+export {
+  AI_RICHTEXT_LIMITS,
+  RichTextConversionError,
+  buildRichTextOutline,
+  filterRichTextDocByRefs,
+  filterRichTextOutline,
+  isRichTextMarkdownSafe,
+  limitRichTextOutline,
+  markdownToRichTextDoc,
+  richTextBlocksToDoc,
+  richTextBlocksToNodes,
+  richTextBlockInputToAttrs,
+  richTextDocFingerprint,
+  richTextDocToMarkdown,
+  validateRichTextBlockAttrs,
+  validateRichTextBlocks,
+  validateRichTextForField,
+} from './ai';
+export type {
+  MarkdownToRichTextOptions,
+  RichTextBlockInput,
+  RichTextBlockSchema,
+  RichTextBlockValidationOptions,
+  RichTextOutlineMark,
+  RichTextOutlineNode,
+  RichTextOutlineResult,
+} from './ai';

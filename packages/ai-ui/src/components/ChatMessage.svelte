@@ -70,12 +70,15 @@
 >
 	{#each message.parts ?? [] as part, index (`${message.id}-${part.type}-${index}`)}
 		{#if part.type === 'text'}
-			{#if markdown && message.role === 'assistant'}
-				<div class="fc-chat-message__bubble fc-chat-message__bubble--markdown">
-					{@html renderMarkdown(part.text)}
-				</div>
-			{:else}
-				<div class="fc-chat-message__bubble">{part.text}</div>
+			{@const text = typeof part.text === 'string' ? part.text : ''}
+			{#if text.trim() !== ''}
+				{#if markdown && message.role === 'assistant'}
+					<div class="fc-chat-message__bubble fc-chat-message__bubble--markdown">
+						{@html renderMarkdown(text)}
+					</div>
+				{:else}
+					<div class="fc-chat-message__bubble">{text}</div>
+				{/if}
 			{/if}
 		{:else if isToolMessagePart(part)}
 			{@const toolPart = part as ChatToolPart}
@@ -85,7 +88,7 @@
 				toolPart.state === 'approval-requested'
 					? summarizeApprovalInput(toolName, toolPart.input, displayIndex)
 					: null}
-			{#if Widget && toolPart.state === 'output-available'}
+			{#if Widget && (toolPart.state === 'output-available' || ((toolName === 'admin_richtext_propose') && (toolPart.state === 'input-available' || toolPart.state === 'input-streaming')))}
 				<div class="fc-chat-tool-widget" data-tool={toolName}>
 					<Widget part={toolPart} />
 				</div>

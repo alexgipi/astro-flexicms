@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
+import { toNestedFieldMeta } from '@flexicms/core/admin/form-meta';
 
 const captured = vi.hoisted(() => [] as any[]);
 
@@ -219,6 +220,7 @@ describe('aiPlugin', () => {
 		});
 		expect(Object.keys(withForm).sort()).toEqual([
 			'admin_read_form_fields',
+			'admin_richtext_propose',
 			'admin_set_form_fields',
 		]);
 		const all = options.getTools({
@@ -239,7 +241,105 @@ describe('aiPlugin', () => {
 			'admin_open_preview',
 			'admin_read_form_fields',
 			'admin_read_view_context',
+			'admin_richtext_propose',
 			'admin_set_form_fields',
 		]);
+	});
+
+	it('proposeRichText: false desactiva admin_richtext_propose sin afectar al resto', () => {
+		aiPlugin({
+			assistants: {
+				admin: { model: makeModel(), adminTools: { proposeRichText: false } },
+			},
+		})(baseConfig());
+		const options = captured[0];
+		const tools = options.getTools({
+			body: { messages: [], context: { formMounted: true } },
+			request: {} as any,
+			runtime: {},
+		});
+		expect(tools).not.toHaveProperty('admin_richtext_propose');
+		expect(tools).toHaveProperty('admin_read_form_fields');
+	});
+
+	it('fieldAi registra /admin/ai/field, adjunta descriptor saneado y valida la config', async () => {
+		const config = baseConfig({
+			collections: [
+				{
+					slug: 'posts',
+					fields: [
+						{ name: 'title', type: 'text' },
+						{
+							name: 'rich_body',
+							type: 'richText',
+							ai: { enabled: true, instructions: 'FIELD_INSTRUCTIONS' },
+						},
+					],
+				},
+			],
+		});
+		const result = aiPlugin({
+			assistants: { admin: { model: makeModel() } },
+			fieldAi: {
+				enabled: true,
+				instructions: 'GLOBAL',
+				actions: {
+					rewrite: { instructions: 'SECRET_REWRITE' },
+				},
+			},
+		})(config);
+		expect(result.endpoints?.map((endpoint) => `${endpoint.method} ${endpoint.path}`)).toEqual([
+			'post /admin/ai/chat',
+			'post /admin/ai/field',
+		]);
+		const meta = await toNestedFieldMeta(result.collections[0].fields[0], result);
+		expect(meta.ai?.actions.map((action) => action.id)).toContain('rewrite');
+		expect(JSON.stringify(meta.ai)).not.toContain('SECRET_REWRITE');
+		expect(JSON.stringify(meta.ai)).not.toContain('GLOBAL');
+		const richMeta = await toNestedFieldMeta(result.collections[0].fields[1], result);
+		expect(richMeta.ai?.actions.map((action) => action.id)).toContain('continue');
+		expect(JSON.stringify(richMeta.ai)).not.toContain('FIELD_INSTRUCTIONS');
+
+		// Validación de config global/campo.
+		expect(() =>
+			aiPlugin({
+				assistants: { admin: { model: makeModel() } },
+				fieldAi: { context: () => ({}) } as any,
+			})(baseConfig()),
+		).toThrow(/context.*campo/);
+		expect(() =>
+			aiPlugin({
+				assistants: { admin: { model: makeModel() } },
+				fieldAi: { unknown: true } as any,
+			})(baseConfig()),
+		).toThrow(/desconocida/);
+		expect(() =>
+			aiPlugin({
+				assistants: { admin: { model: makeModel() } },
+				fieldAi: {
+					actions: {
+						bad: { label: 'Bad', scopes: ['field'] } as any,
+					},
+				},
+			})(baseConfig()),
+		).toThrow(/prompt o run/);
+
+		// fieldAi: false desactiva el endpoint y los descriptores.
+		const disabled = aiPlugin({
+			assistants: { admin: { model: makeModel() } },
+			fieldAi: false,
+		})(baseConfig());
+		expect(disabled.endpoints?.map((endpoint) => endpoint.path)).toEqual(['/admin/ai/chat']);
+
+		// Sin assistant Admin no rompe y no registra endpoint; la forma se valida.
+		const withoutAdmin = aiPlugin({
+			fieldAi: { enabled: true },
+		})(baseConfig());
+		expect(withoutAdmin.endpoints ?? []).toHaveLength(0);
+		expect(() =>
+			aiPlugin({
+				fieldAi: { nope: true } as any,
+			})(baseConfig()),
+		).toThrow(/desconocida/);
 	});
 });

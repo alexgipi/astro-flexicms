@@ -86,6 +86,11 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 	let chatRef: Chat<UIMessage>;
 	const addToolOutput = (args: any) => chatRef.addToolOutput(args);
 	const deferredUnknownToolCalls = new Map<string, { toolName: string; toolCallId: string }>();
+	const pendingToolControllers = new Map<string, AbortController>();
+	const abortPendingTools = () => {
+		for (const controller of pendingToolControllers.values()) controller.abort();
+		pendingToolControllers.clear();
+	};
 	const chatId =
 		options.id ??
 		(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -162,7 +167,15 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 				});
 				return;
 			}
-			const result = await executeClientToolHandler(call, options.tools);
+			const controller = new AbortController();
+			pendingToolControllers.set(call.toolCallId, controller);
+			let result;
+			try {
+				result = await executeClientToolHandler(call, options.tools, controller.signal);
+			} finally {
+				pendingToolControllers.delete(call.toolCallId);
+			}
+			if (controller.signal.aborted) return;
 			if (result.errorText !== undefined) {
 				void addToolOutput({
 					state: 'output-error',
@@ -203,9 +216,15 @@ export function createFlexiChat(options: FlexiChatOptions): FlexiChat {
 				await chat.sendMessage(input);
 			}
 		},
-		stop: () => chat.stop(),
+		stop: () => {
+			abortPendingTools();
+			return chat.stop();
+		},
 		addToolOutput: (args) => chat.addToolOutput(args),
 		addToolApprovalResponse: (args) => (chat as any).addToolApprovalResponse(args),
-		dispose: () => chat.dispose(),
+		dispose: () => {
+			abortPendingTools();
+			return chat.dispose();
+		},
 	};
 }

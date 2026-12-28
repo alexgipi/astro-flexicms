@@ -28,7 +28,47 @@ const pages: Collection = {
       }),
   },
   fields: [
-    { name: "title", type: "text", label: "Title", required: true, localized: true },
+    {
+      name: "title",
+      type: "text",
+      label: "Title",
+      required: true,
+      localized: true,
+      // field-ai (spec specs/ai/field-ai R8.1): built-ins de texto + ask +
+      // una acción custom con input (popover prompt + Generar) y una built-in
+      // desactivada. Sin AI_GATEWAY_API_KEY el plugin no se aplica y la config
+      // no muestra acciones de IA.
+      ai: {
+        enabled: true,
+        actions: {
+          shorten: false,
+          ask: {
+            enabled: true,
+            label: {
+              en: "Ask AI about the title",
+              es: "Preguntar a la IA sobre el título",
+            },
+          },
+          seoTitle: {
+            label: { en: "Suggest SEO title", es: "Sugerir título SEO" },
+            description:
+              "Generate a concise SEO title from the current title and keywords.",
+            scopes: ["field"],
+            input: [
+              {
+                name: "keywords",
+                type: "text",
+                label: { en: "Keywords", es: "Palabras clave" },
+                required: true,
+                placeholder: "fibonacci, secuencia, matemáticas",
+              },
+            ],
+            prompt:
+              "Generate one concise SEO title (max 60 characters) for the page title in {{field}} using these keywords: {{input}}. Return only the title.",
+          },
+        },
+      },
+    },
     {
       type: "ui",
       label: "Ayuda",
@@ -56,6 +96,13 @@ const pages: Collection = {
       type: "richText",
       label: "Rich body",
       blockReferences: ["richContent", "imageBlock"],
+      // field-ai + richtext-editing R7.1: built-ins inline del editor con una
+      // instrucción propia del sitio.
+      ai: {
+        enabled: true,
+        instructions:
+          "Mantén un tono cercano y claro, coherente con el contenido del sitio; no inventes datos ni enlaces.",
+      },
       admin: {
         initBlocksCollapsed: true,
       }

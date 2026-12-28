@@ -25,6 +25,8 @@ const adminDir = resolve('../packages/astro/src/components/admin');
 const fieldPath = resolve(adminDir, 'RichText/field/RichTextField.svelte');
 const editorPath = resolve(adminDir, 'RichText/editor/RichTextEditor.svelte');
 const editorRuntimePath = resolve(adminDir, 'RichText/editor/RichTextEditorRuntime.svelte');
+const floatingPath = resolve(adminDir, 'RichText/editor/RichTextFloating.svelte');
+const diffPath = resolve(adminDir, 'RichText/editor/richtext-ai-diff.ts');
 const rendererPath = resolve(adminDir, 'FieldRenderer.svelte');
 
 const IGNORED_WARNINGS = ['a11y_no_noninteractive_element_interactions'];
@@ -47,6 +49,8 @@ async function compileComponent(path: string, name: string) {
 const field = await compileComponent(fieldPath, 'RichTextField');
 const editorWrapper = await compileComponent(editorPath, 'RichTextEditor');
 const editor = await compileComponent(editorRuntimePath, 'RichTextEditorRuntime');
+const floating = await compileComponent(floatingPath, 'RichTextFloating');
+const aiDiff = await readFile(diffPath, 'utf8');
 const renderer = await readFile(rendererPath, 'utf8');
 
 // ── R6: bloques embebidos ──────────────────────────────────────────────────────
@@ -63,6 +67,7 @@ for (const [source, dir] of [
 	[field, resolve(adminDir, 'RichText/field')],
 	[editorWrapper, resolve(adminDir, 'RichText/editor')],
 	[editor, resolve(adminDir, 'RichText/editor')],
+	[floating, resolve(adminDir, 'RichText/editor')],
 	[nodeView, resolve(adminDir, 'RichText/editor/components')],
 	[extension, resolve(adminDir, 'RichText/editor/extensions')],
 ] as const) {
@@ -294,9 +299,41 @@ assert.match(editor, /resolveControlGroups\(/);
 assert.match(editor, /variant="bubble"/);
 assert.match(editor, /addIcon=\{icons\?\.addBlock\}/);
 // El editor emite el documento y recibe el valor inicial.
-assert.match(editor, /onUpdate:\s*\(\{\s*editor\s*\}\)\s*=>\s*onupdate\?\.\(editor\.getJSON\(\)/);
+assert.match(editor, /onUpdate:\s*\(\{\s*editor\s*\}\)\s*=>\s*\{[\s\S]*?onupdate\?\.\(editor\.getJSON\(\)\)/);
 assert.match(editor, /content:\s*toContent\(value\)/);
 assert.match(editor, /editable,/);
+// rich-text-editing: sincronización externa, puente montado, propuestas y overlay.
+assert.match(editor, /registerRichTextEditor\(controller\)/);
+assert.match(editor, /notifyRichTextEditorChanged\(path, registrationLocale\)/);
+assert.match(editor, /subscribeRichTextBridge/);
+assert.match(editor, /acceptRichTextProposal/);
+assert.match(editor, /discardRichTextProposal/);
+assert.doesNotMatch(editor, /RichTextAiReviewBar/);
+assert.match(editor, /setMeta\('addToHistory', true\)/);
+assert.match(editor, /Decoration\.node/);
+assert.match(editor, /Decoration\.widget/);
+assert.match(editor, /rte-ai-diff-source-hidden/);
+assert.match(editor, /replace_nodes/);
+assert.match(editor, /collectTopLevelSelectionRefs/);
+assert.match(editor, /createProposalDiffCard/);
+assert.match(editor, /createLiveCard/);
+assert.match(editor, /<RichTextFloating/);
+assert.match(editor, /<EditorToolbar/);
+assert.match(editor, /rte-ai-toolbar-actions/);
+assert.match(editor, /onmousedown=\{preventMouseDown\}/);
+assert.match(floating, /@floating-ui\/dom/);
+assert.match(floating, /autoUpdate/);
+assert.match(floating, /computePosition/);
+assert.match(floating, /document\.addEventListener\('pointerdown'/);
+assert.match(floating, /window\.addEventListener\('scroll'/);
+assert.match(aiDiff, /createProposalDiffCard/);
+assert.match(aiDiff, /rte-ai-diff-side--old/);
+assert.match(aiDiff, /rte-ai-diff-side--new/);
+assert.match(aiDiff, /DOMSerializer\.fromSchema/);
+assert.match(aiDiff, /createLiveCard/);
+assert.match(editor, /focusOnOpen/);
+assert.match(renderer, /localized=\{field\.localized === true\}/);
+assert.match(field, /locale=\{activeLocale\}/);
 // El contenido hardcodeado de la demo habría pisado el documento guardado.
 assert.doesNotMatch(editor, /svelte-counter-component<\/svelte-counter-component>/);
 

@@ -88,6 +88,10 @@ export const PREDEFINED_TOOL_WIDGETS: Readonly<
 		responseInstructions:
 			`The empty trash summary is shown to the user. Briefly confirm how many documents were permanently deleted; do not repeat the full ID list. ${NATURAL}`,
 	},
+	admin_richtext_propose: {
+		responseInstructions:
+			`The richText proposal and its review controls are shown to the user. Report the resulting status (accepted, rejected, stale or superseded) and how many operations were applied, briefly; do not repeat the proposed content or the operation list. ${NATURAL}`,
+	},
 });
 
 export const DEFAULT_TOOL_WIDGET_KEYS = Object.freeze(

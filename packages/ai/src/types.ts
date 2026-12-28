@@ -110,6 +110,9 @@ export interface AiChatContext {
 	docId?: string;
 	global?: string;
 	locale?: string;
+	/** Códigos de locale de contenido disponibles en el Admin (p. ej. `['en', 'es']`). */
+	locales?: string[];
+	defaultLocale?: string;
 	url?: string;
 	formMounted?: boolean;
 	viewContext?: boolean;

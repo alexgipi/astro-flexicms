@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
+	import type { Snippet } from 'svelte';
 
 	import RichTextControls from './RichTextControls.svelte';
 	import { resolveControlGroups, type Toolbar } from './toolbar';
@@ -12,6 +13,8 @@
 		/** Overrides SVG por ID de control (editor.icons). */
 		icons?: Record<string, string>;
 		class?: string;
+		/** Controles extra al final de la toolbar (p. ej. acciones de IA del campo). */
+		children?: Snippet;
 	}
 
 	const {
@@ -20,6 +23,7 @@
 		labels = undefined,
 		icons = undefined,
 		class: className = undefined,
+		children,
 	}: Props = $props();
 
 	const groups = $derived(resolveControlGroups(toolbar));
@@ -28,6 +32,9 @@
 <div class={['rte-editor-toolbar', className]}>
 	{#if groups.length > 0}
 		<RichTextControls {editor} {groups} {labels} {icons} variant="toolbar" />
+	{/if}
+	{#if children}
+		{@render children()}
 	{/if}
 </div>
 

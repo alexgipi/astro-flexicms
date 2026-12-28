@@ -95,7 +95,13 @@
 		items: UiItem[];
 	}
 
-	type UiControl = UiItem | UiSeparator | UiDropdown;
+	interface UiPair {
+		kind: 'pair';
+		key: string;
+		items: UiItem[];
+	}
+
+	type UiControl = UiItem | UiSeparator | UiDropdown | UiPair;
 
 	let revision = $state(0);
 	let openDropdown = $state<string | null>(null);
@@ -289,7 +295,27 @@
 				const ui = buildControl(control as RichTextControl, i, inlineOnly);
 				if (ui) controls.push(ui);
 			}
-			if (controls.length > 0) result.push(controls);
+			const paired: UiControl[] = [];
+			for (let j = 0; j < controls.length; j += 1) {
+				const current = controls[j];
+				const next = controls[j + 1];
+				if (
+					current?.kind === 'button' &&
+					current.id === 'undo' &&
+					next?.kind === 'button' &&
+					next.id === 'redo'
+				) {
+					paired.push({
+						kind: 'pair',
+						key: `${current.key}-${next.key}`,
+						items: [current, next],
+					});
+					j += 1;
+					continue;
+				}
+				if (current) paired.push(current);
+			}
+			if (paired.length > 0) result.push(paired);
 		}
 		return result;
 	});
@@ -368,6 +394,27 @@
 	{/if}
 {/snippet}
 
+{#snippet controlButton(control: UiItem)}
+	<button
+		type="button"
+		class="rte-control-button"
+		class:active={control.active}
+		aria-pressed={control.active}
+		disabled={!control.available}
+		aria-label={control.label}
+		title={control.label}
+		onmousedown={preventMouseDown}
+		onclick={() => onButtonClick(control)}
+		onkeydown={(event) => handleControlKeydown(event, control)}
+	>
+		{#if control.icon}
+			{@render iconMarkup(control.icon)}
+		{:else}
+			<span class="rte-control-text">{control.label}</span>
+		{/if}
+	</button>
+{/snippet}
+
 <div
 	bind:this={rootElement}
 	class={[variant === 'bubble' ? 'rte-bubble-controls' : 'rte-toolbar-controls', className]}
@@ -382,6 +429,12 @@
 			{#each group as control (control.key)}
 				{#if control.kind === 'separator'}
 					<span class="rte-control-separator" role="separator" aria-orientation="vertical"></span>
+				{:else if control.kind === 'pair'}
+					<div class="rte-control-pair">
+						{#each control.items as item (item.key)}
+							{@render controlButton(item)}
+						{/each}
+					</div>
 				{:else if control.kind === 'dropdown'}
 					<div class="rte-dropdown" data-rte-dropdown>
 						<button
@@ -428,24 +481,7 @@
 						{/if}
 					</div>
 				{:else}
-					<button
-						type="button"
-						class="rte-control-button"
-						class:active={control.active}
-						aria-pressed={control.active}
-						disabled={!control.available}
-						aria-label={control.label}
-						title={control.label}
-						onmousedown={preventMouseDown}
-						onclick={() => onButtonClick(control)}
-						onkeydown={(event) => handleControlKeydown(event, control)}
-					>
-						{#if control.icon}
-							{@render iconMarkup(control.icon)}
-						{:else}
-							<span class="rte-control-text">{control.label}</span>
-						{/if}
-					</button>
+					{@render controlButton(control)}
 				{/if}
 			{/each}
 		</div>
@@ -497,6 +533,15 @@
 
 	.rte-control-group {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.rte-control-pair {
+		display: inline-flex;
+		flex-wrap: nowrap;
 		align-items: center;
 		gap: 2px;
 	}

@@ -423,6 +423,8 @@ const pageTitle = visibleTitle
                         descriptor={chatDescriptor}
                         collections={collections.map((collection) => collection.slug)}
                         globals={globals.map((global) => global.slug)}
+                        locales={adminLocaleClientConfig?.locales.map((locale) => locale.code) ?? []}
+                        defaultLocale={adminLocaleClientConfig?.defaultLocale}
                     />
                 </aside>
             )}

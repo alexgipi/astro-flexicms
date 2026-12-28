@@ -196,6 +196,11 @@
       "import": "./src/admin/field-access.ts",
       "default": "./src/admin/field-access.ts"
     },
+    "./admin/field-ai-meta": {
+      "types": "./src/admin/field-ai-meta.ts",
+      "import": "./src/admin/field-ai-meta.ts",
+      "default": "./src/admin/field-ai-meta.ts"
+    },
     "./admin/field-errors": {
       "types": "./src/admin/field-errors.ts",
       "import": "./src/admin/field-errors.ts",

@@ -87,3 +87,67 @@ export function validateFormFieldPath(
 	if (segments.some((segment) => segment === '' || /^\s|\s$/.test(segment))) return false;
 	return walkFieldPath(fields, draft ?? {}, segments);
 }
+
+function resolveFieldMetaPath(
+	fields: readonly FormFieldMeta[],
+	draftValue: unknown,
+	segments: readonly string[],
+): FormFieldMeta | undefined {
+	if (segments.length === 0) return undefined;
+	const [head, ...rest] = segments;
+	const field = effectiveFields(fields).find((candidate) => candidate.name === head);
+	if (!field || !isAllowedField(field)) return undefined;
+	if (rest.length === 0) return field;
+	const container =
+		draftValue && typeof draftValue === 'object' && !Array.isArray(draftValue)
+			? (draftValue as Record<string, unknown>)[head]
+			: undefined;
+	if (field.type === 'group') {
+		const next =
+			container && typeof container === 'object' && !Array.isArray(container)
+				? container
+				: {};
+		return resolveFieldMetaPath(field.fields ?? [], next, rest);
+	}
+	if (field.type === 'array') {
+		if (!/^\d+$/.test(rest[0])) return undefined;
+		if (!Array.isArray(container)) return undefined;
+		const index = Number(rest[0]);
+		if (!Number.isInteger(index) || index < 0 || index >= container.length) return undefined;
+		return resolveFieldMetaPath(field.fields ?? [], container[index], rest.slice(1));
+	}
+	if (field.type === 'blocks') {
+		if (!/^\d+$/.test(rest[0])) return undefined;
+		if (!Array.isArray(container)) return undefined;
+		const index = Number(rest[0]);
+		if (!Number.isInteger(index) || index < 0 || index >= container.length) return undefined;
+		const item = container[index];
+		const blocks = field.blocks ?? [];
+		const blockType =
+			item && typeof item === 'object' && !Array.isArray(item)
+				? (item as Record<string, unknown>).blockType
+				: undefined;
+		const matching =
+			typeof blockType === 'string'
+				? blocks.find((block) => block.slug === blockType)
+				: undefined;
+		const blockFields = matching
+			? matching.fields
+			: blocks.flatMap((block) => block.fields);
+		return resolveFieldMetaPath(blockFields, item, rest.slice(1));
+	}
+	return undefined;
+}
+
+/** Resuelve la meta del campo destino de un path (para validar/normalizar). */
+export function resolveFormFieldMeta(
+	fields: readonly FormFieldMeta[],
+	draft: Record<string, unknown> | null | undefined,
+	path: string,
+): FormFieldMeta | undefined {
+	if (typeof path !== 'string' || path.trim() === '' || path !== path.trim()) return undefined;
+	if (path.length > 500) return undefined;
+	const segments = path.split('.');
+	if (segments.some((segment) => segment === '' || /^\s|\s$/.test(segment))) return undefined;
+	return resolveFieldMetaPath(fields, draft ?? {}, segments);
+}

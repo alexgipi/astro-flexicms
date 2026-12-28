@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/svelte';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -91,6 +93,22 @@ describe('EditorToolbar', () => {
 
 		expect(deshacer.disabled).toBe(true);
 		expect(rehacer.disabled).toBe(true);
+	});
+
+	it('agrupa deshacer y rehacer para que el wrap no los separe', () => {
+		render(EditorToolbar, { props: { editor: crearEditor() } });
+
+		const deshacer = screen.getByTitle('Deshacer');
+		const rehacer = screen.getByTitle('Rehacer');
+		const pair = deshacer.closest('.rte-control-pair');
+
+		expect(pair).toBeTruthy();
+		expect(pair).toBe(rehacer.closest('.rte-control-pair'));
+		expect(pair?.querySelectorAll('.rte-control-button')).toHaveLength(2);
+
+		const source = readFileSync(resolve(process.cwd(), 'src/RichTextControls.svelte'), 'utf8');
+		expect(source).toMatch(/\.rte-control-group\s*\{[^}]*flex-wrap:\s*wrap/);
+		expect(source).toMatch(/\.rte-control-pair\s*\{[^}]*flex-wrap:\s*nowrap/);
 	});
 
 	it('aplica el comando del item al pulsarlo', async () => {

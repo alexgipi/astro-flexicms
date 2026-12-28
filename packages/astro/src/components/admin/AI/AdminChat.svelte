@@ -5,6 +5,7 @@
         ADMIN_READ_FORM_FIELDS_TOOL_NAME,
         ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
         ADMIN_REFRESH_FORM_TOOL_NAME,
+        ADMIN_RICHTEXT_PROPOSE_TOOL_NAME,
         ADMIN_SET_FORM_FIELDS_TOOL_NAME,
         CHANGED_DATA_PART_TYPE,
         adminNavigateTool,
@@ -12,6 +13,7 @@
         adminReadFormFieldsTool,
         adminRefreshFormTool,
         adminReadViewContextTool,
+        adminRichTextProposeTool,
         adminSetFormFieldsTool,
         type AdminChatDescriptor,
     } from "@flexicms/ai";
@@ -34,12 +36,16 @@
         hasDocFormBridge,
     } from "../../../lib/admin-docform-bridge";
     import { readFormFieldContexts } from "../../../lib/admin-form-context";
+    import { getRichTextChatContext } from "../../../lib/admin-richtext-bridge";
+    import { runRichTextProposeTool } from "../../../lib/admin-richtext-tool";
 
     let {
         i18n,
         descriptor,
         collections = [],
         globals = [],
+        locales = [],
+        defaultLocale = undefined,
     }: {
         i18n: AdminI18nClientConfig;
         descriptor: AdminChatDescriptor;
@@ -47,6 +53,10 @@
         collections?: string[];
         /** Slugs de globals visibles para validar `admin_navigate`. */
         globals?: string[];
+        /** Locales de contenido disponibles en el Admin (localization/spec R8). */
+        locales?: string[];
+        /** Locale por defecto de contenido (localization/spec R8). */
+        defaultLocale?: string;
     } = $props();
 
     const { t } = provideTranslation(i18n);
@@ -62,6 +72,7 @@
         const context = readViewContext();
         const bridge = getDocFormBridge();
         const fields = hasDocFormBridge() ? (bridge?.getFields?.() ?? []) : [];
+        const richTextSelection = getRichTextChatContext();
         return {
             ...context,
             formMounted: hasDocFormBridge(),
@@ -69,6 +80,7 @@
             navigation: true,
             previewAvailable: Boolean(bridge?.getPreviewUrl?.()) || context.previewAvailable === true,
             ...(fields.length > 0 ? { fields } : {}),
+            ...(richTextSelection ? { richTextSelection } : {}),
         };
     }
 
@@ -107,6 +119,12 @@
         }
         const locale = bridge?.getLocale?.();
         if (locale) context.locale = locale;
+        const bridgeLocales = bridge?.getAvailableLocales?.();
+        const availableLocales =
+            bridgeLocales && bridgeLocales.length > 0 ? bridgeLocales : locales;
+        if (availableLocales.length > 0) context.locales = availableLocales;
+        const resolvedDefaultLocale = bridge?.getDefaultLocale?.() ?? defaultLocale;
+        if (resolvedDefaultLocale) context.defaultLocale = resolvedDefaultLocale;
         if (bridge?.isDirty?.()) context.dirty = true;
         if (bridge?.getPreviewUrl?.()) context.previewAvailable = true;
         return context;
@@ -120,24 +138,52 @@
         tools: {
             [ADMIN_READ_FORM_FIELDS_TOOL_NAME]: {
                 definition: adminReadFormFieldsTool,
-                handler: (input: { paths: string[] }) => {
+                handler: (input: {
+                    paths: string[];
+                    locale?: string;
+                    allLocales?: boolean;
+                    richTextFormat?: "outline" | "markdown" | "both";
+                    nodeRefs?: string[];
+                }) => {
                     const bridge = getDocFormBridge();
                     if (!bridge) {
                         throw safeToolError("No document form is currently open.");
                     }
-                    return readFormFieldContexts(bridge, input.paths);
+                    try {
+                        return readFormFieldContexts(bridge, input.paths, {
+                            ...(input.locale !== undefined ? { locale: input.locale } : {}),
+                            ...(input.allLocales === true ? { allLocales: true } : {}),
+                            ...(input.richTextFormat !== undefined
+                                ? { richTextFormat: input.richTextFormat }
+                                : {}),
+                            ...(input.nodeRefs !== undefined
+                                ? { nodeRefs: input.nodeRefs }
+                                : {}),
+                        });
+                    } catch (error) {
+                        throw safeToolError(
+                            error instanceof Error ? error.message : "Invalid form field read.",
+                        );
+                    }
                 },
             },
             [ADMIN_SET_FORM_FIELDS_TOOL_NAME]: {
                 definition: adminSetFormFieldsTool,
                 handler: (input: {
-                    changes: Array<{ path: string; value: unknown }>;
+                    changes: Array<{ path: string; value: unknown; locale?: string }>;
+                    locale?: string;
                 }) => {
                     if (!hasDocFormBridge()) {
                         throw safeToolError("No document form is currently open.");
                     }
                     try {
-                        return applyFormFieldChanges(input.changes);
+                        const changes = input.changes.map((change) => ({
+                            ...change,
+                            ...(change.locale === undefined && input.locale !== undefined
+                                ? { locale: input.locale }
+                                : {}),
+                        }));
+                        return applyFormFieldChanges(changes);
                     } catch (error) {
                         throw safeToolError(
                             error instanceof Error ? error.message : "Invalid form field change.",
@@ -216,6 +262,22 @@
                     await bridge.refreshForm();
                     return { refreshed: true };
                 },
+            },
+            [ADMIN_RICHTEXT_PROPOSE_TOOL_NAME]: {
+                definition: adminRichTextProposeTool,
+                handler: (
+                    input: {
+                        path: string;
+                        locale?: string;
+                        summary: string;
+                        baseRevision?: string;
+                        operations: unknown[];
+                    },
+                    context?: { signal?: AbortSignal },
+                ) =>
+                    runRichTextProposeTool(input as any, {
+                        ...(context?.signal ? { signal: context.signal } : {}),
+                    }),
             },
         },
         onData: (part) => {

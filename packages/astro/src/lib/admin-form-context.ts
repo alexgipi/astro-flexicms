@@ -6,12 +6,33 @@ import {
 	type AiFieldOption,
 	type AiFieldReference,
 } from '@flexicms/ai';
+import {
+	AI_RICHTEXT_LIMITS,
+	RichTextConversionError,
+	buildRichTextOutline,
+	filterRichTextOutline,
+	limitRichTextOutline,
+	markdownToRichTextDoc,
+	richTextDocFingerprint,
+	richTextDocToMarkdown,
+	isRichTextDoc,
+	isEmptyDoc,
+	filterRichTextDocByRefs,
+	validateRichTextDoc,
+	validateRichTextForField,
+	type RichTextBlockSchema,
+	type RichTextBlockValidationOptions,
+	type RichTextDoc,
+	type RichTextOutlineNode,
+} from '@flexicms/richtext/server';
 import type { FormBlocksMeta, FormFieldMeta } from '@flexicms/core/admin/form-meta';
 import {
 	effectiveFields,
 	formatDraftValue,
+	validateFieldMeta,
 	type DraftFmt,
 } from '@flexicms/core/admin/field-form';
+import { rowId } from '@flexicms/core/admin/path';
 import { formatFieldLabel, resolveConfiguredLabel } from '@flexicms/core/flexi/labels';
 
 const FORBIDDEN_PATH_NAMES = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', '_status']);
@@ -58,6 +79,7 @@ function collectBlockContexts(
 	language: string | undefined,
 	fallbackLanguage: string | undefined,
 	budget: FieldContextBudget,
+	inheritedLocalized = false,
 ): AiBlockContext[] {
 	const out: AiBlockContext[] = [];
 	for (const block of blocks) {
@@ -66,7 +88,15 @@ function collectBlockContexts(
 		if (budget.remaining <= 0) break;
 		budget.remaining -= 1;
 		const fields: AiFieldContext[] = [];
-		collectFields(block.fields ?? [], '', language, fallbackLanguage, budget, fields);
+		collectFields(
+			block.fields ?? [],
+			'',
+			language,
+			fallbackLanguage,
+			budget,
+			fields,
+			inheritedLocalized,
+		);
 		out.push({
 			slug: block.slug,
 			label: resolveLabelText(block.label, block.slug, language, fallbackLanguage),
@@ -83,19 +113,29 @@ function collectFields(
 	fallbackLanguage: string | undefined,
 	budget: FieldContextBudget,
 	out: AiFieldContext[],
+	inheritedLocalized = false,
 ): void {
 	for (const field of effectiveFields(fields)) {
 		if (budget.remaining <= 0) return;
 		if (!isAllowedField(field)) continue;
 		const path = prefix ? `${prefix}.${field.name}` : field.name;
+		const localized = inheritedLocalized || field.localized === true;
 		if (field.type === 'group') {
 			const nestedFields = (field.fields ?? []) as FormFieldMeta[];
 			const before = out.length;
-			collectFields(nestedFields, path, language, fallbackLanguage, budget, out);
+			collectFields(
+				nestedFields,
+				path,
+				language,
+				fallbackLanguage,
+				budget,
+				out,
+				localized,
+			);
 			// Un grupo vacío o solo con campos no editables sigue siendo un path válido.
 			if (out.length === before && budget.remaining > 0) {
 				budget.remaining -= 1;
-				out.push(buildFieldContext(field, path, language, fallbackLanguage));
+				out.push(buildFieldContext(field, path, language, fallbackLanguage, localized));
 			}
 			continue;
 		}
@@ -107,14 +147,15 @@ function collectFields(
 				language,
 				fallbackLanguage,
 				budget,
+				localized,
 			);
 			out.push({
-				...buildFieldContext(field, path, language, fallbackLanguage),
+				...buildFieldContext(field, path, language, fallbackLanguage, localized),
 				...(blocks.length > 0 ? { blocks } : {}),
 			});
 			continue;
 		}
-		out.push(buildFieldContext(field, path, language, fallbackLanguage));
+		out.push(buildFieldContext(field, path, language, fallbackLanguage, localized));
 	}
 }
 
@@ -145,13 +186,14 @@ function buildFieldContext(
 	path: string,
 	language: string | undefined,
 	fallbackLanguage: string | undefined,
+	inheritedLocalized = false,
 ): AiFieldContext {
 	const options = collectFieldOptions(field);
 	return {
 		name: path,
 		label: resolveContextLabel(field, language, fallbackLanguage),
 		type: field.type,
-		...(field.localized === true ? { localized: true } : {}),
+		...(field.localized === true || inheritedLocalized ? { localized: true } : {}),
 		...(field.hasMany === true ? { hasMany: true } : {}),
 		...(field.relationTo !== undefined ? { relationTo: field.relationTo } : {}),
 		...(options ? { options } : {}),
@@ -274,13 +316,165 @@ export function formatAiFieldDraftValue(
 	return { field: topName, value };
 }
 
+const SIMPLE_DRAFT_FMT: DraftFmt = {
+	stringify: (value: unknown) => (value === null || value === undefined ? '' : String(value)),
+	resolveDefault: (value: unknown) => (value === null || value === undefined ? '' : String(value)),
+};
+
+/** Esquema de bloques embebibles del campo richText para validar `flexiBlock`. */
+export function richTextBlockValidationOptions(
+	field: Pick<FormFieldMeta, 'blocks'>,
+	mode: 'create' | 'edit',
+	fmt: DraftFmt = SIMPLE_DRAFT_FMT,
+): RichTextBlockValidationOptions {
+	const blocks = Array.isArray(field.blocks) ? field.blocks : [];
+	if (blocks.length === 0) return { blocks: [] };
+	const schemas: RichTextBlockSchema[] = [];
+	for (const block of blocks) {
+		const fields = effectiveFields(block.fields ?? []);
+		schemas.push({
+			slug: block.slug,
+			...(block.disableBlockName ? { disableBlockName: true } : {}),
+			fields: fields
+				.filter((nested) => typeof nested.name === 'string' && nested.name !== '')
+				.map((nested) => ({
+					name: nested.name,
+					required: nested.required === true && nested.type !== 'checkbox',
+				})),
+		});
+	}
+	const bySlug = new Map(blocks.map((block) => [block.slug, block] as const));
+	const validateBlock = (blockType: string, attrs: Record<string, unknown>): true | string => {
+		const block = bySlug.get(blockType);
+		if (!block) return `el bloque '${blockType}' no está permitido en este campo`;
+		for (const nested of effectiveFields(block.fields ?? [])) {
+			if (!nested.name) continue;
+			const error = validateFieldMeta(
+				nested,
+				attrs[nested.name],
+				`${blockType}.${nested.name}`,
+				{ mode, root: attrs, event: 'onChange' },
+				attrs,
+			);
+			if (error) return `el bloque '${blockType}' campo '${nested.name}': ${error}`;
+		}
+		return true;
+	};
+	return {
+		blocks: schemas,
+		validateBlock,
+		normalizeBlock: (blockType, attrs) => {
+			const block = bySlug.get(blockType);
+			if (!block) return attrs;
+			const out: Record<string, unknown> = { ...attrs };
+			out.id = typeof attrs.id === 'string' && attrs.id !== '' ? attrs.id : rowId();
+			for (const nested of effectiveFields(block.fields ?? [])) {
+				if (!nested.name) continue;
+				if (nested.name === '_key' || nested.name === 'blockType' || nested.name === 'blockName') continue;
+				out[nested.name] = formatDraftValue(nested, attrs[nested.name], mode, fmt, false);
+			}
+			return out;
+		},
+	};
+}
+
+/**
+ * Valida y canonicaliza el valor de un campo `richText` (R1.3/R1.4):
+ * - `null`/`undefined`/texto vacío → `null`;
+ * - string → Markdown del subconjunto soportado convertido a documento;
+ * - objeto → debe ser un `RichTextDoc` válido con sus `flexiBlock` permitidos;
+ * - cualquier otra forma (JSON inválido, array, número…) → error seguro.
+ * Los ids/attrs de bloque se canonicalizan con `formatDraftValue`.
+ */
+export function normalizeRichTextFieldValue(
+	field: FormFieldMeta,
+	value: unknown,
+	mode: 'create' | 'edit',
+	fmt: DraftFmt = SIMPLE_DRAFT_FMT,
+): RichTextDoc | null {
+	const options = richTextBlockValidationOptions(field, mode, fmt);
+	if (value === null || value === undefined) return null;
+	let doc: RichTextDoc | null;
+	if (typeof value === 'string') {
+		const trimmed = value.trim();
+		const looksLikeJson = trimmed.startsWith('{') || trimmed.startsWith('[');
+		if (looksLikeJson) {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(trimmed);
+			} catch {
+				throw new RichTextConversionError(
+					'Valor richText inválido: JSON inválido; envía un documento RichTextDoc o Markdown convertible.',
+				);
+			}
+			if (!isRichTextDoc(parsed)) {
+				throw new RichTextConversionError(
+					'Valor richText inválido: el JSON no es un documento richText.',
+				);
+			}
+			value = parsed;
+		}
+	}
+	if (typeof value === 'string') {
+		if (/<\/?[a-zA-Z][^>]*>/.test(value)) {
+			throw new RichTextConversionError('El Markdown no admite HTML crudo.');
+		}
+		doc = markdownToRichTextDoc(value, { ...options, skipValidation: true });
+		if (doc !== null) {
+			const valid = validateRichTextForField(doc, options);
+			if (valid !== true) {
+				throw new RichTextConversionError(`Markdown inválido para richText: ${valid}.`);
+			}
+		}
+	} else if (isRichTextDoc(value)) {
+		const valid = validateRichTextForField(value, options);
+		if (valid !== true) {
+			throw new RichTextConversionError(`Valor richText inválido: ${valid}.`);
+		}
+		doc = value;
+	} else {
+		throw new RichTextConversionError(
+			'Valor richText inválido: debe ser un documento richText o Markdown convertible.',
+		);
+	}
+	if (doc === null) return null;
+	const formatted = formatDraftValue(field, doc, mode, fmt, false);
+	if (!isRichTextDoc(formatted)) {
+		const valid = validateRichTextDoc(formatted);
+		if (valid !== true) {
+			throw new RichTextConversionError(`Valor richText inválido: ${valid}.`);
+		}
+		throw new RichTextConversionError('Valor richText inválido tras canonicalizar.');
+	}
+	return isEmptyDoc(formatted) ? null : formatted;
+}
+
 export interface FormFieldReader {
 	getFields?: () => AiFieldContext[];
-	getFieldValue?: (path: string) => unknown;
+	getFieldValue?: (path: string, locale?: string) => unknown;
+	getFieldValuesByLocale?: (path: string) => Record<string, unknown> | undefined;
+	getAvailableLocales?: () => string[];
+}
+
+export interface ReadFormFieldRichTextContext {
+	/** Revisión estable del documento: cambia con cualquier edición. */
+	revision: string;
+	/** Árbol direccionable de nodos (refs válidas solo para esta revisión). */
+	outline?: RichTextOutlineNode[];
+	/** Serialización al subconjunto Markdown soportado. */
+	markdown?: string;
+	/** `true` si el outline/markdown se truncó por límites. */
+	truncated?: boolean;
 }
 
 export interface ReadFormFieldContextResult extends AiFieldContext {
 	value?: string;
+	/** Lectura estructurada (solo campos `richText`). */
+	richtext?: ReadFormFieldRichTextContext;
+	/** Locale solicitado cuando se leyó un campo localizado con `locale`. */
+	locale?: string;
+	/** Valores por locale cuando se pidió `allLocales` en un campo localizado. */
+	valuesByLocale?: Record<string, string>;
 }
 
 export interface ReadFormFieldsResult {
@@ -288,16 +482,78 @@ export interface ReadFormFieldsResult {
 	notFound: string[];
 }
 
+export type RichTextReadFormat = 'outline' | 'markdown' | 'both';
+
+export interface ReadFormFieldsOptions {
+	maxPaths?: number;
+	locale?: string;
+	allLocales?: boolean;
+	/** Para campos `richText`: qué representación estructurada devolver (default `both`). */
+	richTextFormat?: RichTextReadFormat;
+	/** Para campos `richText`: devolver solo estos nodos (y sus descendientes). */
+	nodeRefs?: readonly string[];
+}
+
+function truncateText(text: string, maxChars: number): { text: string; truncated: boolean } {
+	if (text.length <= maxChars) return { text, truncated: false };
+	return { text: `${text.slice(0, Math.max(0, maxChars - 1))}…`, truncated: true };
+}
+
+function buildReadRichTextContext(
+	raw: unknown,
+	options: Pick<ReadFormFieldsOptions, 'richTextFormat' | 'nodeRefs'>,
+): ReadFormFieldRichTextContext {
+	const format = options.richTextFormat ?? 'both';
+	const refs =
+		Array.isArray(options.nodeRefs) && options.nodeRefs.length > 0
+			? options.nodeRefs.map((ref) => String(ref))
+			: undefined;
+	const revision = richTextDocFingerprint(
+		isRichTextDoc(raw) && isEmptyDoc(raw) ? null : (raw ?? null),
+	);
+	const context: ReadFormFieldRichTextContext = { revision };
+	if (format === 'outline' || format === 'both') {
+		let outline = buildRichTextOutline(isRichTextDoc(raw) ? raw : null);
+		if (refs) outline = filterRichTextOutline(outline, refs);
+		const limited = limitRichTextOutline(outline, AI_RICHTEXT_LIMITS.maxOutlineChars);
+		context.outline = limited.outline;
+		if (limited.truncated) context.truncated = true;
+	}
+	if (format === 'markdown' || format === 'both') {
+		const source = refs && isRichTextDoc(raw) ? filterRichTextDocByRefs(raw, refs) : raw;
+		const markdown = richTextDocToMarkdown(isRichTextDoc(source) ? source : null);
+		const limited = truncateText(markdown, AI_RICHTEXT_LIMITS.maxMarkdownChars);
+		context.markdown = limited.text;
+		if (limited.truncated) context.truncated = true;
+	}
+	return context;
+}
+
 /**
  * Respuesta de `admin_read_form_fields` (R13.6): devuelve solo los campos
  * pedidos con su metadata (label/tipo/options/blocks) y el valor actual del
- * draft compactado; los paths desconocidos se reportan en `notFound`.
+ * draft compactado; los paths desconocidos se reportan en `notFound`. En
+ * campos `localized` acepta `locale` para leer otro locale del draft y
+ * `allLocales` para devolver `valuesByLocale`.
  */
 export function readFormFieldContexts(
 	reader: FormFieldReader,
 	paths: readonly string[],
-	maxPaths: number = AI_DEFAULTS.maxFieldReadPaths,
+	options: ReadFormFieldsOptions = {},
 ): ReadFormFieldsResult {
+	const maxPaths = options.maxPaths ?? AI_DEFAULTS.maxFieldReadPaths;
+	const requestedLocale =
+		typeof options.locale === 'string' && options.locale.trim() !== ''
+			? options.locale.trim()
+			: undefined;
+	if (requestedLocale !== undefined) {
+		const locales = reader.getAvailableLocales?.();
+		if (Array.isArray(locales) && locales.length > 0 && !locales.includes(requestedLocale)) {
+			throw new Error(
+				`Unknown locale "${requestedLocale}". Available locales: ${locales.join(', ')}.`,
+			);
+		}
+	}
 	const available = new Map(
 		(reader.getFields?.() ?? []).map((field) => [field.name, field] as const),
 	);
@@ -316,9 +572,32 @@ export function readFormFieldContexts(
 			notFound.push(path);
 			continue;
 		}
-		const raw = reader.getFieldValue?.(path);
+		const localized = field.localized === true;
+		const raw =
+			localized && requestedLocale !== undefined
+				? reader.getFieldValue?.(path, requestedLocale)
+				: reader.getFieldValue?.(path);
 		const value = compactFieldContextValue(field.type, raw);
-		fields.push({ ...field, ...(value !== undefined ? { value } : {}) });
+		const richtext =
+			field.type === 'richText' ? buildReadRichTextContext(raw, options) : undefined;
+		let valuesByLocale: Record<string, string> | undefined;
+		if (localized && options.allLocales === true && reader.getFieldValuesByLocale) {
+			const rawMap = reader.getFieldValuesByLocale(path) ?? {};
+			const entries = Object.entries(rawMap)
+				.map(([code, entryValue]) => {
+					const compacted = compactFieldContextValue(field.type, entryValue);
+					return compacted !== undefined ? ([code, compacted] as const) : undefined;
+				})
+				.filter((entry): entry is readonly [string, string] => entry !== undefined);
+			if (entries.length > 0) valuesByLocale = Object.fromEntries(entries);
+		}
+		fields.push({
+			...field,
+			...(localized && requestedLocale !== undefined ? { locale: requestedLocale } : {}),
+			...(value !== undefined ? { value } : {}),
+			...(richtext ? { richtext } : {}),
+			...(valuesByLocale ? { valuesByLocale } : {}),
+		});
 	}
 	return { fields, notFound };
 }

@@ -9,6 +9,33 @@ export {
 	RICH_TEXT_MARKS,
 } from '../doc';
 export type { RichTextDoc } from '../doc';
+export {
+	AI_RICHTEXT_LIMITS,
+	RichTextConversionError,
+	buildRichTextOutline,
+	filterRichTextDocByRefs,
+	filterRichTextOutline,
+	isRichTextMarkdownSafe,
+	limitRichTextOutline,
+	markdownToRichTextDoc,
+	richTextBlocksToDoc,
+	richTextBlocksToNodes,
+	richTextBlockInputToAttrs,
+	richTextDocFingerprint,
+	richTextDocToMarkdown,
+	validateRichTextBlockAttrs,
+	validateRichTextBlocks,
+	validateRichTextForField,
+} from '../ai';
+export type {
+	MarkdownToRichTextOptions,
+	RichTextBlockInput,
+	RichTextBlockSchema,
+	RichTextBlockValidationOptions,
+	RichTextOutlineMark,
+	RichTextOutlineNode,
+	RichTextOutlineResult,
+} from '../ai';
 export { richTextToHtml } from '../render';
 export type { RichTextRenderOptions } from '../render';
 export {

@@ -7,6 +7,7 @@ import {
 	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
 	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
 	ADMIN_REFRESH_FORM_TOOL_NAME,
+	ADMIN_RICHTEXT_PROPOSE_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
 	getDefaultWidgetResponseInstructions,
 	hasDefaultToolWidget,
@@ -19,20 +20,28 @@ import {
 import {
 	buildConfirmationInstructions,
 	buildWidgetInstructions,
+	compileFieldAiConfig,
 	createAdminTools,
 	createChatHandler,
 	createContentTools,
+	createFieldAiHandler,
 	resolveAdminToolsOptions,
 	resolveContentToolsOptions,
 	sanitizeAdminChatContext,
+	validateFieldAiShapesWithoutModel,
 	withWidgetModelOutput,
 	type AdminToolHostContext,
 	type AssistantToolSet,
+	type FieldAiOptions,
 	type ToolWidgetModelConfigs,
 	type ToolWidgetModelOutputMode,
 } from '@flexicms/ai/server';
 
-export type { AdminToolsOptions, ContentToolsOptions } from '@flexicms/ai';
+export type {
+	AdminToolsOptions,
+	ContentToolsOptions,
+	FieldAiOptions,
+} from '@flexicms/ai';
 
 export interface AiToolWidgetOptions {
 	/** Ruta al componente Svelte que pinta el resultado de la tool. */
@@ -68,9 +77,12 @@ export interface AiPluginOptions {
 		/** Superficie out-of-scope en V1; adminTools es error de configuración. */
 		site?: Record<string, unknown>;
 	};
+	/** Acciones de IA en campos del Admin (spec ai/field-ai). */
+	fieldAi?: false | FieldAiOptions;
 }
 
 export const ADMIN_CHAT_ENDPOINT = '/api/admin/ai/chat';
+export const ADMIN_FIELD_AI_ENDPOINT = '/api/admin/ai/field';
 
 interface NormalizedToolWidget {
 	component?: string;
@@ -171,6 +183,7 @@ function enabledAdminToolNames(options: AdminToolsOptions | null): string[] {
 	if (options.navigate) names.push(ADMIN_NAVIGATE_TOOL_NAME);
 	if (options.openPreview) names.push(ADMIN_OPEN_PREVIEW_TOOL_NAME);
 	if (options.refreshForm) names.push(ADMIN_REFRESH_FORM_TOOL_NAME);
+	if (options.proposeRichText) names.push(ADMIN_RICHTEXT_PROPOSE_TOOL_NAME);
 	return names;
 }
 
@@ -200,7 +213,9 @@ function buildEffectiveWidgets(args: {
 		...contentToolNames,
 		...adminToolNames,
 	]);
-	const defaultWidgetNames = new Set(contentToolNames.filter((name) => hasDefaultToolWidget(name)));
+	const defaultWidgetNames = new Set(
+		[...contentToolNames, ...adminToolNames].filter((name) => hasDefaultToolWidget(name)),
+	);
 
 	const overrides = new Map<string, NormalizedToolWidget>();
 	if (rawWidgets !== undefined) {
@@ -268,7 +283,7 @@ function buildEffectiveWidgets(args: {
 	};
 
 	for (const name of contentToolNames) registerTool(name, hasDefaultToolWidget(name));
-	for (const name of adminToolNames) registerTool(name, false);
+	for (const name of adminToolNames) registerTool(name, hasDefaultToolWidget(name));
 	if (projectTools) {
 		for (const name of Object.keys(projectTools)) registerTool(name, false);
 	}
@@ -290,7 +305,20 @@ export function aiPlugin(options: AiPluginOptions = {}): FlexiCmsPlugin {
 		if (site && site.adminTools !== undefined) {
 			fail('assistants.site no admite adminTools (solo superficie Admin)');
 		}
-		if (!admin) return config;
+		// R8.1: sin assistant Admin configurado la IA en campos queda inactiva,
+		// pero se valida la forma de la config para no romper el build.
+		if (!admin) {
+			validateFieldAiShapesWithoutModel(config, options.fieldAi);
+			return config;
+		}
+
+		// field-ai R1.8/R2.4: valida `fieldAi` y los `ai` de campo y compila el
+		// descriptor saneado por campo (lo adjunta a cada objeto de campo).
+		const fieldAiRegistry = compileFieldAiConfig({
+			config,
+			...(options.fieldAi !== undefined ? { fieldAi: options.fieldAi } : {}),
+			assistantModel: admin.model,
+		});
 
 		const projectTools = admin.tools;
 		if (projectTools) {
@@ -387,13 +415,24 @@ export function aiPlugin(options: AiPluginOptions = {}): FlexiCmsPlugin {
 				: {}),
 		};
 
+		const endpoints: Endpoint[] = [...(config.endpoints ?? []), endpoint];
+		if (fieldAiRegistry && fieldAiRegistry.allFields.length > 0) {
+			endpoints.push({
+				path: '/admin/ai/field',
+				method: 'post',
+				handler: createFieldAiHandler({
+					config,
+					registry: fieldAiRegistry,
+				}),
+			});
+		}
 		return {
 			...config,
 			admin: {
 				...(config.admin ?? {}),
 				chat: descriptor,
 			},
-			endpoints: [...(config.endpoints ?? []), endpoint],
+			endpoints,
 		};
 	};
 }

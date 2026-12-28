@@ -1,9 +1,14 @@
 import type { AdminChatDescriptor } from './types';
+import type { FieldAiFieldOptions } from './field-ai/types';
 import type {} from '@flexicms/core/flexi/types';
 
 declare module '@flexicms/core/flexi/types' {
 	interface AdminConfig {
 		chat?: AdminChatDescriptor;
+	}
+	interface FieldBase {
+		/** Acciones de IA en el Admin para este campo (spec ai/field-ai). */
+		ai?: false | FieldAiFieldOptions;
 	}
 }
 
@@ -57,6 +62,7 @@ export {
 	ADMIN_READ_FORM_FIELDS_TOOL_NAME,
 	ADMIN_READ_VIEW_CONTEXT_TOOL_NAME,
 	ADMIN_REFRESH_FORM_TOOL_NAME,
+	ADMIN_RICHTEXT_PROPOSE_TOOL_NAME,
 	ADMIN_SET_FORM_FIELDS_TOOL_NAME,
 	ALL_ADMIN_TOOL_NAMES,
 	adminNavigateInputSchema,
@@ -69,8 +75,12 @@ export {
 	adminReadViewContextTool,
 	adminRefreshFormInputSchema,
 	adminRefreshFormTool,
+	adminRichTextProposeInputSchema,
+	adminRichTextProposeTool,
 	adminSetFormFieldsInputSchema,
 	adminSetFormFieldsTool,
+	richTextContentSchema,
+	richTextOperationSchema,
 } from './admin-tools';
 export type {
 	AdminClientToolDefinition,
@@ -79,7 +89,52 @@ export type {
 	AdminReadFormFieldsInput,
 	AdminReadViewContextInput,
 	AdminRefreshFormInput,
+	AdminRichTextProposeInput,
 	AdminSetFormFieldsInput,
 	AdminToolName,
+	RichTextContentInput,
+	RichTextOperationInput,
 } from './admin-tools';
 export type { LanguageModel, ToolSet, UIMessage } from 'ai';
+export {
+	ADMIN_FIELD_AI_ENDPOINT,
+	AI_FIELD_AI_LIMITS,
+} from './field-ai/types';
+export type {
+	FieldAiActionContext,
+	FieldAiActionDefinition,
+	FieldAiActionDescriptor,
+	FieldAiActionDescriptorMap,
+	FieldAiActionInputDescriptor,
+	FieldAiActionInputField,
+	FieldAiActionOverride,
+	FieldAiActionResult,
+	FieldAiContextArgs,
+	FieldAiContextOptions,
+	FieldAiContextResolver,
+	FieldAiErrorEvent,
+	FieldAiFieldOptions,
+	FieldAiInputOption,
+	FieldAiInputType,
+	FieldAiOptions,
+	FieldAiRequest,
+	FieldAiScope,
+	FieldAiSnapshot,
+	FieldAiStreamEvent,
+	FieldAiTarget,
+} from './field-ai/types';
+export {
+	BUILTIN_FIELD_AI_ACTIONS,
+	BUILTIN_FIELD_AI_IDS,
+	isConfiguredLabel,
+	validateFieldAiActionId,
+	validateFieldAiInputValue,
+	validateFieldAiScopes,
+} from './field-ai/actions';
+export type { BuiltinFieldAiAction, BuiltinFieldAiId } from './field-ai/actions';
+export type {
+	CompiledFieldAiAction,
+	CompiledFieldAiField,
+	CompiledFieldAiRegistry,
+	NormalizedFieldAiGlobal,
+} from './field-ai/config';

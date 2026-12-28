@@ -722,8 +722,10 @@
                             {submittedErrors}
                             blocks={field.blocks ?? []}
                             editor={field.editor}
+                            ai={field.ai}
                             initBlocksCollapsed={field.initBlocksCollapsed === true}
                             insertBlocksCollapsed={field.insertBlocksCollapsed === true}
+                            localized={field.localized === true}
                             {mode}
                             placeholder={resolveConfiguredLabel(
                                 field.placeholder,

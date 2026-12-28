@@ -1,3 +1,9 @@
+@keyframes rte-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 :root {
     --white: #fff;
         --black: #2e2b29;

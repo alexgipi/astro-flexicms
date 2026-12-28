@@ -215,6 +215,7 @@
 		justify-content: center;
 		width: 16px;
 		height: 16px;
+		font-size: 12px;
 	}
 
 	.drag-handle-icon :global(svg),
