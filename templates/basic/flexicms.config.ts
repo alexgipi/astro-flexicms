@@ -172,7 +172,7 @@ export default defineConfig({
   defaultDepth: 2,
   plugins: [
     // messagesPlugin(),
-    stripePlugin({}),
+    stripePlugin({ stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? "" }),
     ...(aiAssistants.admin ? [aiPlugin({ assistants: aiAssistants })] : []),
   ],
   blocks: [

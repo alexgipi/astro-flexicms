@@ -1,7 +1,7 @@
 {
   "name": "@flexicms/plugin-stripe",
   "version": "0.0.1",
-  "description": "FlexiCMS configuration plugin for Stripe webhooks, nested REST, server proxy, and customer/product sync",
+  "description": "FlexiCMS Stripe plugin with Payload 3.x parity: webhooks, REST proxy, stripeProxy, and bidirectional sync",
   "type": "module",
   "private": true,
   "main": "./src/index.ts",
@@ -11,16 +11,23 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./types": {
+      "types": "./src/exports/types.ts",
+      "import": "./src/exports/types.ts",
+      "default": "./src/exports/types.ts"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/plugin.test.ts && tsx src/sync.test.ts"
+    "test": "vitest run"
   },
   "dependencies": {
+    "@flexicms/core": "workspace:*",
     "stripe": "^22.1.0"
   },
   "devDependencies": {
-    "@types/node": "^26.4.1"
+    "@types/node": "^26.4.1",
+    "vitest": "^5.0.2"
   }
 }

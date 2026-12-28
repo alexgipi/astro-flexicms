@@ -31,5 +31,5 @@ A skipped case is intentional only when the skip condition matches a real extern
 - `packages/core` and `packages/astro` contain product code, not a second legacy test runner.
 - `scripts/` is reserved for development/operational tools, not automated test suites.
 - Templates do not carry stale monorepo test commands; a consumer's tests belong to its own project.
-- Plugin package tests remain separate from `pnpm test`. The standalone `pnpm test:plugin-stripe` currently fails because its legacy runner still imports the removed root `flexicms.config`; migrate or repair that package-owned suite separately before relying on it.
+- Plugin package tests remain separate from `pnpm test`. The Stripe package-owned suite is now Vitest (`pnpm test:plugin-stripe`, 35/35) under `packages/plugin-stripe/tests/`; plugin-ai and plugin-messages keep their own package-level scripts too.
 

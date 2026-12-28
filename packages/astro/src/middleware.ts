@@ -4,6 +4,7 @@ import { resolveRequestUser } from '@flexicms/core/auth/strategies';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
+import { matchCustomPath } from '@flexicms/core/api/custom-endpoints';
 import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getRuntimeFlexicmsConfig } from './runtime-config';
 import { isHiddenAdminResourcePath } from './lib/admin-navigation';
@@ -128,7 +129,17 @@ const handleRequest = defineMiddleware(async (context, next) => {
 	if (colSlug === null) return next();
 
 	const collection = colSlug ? getCollection(colSlug, config) : undefined;
-	if (colSlug && !collection && !RESERVED_API_PREFIXES.has(colSlug)) {
+	const isConfigCustomEndpoint =
+		Boolean(colSlug) &&
+		!collection &&
+		Boolean(
+			matchCustomPath(
+				config.endpoints,
+				context.request.method.toLowerCase(),
+				pathname.split('/').filter(Boolean).slice(1),
+			),
+		);
+	if (colSlug && !collection && !RESERVED_API_PREFIXES.has(colSlug) && !isConfigCustomEndpoint) {
 		return applyCors(jsonError(`Unknown collection: ${colSlug}`, 404), context.request, config);
 	}
 

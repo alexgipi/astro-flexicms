@@ -366,6 +366,9 @@ importers:
 
   packages/plugin-stripe:
     dependencies:
+      '@flexicms/core':
+        specifier: workspace:*
+        version: link:../core
       stripe:
         specifier: ^22.1.0
         version: 22.6.2(@types/node@26.4.1)
@@ -373,6 +376,9 @@ importers:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@26.4.1)(jsdom@30.1.1)(vite@8.2.2(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13))
 
   packages/richtext:
     dependencies:

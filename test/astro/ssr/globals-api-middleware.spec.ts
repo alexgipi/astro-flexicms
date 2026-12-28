@@ -23,4 +23,11 @@ describe('middleware — prefijos API reservados', () => {
 		expect(source).toContain('!RESERVED_API_PREFIXES.has(colSlug)');
 		expect(source).not.toContain("colSlug !== 'admin'");
 	});
+
+	it('deja pasar los custom endpoints de config antes del 404 Unknown collection', () => {
+		expect(source).toContain("import { matchCustomPath } from '@flexicms/core/api/custom-endpoints'");
+		expect(source).toContain('const isConfigCustomEndpoint');
+		expect(source).toContain('config.endpoints');
+		expect(source).toContain('!isConfigCustomEndpoint');
+	});
 });

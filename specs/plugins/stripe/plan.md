@@ -1,53 +1,56 @@
 # Plan Plugin Stripe — FlexiCMS
 
-- **Última actualización:** 2026-10-01
-- **Estado:** completado y verificado; nested REST/`stripeProxy`, sync customers/products, logs y link Admin Svelte implementados.
+- **Última actualización:** 2026-12-27
+- **Estado:** completado y verificado; paridad literal con Payload 3.x implementada.
 - **Referencia:** `spec.md`; docs locales `../../../docs/plugins/stripe.mdx`; Payload 3.x source `https://github.com/payloadcms/payload/tree/3.x/packages/plugin-stripe`.
 - **Depende de:** `../spec.md`, contrato de custom endpoints y tipos `FlexiCmsRequest`.
 
 ## Estado actual
 
-- `FlexiCmsConfig.endpoints` y `Endpoint` soportan rutas server-side añadidas a config (`src/lib/flexi/types.ts`).
-- `runEndpoint` inyecta `req.flexicms`, `req.config`, `req.user` y `routeParams`; no hace access check por sí mismo (`src/lib/api/custom-endpoints.ts`).
-- Los endpoints se despachan por orden; un path/method collision puede sombrear rutas, por lo que el plugin debe detectarla al componer config.
-- `packages/plugin-stripe/` exporta `stripePlugin`, depende de Stripe SDK y es el primer consumidor real de `FlexiCmsPlugin`.
-- La ruta `GET /api/stripe/hello` sirve como diagnóstico, no crea cliente Stripe y responde `Hello stripe`.
-- `resolveStripeMethod` ahora recorre recursos Stripe anidados y limita el método final a recursos API reales (`packages/plugin-stripe/src/stripe-api.ts`).
-- `stripeProxy` ofrece llamadas server-side anidadas sin registrar endpoint REST (`packages/plugin-stripe/src/stripe-api.ts`).
-- Sync customers/products añade `stripeID`/`skipSync`, lifecycle hooks, webhook upsert/delete y mapping seguro (`packages/plugin-stripe/src/sync.ts`).
-- El Admin Svelte renderiza y permite copiar el enlace Stripe desde `ui.admin.link`; `src/lib/admin/ui-link.ts` valida href HTTPS y codifica IDs.
+Paridad literal implementada y verificada en `packages/plugin-stripe` con estructura espejo de Payload 3.x: `types.ts`, `stripeClient.ts`, `utilities/{deepen,sanitizeStripeRESTConfig,stripeProxy,logging}.ts`, `fields/getFields.ts`, `hooks/{createNewInStripe,syncExistingWithStripe,deleteFromStripe}.ts`, `routes/{rest,webhooks}.ts`, `webhooks/{index,handleCreatedOrUpdated,handleDeleted}.ts`, `index.ts` y `exports/types.ts`. El middleware de Astro ahora deja pasar config custom endpoints (`/api/stripe/*`) antes del 404 `Unknown collection` y el template usa `stripePlugin({ stripeSecretKey })`.
 
-## Implementación y evidencia
+Evidencia: `packages/plugin-stripe/tests/{config,rest,webhooks,sync}.test.ts` (35/35), `test/astro/ssr/globals-api-middleware.spec.ts` (3/3), `pnpm --filter @flexicms/plugin-stripe typecheck`, `pnpm --filter @flexicms/astro typecheck`, `pnpm --filter flexicms-basic typecheck`, `pnpm --dir templates/basic build`; suite central `pnpm test` 993 passed con fallos ajenos (19 MongoDB live sin servicio y upload-field preexistente).
 
-1. Métodos anidados, helper server-only, allowlist REST y request option guard: `packages/plugin-stripe/src/stripe-api.ts`, `plugin.ts` y `plugin.test.ts`.
-2. Sync local↔Stripe, duplicados, campos gestionados, auth users, mapping y loop prevention: `packages/plugin-stripe/src/sync.ts` y `sync.test.ts`.
-3. Firma raw y eventos síncronos con retry en error: `handleWebhook` en `packages/plugin-stripe/src/plugin.ts`.
-4. Link HTTPS dinámico Svelte: `src/lib/admin/ui-link.ts`, `UIField.svelte` y `test/core/unit/fields-option2.unit.spec.ts`.
-5. Docs/uso/config: `packages/plugin-stripe/README.md`; test offline: `pnpm test:plugin-stripe`.
+## Brechas detectadas frente a la implementación anterior
+
+La implementación anterior de `packages/plugin-stripe` era una variante propia de FlexiCMS, no paridad con Payload. Brechas principales detectadas frente a Payload 3.x:
+
+- Opciones distintas: `enabled`, `webhooks: { endpointSecret, handlers }`, `rest.access` obligatorio, `path` overrides y endpoint extra `/stripe/hello` que Payload no tiene.
+- `stripeWebhooksEndpointSecret` y `webhooks` (función o mapa de handlers por `event.type`) no seguían el contrato de Payload.
+- El endpoint de webhooks se registraba condicionalmente; Payload lo registra siempre y devuelve `200 { received: true }` sin secreto/firma.
+- Los webhooks se ejecutaban awaited; Payload responde antes y ejecuta handlers/sync en async con `waitUntil` opcional de `@vercel/functions`.
+- El REST devolvía 403 a anónimos y exigía `access`; Payload devuelve 401 anónimo, usa `canAccessAdmin` por defecto, devuelve `{ message: 'Invalid request' }`/`Forbidden`/`Unauthorized` y deja pasar el status del proxy (incluido 404 de error Stripe).
+- `stripeProxy` devolvía 400/502 sanitizado y bloqueaba request options; Payload devuelve `{ status: 404, message: 'A Stripe API error has occurred: ...' }` y lanza errores concretos para validación.
+- Sync: no existía `stripeResourceTypeSingular`; se usaban hooks `beforeChange`/`afterChange`/duplicate y validaciones propias; Payload usa `beforeValidate: createNewInStripe`, `beforeChange: syncExistingWithStripe`, `afterDelete: deleteFromStripe`, flags `skipSync`, `stripeID` y `docUrl`.
+- `deepen`/`getSyncedFields` propios con traversal de paths no coincidían con el port de Payload (own top-level + dot notation + solo `__proto__` rechazado).
+- Faltaban subpath `./types` y nombres de tipos de Payload (`StripePluginConfig`, `SyncConfig`, etc.).
+- El middleware de Astro podía rechazar `/api/stripe/*` como `Unknown collection` antes de llegar al custom endpoint de config.
+- Los tests de paquete usaban runners ad-hoc (`tsx` + `console.log`), no Vitest.
 
 ## Enfoque
 
-1. Se amplió el resolver anidado, manteniendo la allowlist y prohibiendo rutas a prototipos/internals.
-2. Se implementó sync solo para customers/products con `overrideAccess: false` por defecto y opt-in explícito.
-3. Se añadieron campos protegidos y `ui.admin.link`, sin React ni ejecución de código cliente.
-4. Se añadieron logs opt-in con mensajes sin body, args ni secretos.
-5. Se documentó que la aplicación valida el carrito y las cantidades antes de `checkout.sessions.create`.
+1. Reemplazar el paquete por una estructura espejo de Payload: `types.ts`, `utilities/{deepen,sanitizeStripeRESTConfig,stripeProxy}.ts`, `fields/getFields.ts`, `hooks/{createNewInStripe,syncExistingWithStripe,deleteFromStripe}.ts`, `routes/{rest,webhooks}.ts`, `webhooks/{index,handleCreatedOrUpdated,handleDeleted}.ts`, `index.ts`, `exports/types.ts`.
+2. Mantener un helper interno de cliente Stripe (`apiVersion: '2022-08-01'`, `appInfo`) con seam de tests offline mediante mock de módulo/inyección, sin cambiar la API pública.
+3. Adaptar únicamente nomenclatura/plataforma: `req.flexicms`, `APIError` de FlexiCMS, `canAccessAdmin` vía `resolveAccess`, link Admin con `admin.link` Svelte y logs con consola.
+4. Corregir el middleware para permitir config custom endpoints (`matchCustomPath`) antes del 404 `Unknown collection`, manteniendo intacto el rechazo de slugs desconocidos.
+5. Migrar/ampliar tests a Vitest en `packages/plugin-stripe/tests/` y correr typecheck de paquete/raíz, tests, suite raíz y build.
+6. Actualizar template (`stripePlugin({ stripeSecretKey })`), README, spec/plan/tasks y `specs/README.md` con evidencia.
 
 ## Decisiones
 
-- REST proxy y webhooks son opt-in independientes.
-- No hay default de access permissivo; REST exige una política callback explícita.
-- El sync solo cubre recursos Stripe `customers` y `products`; no crea collections automáticamente.
-- Webhooks permanecen awaited; errores de sync/handler devuelven 5xx y permiten retry, sin fire-and-forget.
-- Writes inbound del sync respetan access por defecto; `overrideAccess` solo se activa por configuración explícita.
-- Evento verificado no implica dedupe persistente; handlers y mappings deben ser idempotentes.
-- No se prometen garantías de background execution que Astro/FlexiCMS no ofrecen actualmente.
+- La paridad es literal con Payload 3.x; no se conservan opciones exclusivas de la implementación anterior (no había consumidores fuera del template).
+- `webhooks` es función o mapa de handlers de Payload; la firma vive en `stripeWebhooksEndpointSecret` top-level.
+- Los handlers de webhook reciben `flexicms` en lugar de `payload` por la regla de nomenclatura del repo.
+- El webhook responde de inmediato y procesa en async; `@vercel/functions` es opcional y se importa dinámicamente.
+- `sync` admite solo `customers`/`products` como Payload 3.x.
+- `isTestKey` no se infiere: se usa el valor configurado, igual que Payload.
+- El link Admin usa el UI field Svelte declarativo existente; no se exporta `./client` React.
 
 ## Riesgos
 
-- Un proxy Stripe es un capability endpoint de alto impacto: una allowlist ancha puede permitir cambios destructivos.
-- Crear una sesión Checkout vía REST no valida automáticamente cart, precio o cantidad; la ruta cliente no debe decidir datos de cobro.
-- Stripe API calls desde hooks pueden completar antes de un fallo de persistencia local; se usan idempotency keys, pero una reconciliación/compensación duradera queda fuera de scope.
-- Body parsing antes de `constructEvent` invalida verificación y abre riesgo de aceptar eventos falsos.
-- Reintentos externos pueden ejecutar handler varias veces; sin dedupe, lógica de negocio requiere idempotencia.
-- `admin.components.*` de Payload no se puede portar literalmente; Flexi debe renderizar el enlace con su campo UI Svelte.
+- El webhook asíncrono puede perder trabajo en entornos serverless sin `@vercel/functions`; es el comportamiento documentado de Payload.
+- `stripeProxy`/REST permiten métodos reales del SDK listados en la allowlist; la allowlist estricta y el access son la barrera (no se añaden guards extra para no divergir de Payload).
+- `handleDeleted` puede disparar `afterDelete` y reintentar borrar en Stripe (comportamiento conocido de Payload).
+- El shortcut `NODE_ENV === 'test'` de Payload en hooks hace que los tests de sync deban controlar ese entorno para probar las llamadas reales.
+- El endpoint REST depende de `addDataAndFileToRequest`; errores de parseo deben producir 500 como Payload.
+- El cambio de middleware debe preservar el 404 para colecciones desconocidas.

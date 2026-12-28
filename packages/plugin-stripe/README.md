@@ -1,33 +1,33 @@
 # @flexicms/plugin-stripe
 
-Plugin server-side de FlexiCMS para una ruta diagnóstica, REST proxy allowlisted, helper server-side, webhooks verificados y sync opcional de customers/products.
+Stripe plugin para FlexiCMS con paridad literal con `@payloadcms/plugin-stripe` 3.x: proxy REST bajo Access Control, webhooks verificados con respuesta inmediata, `stripeProxy` server-side y sync bidireccional de `customers`/`products`.
 
 ```ts
-import { defineConfig } from './src/lib/flexi';
+import { defineConfig } from '@flexicms/core/flexi';
 import { stripePlugin } from '@flexicms/plugin-stripe';
 
 export default defineConfig({
   // ...db, collections, etc.
   plugins: [
     stripePlugin({
-      stripeSecretKey: process.env.STRIPE_SECRET_KEY,
+      stripeSecretKey: process.env.STRIPE_SECRET_KEY!,
+      stripeWebhooksEndpointSecret: process.env.STRIPE_WEBHOOKS_ENDPOINT_SECRET,
       logs: false,
+      rest: {
+        allowedMethods: ['subscriptions.list'],
+        // access: async ({ req }) => Boolean(req.user),
+      },
       webhooks: {
-        endpointSecret: process.env.STRIPE_WEBHOOKS_ENDPOINT_SECRET!,
-        handlers: {
-          'customer.subscription.updated': async ({ event, stripe, req }) => {
-            // Procesa únicamente eventos verificados; diseña handlers idempotentes.
-          },
+        'customer.subscription.updated': async ({ event, stripe, flexicms, req }) => {
+          // Procesa únicamente eventos verificados.
         },
       },
-      rest: {
-        allowedMethods: ['checkout.sessions.create', 'subscriptions.list'],
-        access: async ({ req }) => req.user?.role === 'admin',
-      },
+      // webhooks: async (event, stripe) => { ... } // alternativa: función para todos los eventos
       sync: [
         {
-          collection: 'products',
-          stripeResourceType: 'products',
+          collection: 'customers',
+          stripeResourceType: 'customers',
+          stripeResourceTypeSingular: 'customer',
           fields: [{ fieldPath: 'name', stripeProperty: 'name' }],
         },
       ],
@@ -36,62 +36,118 @@ export default defineConfig({
 });
 ```
 
+## Opciones
+
+| Opción | Tipo | Default | Descripción |
+| --- | --- | --- | --- |
+| `stripeSecretKey` * | `string` | `undefined` | Stripe secret key. |
+| `stripeWebhooksEndpointSecret` | `string` | `undefined` | Signing secret del webhook endpoint. |
+| `rest` | `StripeRESTConfig` | `undefined` | Habilita `POST /api/stripe/rest` con allowlist exacta y access opcional. |
+| `webhooks` | función o mapa | `undefined` | Handler para todos los eventos o mapa `{ [eventType]: handler }`. |
+| `sync` | `SyncConfig[]` | `undefined` | Sync bidireccional de colecciones con recursos Stripe `customers`/`products`. |
+| `logs` | `boolean` | `false` | Loguea eventos operativos del plugin. |
+| `isTestKey` | `boolean` | `undefined` | Fuerza el prefijo `test/` del link Admin al Dashboard; no se infiere de la clave. |
+
+`webhooks` recibe `{ config, event, flexicms, pluginConfig, req, stripe }`. En Payload el equivalente recibe `payload`; FlexiCMS usa la nomenclatura canónica `flexicms`.
+
+Tipos exportados desde `@flexicms/plugin-stripe/types`: `StripePluginConfig`, `SanitizedStripePluginConfig`, `StripeWebhookHandler`, `StripeWebhookHandlers`, `FieldSyncConfig`, `SyncConfig`, `StripeRESTAccess`, `StripeRESTConfig` y `StripeProxy`.
+
 ## Endpoints
 
-- Diagnóstico: `GET /api/stripe/hello` responde texto plano `Hello stripe`. No requiere credenciales Stripe y se registra mientras el plugin esté habilitado; es una ruta de prueba.
-- Webhooks: `POST /api/stripe/webhooks` (opcionalmente `webhooks.path`). Verifica `Stripe-Signature` contra el cuerpo raw antes de ejecutar handlers. Un evento válido sin handler se reconoce con `200`; un handler que falla devuelve `500` para permitir retries de Stripe.
-- REST: `POST /api/stripe/rest` (opcionalmente `rest.path`). Solo se registra si se configura `rest`; `allowedMethods` acepta nombres exactos anidados, como `checkout.sessions.create`, y `access` es obligatorio para cada request. Una respuesta exitosa tiene forma `{ status: 200, data: ... }`.
-- El webhook también se registra al activar `sync`; para sync hay que configurar `webhooks.endpointSecret`.
-- `enabled: false` no valida credenciales, crea el cliente ni añade endpoints. El ping diagnóstico no necesita claves; webhooks, REST o sync requieren `stripeSecretKey`.
-- `logs` es opt-in (default `false`). `isTestKey` puede fijarse explícitamente; por defecto se infiere de una clave `sk_test_`/`rk_test_` y solo afecta el link Admin.
+- `POST /api/stripe/webhooks`: siempre registrado.
+- `POST /api/stripe/rest`: solo registrado cuando `rest` está configurado.
 
-Los endpoints son custom endpoints normales de FlexiCMS y sus paths son relativos al mount REST. La configuración falla ante colisiones con endpoints globales, de colecciones o de globals ya existentes.
+### REST proxy
 
-## Sync bidireccional
-
-`sync` enlaza una colección existente con un recurso Stripe `customers` o `products`:
+`rest` exige un objeto con `allowedMethods` no vacío de nombres exactos de métodos Stripe. Las formas booleanas antiguas (`rest: true`) se rechazan. `access` es opcional: si se omite se aplica el access Admin de FlexiCMS (`admin` operation de la colección admin); si se pasa, se ejecuta `access({ req })`.
 
 ```ts
-sync: [{
-  collection: 'products',
-  stripeResourceType: 'products',
-  fields: [
-    { fieldPath: 'name', stripeProperty: 'name' },
-    { fieldPath: 'details.summary', stripeProperty: 'description' },
-  ],
-  // overrideAccess: true, // solo si decides explícitamente que webhooks pueden saltar Access Control
-}]
+stripePlugin({
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY!,
+  rest: {
+    allowedMethods: ['subscriptions.list'],
+    // access: async ({ req }) => Boolean(req.user),
+  },
+});
 ```
 
-Los hooks sincronizan create/update/delete/duplicate local a Stripe; los webhooks `customer.*` y `product.*` created/updated/deleted aplican cambios al documento FlexiCMS. `fieldPath` admite campos raíz y grupos; `stripeProperty` admite dot notation. La sync añade `stripeID` y `skipSync` protegidos, junto con un enlace Admin HTTPS a Stripe. Las collections auth requieren mapping `email` ↔ `email`; las altas entrantes generan una contraseña aleatoria y omiten el email de verificación. Al completar un duplicate, solo se persisten `stripeID`/`skipSync` mediante el adapter para no volver a ejecutar los hooks de usuario.
+El handler replica a Payload:
 
-Por seguridad, los writes entrantes respetan access por defecto (`overrideAccess: false`). Habilitar el override es opt-in por sync. Las operaciones Stripe se ejecutan dentro de los hooks y son awaited; un fallo devuelve error para permitir retry. El sistema usa idempotency key en creaciones locales y un marcador de contexto para evitar loops de webhooks.
+- `401 { message: 'Unauthorized' }` si no hay usuario autenticado.
+- `403 { message: 'Forbidden' }` si el access deniega.
+- `400 { message: 'Invalid request' }` si `stripeMethod` no es un string no vacío de la allowlist o `stripeArgs` no es array.
+- `500 { message: 'Internal server error' }` si el body no parsea, `rest` está deshabilitado, access lanza o el proxy lanza.
+- En éxito responde `{ status: 200, data }` con HTTP 200; un error de Stripe del proxy responde `{ status: 404, message: 'A Stripe API error has occurred: ...' }` con HTTP 404.
 
-## Helper server-side
+```ts
+const res = await fetch('/api/stripe/rest', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    stripeMethod: 'subscriptions.list',
+    stripeArgs: [{ customer: 'abc' }],
+  }),
+});
+```
 
-Para llamar a Stripe desde código de servidor sin habilitar un endpoint HTTP:
+### Webhooks
+
+Configura `stripeWebhooksEndpointSecret` y el endpoint `/api/stripe/webhooks`:
+
+- Sin secreto configurado responde `200 { received: true }` sin procesar.
+- Sin header `stripe-signature` responde `200 { received: true }` sin procesar.
+- Con firma inválida responde `400 { received: true }` y no ejecuta handlers ni sync.
+- Con evento válido responde inmediatamente y ejecuta primero `handleWebhooks` (sync) y después `webhooks` de forma asíncrona. Si `@vercel/functions` está instalado y exporta `waitUntil`, se usa para mantener vivo el proceso; si no, se ejecuta en segundo plano sin bloquear la respuesta (mismo comportamiento que Payload).
+
+Ejemplo local con Stripe CLI:
+
+```bash
+stripe listen --forward-to localhost:4321/api/stripe/webhooks
+```
+
+## `stripeProxy`
 
 ```ts
 import { stripeProxy } from '@flexicms/plugin-stripe';
 
 const result = await stripeProxy({
   stripeSecretKey: process.env.STRIPE_SECRET_KEY!,
-  stripeMethod: 'checkout.sessions.create',
-  stripeArgs: [{ mode: 'payment', line_items: validatedLineItems }],
+  stripeMethod: 'customers.create',
+  stripeArgs: [{ email: 'user@example.com' }],
 });
+
+if (result.status === 200) {
+  // result.data
+}
+if (result.status >= 400) {
+  console.error(result.message);
+}
 ```
 
-El helper no valida carrito, precios ni ownership: esa lógica debe ejecutarse antes de la llamada. No lo importes en código cliente.
+Valida `stripeMethod` (string), `stripeArgs` (array) y que el método exista en el Stripe SDK; un fallo de la API Stripe devuelve `{ status: 404, message: 'A Stripe API error has occurred: ...' }`.
 
-## Seguridad y operación
+## Sync
 
-- La API key y el signing secret quedan capturados server-side por los handlers; no se añaden a la config efectiva ni se devuelven en respuestas.
-- El proxy no permite enviar credenciales, host, headers, `stripeAccount`, request options equivalentes ni claves de prototipo desde `stripeArgs`. No reenvía cookies ni headers de FlexiCMS a Stripe.
-- La allowlist es una restricción de método, no una política de autorización: `rest.access` debe autorizar explícitamente cada operación.
-- Payload usa acceso Admin por defecto en el proxy; FlexiCMS conserva una política fail-closed y exige `rest.access` explícito.
-- El REST responde `{ status, data }` en éxito y `{ status, message }` en error. `stripeProxy` usa el mismo resultado tipado.
-- Stripe puede reenviar webhooks. No hay deduplicación persistente; los handlers deben ser idempotentes. No se promete ejecución en background tras responder.
-- `checkout.sessions.create` está disponible a través del REST proxy o `stripeProxy`, pero ninguno construye ni valida un carrito ecommerce. Nunca permitas que el cliente elija directamente precios o line items sin validación server-side.
-- El enlace Admin es una opción declarativa Svelte; no instala componentes React de Payload.
+`sync` compone sobre la colección existente:
 
-Las pruebas del paquete son offline y no requieren credenciales ni llamadas a Stripe.
+- Campos `stripeID` (`text`, read-only, `saveToJWT: true`, access create/update `false`), `skipSync` (`checkbox`, read-only, access create/update `false`) y `docUrl` (`ui`, link HTTPS al Dashboard Stripe con prefijo `test/` si `isTestKey`).
+- Hooks al final de los existentes: `beforeValidate: createNewInStripe`, `beforeChange: syncExistingWithStripe`, `afterDelete: deleteFromStripe`.
+- Webhooks `STRIPE_TYPE.created`/`updated` actualizan o crean el documento local; `deleted` lo elimina. El matching usa `stripeResourceTypeSingular`.
+- En colecciones `auth`, busca por email existente y actualiza; si no existe crea con contraseña aleatoria (`password`/`passwordConfirm`) y `disableVerificationEmail: true`.
+- Los mapeos son de campos top-level (`fieldPath`) y propiedades Stripe con dot notation (`stripeProperty`) mediante `getSyncedFields`/`deepen`, igual que Payload.
+
+## Notas de seguridad y límites
+
+- `stripeSecretKey` y `stripeWebhooksEndpointSecret` quedan capturados server-side; no se añaden a la config efectiva serializada ni a respuestas/logs.
+- La allowlist REST es exacta (sin comodines). Revisa siempre `allowedMethods` y el access antes de exponer operaciones destructivas.
+- `stripeProxy`/REST no validan carrito, precios ni ownership; esa lógica pertenece a la aplicación.
+- Los webhooks se ejecutan en modo fire-and-forget tras responder; los handlers deben ser idempotentes (Stripe puede reintentar).
+- Igual que Payload, los hooks de sync tienen un atajo cuando `NODE_ENV === 'test'` (`createNewInStripe` asigna `stripeID: 'test'` y `deleteFromStripe` no llama a Stripe).
+- El link Admin usa el campo UI Svelte declarativo; no se exporta el componente React `LinkToDoc` de Payload.
+
+Tests offline (sin credenciales Stripe):
+
+```bash
+pnpm test:plugin-stripe
+```
