@@ -82,6 +82,28 @@ function makeConfig(): FlexiCmsConfig {
 	} as unknown as FlexiCmsConfig;
 }
 
+function makeTrashConfig(): FlexiCmsConfig {
+	return {
+		collections: [
+			{
+				slug: 'products',
+				trash: true,
+				admin: { useAsTitle: 'title' },
+				fields: [
+					{ name: 'title', type: 'text', required: true },
+					{ name: 'slug', type: 'text' },
+				],
+			},
+			{
+				slug: 'posts',
+				admin: { useAsTitle: 'title' },
+				fields: [{ name: 'title', type: 'text' }],
+			},
+		],
+		globals: [],
+	} as unknown as FlexiCmsConfig;
+}
+
 function makeFlexicms(overrides: Record<string, unknown> = {}) {
 	const calls: Array<{ op: string; args: any }> = [];
 	const flexicms: any = {
@@ -120,6 +142,10 @@ function makeFlexicms(overrides: Record<string, unknown> = {}) {
 		async delete(args: any) {
 			calls.push({ op: 'delete', args });
 			return { id: args.id };
+		},
+		async restore(args: any) {
+			calls.push({ op: 'restore', args });
+			return { id: args.id, deletedAt: null };
 		},
 		async findGlobal(args: any) {
 			calls.push({ op: 'findGlobal', args });
@@ -328,6 +354,9 @@ describe('contentTools: lectura', () => {
 		await expect(run({ collection: 'posts', select: { nope: true } })).rejects.toThrow(
 			/Unknown select field 'nope'\. Available fields:.*title/,
 		);
+		await expect(run({ collection: 'posts', select: { sku: true } })).rejects.toThrow(
+			/Only fields of 'posts' are selectable; fields of related\/joined collections must be queried/,
+		);
 		await expect(run({ collection: 'posts', where: { nope: { equals: 'x' } } })).rejects.toThrow(
 			/Unknown where field 'nope'\. Available fields:.*title/,
 		);
@@ -406,8 +435,16 @@ describe('contentTools: lectura', () => {
 		const { flexicms } = makeFlexicms();
 		const tools = createContentTools({ config: makeConfig() });
 		const describe = await toolEntry(tools, 'content_describe', flexicms);
-		const result = await describe.run({});
+		// Sin scope: catálogo ligero sin campos (no vuelca todo el schema).
+		const summary = await describe.run({});
+		const postsSummary = summary.collections.find((entry: any) => entry.slug === 'posts');
+		expect(postsSummary.useAsTitle).toBe('title');
+		expect(postsSummary.fields).toBeUndefined();
+		expect(summary.globals.find((entry: any) => entry.slug === 'settings').fields).toBeUndefined();
+		// Con scope: metadatos de campos del objeto pedido.
+		const result = await describe.run({ collection: 'posts' });
 		const posts = result.collections.find((entry: any) => entry.slug === 'posts');
+		expect(result.globals).toEqual([]);
 		const fieldNames = JSON.stringify(posts.fields);
 		expect(fieldNames).toContain('title');
 		expect(fieldNames).toContain('seo');
@@ -420,8 +457,262 @@ describe('contentTools: lectura', () => {
 			{ value: 'live', label: 'Live' },
 		]);
 		expect(posts.fields.find((f: any) => f.name === 'relations').relationTo).toEqual(['users']);
-		const settings = result.globals.find((entry: any) => entry.slug === 'settings');
-		expect(JSON.stringify(settings.fields)).not.toContain('hiddenGlobal');
+		const settings = await describe.run({ global: 'settings' });
+		expect(JSON.stringify(settings.globals[0].fields)).not.toContain('hiddenGlobal');
+	});
+
+	it('content_describe expone localization (locales y defaultLocale) si está configurada', async () => {
+		const config = {
+			...makeConfig(),
+			localization: {
+				locales: ['en', { code: 'es', label: 'Español' }],
+				defaultLocale: 'en',
+			},
+		} as FlexiCmsConfig;
+		const { flexicms } = makeFlexicms({ config });
+		const tools = createContentTools({ config });
+		const describe = await toolEntry(tools, 'content_describe', flexicms);
+		expect(await describe.run({})).toMatchObject({
+			localization: { locales: ['en', 'es'], defaultLocale: 'en' },
+		});
+		// Sin localization en la config no se añade la clave.
+		const plain = await toolEntry(
+			createContentTools({ config: makeConfig() }),
+			'content_describe',
+			makeFlexicms().flexicms,
+		);
+		expect(await plain.run({})).not.toHaveProperty('localization');
+	});
+});
+
+describe('contentTools: trash (trash-aware reads)', () => {
+	it('content_describe expone trash: true, defaultColumns y useAsTitle en el resumen ligero', async () => {
+		const config = makeTrashConfig();
+		const { flexicms } = makeFlexicms({ config });
+		const tools = createContentTools({ config });
+		const describe = await toolEntry(tools, 'content_describe', flexicms);
+		const result = await describe.run({});
+		const products = result.collections.find((entry: any) => entry.slug === 'products');
+		const posts = result.collections.find((entry: any) => entry.slug === 'posts');
+		expect(products.trash).toBe(true);
+		expect(products.useAsTitle).toBe('title');
+		expect(products.slugField).toBe('slug');
+		expect(products.fields).toBeUndefined();
+		expect(posts.trash).toBeUndefined();
+		expect(posts.fields).toBeUndefined();
+		const scoped = await describe.run({ collection: 'products' });
+		expect(scoped.collections[0]).toMatchObject({
+			slug: 'products',
+			trash: true,
+			useAsTitle: 'title',
+			slugField: 'slug',
+		});
+		expect(Array.isArray(scoped.collections[0].fields)).toBe(true);
+	});
+
+	it('content_find y content_findTrash incluyen metadata de presentación para el widget sin enviarla al modelo', async () => {
+		const config = makeTrashConfig();
+		const { flexicms } = makeFlexicms({ config });
+		const tools = createContentTools({ config });
+		const find = await toolEntry(tools, 'content_find', flexicms);
+		const output = await find.run({ collection: 'products' });
+		expect(output.collection).toEqual({
+			slug: 'products',
+			useAsTitle: 'title',
+			slugField: 'slug',
+			trash: true,
+		});
+		const modelOut = await find.resolved.toModelOutput({
+			toolCallId: 'c1',
+			input: { collection: 'products' },
+			output,
+		});
+		expect(modelOut).toEqual({
+			type: 'json',
+			value: { docs: [{ id: 'p1', title: 'Hola' }], totalDocs: 1, limit: 10, page: 1, totalPages: 1 },
+		});
+		const trash = await toolEntry(tools, 'content_findTrash', flexicms);
+		expect((await trash.run({ collection: 'products' })).collection).toEqual({
+			slug: 'products',
+			useAsTitle: 'title',
+			slugField: 'slug',
+			trash: true,
+		});
+	});
+
+	it('expone content_findTrash solo si hay colecciones con trash y exige delete para restore/trash writes', () => {
+		const config = makeTrashConfig();
+		const readOnly = createContentTools({ config });
+		expect(Object.keys(readOnly)).toContain('content_findTrash');
+		expect(Object.keys(readOnly)).not.toContain('content_restore');
+		expect(Object.keys(createContentTools({ config: makeConfig() }))).not.toContain('content_findTrash');
+		const full = createContentTools({ config, options: { write: true, delete: true } });
+		for (const name of ['content_restore', 'content_restoreMany', 'content_emptyTrash']) {
+			expect((full[name] as any)?.needsApproval).toBe(true);
+		}
+		expect((createContentTools({ config, options: { write: true } }) as any).content_restore).toBeUndefined();
+	});
+
+	it('content_findTrash lista solo la papelera con trash:true + where deletedAt exists', async () => {
+		const config = makeTrashConfig();
+		const { flexicms, calls } = makeFlexicms({ config });
+		const tools = createContentTools({ config });
+		const trash = await toolEntry(tools, 'content_findTrash', flexicms);
+		await trash.run({ collection: 'products', where: { title: { equals: 'Viejo' } }, limit: 5 });
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'products',
+			trash: true,
+			limit: 5,
+			overrideAccess: false,
+		});
+		expect(calls.at(-1)?.args.where).toEqual({
+			and: [{ title: { equals: 'Viejo' } }, { deletedAt: { exists: true } }],
+		});
+		expect(
+			(tools.content_findTrash as any).inputSchema.safeParse({ collection: 'posts' }).success,
+		).toBe(false);
+	});
+
+	it('content_count devuelve totalDocs y trashedDocs en colecciones con trash', async () => {
+		const config = makeTrashConfig();
+		const { flexicms, calls } = makeFlexicms({
+			config,
+			count: async (args: any) => {
+				calls.push({ op: 'count', args });
+				return { totalDocs: args.trash === true ? 1 : 3 };
+			},
+		});
+		const tools = createContentTools({ config });
+		const count = await toolEntry(tools, 'content_count', flexicms);
+		expect(await count.run({ collection: 'products', where: { title: { equals: 'Hola' } } })).toEqual({
+			totalDocs: 3,
+			trashedDocs: 1,
+		});
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'products',
+			trash: true,
+			overrideAccess: false,
+		});
+		expect(calls.at(-1)?.args.where).toEqual({
+			and: [{ title: { equals: 'Hola' } }, { deletedAt: { exists: true } }],
+		});
+		// Sin where del usuario, el contador de papelera filtra directo por deletedAt.
+		expect(await count.run({ collection: 'products' })).toEqual({
+			totalDocs: 3,
+			trashedDocs: 1,
+		});
+		expect(calls.at(-1)?.args.where).toEqual({ deletedAt: { exists: true } });
+		// Colección sin trash: un solo contador, sin segunda llamada.
+		const before = calls.length;
+		expect(await count.run({ collection: 'posts' })).toEqual({ totalDocs: 3 });
+		expect(calls.length - before).toBe(1);
+		expect(calls.at(-1)?.args.trash).toBeUndefined();
+	});
+
+	it('deletedAt se rechaza con un mensaje que dirige a content_findTrash/content_count', async () => {
+		const config = makeTrashConfig();
+		const { flexicms } = makeFlexicms({ config });
+		const tools = createContentTools({ config });
+		const find = await toolEntry(tools, 'content_find', flexicms);
+		await expect(
+			find.run({ collection: 'products', where: { deletedAt: { exists: true } } }),
+		).rejects.toThrow(/content_findTrash.*content_count/);
+		const count = await toolEntry(tools, 'content_count', flexicms);
+		await expect(
+			count.run({ collection: 'products', where: { deletedAt: { exists: true } } }),
+		).rejects.toThrow(/content_findTrash.*content_count/);
+		const distinct = await toolEntry(tools, 'content_findDistinct', flexicms);
+		await expect(
+			distinct.run({ collection: 'products', field: 'deletedAt' }),
+		).rejects.toThrow(/content_findTrash.*content_count/);
+		await expect(
+			distinct.run({
+				collection: 'products',
+				field: 'title',
+				where: { deletedAt: { exists: true } },
+			}),
+		).rejects.toThrow(/content_findTrash.*content_count/);
+	});
+
+	it('content_restore, content_restoreMany y content_emptyTrash usan la Local API', async () => {
+		const config = makeTrashConfig();
+		const { flexicms, calls } = makeFlexicms({ config });
+		const tools = createContentTools({ config, options: { write: true, delete: true } });
+		const restore = await toolEntry(tools, 'content_restore', flexicms);
+		await restore.run({ collection: 'products', id: 'p1', restoreAsPublished: true });
+		expect(calls.at(-1)?.op).toBe('restore');
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'products',
+			id: 'p1',
+			restoreAsPublished: true,
+			overrideAccess: false,
+			user: { id: 'admin-1' },
+		});
+		const restoreMany = await toolEntry(tools, 'content_restoreMany', flexicms);
+		expect(await restoreMany.run({ collection: 'products', ids: ['p1', 'p2'] })).toMatchObject({
+			restored: ['p1', 'p2'],
+			collection: { slug: 'products', useAsTitle: 'title' },
+		});
+		expect(calls.filter((call) => call.op === 'restore')).toHaveLength(3);
+
+		const emptyFlexicms = makeFlexicms({
+			config,
+			delete: async (args: any) => {
+				calls.push({ op: 'delete', args });
+				return { docs: [{ id: 'p1' }, { id: 'p2' }], errors: [] };
+			},
+		});
+		const empty = await toolEntry(tools, 'content_emptyTrash', emptyFlexicms.flexicms);
+		expect(await empty.run({ collection: 'products' })).toMatchObject({
+			deleted: ['p1', 'p2'],
+			collection: { slug: 'products', useAsTitle: 'title' },
+		});
+		expect(calls.at(-1)?.args).toMatchObject({
+			collection: 'products',
+			trash: false,
+			overrideLock: false,
+			overrideAccess: false,
+		});
+		expect(calls.at(-1)?.args.where).toEqual({ deletedAt: { exists: true } });
+		// El schema solo admite colecciones con trash.
+		expect(
+			(tools.content_restore as any).inputSchema.safeParse({ collection: 'posts', id: 'p1' }).success,
+		).toBe(false);
+	});
+
+	it('content_delete/content_deleteMany marcan permanent:true como borrado definitivo', async () => {
+		const config = makeTrashConfig();
+		const { flexicms, calls } = makeFlexicms({ config });
+		const tools = createContentTools({ config, options: { write: true, delete: true } });
+		const del = await toolEntry(tools, 'content_delete', flexicms);
+		await del.run({ collection: 'products', id: 'p1' });
+		expect(calls.at(-1)?.args.trash).toBeUndefined();
+		await del.run({ collection: 'products', id: 'p1', permanent: true });
+		expect(calls.at(-1)?.args.trash).toBe(false);
+		expect(
+			await del.resolved.toModelOutput({
+				toolCallId: 'c1',
+				input: { collection: 'products', id: 'p1' },
+				output: { id: 'p1' },
+			}),
+		).toEqual({
+			type: 'json',
+			value: { deleted: true, collection: 'products', id: 'p1', trashed: true },
+		});
+		expect(
+			await del.resolved.toModelOutput({
+				toolCallId: 'c1',
+				input: { collection: 'products', id: 'p1', permanent: true },
+				output: { id: 'p1' },
+			}),
+		).toEqual({
+			type: 'json',
+			value: { deleted: true, collection: 'products', id: 'p1', permanent: true },
+		});
+		const delMany = await toolEntry(tools, 'content_deleteMany', flexicms);
+		await delMany.run({ collection: 'products', ids: ['p1', 'p2'], permanent: true });
+		const deleteCalls = calls.filter((call) => call.op === 'delete').slice(-2);
+		expect(deleteCalls.every((call) => call.args.trash === false)).toBe(true);
 	});
 });
 

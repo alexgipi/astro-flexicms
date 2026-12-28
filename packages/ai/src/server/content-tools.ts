@@ -16,6 +16,7 @@ import {
 	isLayoutField,
 } from '@flexicms/core/layout';
 import { defaultValidateType } from '@flexicms/core/validation';
+import { configLocales } from '@flexicms/core/localization/resolve';
 import { resolveAccess } from '@flexicms/core/access';
 import { AUTH_HIDDEN_FIELDS, hiddenFieldNames } from '@flexicms/core/auth/fields';
 import { draftsEnabled } from '@flexicms/core/versions/status';
@@ -206,6 +207,28 @@ function assertDraftAllowed(
 	}
 }
 
+function assertTrashEnabled(collection: Collection): void {
+	if (collection.trash !== true) {
+		toolError(`Collection '${collection.slug}' does not have trash enabled`);
+	}
+}
+
+function deletedAtFieldMessage(owner?: Collection | Global): string {
+	if (owner && 'trash' in owner && owner.trash === true) {
+		return `'deletedAt' is a trash lifecycle field and cannot be used as a filter. Collection '${owner.slug}' has trash enabled: use content_findTrash to list documents in trash, or content_count for { totalDocs, trashedDocs }.`;
+	}
+	if (owner) {
+		return `'deletedAt' is a trash lifecycle field; collection '${owner.slug}' does not have trash enabled.`;
+	}
+	return `'deletedAt' is a trash lifecycle field and cannot be used as a filter. Use content_findTrash for documents in trash or content_count for active/trashed counts.`;
+}
+
+function trashedOnlyWhere(where: Where | undefined): Where {
+	return where
+		? ({ and: [where, { deletedAt: { exists: true } }] } as Where)
+		: ({ deletedAt: { exists: true } } as Where);
+}
+
 /**
  * Lectura: con Drafts habilitado se lee por defecto la última versión (el
  * snapshot draft más reciente, incluidos autosaves sin publicar). Solo un
@@ -347,7 +370,14 @@ function localizationArgs(input: { locale?: string; fallbackLocale?: string | fa
 }
 
 function localeSchema() {
-	return z.string().min(1).max(64).optional();
+	return z
+		.string()
+		.min(1)
+		.max(64)
+		.optional()
+		.describe(
+			'Content locale for localized fields (one of the configured locales; see content_describe.localization).',
+		);
 }
 
 function fallbackLocaleSchema() {
@@ -432,13 +462,18 @@ function assertSelectAllowed(owner: Collection | Global, select: Record<string, 
 		}
 		if (!SYSTEM_FIELDS.has(key) && !topField(owner, key)) {
 			toolError(
-				`Unknown select field '${key}'. Available fields: ${availableFieldNames(owner.fields, ['id', 'createdAt', 'updatedAt', '_status'])}.`,
+				`Unknown select field '${key}'. Available fields: ${availableFieldNames(owner.fields, ['id', 'createdAt', 'updatedAt', '_status'])}. Only fields of '${owner.slug}' are selectable; fields of related/joined collections must be queried on their own collection.`,
 			);
 		}
 	}
 }
 
-function assertRealField(fields: readonly CollectionField[], fieldName: string): void {
+function assertRealField(
+	fields: readonly CollectionField[],
+	fieldName: string,
+	owner?: Collection | Global,
+): void {
+	if (fieldName === 'deletedAt') toolError(deletedAtFieldMessage(owner));
 	if (SYSTEM_FIELDS.has(fieldName) || isSensitiveName(fieldName)) {
 		toolError(`'${fieldName}' is not a data field`);
 	}
@@ -552,7 +587,11 @@ function validateWhereValue(value: unknown, path: string): unknown {
 	toolError(`Invalid where value for '${path}'`);
 }
 
-function resolveWhereField(fields: readonly CollectionField[], path: string): void {
+function resolveWhereField(
+	fields: readonly CollectionField[],
+	path: string,
+	owner?: Collection | Global,
+): void {
 	if (typeof path !== 'string' || path.trim() === '') toolError('Invalid where field');
 	const segments = path.split('.');
 	if (
@@ -568,6 +607,7 @@ function resolveWhereField(fields: readonly CollectionField[], path: string): vo
 	}
 	const head = segments[0];
 	if (isSensitiveName(head)) toolError(`Field '${path}' is not allowed in where`);
+	if (head === 'deletedAt') toolError(deletedAtFieldMessage(owner));
 	if (FILTERABLE_SYSTEM_FIELDS.has(head)) {
 		if (segments.length > 1) toolError(`Invalid where field '${path}'`);
 		return;
@@ -580,7 +620,7 @@ function resolveWhereField(fields: readonly CollectionField[], path: string): vo
 		field = fieldMap(currentFields).get(segment);
 		if (!field) {
 			toolError(
-				`Unknown where field '${path}'. Available fields: ${availableFieldNames(currentFields, index === 0 ? ['id', 'createdAt', 'updatedAt', '_status'] : [])}.`,
+				`Unknown where field '${path}'. Available fields: ${availableFieldNames(currentFields, index === 0 ? ['id', 'createdAt', 'updatedAt', '_status'] : [])}. Only fields of '${owner?.slug ?? 'this collection'}' are valid; fields of related/joined collections must be queried on their own collection.`,
 			);
 		}
 		if (EXCLUDED_FIELD_TYPES.has(field.type) || field.hidden === true) {
@@ -600,6 +640,7 @@ function validateWhere(
 	where: unknown,
 	fields: readonly CollectionField[],
 	depth = 0,
+	owner?: Collection | Global,
 ): Where | undefined {
 	if (where === undefined) return undefined;
 	if (depth > CONTENT_TOOL_LIMITS.maxWhereDepth) toolError('where is too deep');
@@ -612,10 +653,10 @@ function validateWhere(
 			if (!Array.isArray(value) || value.length === 0) {
 				toolError(`'${key}' requires a non-empty array`);
 			}
-			out[key] = value.map((entry) => validateWhere(entry, fields, depth + 1));
+			out[key] = value.map((entry) => validateWhere(entry, fields, depth + 1, owner));
 			continue;
 		}
-		resolveWhereField(fields, key);
+		resolveWhereField(fields, key, owner);
 		out[key] = validateWhereValue(value, key);
 	}
 	return out as Where;
@@ -713,6 +754,7 @@ function modelOutput(value: unknown) {
 /** Vista mínima de `CollectionAdmin` para la metadata de describe (agent-flows R1.3). */
 interface CollectionAdminLike {
 	useAsTitle?: unknown;
+	defaultColumns?: unknown;
 	tree?: unknown;
 }
 
@@ -727,6 +769,104 @@ function isTreeOptions(value: unknown): value is { parentField: string; field?: 
 		tree.sortField !== '' &&
 		(tree.field === undefined || typeof tree.field === 'string')
 	);
+}
+
+/** Metadata de presentación de una colección para widgets y aprobaciones. */
+function collectionDisplayMeta(collection: Collection): Record<string, unknown> {
+	const admin = collection.admin as CollectionAdminLike | undefined;
+	const useAsTitle = typeof admin?.useAsTitle === 'string' && admin.useAsTitle !== ''
+		? admin.useAsTitle
+		: undefined;
+	const defaultColumns = Array.isArray(admin?.defaultColumns)
+		? admin.defaultColumns.filter((name): name is string => typeof name === 'string' && name !== '')
+		: undefined;
+	const slugField = topField(collection, 'slug') ? 'slug' : undefined;
+	return {
+		slug: collection.slug,
+		...(useAsTitle ? { useAsTitle } : {}),
+		...(defaultColumns && defaultColumns.length > 0 ? { defaultColumns } : {}),
+		...(slugField ? { slugField } : {}),
+		...(isTreeOptions(admin?.tree) ? { tree: admin.tree } : {}),
+		...(collection.trash === true ? { trash: true } : {}),
+	};
+}
+
+type DocumentDisplayLabel = { title?: string; slug?: string };
+
+function scalarDisplayValue(value: unknown): string | undefined {
+	if (typeof value === 'string' && value.trim() !== '') return value.trim();
+	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+	return undefined;
+}
+
+function labelKeysForCollection(collection: Collection): {
+	titleKey?: string;
+	slugKey?: string;
+} {
+	const meta = collectionDisplayMeta(collection);
+	return {
+		titleKey: typeof meta.useAsTitle === 'string' ? meta.useAsTitle : undefined,
+		slugKey: typeof meta.slugField === 'string' ? meta.slugField : undefined,
+	};
+}
+
+function labelForDocument(
+	collection: Collection,
+	doc: Record<string, unknown>,
+): DocumentDisplayLabel | undefined {
+	const { titleKey, slugKey } = labelKeysForCollection(collection);
+	const title = titleKey ? scalarDisplayValue(doc[titleKey]) : undefined;
+	const slug = slugKey ? scalarDisplayValue(doc[slugKey]) : undefined;
+	if (title === undefined && slug === undefined) return undefined;
+	return {
+		...(title !== undefined ? { title } : {}),
+		...(slug !== undefined ? { slug } : {}),
+	};
+}
+
+function labelsFromDocuments(
+	collection: Collection,
+	docs: readonly Record<string, unknown>[],
+): Record<string, DocumentDisplayLabel> | undefined {
+	const labels: Record<string, DocumentDisplayLabel> = {};
+	for (const doc of docs) {
+		const id = scalarDisplayValue(doc.id);
+		if (!id) continue;
+		const label = labelForDocument(collection, doc);
+		if (label) labels[id] = label;
+	}
+	return Object.keys(labels).length > 0 ? labels : undefined;
+}
+
+/** Etiquetas legibles (useAsTitle/slug) por ID para widgets de batch/aprobaciones. */
+async function loadDocumentLabels(
+	ctx: FlexiToolExecutionContext,
+	collection: Collection,
+	ids: readonly unknown[],
+): Promise<Record<string, DocumentDisplayLabel> | undefined> {
+	const { titleKey, slugKey } = labelKeysForCollection(collection);
+	if ((!titleKey && !slugKey) || ids.length === 0) return undefined;
+	const select: Record<string, boolean> = { id: true };
+	if (titleKey) select[titleKey] = true;
+	if (slugKey) select[slugKey] = true;
+	try {
+		const found = await ctx.flexicms.find({
+			collection: collection.slug,
+			where: { id: { in: ids as Array<string | number> } } as Where,
+			limit: Math.max(1, Math.min(ids.length, CONTENT_TOOL_LIMITS.maxLimit)),
+			depth: 0,
+			joins: false,
+			trash: true,
+			select: select as never,
+			...baseOperationArgs(ctx),
+		});
+		const docs = Array.isArray((found as { docs?: unknown }).docs)
+			? ((found as { docs: Array<Record<string, unknown>> }).docs)
+			: [];
+		return labelsFromDocuments(collection, docs);
+	} catch {
+		return undefined;
+	}
 }
 
 /** `description` de campo/config legible para el modelo (string o objeto localizado). */
@@ -1316,12 +1456,17 @@ export function createContentTools(args: {
 	const globalSlugs = resolveAllowedGlobalSlugs(resolved, config);
 	const tools: Record<string, FlexiToolDefinition<any, any>> = {};
 	const collectionEnum = collectionSlugs.length > 0 ? collectionEnumSchema(collectionSlugs) : null;
+	const trashCollectionSlugs = collectionSlugs.filter(
+		(slug) => getCollection(config, slug)?.trash === true,
+	);
+	const trashCollectionEnum =
+		trashCollectionSlugs.length > 0 ? collectionEnumSchema(trashCollectionSlugs) : null;
 	const globalEnum = globalSlugs.length > 0 ? collectionEnumSchema(globalSlugs) : null;
 
 	if (resolved.read) {
 		tools.content_describe = defineFlexiTool({
 			description:
-				'List allowed collections/globals and compact field metadata (name, type, required, localized, options, relationTo, blocks; join fields include read-only join metadata with a write hint; collection metadata includes useAsTitle and admin.tree when configured). Hidden fields and fields without read access are omitted. Read-only. Pass collection or global (mutually exclusive) to get the full metadata of that object only.',
+				'Inspect the content schema of allowed collections/globals. Without arguments returns only lightweight collection/global summaries (slug, useAsTitle, defaultColumns, admin.tree, trash) WITHOUT fields; use this to answer questions like which collections have trash. Pass collection or global (mutually exclusive) to get that object\'s compact field metadata (name, type, required, localized, options, relationTo, blocks; join fields include read-only join metadata with a write hint). Collections with soft delete include trash: true. Hidden fields and fields without read access are omitted. Read-only.',
 			// agent-flows R1.1: scope por objeto, mutuamente excluyente y
 			// validado contra el scope de `contentTools` (enums de slugs).
 			inputSchema: z
@@ -1334,7 +1479,9 @@ export function createContentTools(args: {
 				}),
 			execute: async (rawInput, ctx) => {
 				const input = rawInput as { collection?: string; global?: string };
-				// R1.1: con scope, solo el objeto pedido (y nada del otro tipo).
+				// Sin scope: catálogo ligero (sin campos) para no volcar todo el
+				// schema cuando solo se pregunta por metadatos de colecciones.
+				const includeFields = input.collection !== undefined || input.global !== undefined;
 				const scopedCollections =
 					input.collection !== undefined
 						? [input.collection]
@@ -1351,24 +1498,35 @@ export function createContentTools(args: {
 				for (const slug of scopedCollections) {
 					const collection = getCollection(config, slug);
 					if (!collection) continue;
-					const fields = await describeFields(collection, collection.fields, config, ctx);
-					// agent-flows R1.3: metadata de colección (`useAsTitle`, `admin.tree`).
-					const admin = (collection as { admin?: CollectionAdminLike }).admin;
 					collections.push({
-						slug,
-						...(typeof admin?.useAsTitle === 'string' ? { useAsTitle: admin.useAsTitle } : {}),
-						...(isTreeOptions(admin?.tree) ? { tree: admin.tree } : {}),
-						fields,
+						...collectionDisplayMeta(collection),
+						...(includeFields
+							? { fields: await describeFields(collection, collection.fields, config, ctx) }
+							: {}),
 					});
 				}
 				const globals: Array<Record<string, unknown>> = [];
 				for (const slug of scopedGlobals) {
 					const global = getGlobal(config, slug);
 					if (!global) continue;
-					const fields = await describeFields(global, global.fields, config, ctx);
-					globals.push({ slug, fields });
+					globals.push({
+						slug: global.slug,
+						...(includeFields
+							? { fields: await describeFields(global, global.fields, config, ctx) }
+							: {}),
+					});
 				}
-				return { collections, globals };
+				const localization = config.localization
+					? {
+							locales: configLocales(config).map((locale) => locale.code),
+							defaultLocale: config.localization.defaultLocale,
+						}
+					: undefined;
+				return {
+					...(localization ? { localization } : {}),
+					collections,
+					globals,
+				};
 			},
 		});
 
@@ -1419,7 +1577,7 @@ export function createContentTools(args: {
 			});
 
 			tools.content_find = defineFlexiTool({
-				description: `List documents of an allowed collection. limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}), depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). sort accepts a field or '-field' (e.g. 'title' or '-createdAt'). Field names in where/sort/select must be real non-hidden fields: call content_describe for the collection first and never guess field names. When Drafts is enabled this reads the latest version by default (including unpublished draft changes).`,
+				description: `List documents of an allowed collection. Trashed documents are excluded by default; use content_findTrash for documents in trash (never filter by deletedAt here). limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}), depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). sort accepts a field or '-field' (e.g. 'title' or '-createdAt'). Field names in where/sort/select must be real non-hidden fields: call content_describe for the collection first and never guess field names. When Drafts is enabled this reads the latest version by default (including unpublished draft changes).`,
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					where: z.record(z.string(), z.unknown()).optional(),
@@ -1436,7 +1594,7 @@ export function createContentTools(args: {
 					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
 					const draft = effectiveReadDraft(collection, 'collection', input.draft);
-					const where = validateWhere(input.where, collection.fields);
+					const where = validateWhere(input.where, collection.fields, 0, collection);
 					const sort = parseSort(input.sort, collection.fields);
 					assertSelectAllowed(collection, input.select);
 					try {
@@ -1452,7 +1610,10 @@ export function createContentTools(args: {
 							...(draft !== undefined ? { draft } : {}),
 							...baseOperationArgs(ctx),
 						});
-						return compactFindOutput(result);
+						return {
+							...(compactFindOutput(result) as Record<string, unknown>),
+							collection: collectionDisplayMeta(collection),
+						};
 					} catch (error) {
 						toAiToolError(error);
 					}
@@ -1460,8 +1621,57 @@ export function createContentTools(args: {
 				toModelOutput: ({ output }) => modelOutput(compactFindOutput(output)),
 			});
 
+			if (trashCollectionEnum) {
+				tools.content_findTrash = defineFlexiTool({
+					description: `List only the documents currently in trash (deletedAt set) of an allowed collection with trash enabled. Same options as content_find: where/sort/select use real non-hidden data fields (never deletedAt). Returns { docs, totalDocs, limit, page, totalPages }; docs keep their deletedAt timestamp. Read-only.`,
+					inputSchema: z.strictObject({
+						collection: trashCollectionEnum,
+						where: z.record(z.string(), z.unknown()).optional(),
+						sort: z.union([z.string(), z.array(z.string())]).optional(),
+						limit: limitSchema(),
+						page: z.number().int().optional(),
+						depth: depthSchema(),
+						select: selectSchema,
+						locale: localeSchema(),
+						fallbackLocale: fallbackLocaleSchema(),
+						draft: readDraftSchema(),
+					}),
+					execute: async (input, ctx) => {
+						const collection = requireCollection(ctx.flexicms, input.collection);
+						assertTrashEnabled(collection);
+						assertDraftAllowed(collection, 'collection', input.draft);
+						const draft = effectiveReadDraft(collection, 'collection', input.draft);
+						const where = validateWhere(input.where, collection.fields, 0, collection);
+						const sort = parseSort(input.sort, collection.fields);
+						assertSelectAllowed(collection, input.select);
+						try {
+							const result = await ctx.flexicms.find({
+								collection: input.collection,
+								trash: true,
+								where: trashedOnlyWhere(where),
+								...(sort ? { sort } : {}),
+								limit: ensureLimit(input.limit),
+								page: ensurePage(input.page),
+								depth: ensureDepth(input.depth),
+								...(input.select ? { select: input.select as any } : {}),
+								...localizationArgs(input),
+								...(draft !== undefined ? { draft } : {}),
+								...baseOperationArgs(ctx),
+							});
+							return {
+								...(compactFindOutput(result) as Record<string, unknown>),
+								collection: collectionDisplayMeta(collection),
+							};
+						} catch (error) {
+							toAiToolError(error);
+						}
+					},
+					toModelOutput: ({ output }) => modelOutput(compactFindOutput(output)),
+				});
+			}
+
 			tools.content_findByID = defineFlexiTool({
-				description: `Read a document by ID in an allowed collection. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). Returns the document or null. When Drafts is enabled this reads the latest version by default.`,
+				description: `Read a document by ID in an allowed collection. Trashed documents are not returned here: use content_findTrash to inspect documents in trash. depth 0-${CONTENT_TOOL_LIMITS.maxDepth} (default 0). Returns the document or null. When Drafts is enabled this reads the latest version by default.`,
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					id: z.union([z.string().min(1), z.number()]),
@@ -1493,7 +1703,8 @@ export function createContentTools(args: {
 			});
 
 			tools.content_count = defineFlexiTool({
-				description: 'Count documents matching an optional filter in an allowed collection. Returns { totalDocs }.',
+				description:
+					'Count documents matching an optional filter in an allowed collection. Returns { totalDocs } for collections without trash. When the collection has trash enabled, returns { totalDocs, trashedDocs }: totalDocs counts active documents matching the filter (same set content_find returns) and trashedDocs counts documents currently in trash matching the same filter. Use these counters for trash questions; never filter by deletedAt.',
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					where: z.record(z.string(), z.unknown()).optional(),
@@ -1502,7 +1713,7 @@ export function createContentTools(args: {
 				}),
 				execute: async (input, ctx) => {
 					const collection = requireCollection(ctx.flexicms, input.collection);
-					const where = validateWhere(input.where, collection.fields);
+					const where = validateWhere(input.where, collection.fields, 0, collection);
 					try {
 						const result = await ctx.flexicms.count({
 							collection: input.collection,
@@ -1510,7 +1721,15 @@ export function createContentTools(args: {
 							...localizationArgs(input),
 							...baseOperationArgs(ctx),
 						});
-						return { totalDocs: result.totalDocs };
+						if (collection.trash !== true) return { totalDocs: result.totalDocs };
+						const trashed = await ctx.flexicms.count({
+							collection: input.collection,
+							trash: true,
+							where: trashedOnlyWhere(where),
+							...localizationArgs(input),
+							...baseOperationArgs(ctx),
+						});
+						return { totalDocs: result.totalDocs, trashedDocs: trashed.totalDocs };
 					} catch (error) {
 						toAiToolError(error);
 					}
@@ -1518,7 +1737,7 @@ export function createContentTools(args: {
 			});
 
 			tools.content_findDistinct = defineFlexiTool({
-				description: `Distinct values of a real data field of an allowed collection. limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}).`,
+				description: `Distinct values of a real data field of an allowed collection. Trashed documents are excluded by default (use content_findTrash and content_count for trash). limit default ${CONTENT_TOOL_LIMITS.defaultLimit} (max ${CONTENT_TOOL_LIMITS.maxLimit}).`,
 				inputSchema: z.strictObject({
 					collection: collectionEnum,
 					field: z.string().min(1).max(128),
@@ -1529,8 +1748,8 @@ export function createContentTools(args: {
 				}),
 				execute: async (input, ctx) => {
 					const collection = requireCollection(ctx.flexicms, input.collection);
-					assertRealField(collection.fields, input.field);
-					const where = validateWhere(input.where, collection.fields);
+					assertRealField(collection.fields, input.field, collection);
+					const where = validateWhere(input.where, collection.fields, 0, collection);
 					try {
 						const result = await ctx.flexicms.findDistinct({
 							collection: input.collection,
@@ -1644,7 +1863,7 @@ export function createContentTools(args: {
 				execute: async (input, ctx) => {
 					const collection = requireCollection(ctx.flexicms, input.collection);
 					assertDraftAllowed(collection, 'collection', input.draft);
-					assertRealField(collection.fields, input.match.field);
+					assertRealField(collection.fields, input.match.field, collection);
 					const data = assertDataShape(collection.fields, input.data);
 					const draft = effectiveReadDraft(collection, 'collection', input.draft);
 					let found: { docs?: Array<Record<string, unknown>> };
@@ -1854,8 +2073,12 @@ export function createContentTools(args: {
 						ctx.markChanged?.({ collection: input.collection });
 					}
 					return outcome.ok
-						? { created: outcome.results }
-						: { created: outcome.results, failed: outcome.failed };
+						? { created: outcome.results, collection: collectionDisplayMeta(collection) }
+						: {
+								created: outcome.results,
+								failed: outcome.failed,
+								collection: collectionDisplayMeta(collection),
+							};
 				},
 				toModelOutput: ({ output }) => {
 					const result = output as {
@@ -1938,8 +2161,12 @@ export function createContentTools(args: {
 						ctx.markChanged?.({ collection: input.collection });
 					}
 					return outcome.ok
-						? { updated: outcome.results }
-						: { updated: outcome.results, failed: outcome.failed };
+						? { updated: outcome.results, collection: collectionDisplayMeta(collection) }
+						: {
+								updated: outcome.results,
+								failed: outcome.failed,
+								collection: collectionDisplayMeta(collection),
+							};
 				},
 				toModelOutput: ({ input, output }) => {
 					const result = output as {
@@ -1960,10 +2187,14 @@ export function createContentTools(args: {
 	if (resolved.delete && collectionEnum) {
 		tools.content_delete = defineFlexiTool({
 			description:
-				'Delete a document by ID in an allowed collection. Requires explicit user approval. Bulk delete is not supported.',
+				'Delete a document by ID in an allowed collection. Requires explicit user approval. In collections with trash enabled this moves the document to trash by default; pass permanent: true to delete it permanently (irreversible). Bulk delete is not supported.',
 			inputSchema: z.strictObject({
 				collection: collectionEnum,
 				id: z.union([z.string().min(1), z.number()]),
+				permanent: z
+					.boolean()
+					.optional()
+					.describe('Pass true to permanently delete instead of moving to trash. Irreversible.'),
 			}),
 			needsApproval: true,
 			execute: async (input, ctx) => {
@@ -1972,6 +2203,7 @@ export function createContentTools(args: {
 					const deleted = await ctx.flexicms.delete({
 						collection: input.collection,
 						id: input.id,
+						...(input.permanent === true ? { trash: false } : {}),
 						// agent-flows R4.5: respeta el lock de otro usuario (423).
 						overrideLock: false,
 						...baseOperationArgs(ctx),
@@ -1982,22 +2214,38 @@ export function createContentTools(args: {
 					toAiToolError(error);
 				}
 			},
-			toModelOutput: ({ input }) =>
-				modelOutput({ deleted: true, collection: input.collection, id: input.id }),
+			toModelOutput: ({ input }) => {
+				const collection = getCollection(config, input.collection);
+				return modelOutput({
+					deleted: true,
+					collection: input.collection,
+					id: input.id,
+					...(collection?.trash === true
+						? input.permanent === true
+							? { permanent: true }
+							: { trashed: true }
+						: {}),
+				});
+			},
 		});
 
 		tools.content_deleteMany = defineFlexiTool({
-			description: `Delete 1-${MAX_BATCH_DOCS} documents in an allowed collection by explicit IDs (never where filters). Requires a single explicit approval for the whole batch. All-or-nothing in a transactional window; if the adapter cannot use transactions, stops on first error and reports partial deleted IDs + failed index.`,
+			description: `Delete 1-${MAX_BATCH_DOCS} documents in an allowed collection by explicit IDs (never where filters). Requires a single explicit approval for the whole batch. In collections with trash enabled this moves the documents to trash by default; pass permanent: true to delete them permanently (irreversible). All-or-nothing in a transactional window; if the adapter cannot use transactions, stops on first error and reports partial deleted IDs + failed index.`,
 			inputSchema: z.strictObject({
 				collection: collectionEnum,
 				ids: z
 					.array(z.union([z.string().min(1), z.number()]))
 					.min(1)
 					.max(MAX_BATCH_DOCS),
+				permanent: z
+					.boolean()
+					.optional()
+					.describe('Pass true to permanently delete instead of moving to trash. Irreversible.'),
 			}),
 			needsApproval: true,
 			execute: async (input, ctx) => {
-				requireCollection(ctx.flexicms, input.collection);
+				const collection = requireCollection(ctx.flexicms, input.collection);
+				const labels = await loadDocumentLabels(ctx, collection, input.ids);
 				let outcome;
 				try {
 					outcome = await runBatchWrite({
@@ -2008,6 +2256,7 @@ export function createContentTools(args: {
 							const deleted = await ctx.flexicms.delete({
 								collection: input.collection,
 								id,
+								...(input.permanent === true ? { trash: false } : {}),
 								// agent-flows R4.5: respeta el lock de otro usuario (423).
 								overrideLock: false,
 								...baseOperationArgs(ctx, req),
@@ -2022,10 +2271,19 @@ export function createContentTools(args: {
 					ctx.markChanged?.({ collection: input.collection });
 				}
 				return outcome.ok
-					? { deleted: outcome.results }
-					: { deleted: outcome.results, failed: outcome.failed };
+					? {
+							deleted: outcome.results,
+							collection: collectionDisplayMeta(collection),
+							...(labels ? { labels } : {}),
+						}
+					: {
+							deleted: outcome.results,
+							failed: outcome.failed,
+							collection: collectionDisplayMeta(collection),
+							...(labels ? { labels } : {}),
+						};
 			},
-			toModelOutput: ({ output }) => {
+			toModelOutput: ({ input, output }) => {
 				const result = output as {
 					deleted?: unknown[];
 					failed?: { index: number; error: string };
@@ -2033,13 +2291,173 @@ export function createContentTools(args: {
 				const ids = Array.isArray(result?.deleted)
 					? result.deleted.map((id) => String(id))
 					: [];
+				const collection = getCollection(config, input.collection);
 				return modelOutput({
 					deleted: ids.length,
 					ids,
+					...(collection?.trash === true
+						? input.permanent === true
+							? { permanent: true }
+							: { trashed: true }
+						: {}),
 					...(result?.failed ? { failed: result.failed } : {}),
 				});
 			},
 		});
+
+		if (trashCollectionEnum) {
+			tools.content_restore = defineFlexiTool({
+				description:
+					'Restore a document from trash (clears deletedAt) by ID in an allowed collection with trash enabled. Requires explicit user approval. Restore runs the update pipeline and keeps the previous publish status unless restoreAsPublished is true.',
+				inputSchema: z.strictObject({
+					collection: trashCollectionEnum,
+					id: z.union([z.string().min(1), z.number()]),
+					restoreAsPublished: z
+						.boolean()
+						.optional()
+						.describe('Pass true to leave the restored document published.'),
+				}),
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertTrashEnabled(collection);
+					try {
+						const restored = await ctx.flexicms.restore({
+							collection: input.collection,
+							id: input.id,
+							...(input.restoreAsPublished === true ? { restoreAsPublished: true } : {}),
+							...baseOperationArgs(ctx),
+						});
+						ctx.markChanged?.({ collection: input.collection });
+						return restored;
+					} catch (error) {
+						toAiToolError(error);
+					}
+				},
+				toModelOutput: ({ input }) =>
+					modelOutput({
+						restored: true,
+						collection: input.collection,
+						id: input.id,
+						...(input.restoreAsPublished === true ? { restoreAsPublished: true } : {}),
+					}),
+			});
+
+			tools.content_restoreMany = defineFlexiTool({
+				description: `Restore 1-${MAX_BATCH_DOCS} documents from trash in an allowed collection with trash enabled by explicit IDs (never where filters). Requires a single explicit approval for the whole batch. All-or-nothing in a transactional window; if the adapter cannot use transactions, stops on first error and reports partial restored IDs + failed index.`,
+				inputSchema: z.strictObject({
+					collection: trashCollectionEnum,
+					ids: z
+						.array(z.union([z.string().min(1), z.number()]))
+						.min(1)
+						.max(MAX_BATCH_DOCS),
+				}),
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertTrashEnabled(collection);
+					const labels = await loadDocumentLabels(ctx, collection, input.ids);
+					let outcome;
+					try {
+						outcome = await runBatchWrite({
+							flexicms: ctx.flexicms,
+							req: ctx.req as never,
+							items: input.ids,
+							run: async (id, _index, req) => {
+								const restored = await ctx.flexicms.restore({
+									collection: input.collection,
+									id,
+									...baseOperationArgs(ctx, req),
+								});
+								return String(documentIdOf(restored) ?? id);
+							},
+						});
+					} catch (error) {
+						toAiToolError(error);
+					}
+					if (outcome.results.length > 0) {
+						ctx.markChanged?.({ collection: input.collection });
+					}
+					return outcome.ok
+						? {
+								restored: outcome.results,
+								collection: collectionDisplayMeta(collection),
+								...(labels ? { labels } : {}),
+							}
+						: {
+								restored: outcome.results,
+								failed: outcome.failed,
+								collection: collectionDisplayMeta(collection),
+								...(labels ? { labels } : {}),
+							};
+				},
+				toModelOutput: ({ output }) => {
+					const result = output as {
+						restored?: unknown[];
+						failed?: { index: number; error: string };
+					};
+					const ids = Array.isArray(result?.restored)
+						? result.restored.map((id) => String(id))
+						: [];
+					return modelOutput({
+						restored: ids.length,
+						ids,
+						...(result?.failed ? { failed: result.failed } : {}),
+					});
+				},
+			});
+
+			tools.content_emptyTrash = defineFlexiTool({
+				description:
+					'Permanently delete every document currently in trash (deletedAt set) of an allowed collection with trash enabled. Requires explicit user approval; irreversible. Returns { deleted } with the permanently deleted IDs.',
+				inputSchema: z.strictObject({
+					collection: trashCollectionEnum,
+				}),
+				needsApproval: true,
+				execute: async (input, ctx) => {
+					const collection = requireCollection(ctx.flexicms, input.collection);
+					assertTrashEnabled(collection);
+					let result;
+					try {
+						result = await ctx.flexicms.delete({
+							collection: input.collection,
+							where: { deletedAt: { exists: true } } as never,
+							// Solo la papelera y borrado definitivo.
+							trash: false,
+							overrideLock: false,
+							...baseOperationArgs(ctx),
+						});
+					} catch (error) {
+						toAiToolError(error);
+					}
+					const many = result as { docs?: Array<Record<string, unknown>>; errors?: unknown[] };
+					const docs = Array.isArray(many?.docs) ? many.docs : [];
+					const errors = Array.isArray(many?.errors) ? many.errors : [];
+					const ids = docs.map((doc) => String(doc.id));
+					const labels = labelsFromDocuments(collection, docs);
+					if (ids.length > 0) {
+						ctx.markChanged?.({ collection: input.collection });
+					}
+					return {
+						deleted: ids,
+						collection: collectionDisplayMeta(collection),
+						...(labels ? { labels } : {}),
+						...(errors.length > 0 ? { errors: errors.slice(0, 10) } : {}),
+					};
+				},
+				toModelOutput: ({ input, output }) => {
+					const result = output as { deleted?: unknown[]; errors?: unknown[] };
+					const ids = Array.isArray(result?.deleted) ? result.deleted : [];
+					return modelOutput({
+						emptied: ids.length,
+						collection: input.collection,
+						...(Array.isArray(result?.errors) && result.errors.length > 0
+							? { errors: result.errors.slice(0, 3) }
+							: {}),
+					});
+				},
+			});
+		}
 	}
 
 	return tools;

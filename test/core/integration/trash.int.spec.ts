@@ -94,6 +94,39 @@ assert.deepEqual(
 	['segundo'],
 	'trash:false devuelve solo los no trashed',
 );
+// `count` y `findDistinct` siguen la misma visibilidad por defecto que `find`.
+assert.equal(
+	(await flexicms.count({ collection: 'posts', overrideAccess: true })).totalDocs,
+	1,
+	'count por defecto excluye los documentos en papelera',
+);
+assert.equal(
+	(await flexicms.count({ collection: 'posts', trash: true, overrideAccess: true })).totalDocs,
+	2,
+	'count con trash:true incluye los documentos en papelera',
+);
+assert.equal(
+	(
+		await flexicms.count({
+			collection: 'posts',
+			trash: true,
+			where: { deletedAt: { exists: true } },
+			overrideAccess: true,
+		})
+	).totalDocs,
+	1,
+	'count trash:true + where deletedAt exists cuenta solo los trashed',
+);
+assert.deepEqual(
+	(await flexicms.findDistinct({ collection: 'posts', field: 'title', overrideAccess: true })).values,
+	['segundo'],
+	'findDistinct por defecto excluye los valores de documentos en papelera',
+);
+assert.deepEqual(
+	(await flexicms.findDistinct({ collection: 'posts', field: 'title', trash: true, overrideAccess: true })).values,
+	['primero', 'segundo'],
+	'findDistinct con trash:true incluye los valores de documentos en papelera',
+);
 
 // --- Restore como operación de la Local API ----------------------------------
 hookCalls.length = 0;

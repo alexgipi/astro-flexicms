@@ -51,8 +51,10 @@ if (process.env.AI_GATEWAY_API_KEY) {
     // Guion base + recipes ecommerce app-level (spec specs/ecommerce/ai-product-flows/ R4).
     instructions: TEMPLATE_ASSISTANT_INSTRUCTIONS,
     // Built-ins `content_*` (spec specs/ai/predefined-tools): lectura activa
-    // por defecto (`content_describe`, `content_find`, `content_findByID`,
-    // `content_findGlobal`, `content_count`, `content_findDistinct`) con
+    // por defecto (`content_describe`, `content_find`, `content_findTrash` si
+    // hay colecciones con trash, `content_findByID`, `content_findGlobal`,
+    // `content_count` con { totalDocs, trashedDocs }, `content_findDistinct`) y
+    // restore/restoreMany/emptyTrash + delete permanente con delete: true, con
     // widget e instrucciones por defecto sin configurar nada. Ejemplos:
     //   contentTools: false, // desactiva todas las tools content_*
     //   contentTools: { write: true, delete: false, collections: ["posts"], globals: "*" },

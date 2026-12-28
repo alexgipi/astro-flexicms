@@ -22,11 +22,15 @@ export const PREDEFINED_TOOL_WIDGETS: Readonly<
 > = Object.freeze({
 	content_describe: {
 		responseInstructions:
-			`The content schema (collections, globals and fields) is already shown to the user. Use it to reason about the available structure and fields, but do not repeat the full field list or schema; answer only what the user asked. ${NATURAL}`,
+			`The content schema (collections, globals and fields) is already shown to the user. Collections with soft delete include trash: true. Use it to reason about the available structure and fields, but do not repeat the full field list or schema; answer only what the user asked. ${NATURAL}`,
 	},
 	content_find: {
 		responseInstructions:
 			`The list of documents is already shown to the user. Use the returned documents to reason and answer the question, but do not reproduce the full list or table; mention only the relevant document(s) or conclusion. ${NATURAL}`,
+	},
+	content_findTrash: {
+		responseInstructions:
+			`The trash list is already shown to the user. Use the returned documents to reason and answer the question, but do not reproduce the full list or table; mention only the relevant document(s) or conclusion. ${NATURAL}`,
 	},
 	content_findByID: {
 		responseInstructions:
@@ -38,7 +42,7 @@ export const PREDEFINED_TOOL_WIDGETS: Readonly<
 	},
 	content_count: {
 		responseInstructions:
-			`The count is already shown to the user. If the user asked for a number, answer with it directly; do not repeat the full tool payload. ${NATURAL}`,
+			`The count is already shown to the user. If the user asked for a number, answer with it directly; when the collection has trash, totalDocs counts active documents and trashedDocs counts documents in trash. Do not repeat the full tool payload. ${NATURAL}`,
 	},
 	content_findDistinct: {
 		responseInstructions:
@@ -58,7 +62,11 @@ export const PREDEFINED_TOOL_WIDGETS: Readonly<
 	},
 	content_delete: {
 		responseInstructions:
-			`The deletion summary is shown to the user. Briefly confirm that the document was deleted; do not repeat the tool payload. ${NATURAL}`,
+			`The deletion summary is shown to the user. Briefly confirm whether the document was moved to trash or permanently deleted; do not repeat the tool payload. ${NATURAL}`,
+	},
+	content_restore: {
+		responseInstructions:
+			`The restore summary is shown to the user. Briefly confirm that the document was restored from trash; do not repeat the tool payload. ${NATURAL}`,
 	},
 	content_createMany: {
 		responseInstructions:
@@ -70,7 +78,15 @@ export const PREDEFINED_TOOL_WIDGETS: Readonly<
 	},
 	content_deleteMany: {
 		responseInstructions:
-			`The batch deletion summary is shown to the user. Briefly confirm how many documents were deleted; do not repeat the full ID list. ${NATURAL}`,
+			`The batch deletion summary is shown to the user. Briefly confirm how many documents were deleted (moved to trash or permanently deleted); do not repeat the full ID list. ${NATURAL}`,
+	},
+	content_restoreMany: {
+		responseInstructions:
+			`The batch restore summary is shown to the user. Briefly confirm how many documents were restored from trash; do not repeat the full ID list. ${NATURAL}`,
+	},
+	content_emptyTrash: {
+		responseInstructions:
+			`The empty trash summary is shown to the user. Briefly confirm how many documents were permanently deleted; do not repeat the full ID list. ${NATURAL}`,
 	},
 });
 

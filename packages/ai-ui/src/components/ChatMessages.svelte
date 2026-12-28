@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { UIMessage } from 'ai';
 	import type { ChatLabels, ChatToolWidgets } from '../types';
+	import { collectApprovalDisplayIndex } from '../approval-summary';
 	import ChatMessage from './ChatMessage.svelte';
 
 	let {
@@ -20,6 +21,7 @@
 	} = $props();
 
 	let container: HTMLDivElement | undefined = $state();
+	const displayIndex = $derived(collectApprovalDisplayIndex(messages));
 
 	const scrollSignature = $derived.by(() => {
 		const last = messages[messages.length - 1];
@@ -55,6 +57,7 @@
 			{toolWidgets}
 			{disabledToolWidgets}
 			{onApprove}
+			{displayIndex}
 		/>
 	{/each}
 </div>

@@ -1102,7 +1102,12 @@ export async function countOperation(flexicms: FlexiCms, options: CountOptions):
 	});
 
 	const where = readResolution === true ? options.where : mergeWhere(options.where, readResolution);
-	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
+	// Misma visibilidad por defecto que `find`: los documentos en papelera no
+	// cuentan salvo `trash: true` explícito (spec trash R2).
+	const trashScopedWhere = collection.trash && options.trash !== true
+		? mergeWhere(where, { deletedAt: { exists: false } })
+		: where;
+	const resolvedWhere = await resolveNestedWhere(collection.slug, trashScopedWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
 	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);
@@ -1149,7 +1154,11 @@ export async function findDistinctOperation(
 		if (denied.has(field)) throw forbiddenError();
 	}
 
-	const resolvedWhere = await resolveNestedWhere(collection.slug, where, config);
+	// Misma visibilidad por defecto que `find`: excluir papelera salvo `trash: true`.
+	const trashScopedWhere = collection.trash && options.trash !== true
+		? mergeWhere(where, { deletedAt: { exists: false } })
+		: where;
+	const resolvedWhere = await resolveNestedWhere(collection.slug, trashScopedWhere, config);
 	if ('error' in resolvedWhere) throw new APIError(resolvedWhere.error, 400);
 	const geoResolved = await resolveGeoWhere(collection.slug, resolvedWhere.where, config, db);
 	if ('error' in geoResolved) throw new APIError(geoResolved.error, 400);

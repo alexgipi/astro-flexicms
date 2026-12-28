@@ -1,7 +1,16 @@
 <script lang="ts">
-	import type { ChatToolPart } from '../../types';
+	import { getToolPartName, type ChatToolPart } from '../../types';
 
-	let { part, title = 'Content updated' }: { part: ChatToolPart; title?: string } = $props();
+	let { part, title = undefined }: { part: ChatToolPart; title?: string } = $props();
+
+	const resolvedTitle = $derived.by(() => {
+		if (title) return title;
+		const toolName = getToolPartName(part);
+		if (toolName === 'content_delete') return 'Deleted';
+		if (toolName === 'content_restore') return 'Restored';
+		if (toolName === 'content_create') return 'Content created';
+		return 'Content updated';
+	});
 
 	const entries = $derived.by(() => {
 		const output = part.output;
@@ -23,7 +32,7 @@
 </script>
 
 <div class="fc-widget fc-widget--mutation">
-	<span class="fc-widget__title">{title}</span>
+	<span class="fc-widget__title">{resolvedTitle}</span>
 	{#if entries.length > 0}
 		<span class="fc-widget__meta">
 			{#each entries as [key, value], index (key)}

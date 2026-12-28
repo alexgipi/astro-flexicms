@@ -9,7 +9,7 @@
 		type ChatToolWidgets,
 	} from '../types';
 	import { DEFAULT_TOOL_WIDGETS } from '../tool-widgets';
-	import { summarizeApprovalInput } from '../approval-summary';
+	import { summarizeApprovalInput, type ApprovalDisplayIndex } from '../approval-summary';
 	import { renderMarkdown } from '../markdown';
 
 	let {
@@ -19,6 +19,7 @@
 		toolWidgets = undefined,
 		disabledToolWidgets = undefined,
 		onApprove = undefined,
+		displayIndex = undefined,
 	}: {
 		message: UIMessage;
 		labels?: Partial<ChatLabels>;
@@ -29,6 +30,8 @@
 		/** Widgets por defecto desactivados con `toolWidgets.<tool>: false`. */
 		disabledToolWidgets?: string[];
 		onApprove?: (approvalId: string, approved: boolean) => void;
+		/** Índice de documentos del historial para resolver títulos/slugs en aprobaciones. */
+		displayIndex?: ApprovalDisplayIndex;
 	} = $props();
 
 	const resolvedLabels = $derived({ ...DEFAULT_CHAT_LABELS, ...(labels ?? {}) });
@@ -80,7 +83,7 @@
 			{@const Widget = resolvedToolWidgets[toolName]}
 			{@const approvalSummary =
 				toolPart.state === 'approval-requested'
-					? summarizeApprovalInput(toolName, toolPart.input)
+					? summarizeApprovalInput(toolName, toolPart.input, displayIndex)
 					: null}
 			{#if Widget && toolPart.state === 'output-available'}
 				<div class="fc-chat-tool-widget" data-tool={toolName}>
@@ -327,6 +330,9 @@
 		font-size: 11px;
 		line-height: 1.45;
 		overflow-wrap: anywhere;
+	}
+	.fc-chat-tool__approval-rows li {
+		white-space: pre-wrap;
 	}
 
 	.fc-chat-tool__approval-actions {

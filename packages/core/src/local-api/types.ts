@@ -217,6 +217,8 @@ export interface FindByIDOptions extends CommonOperationOptions, ReadOperationOp
 export interface CountOptions extends CommonOperationOptions, LocalizationOperationOptions {
 	collection: string;
 	where?: Where;
+	/** `true` incluye los documentos en papelera (parity Payload); por defecto se excluyen. */
+	trash?: boolean;
 }
 
 export interface CountResult {
@@ -232,6 +234,8 @@ export interface FindDistinctOptions extends CommonOperationOptions, Localizatio
 	collection: string;
 	field: string;
 	where?: Where;
+	/** `true` incluye los documentos en papelera (parity Payload); por defecto se excluyen. */
+	trash?: boolean;
 	sort?: SortKey[] | string;
 	limit?: number;
 	page?: number;

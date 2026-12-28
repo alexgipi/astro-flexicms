@@ -1,3 +1,5 @@
+import type { CollectionDisplayMeta, DocumentDisplayLabel } from './document-display';
+
 /**
  * Resumen compacto de aprobación (agent-flows R6.5 y recipes de proyecto):
  * cada documento/entrada en una línea legible (título/campos clave), nunca el
@@ -8,6 +10,12 @@
 export interface ApprovalSummary {
 	title: string;
 	rows: string[];
+}
+
+/** Índice de metadatos/etiquetas recolectado de los mensajes previos del chat. */
+export interface ApprovalDisplayIndex {
+	collections?: Record<string, CollectionDisplayMeta>;
+	documents?: Record<string, DocumentDisplayLabel>;
 }
 
 const LABEL_KEYS = ['title', 'name', 'label', 'slug', 'email', 'sku'] as const;
@@ -24,6 +32,123 @@ function scalarText(value: unknown): string | undefined {
 
 function truncate(text: string, max = MAX_TEXT_LENGTH): string {
 	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readCollectionMeta(value: unknown): CollectionDisplayMeta | undefined {
+	if (!isRecord(value)) return undefined;
+	const meta: CollectionDisplayMeta = {};
+	const slug = scalarText(value.slug);
+	if (slug !== undefined) meta.slug = slug;
+	const useAsTitle = scalarText(value.useAsTitle);
+	if (useAsTitle !== undefined) meta.useAsTitle = useAsTitle;
+	if (Array.isArray(value.defaultColumns)) {
+		const columns = value.defaultColumns.filter(
+			(entry): entry is string => typeof entry === 'string' && entry !== '',
+		);
+		if (columns.length > 0) meta.defaultColumns = columns;
+	}
+	const slugField = scalarText(value.slugField);
+	if (slugField !== undefined) meta.slugField = slugField;
+	if (typeof value.trash === 'boolean') meta.trash = value.trash;
+	return Object.keys(meta).length > 0 ? meta : undefined;
+}
+
+function indexKey(collection: string, id: unknown): string {
+	return `${collection}:${String(id)}`;
+}
+
+/**
+ * Construye un índice a partir de resultados de tools ya presentes en la
+ * conversación (`content_describe`, `content_find`, `content_findTrash`,
+ * `content_findByID`, ...): colección -> metadata de presentación y
+ * documento -> título/slug. Permite que las tarjetas de aprobación muestren el
+ * título/slug en lugar del ID sin llamadas de red adicionales.
+ */
+export function collectApprovalDisplayIndex(
+	messages: ReadonlyArray<{ parts?: ReadonlyArray<unknown> }>,
+): ApprovalDisplayIndex {
+	const collections: Record<string, CollectionDisplayMeta> = {};
+	const pendingDocs: Array<{ collection: string; doc: Record<string, unknown> }> = [];
+	for (const message of messages) {
+		for (const part of message.parts ?? []) {
+			if (!isRecord(part)) continue;
+			const input = isRecord(part.input) ? part.input : undefined;
+			const output = isRecord(part.output) ? part.output : undefined;
+			if (!output) continue;
+			if (Array.isArray(output.collections)) {
+				for (const entry of output.collections) {
+					if (!isRecord(entry)) continue;
+					const slug = scalarText(entry.slug);
+					if (!slug) continue;
+					const meta = readCollectionMeta(entry);
+					if (meta) collections[slug] = { ...collections[slug], ...meta };
+				}
+			}
+			const collection = input ? scalarText(input.collection) : undefined;
+			if (!collection) continue;
+			const meta = readCollectionMeta(output.collection);
+			if (meta) collections[collection] = { ...collections[collection], ...meta };
+			if (Array.isArray(output.docs)) {
+				for (const doc of output.docs) {
+					if (isRecord(doc)) pendingDocs.push({ collection, doc });
+				}
+			} else if (!Array.isArray(output.deleted) && !Array.isArray(output.restored)) {
+				if (isRecord(output) && output.id !== undefined) {
+					pendingDocs.push({ collection, doc: output });
+				}
+			}
+		}
+	}
+	const documents: Record<string, DocumentDisplayLabel> = {};
+	for (const { collection, doc } of pendingDocs) {
+		const id = scalarText(doc.id);
+		if (!id) continue;
+		const meta = collections[collection];
+		let title: string | undefined;
+		if (meta?.useAsTitle) title = scalarText(doc[meta.useAsTitle]);
+		if (title === undefined) {
+			for (const key of ['title', 'name', 'label', 'email', 'sku']) {
+				title = scalarText(doc[key]);
+				if (title !== undefined) break;
+			}
+		}
+		const slugField = meta?.slugField ?? 'slug';
+		const slug = scalarText(doc[slugField]) ?? scalarText(doc.slug);
+		const entry: DocumentDisplayLabel = {};
+		if (title !== undefined) entry.title = title;
+		if (slug !== undefined) entry.slug = slug;
+		if (entry.title !== undefined || entry.slug !== undefined) {
+			documents[indexKey(collection, id)] = entry;
+		}
+	}
+	return {
+		...(Object.keys(collections).length > 0 ? { collections } : {}),
+		...(Object.keys(documents).length > 0 ? { documents } : {}),
+	};
+}
+
+function resolveApprovalRef(
+	collection: string,
+	id: unknown,
+	displayIndex?: ApprovalDisplayIndex,
+): { primary: string; secondary?: string } {
+	const idText = scalarText(id) ?? '—';
+	const doc = displayIndex?.documents?.[indexKey(collection, id)];
+	const title = doc?.title;
+	const slug = doc?.slug;
+	if (title !== undefined) return { primary: title, secondary: slug ?? idText };
+	if (slug !== undefined) return { primary: slug, secondary: idText };
+	return { primary: idText };
+}
+
+function formatRefRow(prefix: string, ref: { primary: string; secondary?: string }): string {
+	return ref.secondary !== undefined
+		? `${prefix}${ref.primary}\n    ${ref.secondary}`
+		: `${prefix}${ref.primary}`;
 }
 
 function describeDoc(doc: unknown): string {
@@ -128,7 +253,11 @@ function summarizeGenericFields(record: Record<string, unknown>): string[] {
 	return rows;
 }
 
-export function summarizeApprovalInput(toolName: string, input: unknown): ApprovalSummary | null {
+export function summarizeApprovalInput(
+	toolName: string,
+	input: unknown,
+	displayIndex?: ApprovalDisplayIndex,
+): ApprovalSummary | null {
 	if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
 	const record = input as Record<string, unknown>;
 	const collection = scalarText(record.collection) ?? 'collection';
@@ -166,9 +295,43 @@ export function summarizeApprovalInput(toolName: string, input: unknown): Approv
 	}
 	if (toolName === 'content_deleteMany' && Array.isArray(record.ids)) {
 		const ids = record.ids.slice(0, MAX_ROWS);
+		const action = record.permanent === true ? 'Permanently delete' : 'Delete';
 		return {
-			title: `Delete ${record.ids.length} document(s) from '${collection}'`,
-			rows: ids.map((id, index) => `#${index + 1}: ${scalarText(id) ?? '—'}`),
+			title: `${action} ${record.ids.length} document(s) from '${collection}'`,
+			rows: ids.map((id, index) =>
+				formatRefRow(`#${index + 1}: `, resolveApprovalRef(collection, id, displayIndex)),
+			),
+		};
+	}
+	if (toolName === 'content_delete') {
+		const action = record.permanent === true ? 'Permanently delete' : 'Delete';
+		return {
+			title: `${action} document from '${collection}'`,
+			rows: [formatRefRow('', resolveApprovalRef(collection, record.id, displayIndex))],
+		};
+	}
+	if (toolName === 'content_restore') {
+		return {
+			title: `Restore document from trash in '${collection}'`,
+			rows: [
+				formatRefRow('', resolveApprovalRef(collection, record.id, displayIndex)),
+				...(record.restoreAsPublished === true ? ['Restore as published: yes'] : []),
+			],
+		};
+	}
+	if (toolName === 'content_restoreMany' && Array.isArray(record.ids)) {
+		const ids = record.ids.slice(0, MAX_ROWS);
+		return {
+			title: `Restore ${record.ids.length} document(s) from trash in '${collection}'`,
+			rows: ids.map((id, index) =>
+				formatRefRow(`#${index + 1}: `, resolveApprovalRef(collection, id, displayIndex)),
+			),
+		};
+	}
+	if (toolName === 'content_emptyTrash') {
+		return {
+			title: `Permanently empty trash of '${collection}'`,
+			rows: [],
 		};
 	}
 

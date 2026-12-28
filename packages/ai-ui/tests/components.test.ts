@@ -104,6 +104,24 @@ describe('ai-ui: componentes Svelte 5 mínimos', () => {
 		}
 	});
 
+	it('los widgets de documentos usan useAsTitle/defaultColumns y enlazan en pestaña nueva', () => {
+		const widgetsDir = new URL('../src/components/tool-widgets/', import.meta.url);
+		const findWidget = readFileSync(new URL('ContentFindWidget.svelte', widgetsDir), 'utf8');
+		const batchWidget = readFileSync(new URL('ContentBatchWidget.svelte', widgetsDir), 'utf8');
+		const describeWidget = readFileSync(new URL('ContentDescribeWidget.svelte', widgetsDir), 'utf8');
+		for (const source of [findWidget, batchWidget]) {
+			assert.ok(source.includes('pickDocumentColumns'));
+			assert.ok(source.includes('documentAdminHref'));
+			assert.ok(source.includes('target="_blank"'));
+			assert.ok(source.includes('rel="noopener noreferrer"'));
+			assert.ok(source.includes('--fc-chat-'));
+		}
+		assert.ok(findWidget.includes('content_findTrash'));
+		assert.ok(batchWidget.includes('batchDisplayRows'));
+		assert.ok(describeWidget.includes('ownerMetaLabel'));
+		assert.ok(describeWidget.includes('owner.trash'));
+	});
+
 	it('los widgets no pasan callbacks a $derived sin .by (Svelte 5 devolvería la función)', () => {
 		const widgetsDir = new URL('../src/components/tool-widgets/', import.meta.url);
 		for (const file of TOOL_WIDGETS) {
@@ -114,6 +132,8 @@ describe('ai-ui: componentes Svelte 5 mínimos', () => {
 			);
 		}
 		const batchWidget = readFileSync(new URL('ContentBatchWidget.svelte', widgetsDir), 'utf8');
-		assert.ok(batchWidget.includes('$derived.by((): \'created\' | \'updated\' | \'deleted\' =>'));
+		assert.ok(
+			batchWidget.includes("$derived.by((): 'created' | 'updated' | 'deleted' | 'restored' =>"),
+		);
 	});
 });

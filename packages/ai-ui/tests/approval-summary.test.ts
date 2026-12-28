@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeApprovalInput } from '../src/approval-summary';
+import { collectApprovalDisplayIndex, summarizeApprovalInput } from '../src/approval-summary';
 
 describe('summarizeApprovalInput (agent-flows R6.5)', () => {
 	it('resume createMany por documento con título/campos clave y nunca JSON crudo', () => {
@@ -36,6 +36,52 @@ describe('summarizeApprovalInput (agent-flows R6.5)', () => {
 		).toEqual({
 			title: "Delete 2 document(s) from 'tags'",
 			rows: ['#1: a', '#2: b'],
+		});
+	});
+
+	it('resume acciones de trash: delete permanente, restore, restoreMany y emptyTrash', () => {
+		expect(
+			summarizeApprovalInput('content_delete', {
+				collection: 'products',
+				id: 'p1',
+				permanent: true,
+			}),
+		).toEqual({
+			title: "Permanently delete document from 'products'",
+			rows: ['p1'],
+		});
+		expect(
+			summarizeApprovalInput('content_deleteMany', {
+				collection: 'products',
+				ids: ['a', 'b'],
+				permanent: true,
+			}),
+		).toEqual({
+			title: "Permanently delete 2 document(s) from 'products'",
+			rows: ['#1: a', '#2: b'],
+		});
+		expect(
+			summarizeApprovalInput('content_restore', {
+				collection: 'products',
+				id: 'p1',
+				restoreAsPublished: true,
+			}),
+		).toEqual({
+			title: "Restore document from trash in 'products'",
+			rows: ['p1', 'Restore as published: yes'],
+		});
+		expect(
+			summarizeApprovalInput('content_restoreMany', {
+				collection: 'products',
+				ids: ['a', 'b'],
+			}),
+		).toEqual({
+			title: "Restore 2 document(s) from trash in 'products'",
+			rows: ['#1: a', '#2: b'],
+		});
+		expect(summarizeApprovalInput('content_emptyTrash', { collection: 'products' })).toEqual({
+			title: "Permanently empty trash of 'products'",
+			rows: [],
 		});
 	});
 
@@ -126,6 +172,90 @@ describe('summarizeApprovalInput (agent-flows R6.5)', () => {
 			],
 		});
 		expect(summary?.rows.join(' ')).not.toContain('{');
+	});
+
+	it('resuelve useAsTitle/slug del historial para aprobaciones de trash', () => {
+		const messages = [
+			{
+				parts: [
+					{
+						input: {},
+						output: {
+							collections: [
+								{
+									slug: 'products',
+									useAsTitle: 'title',
+									defaultColumns: ['title', 'slug', 'priceInEUR'],
+									slugField: 'slug',
+									trash: true,
+								},
+							],
+						},
+					},
+				],
+			},
+			{
+				parts: [
+					{
+						input: { collection: 'products' },
+						output: {
+							collection: { slug: 'products', useAsTitle: 'title', slugField: 'slug', trash: true },
+							docs: [
+								{
+									id: '865688e7',
+									title: 'Producto de prueba',
+									slug: 'producto-de-prueba',
+								},
+							],
+						},
+					},
+				],
+			},
+		];
+		const displayIndex = collectApprovalDisplayIndex(messages);
+		expect(displayIndex.collections?.products).toMatchObject({
+			useAsTitle: 'title',
+			slugField: 'slug',
+		});
+		const summary = summarizeApprovalInput(
+			'content_deleteMany',
+			{
+				collection: 'products',
+				ids: ['865688e7', '18bb65af'],
+				permanent: true,
+			},
+			displayIndex,
+		);
+		expect(summary).toEqual({
+			title: "Permanently delete 2 document(s) from 'products'",
+			rows: ['#1: Producto de prueba\n    producto-de-prueba', '#2: 18bb65af'],
+		});
+		expect(
+			summarizeApprovalInput(
+				'content_delete',
+				{ collection: 'products', id: '865688e7', permanent: true },
+				displayIndex,
+			),
+		).toEqual({
+			title: "Permanently delete document from 'products'",
+			rows: ['Producto de prueba\n    producto-de-prueba'],
+		});
+		// Sin useAsTitle: slug como primario e id como secundario; sin slug: solo id.
+		const slugOnly = summarizeApprovalInput(
+			'content_restoreMany',
+			{ collection: 'products', ids: ['s1'] },
+			{
+				collections: { products: { slugField: 'slug' } },
+				documents: { 'products:s1': { slug: 'mi-slug' } },
+			},
+		);
+		expect(slugOnly?.rows).toEqual(['#1: mi-slug\n    s1']);
+		const idOnly = summarizeApprovalInput(
+			'content_deleteMany',
+			{ collection: 'products', ids: ['x1'] },
+			{ collections: { products: {} }, documents: {} },
+		);
+		expect(idOnly?.rows).toEqual(['#1: x1']);
 	});
 
 	it('devuelve null para tools built-in no batch o inputs inválidos', () => {

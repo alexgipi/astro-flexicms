@@ -59,17 +59,20 @@ function promptOf(m: MockLanguageModelV4): string {
 }
 
 describe('contentTools.flowInstructions (agent-flows R5)', () => {
-	it('el manifiesto compartido contiene los principios (a)–(e)', () => {
+	it('el manifiesto compartido contiene los principios (a)–(f)', () => {
 		const text = buildContentFlowInstructions();
 		expect(text).toBe(CONTENT_FLOW_INSTRUCTIONS);
 		expect(text).toContain('content_validate');
 		expect(text).toContain('content_find');
+		expect(text).toContain('related/joined collection');
 		expect(text).toContain('admin.tree');
 		expect(text).toContain('ancestor');
 		expect(text).toContain('draft: true');
 		expect(text).toContain("status: 'published'");
 		expect(text).toContain('join');
 		expect(text).toContain('"on"');
+		expect(text).toContain('content_findTrash');
+		expect(text).toContain('content_emptyTrash');
 	});
 
 	it('se compone aditivamente con las instructions del proyecto en el chat con contentTools', async () => {

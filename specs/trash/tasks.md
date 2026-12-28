@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-12
-- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts` (override `deletedAt`).
+- **Última actualización:** 2026-12-27
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts` (override `deletedAt`); 2026-12-27 `count`/`findDistinct` trash-aware y tools de IA de trash (`content_findTrash`/`content_restore`/`content_restoreMany`/`content_emptyTrash`).
 
 ## Fase 0 — Contrato
 
@@ -15,7 +15,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 - [x] `Collection.trash?: boolean` en `packages/core/src/flexi/types.ts`.
 - [x] Inyectar `deletedAt` en `ensureSchema` y migrar tablas existentes con `syncColumns`.
 - [x] Helpers `isTrashed`/`trashedWhere`/`notTrashedWhere` en `packages/core/src/trash.ts`.
-- [x] Filtro por defecto en `find` y `listCollection`; `trash:true` incluye los soft-deleted.
+- [x] Filtro por defecto en `find`, `listCollection`, `count` y `findDistinct`; `trash:true` incluye los soft-deleted.
 - [x] `findByID` y `update`/`update by where` tratan un trashed como inexistente sin `trash:true`.
 
 ## Fase 2 — Borrado y restore (R3, R4)
@@ -50,7 +50,7 @@ Checklist de ejecución. Ver `plan.md` para brechas/enfoque y `spec.md` para el 
 
 ## Fase 6 — Verificación (R8)
 
-- [x] `test/core/integration/trash.int.spec.ts`: soft delete, filtro, restore, access, `deletedAt` no escribible, findByID/update/updateMany, versions.
+- [x] `test/core/integration/trash.int.spec.ts`: soft delete, filtro (incluidos `count` y `findDistinct` con y sin `trash`), restore, access, `deletedAt` no escribible, findByID/update/updateMany, versions; integración de tools IA contra Local API real en `test/ai/trash-tools.unit.spec.ts`.
 - [x] `test/astro/ssr/trash-admin-check.spec.ts`: guard `?notFound`, permisos granulares, filtro persistente, bulk actions, read-only.
 - [x] `pnpm run test:trash` verde.
 - [x] `pnpm typecheck` verde.

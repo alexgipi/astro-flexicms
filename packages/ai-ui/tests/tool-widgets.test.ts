@@ -4,7 +4,7 @@ import { PREDEFINED_TOOL_WIDGETS } from '../../ai/src/tool-widget-instructions';
 
 function readDefaultWidgetKeys(): string[] {
 	const source = readFileSync(new URL('../src/tool-widgets.ts', import.meta.url), 'utf8');
-	const keys = [...source.matchAll(/^\t(content_[a-zA-Z_]+):/gm)].map((match) => match[1]);
+	const keys = [...source.matchAll(/^\t((?:content|admin)_[a-zA-Z_]+):/gm)].map((match) => match[1]);
 	return keys.sort();
 }
 
@@ -18,6 +18,7 @@ describe('widgets por defecto', () => {
 		for (const name of [
 			'content_describe',
 			'content_find',
+			'content_findTrash',
 			'content_findByID',
 			'content_findGlobal',
 			'content_count',
@@ -26,9 +27,12 @@ describe('widgets por defecto', () => {
 			'content_update',
 			'content_updateGlobal',
 			'content_delete',
+			'content_restore',
 			'content_createMany',
 			'content_updateMany',
 			'content_deleteMany',
+			'content_restoreMany',
+			'content_emptyTrash',
 		]) {
 			expect(keys).toContain(name);
 		}

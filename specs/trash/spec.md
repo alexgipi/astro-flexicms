@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/trash/overview.mdx` (Payload; guía conceptual adaptada a FlexiCMS, no contrato literal).
 - **Ámbito:** `Collection.trash`, campo `deletedAt`, borrado soft/permanente, `restore`, soporte en Local API/REST, access control y vistas del Admin (listado + vista Trash).
-- **Última actualización:** 2026-12-16
-- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/trash-drafts-find.int.spec.ts` (corrección 2026-12-16: con Drafts activos el filtro de papelera se aplica sobre el snapshot de versión, que puede ser anterior al trash/restore; `deletedAt` se toma ahora siempre de la fila base en `find`/`findByID`).
+- **Última actualización:** 2026-12-27
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/trash-drafts-find.int.spec.ts` (corrección 2026-12-16: con Drafts activos el filtro de papelera se aplica sobre el snapshot de versión, que puede ser anterior al trash/restore; `deletedAt` se toma ahora siempre de la fila base en `find`/`findByID`; 2026-12-27: `count` y `findDistinct` también excluyen papelera por defecto y aceptan `trash: true`).
 - **Relacionado:** [`../local-api/spec.md`](../local-api/spec.md), [`../rest-api/spec.md`](../rest-api/spec.md), [`../versions/spec.md`](../versions/spec.md), [`../access-control/spec.md`](../access-control/spec.md).
 
 ## Contexto y decisiones
@@ -31,6 +31,7 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 - **R2.3** `findByID` devuelve 404 si el documento está en papelera y no se pidió `trash: true`.
 - **R2.4** `update`/`update by where` no alcanzan documentos en papelera sin `trash: true`.
 - **R2.5** `findVersions`/`findVersionByID` omiten las versiones de documentos en papelera sin `trash: true`.
+- **R2.6** `count` y `findDistinct` aplican la misma visibilidad que `find`: excluyen documentos con `deletedAt` salvo `trash: true`. REST `GET /api/{col}/count` acepta `?trash=true`.
 
 ### R3 — Borrado
 
@@ -78,7 +79,7 @@ Soft delete permite marcar documentos como eliminados sin perderlos: el document
 ## Definition of Done
 
 - [x] R1: `trash` tipado, `deletedAt` inyectado y migrado, o sustituido por override `date` sin duplicar columna; borrado definitivo sin la flag. Evidencia: `test/core/integration/default-fields-custom-id.int.spec.ts`.
-- [x] R2: `find`/`findByID`/`update`/`updateMany`/`findVersions`/`findVersionByID` respetan `trash`.
+- [x] R2: `find`/`findByID`/`update`/`updateMany`/`findVersions`/`findVersionByID`/`count`/`findDistinct` respetan `trash`; evidencia `test/core/integration/trash.int.spec.ts`.
 - [x] R3: soft delete por defecto, permanente con `trash: false`, REST con body JSON validado.
 - [x] R4: `restore` como operación con hooks, validación y versión; REST delega.
 - [x] R5: access `delete` con `data.deletedAt`/`undefined`, `deletedAt` fuera de `buildRecord`/`buildPatch` (incluso con override declarado) y permisos granulares en el Admin.

@@ -2,14 +2,14 @@
 
 Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/README.md` es la fuente de progreso.
 
-- **Última actualización:** 2026-12-12
-- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts` (override `deletedAt`).
+- **Última actualización:** 2026-12-27
+- **Estado:** ✅ Implementado y verificado con `test/core/integration/trash.int.spec.ts`, `test/astro/ssr/trash-admin-check.spec.ts` y `test/core/integration/default-fields-custom-id.int.spec.ts` (override `deletedAt`); 2026-12-27 `count`/`findDistinct` trash-aware y tools de IA de trash (`content_findTrash`/`content_restore`/`content_restoreMany`/`content_emptyTrash`).
 
 ## Estado actual
 
 - `packages/core/src/trash.ts` expone `isTrashed`/`trashedWhere`/`notTrashedWhere`; `Collection.trash` está tipado en `packages/core/src/flexi/types.ts`.
 - `ensureSchema` inyecta `deletedAt` (date) y `syncColumns` lo añade a tablas existentes, así que activar `trash` en una colección ya creada no requiere migración manual.
-- `find`/`listCollection` filtran `deletedAt exists:false` por defecto; `findByID` y `update` (por id y por `where`) tratan un documento en papelera como inexistente sin `trash:true`.
+- `find`/`listCollection`/`count`/`findDistinct` filtran `deletedAt exists:false` por defecto; `count`/`findDistinct` aceptan `trash:true`, y `GET /api/{col}/count` acepta `?trash=true`. `findByID` y `update` (por id y por `where`) tratan un documento en papelera como inexistente sin `trash:true`.
 - `delete`/`deleteMany` hacen soft delete por defecto y borrado definitivo con `trash:false`, sin tocar archivos de uploads en el camino soft. El access `delete` recibe `data.deletedAt` + el documento al trashear, y `data` undefined al borrar para siempre.
 - `restore` es una operación de la Local API (`operations.ts#restoreOperation`): resuelve el access `delete` con `data.deletedAt` y corre el pipeline de update (hooks, validación, versión). `deletedAt` ya no se escribe desde `buildPatch`, así que un `PATCH {deletedAt}` no puede trashear ni restaurar.
 - REST: `?trash=true` en `GET /api/{col}` y `GET /api/{col}/{id}`; `{"trash":false}` en los `DELETE`; `{"restore":true}` en `PATCH /api/{col}/{id}`; `?trash=true` en los endpoints de Versions.
@@ -21,7 +21,7 @@ Brechas frente al contrato de `spec.md` y enfoque de implementación. `specs/REA
 | # | Brecha | Requisitos | Impacto |
 |---|---|---|---|
 | G1 | `Collection.trash` + `deletedAt` en schema | R1 | ✅ Resuelta: tipo, inyección y migración de columnas. |
-| G2 | Filtro por defecto y `trash:true` en todas las operaciones | R2 | ✅ Resuelta en find/findByID/update/updateMany/versions. |
+| G2 | Filtro por defecto y `trash:true` en todas las operaciones | R2 | ✅ Resuelta en find/findByID/update/updateMany/versions/count/findDistinct. |
 | G3 | Soft delete vs borrado definitivo + REST | R3 | ✅ Resuelta con `trash:false` y body JSON validado. |
 | G4 | Restore como operación de primera clase | R4 | ✅ Resuelta con `restoreOperation` + pipeline de update. |
 | G5 | Access `delete` con/sin `data` y `deletedAt` no escribible | R5 | ✅ Resuelta; permisos granulares reflejados en el Admin. |

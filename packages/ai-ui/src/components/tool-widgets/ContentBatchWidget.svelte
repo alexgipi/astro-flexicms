@@ -1,5 +1,12 @@
 <script lang="ts">
-	import type { ChatToolPart } from '../../types';
+	import { getToolPartName, type ChatToolPart } from '../../types';
+	import {
+		batchDisplayRows,
+		documentAdminHref,
+		pickDocumentColumns,
+		type CollectionDisplayMeta,
+		type DocumentDisplayLabel,
+	} from '../../document-display';
 
 	let { part }: { part: ChatToolPart } = $props();
 
@@ -7,7 +14,10 @@
 		created?: unknown[];
 		updated?: unknown[];
 		deleted?: unknown[];
+		restored?: unknown[];
 		failed?: { index?: number; error?: string };
+		collection?: CollectionDisplayMeta;
+		labels?: Record<string, DocumentDisplayLabel>;
 	}
 
 	const data = $derived.by((): BatchOutput => {
@@ -16,37 +26,32 @@
 		return output as BatchOutput;
 	});
 
-	const kind = $derived.by((): 'created' | 'updated' | 'deleted' => {
+	const kind = $derived.by((): 'created' | 'updated' | 'deleted' | 'restored' => {
 		if (Array.isArray(data.created)) return 'created';
 		if (Array.isArray(data.updated)) return 'updated';
 		if (Array.isArray(data.deleted)) return 'deleted';
+		if (Array.isArray(data.restored)) return 'restored';
 		return 'created';
 	});
 
 	const rows = $derived.by((): Record<string, unknown>[] => {
 		const raw = data[kind];
 		if (!Array.isArray(raw)) return [];
-		return raw.map((entry) => {
-			if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-				return entry as Record<string, unknown>;
-			}
-			return { id: entry };
-		});
+		return batchDisplayRows(raw, data.labels, data.collection);
 	});
 
-	const columns = $derived.by(() => {
-		const keys: string[] = [];
-		for (const row of rows) {
-			for (const key of Object.keys(row)) {
-				if (!keys.includes(key)) keys.push(key);
-				if (keys.length >= 5) return keys;
-			}
-		}
-		return keys;
-	});
+	const columns = $derived(pickDocumentColumns(rows, data.collection));
 
 	const title = $derived(
-		kind === 'created' ? 'Created' : kind === 'updated' ? 'Updated' : 'Deleted',
+		getToolPartName(part) === 'content_emptyTrash'
+			? 'Trash emptied'
+			: kind === 'created'
+				? 'Created'
+				: kind === 'updated'
+					? 'Updated'
+					: kind === 'restored'
+						? 'Restored'
+						: 'Deleted',
 	);
 
 	function cell(value: unknown): string {
@@ -66,6 +71,11 @@
 			}
 		}
 		return String(value);
+	}
+
+	function rowHref(row: Record<string, unknown>): string | undefined {
+		if (kind === 'deleted') return undefined;
+		return documentAdminHref(data.collection?.slug, row.id);
 	}
 </script>
 
@@ -95,9 +105,18 @@
 				</thead>
 				<tbody>
 					{#each rows.slice(0, 25) as row, index (index)}
+						{@const href = rowHref(row)}
 						<tr>
-							{#each columns as column (column)}
-								<td>{cell(row[column])}</td>
+							{#each columns as column, columnIndex (column)}
+								<td>
+									{#if columnIndex === 0 && href}
+										<a class="fc-widget__link" {href} target="_blank" rel="noopener noreferrer">
+											{cell(row[column])}
+										</a>
+									{:else}
+										{cell(row[column])}
+									{/if}
+								</td>
 							{/each}
 						</tr>
 					{/each}
@@ -119,5 +138,7 @@
 	.fc-widget__table th, .fc-widget__table td { padding: 5px 8px; border-bottom: 1px solid var(--fc-chat-border, #ddd); text-align: start; white-space: nowrap; }
 	.fc-widget__table th { color: var(--fc-chat-muted, #59636e); font-size: 10px; font-weight: 600; text-transform: uppercase; }
 	.fc-widget__table tbody tr:last-child td { border-bottom: none; }
+	.fc-widget__link { color: var(--fc-chat-link, var(--fc-chat-accent, #2c67c5)); text-decoration: none; font-weight: 600; }
+	.fc-widget__link:hover { text-decoration: underline; }
 	.fc-widget__raw { margin: 0; padding: 8px; overflow-x: auto; border: 1px solid var(--fc-chat-border, #ddd); border-radius: 10px; font-family: var(--fc-chat-mono-font, ui-monospace, monospace); font-size: 11px; }
 </style>

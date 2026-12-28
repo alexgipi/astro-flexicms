@@ -303,6 +303,7 @@ describe('agent-flows R6: batch explícito', () => {
 				index: 1,
 				error: 'name: El campo Nombre es obligatorio',
 			},
+			collection: { slug: 'tags', slugField: 'slug' },
 		});
 		expect(changes).toEqual([{ collection: 'tags' }]);
 		const modelOut = await result.resolved.toModelOutput({

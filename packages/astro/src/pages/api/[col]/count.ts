@@ -25,6 +25,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
 		const result = await flexicms.count({
 			collection: col,
 			where: parsedWhere.where,
+			trash: url.searchParams.get('trash') === 'true',
 			overrideAccess: false,
 			user: locals.user,
 			context: hookContext,

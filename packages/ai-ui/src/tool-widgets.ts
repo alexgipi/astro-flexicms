@@ -16,6 +16,7 @@ import ContentBatchWidget from './components/tool-widgets/ContentBatchWidget.sve
 export const DEFAULT_TOOL_WIDGETS: Readonly<ChatToolWidgets> = Object.freeze({
 	content_describe: ContentDescribeWidget,
 	content_find: ContentFindWidget,
+	content_findTrash: ContentFindWidget,
 	content_findByID: ContentFindByIDWidget,
 	content_findGlobal: ContentFindGlobalWidget,
 	content_count: ContentCountWidget,
@@ -24,7 +25,10 @@ export const DEFAULT_TOOL_WIDGETS: Readonly<ChatToolWidgets> = Object.freeze({
 	content_update: ContentMutationWidget,
 	content_updateGlobal: ContentMutationWidget,
 	content_delete: ContentMutationWidget,
+	content_restore: ContentMutationWidget,
 	content_createMany: ContentBatchWidget,
 	content_updateMany: ContentBatchWidget,
 	content_deleteMany: ContentBatchWidget,
+	content_restoreMany: ContentBatchWidget,
+	content_emptyTrash: ContentBatchWidget,
 });

@@ -5,8 +5,8 @@ export { default as ChatMessage } from './components/ChatMessage.svelte';
 export { default as ChatComposer } from './components/ChatComposer.svelte';
 export { createFlexiChat } from './createFlexiChat';
 export { executeClientToolHandler } from './client-tools';
-export { summarizeApprovalInput } from './approval-summary';
-export type { ApprovalSummary } from './approval-summary';
+export { summarizeApprovalInput, collectApprovalDisplayIndex } from './approval-summary';
+export type { ApprovalDisplayIndex, ApprovalSummary } from './approval-summary';
 export { DEFAULT_TOOL_WIDGETS } from './tool-widgets';
 export {
 	DEFAULT_CHAT_LABELS,

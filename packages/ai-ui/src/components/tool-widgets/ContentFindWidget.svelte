@@ -1,7 +1,15 @@
 <script lang="ts">
-	import type { ChatToolPart } from '../../types';
+	import { getToolPartName, type ChatToolPart } from '../../types';
+	import {
+		documentAdminHref,
+		pickDocumentColumns,
+		type CollectionDisplayMeta,
+	} from '../../document-display';
 
 	let { part }: { part: ChatToolPart } = $props();
+
+	const toolName = $derived(getToolPartName(part));
+	const title = $derived(toolName === 'content_findTrash' ? 'Trash' : 'Documents');
 
 	interface FindOutput {
 		docs?: unknown[];
@@ -9,6 +17,7 @@
 		limit?: number;
 		page?: number;
 		totalPages?: number;
+		collection?: CollectionDisplayMeta;
 	}
 
 	const data = $derived.by((): FindOutput => {
@@ -20,20 +29,10 @@
 	});
 
 	const docs = $derived(Array.isArray(data.docs) ? data.docs : []);
-	const columns = $derived.by(() => {
-		const keys: string[] = [];
-		for (const doc of docs) {
-			if (!doc || typeof doc !== 'object' || Array.isArray(doc)) continue;
-			for (const key of Object.keys(doc as Record<string, unknown>)) {
-				if (!keys.includes(key)) keys.push(key);
-				if (keys.length >= 5) return keys;
-			}
-		}
-		return keys;
-	});
+	const columns = $derived(pickDocumentColumns(docs, data.collection));
 
 	function cell(value: unknown): string {
-		if (value === null) return '—';
+		if (value === null || value === undefined) return '—';
 		if (typeof value === 'string') return value.length > 60 ? `${value.slice(0, 59)}…` : value;
 		if (typeof value === 'number' || typeof value === 'boolean') return String(value);
 		if (value && typeof value === 'object') {
@@ -50,11 +49,20 @@
 		}
 		return String(value);
 	}
+
+	function docHref(doc: unknown): string | undefined {
+		if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return undefined;
+		return documentAdminHref(
+			data.collection?.slug,
+			(doc as Record<string, unknown>).id,
+			{ trash: toolName === 'content_findTrash' },
+		);
+	}
 </script>
 
 <div class="fc-widget fc-widget--find">
 	<div class="fc-widget__head">
-		<span class="fc-widget__title">Documents</span>
+		<span class="fc-widget__title">{title}</span>
 		<span class="fc-widget__meta">
 			{docs.length}{typeof data.totalDocs === 'number' ? ` / ${data.totalDocs}` : ''}
 		</span>
@@ -75,9 +83,18 @@
 				</thead>
 				<tbody>
 					{#each docs.slice(0, 25) as doc, index (index)}
+						{@const href = docHref(doc)}
 						<tr>
-							{#each columns as column (column)}
-								<td>{doc && typeof doc === 'object' ? cell((doc as Record<string, unknown>)[column]) : '—'}</td>
+							{#each columns as column, columnIndex (column)}
+								<td>
+									{#if columnIndex === 0 && href}
+										<a class="fc-widget__link" {href} target="_blank" rel="noopener noreferrer">
+											{doc && typeof doc === 'object' ? cell((doc as Record<string, unknown>)[column]) : '—'}
+										</a>
+									{:else}
+										{doc && typeof doc === 'object' ? cell((doc as Record<string, unknown>)[column]) : '—'}
+									{/if}
+								</td>
 							{/each}
 						</tr>
 					{/each}
@@ -98,5 +115,7 @@
 	.fc-widget__table th, .fc-widget__table td { padding: 5px 8px; border-bottom: 1px solid var(--fc-chat-border, #ddd); text-align: start; white-space: nowrap; }
 	.fc-widget__table th { color: var(--fc-chat-muted, #59636e); font-size: 10px; font-weight: 600; text-transform: uppercase; }
 	.fc-widget__table tbody tr:last-child td { border-bottom: none; }
+	.fc-widget__link { color: var(--fc-chat-link, var(--fc-chat-accent, #2c67c5)); text-decoration: none; font-weight: 600; }
+	.fc-widget__link:hover { text-decoration: underline; }
 	.fc-widget__raw { margin: 0; padding: 8px; overflow-x: auto; border: 1px solid var(--fc-chat-border, #ddd); border-radius: 10px; font-family: var(--fc-chat-mono-font, ui-monospace, monospace); font-size: 11px; }
 </style>
