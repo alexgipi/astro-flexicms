@@ -1,5 +1,6 @@
 {
-  "name": "",
+  "name": "flexicms-monorepo",
+  "private": true,
   "type": "module",
   "version": "0.0.1",
   "engines": {
@@ -52,7 +53,6 @@
     "test:plugin-ai": "pnpm --filter @flexicms/plugin-ai test",
     "test:ai": "pnpm --filter @flexicms/ai test && pnpm --filter @flexicms/ai-ui test && pnpm --filter @flexicms/plugin-ai test && pnpm --filter flexicms-test-suite exec vitest run ai/",
     "test:plugin-stripe": "pnpm --filter @flexicms/plugin-stripe test",
-    "test:plugin-messages": "pnpm --filter @flexicms/plugin-messages test",
     "test:admin-field-sidebar": "pnpm --filter flexicms-test-suite exec vitest run astro/ssr/admin-field-sidebar-test.spec.ts",
     "test:field-components": "pnpm --filter flexicms-test-suite exec vitest run core/unit/field-components-discover.unit.spec.ts astro/ssr/field-components.spec.ts",
     "test:admin-list-options": "pnpm --filter flexicms-test-suite exec vitest run core/unit/admin-list-options.unit.spec.ts astro/ssr/admin-list-options.spec.ts astro/ssr/ssr-check-collection-view.spec.ts",
@@ -123,7 +123,6 @@
     "@flexicms/json-tree-viewer": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-ai": "workspace:*",
-    "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/storage-s3": "workspace:*",
     "@types/node": "^26.4.1",

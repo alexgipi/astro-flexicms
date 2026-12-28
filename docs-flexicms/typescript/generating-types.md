@@ -198,7 +198,8 @@ const myPlugin: FlexiCmsPlugin = (config) => ({
 ```
 
 Definitions added this way are emitted even when no collection references
-them. See `@flexicms/plugin-messages` for a working fixture of level 1.
+them. Level 1 (a plugin adding a collection) is covered by
+`test/typescript/generate-types.unit.spec.ts`.
 
 ## Tasks and workflows
 

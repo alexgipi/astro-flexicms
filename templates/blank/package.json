@@ -21,7 +21,6 @@
     "@flexicms/core": "workspace:*",
     "@flexicms/astro": "workspace:*",
     "@flexicms/db": "workspace:*",
-    "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/storage-s3": "workspace:*",
     "@flexicms/email-nodemailer": "workspace:*",

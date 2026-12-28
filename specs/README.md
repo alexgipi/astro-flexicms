@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-97 specs en 25 áreas:
+96 specs en 25 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [i18n](i18n/) | 1 | ✅ Fases 1–5 completadas: labels localizados de colecciones/campos, sincronización entre islas (`admin-i18n-sync.ts` + test) y QA visual del selector en navegador (2026-12-26) |
 | [local-api](local-api/) | 1 | ✅ CRUD + joins + uploads + duplicate + findDistinct + Versions/Drafts/Autosave + `locale`/`fallbackLocale` + `overrideLock` + tipos generados + `permissions` en `auth` (L23); correcciones 2026-12-13/15; parity HTTP de Versions verificada 2026-12-26 (`test/rest-api/versions-rest.int.spec.ts`) |
 | [orderable](orderable/) | 1 | ✅ Runtime/API/Admin + HTTP E2E de mutation + conformance live PostgreSQL/MongoDB + QA visual/teclado (↑/↓, foco, aria-live) completados 2026-12-26 |
-| [plugins](plugins/) | 4 | ✅ Infraestructura de plugins, `@flexicms/plugin-stripe` (paridad literal con Payload 3.x, 2026-12-27) y `@flexicms/plugin-messages` implementados; Redirects pendiente |
+| [plugins](plugins/) | 3 | ✅ Infraestructura de plugins y `@flexicms/plugin-stripe` (paridad literal con Payload 3.x, 2026-12-27) implementados; Redirects pendiente |
 | [queries](queries/) | 7 | ✅ Implementadas; verificaciones Mongo parciales |
 | [rest-api](rest-api/) | 1 | ✅ 37/38 del contrato previo (R17/R18 cerrados) + Versions/Drafts/Autosave; fix middleware 2026-12-13; HTTP E2E de Versions verificado 2026-12-26 (`test/rest-api/versions-rest.int.spec.ts`) |
 | [trash](trash/) | 1 | ✅ Soft delete, restore, access, Admin y `count`/`findDistinct` trash-aware (2026-12-27) verificados con `pnpm test:trash`; tools de IA de trash en `test/ai/trash-tools.unit.spec.ts` |
@@ -230,9 +230,8 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
-| [plugins](plugins/) | ✅ Pipeline síncrono y composición verificados con Stripe y Messages | Redirects (diferido) | `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm test:plugin-messages`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+| [plugins](plugins/) | ✅ Pipeline síncrono y composición verificados con Stripe | Redirects (diferido) | `pnpm test:plugins`, `pnpm test:plugin-stripe`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 | [plugins/redirects](plugins/redirects/) | 📐 Spec propuesta sobre el core de plugins disponible | Package/colección de reglas; sin runtime redirect | Tests del plugin (pendientes) |
-| [plugins/messages](plugins/messages/) | ✅ Plugin demostrador añade `messages` y sus campos; relación a `users` validada | — | `pnpm test:plugin-messages`, typecheck, `pnpm test`, `pnpm build` |
 | [plugins/stripe](plugins/stripe/) | ✅ Paridad literal con Payload 3.x (2026-12-27): opciones/tipos, REST con allowlist/access Admin o custom, webhooks async con `waitUntil`, `stripeProxy`, sync customers/products con `skipSync`/`docUrl` y middleware para config endpoints | Checkout/carrito lo valida la aplicación; sync limitado a customers/products | `pnpm test:plugin-stripe` (35/35), `pnpm --filter @flexicms/plugin-stripe typecheck`, `@flexicms/astro typecheck`, `flexicms-basic typecheck`, `pnpm --dir templates/basic build`, `vitest run core/unit/plugins.unit.spec.ts astro/ssr/globals-api-middleware.spec.ts`; `pnpm test` central: 993 pass, fallos ajenos por Mongo live sin servicio y upload-field preexistente |
 
 ### queries

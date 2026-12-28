@@ -27,7 +27,7 @@ Use minimal fictional configs and test adapters/fixtures owned by a package for 
 
 ## Inventory
 
-- `packages/plugin-stripe`, `packages/plugin-messages`, and `packages/richtext` already had package-local suites. `packages/core` and `packages/astro` now own their isolated unit/SSR tests.
+- `packages/plugin-stripe` and `packages/richtext` already had package-local suites. `packages/core` and `packages/astro` now own their isolated unit/SSR tests.
 - Six hermetic core tests (context, collection/field/global hooks, root afterError hooks, and plugins) live in `packages/core/tests`; their root command names route to package commands. Two pure Astro SSR checks (DocForm and GlobalView) live in `packages/astro/tests`; cross-layer SSR checks remain at the root.
 - `scripts/product-variations-*` and `scripts/join-create-prefill-test.ts` import consumer collections under `src/collections`; they are consumer-owned, not generic core tests.
 - `admin-field-sidebar-test.ts`, `fields-option2-check.ts`, and `upload-field-config-check.ts` use synthetic configs. The real consumer `pages` configuration checks are isolated in `fields-option2-consumer-config-check.ts`.

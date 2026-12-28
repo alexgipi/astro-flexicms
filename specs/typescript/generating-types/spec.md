@@ -34,7 +34,7 @@
 
 - **R9 — Dos niveles, sin infraestructura nueva:**
   1. Colecciones/campos añadidos por un plugin → tipados gratis por R3.
-  2. Tipos propios no-colección (p.ej. tipos de sync de Stripe) → el plugin inyecta sus propios mutadores en `config.typescript.schema` al transformar la config. Patrón documentado en user docs y testeado con un plugin real (`@flexicms/plugin-messages` como fixture).
+  2. Tipos propios no-colección (p.ej. tipos de sync de Stripe) → el plugin inyecta sus propios mutadores en `config.typescript.schema` al transformar la config. Patrón documentado en user docs y testeado en `test/typescript/generate-types.unit.spec.ts` con un plugin inline.
 
 ### Jobs y cierre
 
@@ -49,13 +49,13 @@
 
 - [x] R1: `flexicms generate:types` operativo contra `templates/basic` sin BD — `packages/cli/src/index.ts` (`runGenerateTypesCommand`, sin `resolveContext`), corrida real `templates/basic/flexicms-types.ts` (298 líneas) y tests en `packages/cli/tests/generate-types.test.ts` (adapter que lanza si se toca; 4/4).
 - [x] R2: bloque `typescript` en `packages/core/src/flexi/types.ts` + validación en `packages/core/src/flexi/config-helpers.ts` (`validateTypeScriptConfig`); tests en `test/typescript/generate-types.unit.spec.ts` (bloque válido e inválido).
-- [x] R3: config efectiva post-plugins — mismo test R9 nivel 1 (`messages` aparece con `messagesPlugin()` vía `defineConfig`).
+- [x] R3: config efectiva post-plugins — mismo test R9 nivel 1 (colección añadida por un plugin inline aparece vía `defineConfig`).
 - [x] R4: builder en `packages/core/src/typescript/schema.ts` cubre los 23 tipos + auth + `_status`/defaults + `localized` (D2: mapa por locale, verificado contra `test/core/integration/localization-persistence.int.spec.ts`); tests de contenido en `generate-types.unit.spec.ts` y snapshot contra `test/typescript/fixtures/flexicms-types.ts`.
 - [x] R5: `interfaceName` en `group`/`array`/`blocks`/`block`/named `tab` + hoisting y warning de colisión (`SharedMeta`, `SideTab`, test de `UserProfile`/`UserProfile2`).
 - [x] R6: `$ref` externo resuelto desde `cwd` e inlined sin rutas absolutas — test en `generate-types.unit.spec.ts` (`schemas/external.json` en tmpdir).
 - [x] R7: `declare: true|false` con tests; D1 fijado en `plan.md` (`declare module '@flexicms/core/flexi/types'`, no el barrel raíz); Local API tipada vía overloads de `GeneratedTypes` en `packages/core/src/local-api/types.ts`, verificado por `test/typescript/typed-local-api.check.ts` con `tsc -p test/typescript/tsconfig.json` dentro de `pnpm test:types` (12/12 + tsc limpio).
 - [x] R8: interfaces de globals (`Settings`) en el fixture y test de contenido.
-- [x] R9: nivel 1 (`plugin-messages`) y nivel 2 (mutador inyectado en `typescript.schema`, definición no referenciada emitida con `unreachableDefinitions`) testeados y documentados en `docs-flexicms/typescript/generating-types.md`.
+- [x] R9: nivel 1 (plugin inline en `test/typescript/generate-types.unit.spec.ts`) y nivel 2 (mutador inyectado en `typescript.schema`, definición no referenciada emitida con `unreachableDefinitions`) testeados y documentados en `docs-flexicms/typescript/generating-types.md`.
 - [x] R10: `SendEmailTask`/`SendEmailTaskOutput`/`WorkflowNightly` generadas desde `inputSchema`/`outputSchema` con `interfaceName` y default naming; specs de `jobs-queue/tasks|workflows/` actualizadas (pendiente `.d.ts` cerrado).
 - [x] R11/R12: PascalCase + colisiones con test; dos corridas byte-idénticas y diff vacío contra el fixture commiteado (también verificado en `templates/basic`, hash idéntico tras regenerar).
 - [x] User docs publicadas en `docs-flexicms/typescript/generating-types.md` + enlace desde `docs-flexicms/README.md`.

@@ -29,7 +29,6 @@
     "@flexicms/email-resend": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-ai": "workspace:*",
-    "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/plugin-stripe": "workspace:*",
     "@flexicms/richtext": "workspace:*",
     "@flexicms/storage-s3": "workspace:*",

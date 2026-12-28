@@ -31,7 +31,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 4 — `$ref` externos y patrón plugins
 
 - [x] `$ref` a ficheros JSON schema externos resueltos desde `process.cwd()` (R6), con test (`resolveExternalRefs`, fixture `schemas/external.json` en tmpdir).
-- [x] Test: colección añadida por un plugin aparece en los tipos (R9 nivel 1 — fixture `plugin-messages`).
+- [x] Test: colección añadida por un plugin aparece en los tipos (R9 nivel 1 — plugin inline en `test/typescript/generate-types.unit.spec.ts`).
 - [x] Test + user doc del patrón nivel 2: plugin inyecta mutadores en `config.typescript.schema` para tipos no-colección (R9; `unreachableDefinitions: true`).
 
 ## Fase 5 — Cableado Local API y cierre documental

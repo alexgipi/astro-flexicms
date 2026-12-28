@@ -23,7 +23,7 @@ Análisis de brechas frente al contrato (`spec.md`) y enfoque.
 | ~~G3~~ | Generación sobre config post-plugins | R3 | ✔ F3/F4 — la CLI corre sobre la config efectiva (D3) |
 | ~~G4~~ | `interfaceName` en campos de config | R5 | ✔ F2 — `group`/`array`/`blocks`/`tab` con hoisting y warning de colisión |
 | ~~G5~~ | Cableado `GeneratedTypes` ↔ Local API | R7 | ✔ F5 — `declare module '@flexicms/core/flexi/types'` (D1) |
-| ~~G6~~ | Patrón plugins → `typescript.schema` | R9 | ✔ F4 — test con `plugin-messages` + user docs |
+| ~~G6~~ | Patrón plugins → `typescript.schema` | R9 | ✔ F4 — test con plugin inline + user docs |
 | ~~G7~~ | Interfaces de tasks/workflows | R10 | ✔ F6 — `SendEmailTask`/`WorkflowNightly` en `flexicms-types.ts` (D5) |
 | ~~G8~~ | Sanitización/colisiones y determinismo | R11/R12 | ✔ F2/F3 — unicidad de nombres e idempotencia verificada en `templates/basic` |
 
@@ -32,7 +32,7 @@ Análisis de brechas frente al contrato (`spec.md`) y enfoque.
 1. **F1 — Contrato:** `TypeScriptConfig` en `FlexiCmsConfig` (`packages/core/src/flexi/types.ts`) + validación en `validateConfig`; builder de JSON schema en `@flexicms/core` (exportable, para reuso desde el CLI) cubriendo primero los campos base.
 2. **F2 — Cobertura completa:** los 23 tipos + auth + `_status`/defaults + `interfaceName` (G4: añadir la clave a `group`/`array`/`blocks`/named `tab`) + `localized` (D2).
 3. **F3 — CLI:** `flexicms generate:types` (R1) con `declare`/`outputFile` (R7/D1) y corrida real contra `templates/basic`.
-4. **F4 — `$ref` externos + patrón plugins:** R6 y R9 nivel 2 con `plugin-messages` como fixture.
+4. **F4 — `$ref` externos + patrón plugins:** R6 y R9 nivel 2 con un plugin inline como fixture.
 5. **F5 — Cableado y cierre:** `GeneratedTypes` en la Local API (G5), user docs en `docs-flexicms/typescript/`, cierre documental (local-api L36, common R9, `specs/README.md`).
 6. **F6 — Jobs:** R10, interfaces de tasks/workflows con `interfaceName`; actualizar specs de jobs-queue.
 

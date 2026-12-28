@@ -7,7 +7,6 @@ import { mongoAdapter } from "@flexicms/db/mongo";
 import { postgresAdapter } from "@flexicms/db/postgres";
 import { nodemailerAdapter } from "@flexicms/email-nodemailer";
 import { stripePlugin } from "@flexicms/plugin-stripe";
-import { messagesPlugin } from "@flexicms/plugin-messages";
 import { aiPlugin } from "@flexicms/plugin-ai";
 import { weatherTool } from "./src/ai/weather";
 import { productTools } from "./src/ai/tools";
@@ -173,7 +172,6 @@ export default defineConfig({
       }),
   defaultDepth: 2,
   plugins: [
-    // messagesPlugin(),
     stripePlugin({ stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? "" }),
     ...(aiAssistants.admin ? [aiPlugin({ assistants: aiAssistants })] : []),
   ],

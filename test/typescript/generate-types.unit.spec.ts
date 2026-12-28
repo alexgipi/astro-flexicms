@@ -140,17 +140,29 @@ describe('typescript/generating-types F2 — naming e idempotencia', () => {
 
 describe('typescript/generating-types F4 — plugins y $ref externos', () => {
 	it('R9 nivel 1: colección añadida por plugin aparece en los tipos', async () => {
-		const { messagesPlugin } = await import('@flexicms/plugin-messages');
 		const config = defineConfig({
 			name: 'plugin-types',
 			db: fixtureDb,
 			collections: [{ slug: 'users', fields: [] }],
-			plugins: [messagesPlugin()],
+			plugins: [(cfg) => ({
+				...cfg,
+				collections: [
+					...cfg.collections,
+					{
+						slug: 'notes',
+						fields: [
+							{ name: 'author', type: 'relationship', relationTo: 'users' },
+							{ name: 'content', type: 'textarea' },
+						],
+					},
+				],
+			})],
 		});
 		const { content } = await renderTypes(config, { cwd: repoRoot });
-		expect(content).toContain('messages: Messages;');
-		expect(content).toContain('export interface Messages');
-		expect(content).toContain('sender?: string | Users;');
+		expect(content).toContain('notes: Notes;');
+		expect(content).toContain('export interface Notes');
+		expect(content).toContain('author?: string | Users;');
+		expect(content).toContain('content?: string;');
 	});
 
 	it('R9 nivel 2: el plugin inyecta mutadores en typescript.schema', async () => {

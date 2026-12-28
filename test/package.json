@@ -19,7 +19,6 @@
     "@flexicms/json-tree-viewer": "workspace:*",
     "@flexicms/live-preview": "workspace:*",
     "@flexicms/plugin-ai": "workspace:*",
-    "@flexicms/plugin-messages": "workspace:*",
     "@flexicms/translations": "workspace:*",
     "ai": "7.1.16",
     "zod": "^4.6.7"
