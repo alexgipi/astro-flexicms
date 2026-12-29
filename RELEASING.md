@@ -13,7 +13,7 @@ Distribution contract: `specs/distribution/npm-packages/spec.md`. This document 
 1. The npm account/organisation owns the `@flexicms` scope. Verify with `npm login`/`npm whoami` and check access to the scope before the first publication.
 2. Automation token or 2FA-capable session configured for npm (`NPM_TOKEN` in CI, or local `npm login`/`.npmrc`). The scoped packages declare `publishConfig.access: "public"`.
 3. A local PostgreSQL instance for the Q4 consumer smoke (`SMOKE_DATABASE_ADMIN_URL`, default `postgres://postgres:Play69!!@127.0.0.1:5432/postgres`).
-4. The repository must be public: `create-flexicms-app` downloads the template tarball from `codeload.github.com` at the release tag (`v<version>`), which also means the Q4 smoke needs the tag pushed to the remote.
+4. The repository must be public: `create-flexicms-app` downloads the template tarball from `codeload.github.com` at the release tag (`v<version>`). `publish:beta` creates and pushes that tag automatically; the Q4 smoke runs after the tag exists.
 
 ## Versioning (lockstep beta)
 
@@ -29,14 +29,9 @@ Changesets only versions packages referenced by changesets in the fixed group; v
 
 ## Release tag
 
-Templates are not bundled in `create-flexicms-app`: the CLI downloads `templates/<name>` from GitHub at the tag matching its own version (`v<version>`), and resolves the FlexiCMS packages to that same version by default. Before publishing, push the tag on the exact commit being released:
+Templates are not bundled in `create-flexicms-app`: the CLI downloads `templates/<name>` from GitHub at the tag matching its own version (`v<version>`), and resolves the FlexiCMS packages to that same version by default.
 
-```sh
-git tag v<version>
-git push origin v<version>
-```
-
-`publish:beta` verifies that the remote tag exists and points to `HEAD` (it only warns on `--dry-run`), so a missing or misplaced tag aborts the release before anything is uploaded.
+`publish:beta` handles the tag automatically: after the cheap gates pass and before the Q4 smoke (which downloads the template from that tag), it verifies `v<version>` on `origin`. If missing, it creates and pushes the tag at `HEAD`; if it already points to a different commit, the release aborts (bump the version or delete/move the tag). `--dry-run` never pushes tags. In CI the workflow grants `contents: write` so `git push` can create the tag; locally your git credentials are used.
 
 ## Gates
 
@@ -69,7 +64,7 @@ CI release: run the **Publish beta** workflow (`workflow_dispatch`) with the `NP
 
 The wrapper:
 
-- refuses packages outside the allowlist/count, private packages, non-lockstep versions, non-`-beta.` versions for the `beta` tag and a missing/mismatched remote `v<version>` tag;
+- refuses packages outside the allowlist/count, private packages, non-lockstep versions, non-`-beta.` versions for the `beta` tag and a remote `v<version>` tag pointing to another commit; creates and pushes the tag at `HEAD` when missing;
 - builds each package (`prepack`), runs `pnpm pack` to apply `publishConfig`/rewrite `workspace:*` to the published version, and removes monorepo-only `scripts`/`devDependencies` from the published manifest;
 - skips versions already present in the registry (idempotent re-runs);
 - publishes with `pnpm publish <tarball> --tag beta --no-git-checks --ignore-scripts` (plus `--access public` for scoped packages);

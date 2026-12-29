@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PUBLISHABLE_PACKAGES, packPackage, repoRoot, run } from './lib/packages.mjs';
+import { ensureReleaseTag } from './lib/release-tag.mjs';
 
 const ALLOWED_DIRS = new Set(PUBLISHABLE_PACKAGES);
 const EXPECTED_COUNT = 16;
@@ -51,51 +52,6 @@ if (tag === 'beta' && !version.includes('-beta.')) {
   throw new Error(`Refusing to publish ${version} to beta: version is not in the 0.1.0-beta.x line`);
 }
 
-/**
- * Templates are downloaded from the release tag `v<version>`, so the tag must
- * already exist on the remote and point to the exact commit being published.
- */
-function checkReleaseTag() {
-  const releaseTag = `v${version}`;
-  const head = run('git', ['rev-parse', 'HEAD'], { stdio: 'pipe' }).stdout.trim();
-  const remote = run(
-    'git',
-    ['ls-remote', '--tags', 'origin', `refs/tags/${releaseTag}`, `refs/tags/${releaseTag}^{}`],
-    { stdio: 'pipe', allowFailure: true },
-  );
-  const lines = String(remote.stdout ?? '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const peeled = lines.find((line) => line.endsWith(`refs/tags/${releaseTag}^{}`));
-  const direct = lines.find((line) => line.endsWith(`refs/tags/${releaseTag}`));
-  const remoteCommit = (peeled ?? direct)?.split(/\s+/)[0];
-
-  if (!remoteCommit) {
-    return {
-      ok: false,
-      message: `Remote tag ${releaseTag} not found. Create and push it first: git tag ${releaseTag} && git push origin ${releaseTag}`,
-    };
-  }
-  if (remoteCommit !== head) {
-    return {
-      ok: false,
-      message: `Remote tag ${releaseTag} points to ${remoteCommit}, but HEAD is ${head}. Tag and push the commit being published.`,
-    };
-  }
-  return { ok: true, message: `Release tag ${releaseTag} verified at ${remoteCommit}` };
-}
-
-const tagCheck = checkReleaseTag();
-if (!tagCheck.ok) {
-  if (dryRun) {
-    console.warn(`[publish:${tag}] warning: ${tagCheck.message}`);
-  } else {
-    throw new Error(tagCheck.message);
-  }
-} else {
-  console.log(`[publish:${tag}] ${tagCheck.message}`);
-}
 console.log(`[publish:${tag}] ${packages.length} packages at ${version}${dryRun ? ' (dry-run)' : ''}`);
 
 function step(label, command, cmdArgs) {
@@ -108,10 +64,21 @@ if (!skipGates) {
   step('typecheck', 'pnpm', ['typecheck']);
   step('validate:packages (Q1/Q2)', 'pnpm', ['validate:packages']);
   if (!skipSmokePackages) step('smoke:packages (Q3)', 'pnpm', ['smoke:packages']);
-  if (!skipSmokeApp) step('smoke:app (Q4)', 'pnpm', ['smoke:app']);
   if (!skipTests) {
     step('tests de paquetes', 'pnpm', ['test:packages']);
   }
+}
+
+ensureReleaseTag({
+  dryRun,
+  log: (message) => console.log(`[publish:${tag}] ${message}`),
+  repoRoot,
+  run,
+  version,
+});
+
+if (!skipGates && !skipSmokeApp) {
+  step('smoke:app (Q4)', 'pnpm', ['smoke:app']);
 }
 
 async function fetchJson(url) {
