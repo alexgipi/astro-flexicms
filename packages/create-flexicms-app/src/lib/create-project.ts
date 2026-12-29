@@ -8,7 +8,7 @@ import path from 'node:path'
 import type { CliArgs, DbDetails, PackageManager, ProjectTemplate } from '../types.js'
 
 import { tryInitRepoAndCommit } from '../utils/git.js'
-import { info } from '../utils/log.js'
+import { info, warning } from '../utils/log.js'
 import {
   DEFAULT_FLEXICMS_VERSION,
   resolvePackageVersion,
@@ -45,6 +45,37 @@ async function createOrFindProjectDir(projectDir: string): Promise<void> {
 export function resolveLocalTemplateDirectory(templateName: string): string | undefined {
   const repositoryTemplate = path.resolve(dirname, '../../../../templates', templateName)
   return fse.existsSync(repositoryTemplate) ? repositoryTemplate : undefined
+}
+
+/**
+ * Ensure pnpm 11 allows the native/build scripts needed by the generated app
+ * (esbuild, sharp). Skipped if the template already ships its own config.
+ */
+export async function writePnpmWorkspaceConfig(projectDir: string): Promise<void> {
+  const workspacePath = path.resolve(projectDir, 'pnpm-workspace.yaml')
+  if (await fse.pathExists(workspacePath)) {
+    return
+  }
+  await fse.writeFile(workspacePath, 'allowBuilds:\n  esbuild: true\n  sharp: true\n')
+}
+
+/**
+ * Resolve the FlexiCMS package version written to the generated package.json.
+ * With `--no-deps` no registry lookup happens: an explicit version is used as-is
+ * and anything else (including dist-tags) falls back to the CLI's own version.
+ */
+export async function resolveFlexicmsVersion(cliArgs: CliArgs): Promise<string> {
+  const requested = cliArgs['--flexicms-version']
+  if (cliArgs['--no-deps']) {
+    return requested && /^\d+\.\d+\.\d+(?:[-+].*)?$/.test(requested)
+      ? requested
+      : DEFAULT_FLEXICMS_VERSION
+  }
+
+  return resolvePackageVersion({
+    packageName: '@flexicms/core',
+    versionOrTag: requested ?? DEFAULT_FLEXICMS_VERSION,
+  })
 }
 
 export async function installDeps(args: {
@@ -100,19 +131,19 @@ export async function createProject(args: CreateProjectArgs): Promise<void> {
     }
   }
 
+  if (packageManager === 'pnpm') {
+    await writePnpmWorkspaceConfig(projectDir)
+  }
+
   const versionOrTag = cliArgs['--flexicms-version'] ?? DEFAULT_FLEXICMS_VERSION
   const spinner = p.spinner()
   spinner.start(`Resolving FlexiCMS version (${versionOrTag})...`)
 
-  let flexicmsVersion = '0.0.0'
+  const flexicmsVersion = await resolveFlexicmsVersion(cliArgs)
   if (!cliArgs['--no-deps']) {
-    flexicmsVersion = await resolvePackageVersion({
-      packageName: '@flexicms/core',
-      versionOrTag,
-    })
     spinner.stop(`Using FlexiCMS version ${flexicmsVersion}`)
   } else {
-    spinner.stop('Skipping version resolution (--no-deps)')
+    spinner.stop(`Skipping dependency installation (--no-deps); using ${flexicmsVersion}`)
   }
 
   await updatePackageJSON({ latestVersion: flexicmsVersion, projectDir, projectName })
@@ -132,9 +163,19 @@ export async function createProject(args: CreateProjectArgs): Promise<void> {
     try {
       await installDeps({ cliArgs, packageManager, projectDir })
       spinner.stop('Successfully installed FlexiCMS and dependencies')
-    } catch (err: unknown) {
-      spinner.stop('Error installing dependencies', 1)
-      throw err
+    } catch {
+      spinner.stop('Could not install dependencies automatically', 1)
+      warning(
+        [
+          'The project files were created, but dependencies could not be installed automatically.',
+          'Finish the setup manually:',
+          '',
+          `  cd "${projectDir}"`,
+          `  ${getInstallCommand(packageManager)}`,
+          '',
+          'If your package manager reports ignored build scripts, approve them and rerun the install (for pnpm: "pnpm approve-builds" or add them to allowBuilds in pnpm-workspace.yaml, e.g. esbuild and sharp).',
+        ].join('\n'),
+      )
     }
   } else {
     spinner.stop('Dependency installation skipped')

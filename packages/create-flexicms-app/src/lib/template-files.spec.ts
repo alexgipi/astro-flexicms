@@ -58,6 +58,7 @@ describe('copyTemplateFiles', () => {
     expect(pkg.scripts['db:migrate-timestamps']).toBe('flexicms-db-migrate-timestamps')
     expect(pkg.scripts['db:migrate-hasmany-arrays']).toBe('flexicms-db-migrate-hasmany-arrays')
     expect(pkg.scripts['db:migrate-point-geojson']).toBe('flexicms-db-migrate-point-geojson')
+    expect(pkg.allowScripts).toBeUndefined()
     expect(await fs.pathExists(path.join(destination, '.env'))).toBe(false)
     expect(await fs.pathExists(path.join(destination, 'flexicms-types.ts'))).toBe(false)
     expect(await fs.pathExists(path.join(destination, 'node_modules'))).toBe(false)

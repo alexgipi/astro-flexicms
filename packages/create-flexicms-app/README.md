@@ -20,7 +20,7 @@ The CLI scaffolds a new project from the available FlexiCMS starter template. Te
 | `-d, --db <postgres\|mongodb>` | Database adapter |
 | `--db-connection-string <url>` | Database connection string |
 | `--flexicms-version <version-or-tag>` | FlexiCMS version or npm dist-tag (defaults to the CLI version) |
-| `--no-deps` | Skip resolving FlexiCMS version and installing dependencies |
+| `--no-deps` | Skip installing dependencies (writes the CLI version, or the explicit `--flexicms-version`) |
 | `--no-git` | Skip Git initialization |
 | `--use-npm`, `--use-yarn`, `--use-pnpm`, `--use-bun` | Select a package manager |
 | `--debug` | Enable debug logging |

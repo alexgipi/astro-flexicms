@@ -30,7 +30,7 @@ export function helpMessage(): void {
       -d, --db {underline postgres|mongodb}      Select a database adapter
           --db-connection-string {underline url} Set the database connection string
           --flexicms-version {underline value}   FlexiCMS version or npm dist-tag (default: ${DEFAULT_FLEXICMS_VERSION})
-          --no-deps                     Skip version resolution and dependency installation
+          --no-deps                     Skip dependency installation (writes the CLI version)
           --no-git                      Skip Git initialization
           --use-npm                     Use npm to install dependencies
           --use-yarn                    Use yarn to install dependencies
