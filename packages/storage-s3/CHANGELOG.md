@@ -1,5 +1,11 @@
 # @flexicms/storage-s3
 
+## 0.1.0-beta.4
+
+### Patch Changes
+
+- @flexicms/core@0.1.0-beta.4
+
 ## 0.1.0-beta.3
 
 ### Patch Changes

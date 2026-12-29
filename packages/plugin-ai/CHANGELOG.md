@@ -1,5 +1,12 @@
 # @flexicms/plugin-ai
 
+## 0.1.0-beta.4
+
+### Patch Changes
+
+- @flexicms/ai@0.1.0-beta.4
+  - @flexicms/core@0.1.0-beta.4
+
 ## 0.1.0-beta.3
 
 ### Patch Changes

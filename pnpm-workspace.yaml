@@ -14,3 +14,7 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/svelte@5.0.206'
   - ai@7.1.16
   - '@ai-sdk/openai@4.0.142'
+  - '@astrojs/node@11.2.3'
+  - '@astrojs/runtime@0.1.6'
+  - '@astrojs/vite-plugin-astro@0.1.9'
+  - astro@7.5.4

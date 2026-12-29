@@ -1,6 +1,6 @@
 {
   "name": "create-flexicms-app",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "homepage": "https://flexicms.dev",
   "license": "MIT",
   "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
@@ -53,7 +53,7 @@
     "@types/node": "24.12.3"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.23.4"
   },
   "bugs": {
     "url": "https://github.com/alexgipi/astro-flexicms/issues"

@@ -2,7 +2,7 @@
  * Minimum Node.js version required by the generated app (kept in sync with the
  * template engines and our own package engines by node-version.spec.ts).
  */
-export const MIN_NODE_VERSION = '22.12.0'
+export const MIN_NODE_VERSION = '22.23.4'
 
 type ParsedVersion = [number, number, number]
 
