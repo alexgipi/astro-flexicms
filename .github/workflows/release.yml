@@ -51,6 +51,8 @@ jobs:
       - name: Detect release state
         id: state
         shell: bash
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           version="$(node -p "require('./packages/create-flexicms-app/package.json').version")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -64,6 +66,11 @@ jobs:
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "can_publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_publish=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create or update Version Packages PR
         if: steps.state.outputs.has_changesets == 'true'
         uses: changesets/action/version@v2.2.0
@@ -75,8 +82,8 @@ jobs:
         if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'true'
         run: echo "Version ${{ steps.state.outputs.version }} is already published; nothing to release."
       - name: Skip publish without NPM_TOKEN
-        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'false' && env.NODE_AUTH_TOKEN == ''
+        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'false' && steps.state.outputs.can_publish != 'true'
         run: echo "::notice::NPM_TOKEN secret is not configured; skipping publish of version ${{ steps.state.outputs.version }}."
       - name: Publish release
-        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'false' && env.NODE_AUTH_TOKEN != ''
+        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'false' && steps.state.outputs.can_publish == 'true'
         run: pnpm publish:beta -- --tag beta
