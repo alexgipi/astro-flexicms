@@ -1,5 +1,11 @@
 # create-flexicms-app
 
+## 0.1.0-beta.5
+
+### Patch Changes
+
+- Upgrade the Tiptap stack to 3.35.3 across the monorepo, packages and starter templates so every @tiptap/* dependency stays aligned.
+
 ## 0.1.0-beta.4
 
 ### Patch Changes
