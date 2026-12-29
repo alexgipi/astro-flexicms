@@ -1,5 +1,18 @@
 # @flexicms/astro
 
+## 0.1.0-beta.2
+
+### Patch Changes
+
+- @flexicms/ai@0.1.0-beta.2
+  - @flexicms/ai-ui@0.1.0-beta.2
+  - @flexicms/core@0.1.0-beta.2
+  - @flexicms/db@0.1.0-beta.2
+  - @flexicms/json-tree-viewer@0.1.0-beta.2
+  - @flexicms/live-preview@0.1.0-beta.2
+  - @flexicms/richtext@0.1.0-beta.2
+  - @flexicms/translations@0.1.0-beta.2
+
 ## 0.1.0-beta.1
 
 ### Patch Changes

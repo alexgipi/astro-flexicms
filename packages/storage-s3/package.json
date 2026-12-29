@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/storage-s3",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "FlexiCMS upload storage adapter for AWS S3 and S3-compatible services",
   "type": "module",
   "main": "./src/index.ts",

@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/json-tree-viewer",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Reusable JSON tree viewer component for FlexiCMS",
   "type": "module",
   "main": "./src/index.ts",
