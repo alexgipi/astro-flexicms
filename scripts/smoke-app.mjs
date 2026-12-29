@@ -63,13 +63,17 @@ run('pnpm', ['add', byName['create-flexicms-app']], { cwd: harnessDir, stdio: 'p
 
 const cliPath = path.join(harnessDir, 'node_modules', 'create-flexicms-app', 'bin', 'cli.js');
 const appDir = path.join(harnessDir, 'smoke-app');
-console.log('[smoke-app] generating application');
+const templateRef = process.env.SMOKE_TEMPLATE_REF;
+console.log(
+  `[smoke-app] generating application${templateRef ? ` (template ref ${templateRef})` : ''}`,
+);
 run(
   process.execPath,
   [
     cliPath,
     '--name', 'smoke-app',
     '--template', 'basic',
+    ...(templateRef ? ['--branch', templateRef] : []),
     '--db', 'postgres',
     '--db-connection-string', dbUrl,
     '--no-deps',

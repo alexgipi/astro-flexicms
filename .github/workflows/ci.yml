@@ -53,6 +53,8 @@ jobs:
           --health-retries 5
     env:
       SMOKE_DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      # CI validates the template from the pushed commit; release jobs use the release tag.
+      SMOKE_TEMPLATE_REF: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

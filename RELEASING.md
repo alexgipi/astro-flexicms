@@ -53,7 +53,7 @@ pnpm --dir templates/basic typecheck
 pnpm --dir templates/basic build
 ```
 
-`pnpm publish:beta` runs the gates (build, validate, Q3, Q4 and package tests) automatically before publishing; use `--skip-smoke-app` only when Q4 was already verified in the same environment.
+`pnpm publish:beta` runs the gates (build, validate, Q3, Q4 and package tests) automatically before publishing; use `--skip-smoke-app` only when Q4 was already verified in the same environment. The Q4 smoke downloads the template from the release tag, which the publisher creates just before running it; CI sets `SMOKE_TEMPLATE_REF` to the pushed commit SHA so it can validate branches before any release tag exists.
 
 ## Publishing
 
