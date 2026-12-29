@@ -97,7 +97,9 @@ npx create-flexicms-app@beta my-app --template basic --db postgres --db-connecti
 cd my-app && pnpm install && pnpm build && pnpm flexicms generate:types
 ```
 
-Check that `beta` points to the published version for all 16 packages and that `latest` does not point to a prerelease. Also confirm the scaffolded app was downloaded from the `v<version>` tag (use `--debug` if needed) and that its `package.json` contains the exact published FlexiCMS version. Do not promote to `latest` as part of the beta spec; promotion is a later explicit action (`npm dist-tag add <pkg>@<version> latest`, documented for the future).
+Check that `beta` points to the published version for all 16 packages. `latest` does not point to a prerelease once a stable version exists; for a brand-new package npm forces `latest` to the first published version even when publishing with `--tag beta` and does not allow removing it. Also confirm the scaffolded app was downloaded from the `v<version>` tag (use `--debug` if needed) and that its `package.json` contains the exact published FlexiCMS version. Do not promote to `latest` as part of the beta spec; promotion is a later explicit action (`npm dist-tag add <pkg>@<version> latest`, documented for the future).
+
+Registry propagation is eventually consistent: `publish:beta` publishes all packages first and then verifies the `beta` dist-tag in a single polling block (default up to 60 attempts every 5 s; tune with `PUBLISH_VERIFY_ATTEMPTS`/`PUBLISH_VERIFY_DELAY_MS`). Trusted publishing is not configured yet, so workflows do not request `id-token`; add `id-token: write` when migrating to OIDC/NPM_TOKEN-free publishing.
 
 ## Rollback / dist-tags
 

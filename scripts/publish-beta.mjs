@@ -3,8 +3,9 @@
  * Release wrapper with an explicit allowlist of the 16 publishable packages.
  * Runs the gates, packs each package into a clean tarball (pnpm pack + publish
  * manifest cleanup), publishes with pnpm (never npm publish) and verifies the
- * registry version and dist-tag afterwards. Idempotent: skips versions that
- * already exist in the registry.
+ * registry dist-tags afterwards. Idempotent: skips versions that already exist
+ * in the registry. Registry propagation is eventually consistent, so dist-tags
+ * are verified in one polling block after all publishes finish.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -103,6 +104,35 @@ async function distTags(name) {
 const outDir = path.join(os.tmpdir(), 'flexicms-publish');
 fs.mkdirSync(outDir, { recursive: true });
 
+async function verifyReleaseTags(names) {
+  const attempts = Number(process.env.PUBLISH_VERIFY_ATTEMPTS ?? 60);
+  const delayMs = Number(process.env.PUBLISH_VERIFY_DELAY_MS ?? 5000);
+  const pending = new Set(names);
+  const lastTags = new Map();
+
+  for (let attempt = 1; attempt <= attempts && pending.size > 0; attempt++) {
+    await Promise.all(
+      [...pending].map(async (name) => {
+        try {
+          const tags = await distTags(name);
+          lastTags.set(name, tags);
+          if (tags[tag] === version) {
+            pending.delete(name);
+          }
+        } catch (error) {
+          lastTags.set(name, { error: error instanceof Error ? error.message : String(error) });
+        }
+      }),
+    );
+    if (pending.size === 0 || attempt === attempts) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+
+  return { lastTags, pending: [...pending] };
+}
+
 const published = [];
 const skipped = [];
 const failed = [];
@@ -130,28 +160,6 @@ for (const pkg of packages) {
       if (dryRun) publishArgs.push('--dry-run');
       console.log(`[publish:${tag}] ${name}@${version}`);
       run('pnpm', publishArgs, { cwd: repoRoot, stdio: 'inherit' });
-
-      if (!dryRun) {
-        let ok = false;
-        let lastTags = {};
-        for (let attempt = 0; attempt < 8; attempt++) {
-          if (!(await versionExists(name, version))) {
-            await new Promise((r) => setTimeout(r, 3000));
-            continue;
-          }
-          lastTags = await distTags(name);
-          if (lastTags[tag] === version) {
-            ok = true;
-            break;
-          }
-          await new Promise((r) => setTimeout(r, 3000));
-        }
-        if (!ok) {
-          throw new Error(
-            `Registry verification failed for ${name}@${version}: dist-tag "${tag}" is ${JSON.stringify(lastTags[tag] ?? null)}`,
-          );
-        }
-      }
       published.push(name);
     } finally {
       packed.cleanup();
@@ -162,8 +170,35 @@ for (const pkg of packages) {
   }
 }
 
+const verificationFailed = [];
+if (!dryRun) {
+  const namesToVerify = packages
+    .map((pkg) => pkg.manifest.name)
+    .filter((name) => !failed.includes(name));
+  if (namesToVerify.length) {
+    console.log(
+      `[publish:${tag}] verifying dist-tag "${tag}" -> ${version} for ${namesToVerify.length} packages...`,
+    );
+    const { lastTags, pending } = await verifyReleaseTags(namesToVerify);
+    verificationFailed.push(...pending);
+    for (const name of pending) {
+      console.error(
+        `✗ ${name}@${version}: dist-tag "${tag}" not verified in time (last registry dist-tags: ${JSON.stringify(lastTags.get(name) ?? null)})`,
+      );
+    }
+    if (pending.length === 0) {
+      console.log(
+        `[publish:${tag}] verified dist-tag "${tag}" -> ${version} for ${namesToVerify.length} packages`,
+      );
+    }
+  }
+}
+
 console.log('\nRelease summary');
 console.log(`  published: ${published.length}${published.length ? ` (${published.join(', ')})` : ''}`);
 console.log(`  skipped:   ${skipped.length}${skipped.length ? ` (${skipped.join(', ')})` : ''}`);
 console.log(`  failed:    ${failed.length}${failed.length ? ` (${failed.join(', ')})` : ''}`);
-if (failed.length) process.exit(1);
+console.log(
+  `  unverified: ${verificationFailed.length}${verificationFailed.length ? ` (${verificationFailed.join(', ')})` : ''}`,
+);
+if (failed.length || verificationFailed.length) process.exit(1);
