@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/translations",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Framework-agnostic Admin translation resources and utilities for FlexiCMS",
   "homepage": "https://flexicms.dev",
   "repository": {
