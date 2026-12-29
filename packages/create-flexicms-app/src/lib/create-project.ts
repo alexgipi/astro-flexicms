@@ -10,9 +10,10 @@ import type { CliArgs, DbDetails, PackageManager, ProjectTemplate } from '../typ
 import { tryInitRepoAndCommit } from '../utils/git.js'
 import { info } from '../utils/log.js'
 import {
-  DEFAULT_FLEXICMS_VERSION_TAG,
+  DEFAULT_FLEXICMS_VERSION,
   resolvePackageVersion,
 } from '../utils/resolvePackageVersion.js'
+import { downloadTemplate } from './download-template.js'
 import { copyTemplateFiles } from './template-files.js'
 import { generateSecret } from './generate-secret.js'
 import { getInstallCommand } from './get-package-manager.js'
@@ -37,14 +38,13 @@ async function createOrFindProjectDir(projectDir: string): Promise<void> {
   }
 }
 
-/** Resolve the template bundled in the package, with a repository-source fallback for development. */
-export function resolveTemplateDirectory(templateName: string): string {
-  const bundledTemplate = path.resolve(dirname, '../templates', templateName)
-  if (fse.existsSync(bundledTemplate)) {
-    return bundledTemplate
-  }
-
-  return path.resolve(dirname, '../../../../templates', templateName)
+/**
+ * Resolve a template from the repository checkout when developing in the monorepo.
+ * Published CLI installs have no `templates/` directory and download from GitHub instead.
+ */
+export function resolveLocalTemplateDirectory(templateName: string): string | undefined {
+  const repositoryTemplate = path.resolve(dirname, '../../../../templates', templateName)
+  return fse.existsSync(repositoryTemplate) ? repositoryTemplate : undefined
 }
 
 export async function installDeps(args: {
@@ -80,9 +80,27 @@ export async function createProject(args: CreateProjectArgs): Promise<void> {
   const { cliArgs, dbDetails, packageManager, projectDir, projectName, template } = args
 
   await createOrFindProjectDir(projectDir)
-  await copyTemplateFiles(resolveTemplateDirectory(template.name), projectDir)
+  const localTemplateDir = resolveLocalTemplateDirectory(template.name)
+  if (localTemplateDir) {
+    await copyTemplateFiles(localTemplateDir, projectDir)
+  } else {
+    const templateSpinner = p.spinner()
+    templateSpinner.start(`Downloading template ${template.name}...`)
+    try {
+      await downloadTemplate({
+        branch: cliArgs['--branch'],
+        debug: cliArgs['--debug'],
+        projectDir,
+        template,
+      })
+      templateSpinner.stop(`Downloaded template ${template.name}`)
+    } catch (err: unknown) {
+      templateSpinner.stop(`Error downloading template ${template.name}`, 1)
+      throw err
+    }
+  }
 
-  const versionOrTag = cliArgs['--flexicms-version'] ?? DEFAULT_FLEXICMS_VERSION_TAG
+  const versionOrTag = cliArgs['--flexicms-version'] ?? DEFAULT_FLEXICMS_VERSION
   const spinner = p.spinner()
   spinner.start(`Resolving FlexiCMS version (${versionOrTag})...`)
 

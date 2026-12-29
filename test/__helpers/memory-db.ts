@@ -307,7 +307,7 @@ export class MemoryDatabase implements DatabaseAdapter {
 		for (const idx of (this.compoundIndexes.get(name) ?? [])) {
 			if (!idx.unique) continue;
 			for (const existing of table.values()) {
-				if (idx.fields.every((f) => existing[f] === row[f])) {
+				if (idx.fields.every((f) => (existing as Record<string, unknown>)[f] === (row as Record<string, unknown>)[f])) {
 					throw new Error(`duplicate key value violates unique constraint (compound: ${idx.fields.join(',')})`);
 				}
 			}
@@ -329,7 +329,7 @@ export class MemoryDatabase implements DatabaseAdapter {
 			if (!idx.unique) continue;
 			for (const [existingId, existing] of table) {
 				if (existingId === String(id)) continue;
-				if (idx.fields.every((f) => existing[f] === row[f])) {
+				if (idx.fields.every((f) => (existing as Record<string, unknown>)[f] === (row as Record<string, unknown>)[f])) {
 					throw new Error(`duplicate key value violates unique constraint (compound: ${idx.fields.join(',')})`);
 				}
 			}

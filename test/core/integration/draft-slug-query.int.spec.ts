@@ -62,16 +62,16 @@ it('draft find filtra por el slug del snapshot, no por el de la fila base', asyn
 	const draftResult = await flexicms.find({
 		collection: 'pages', draft: true, where: { slug: { equals: 'new-slug' } },
 	});
-	assert.equal(draftResult.totalDocs, 1, 'el slug nuevo del draft debe encontrarse');
+	assert.equal((draftResult as any).totalDocs, 1, 'el slug nuevo del draft debe encontrarse');
 	assert.equal(draftResult.docs[0]?.slug, 'new-slug');
 
 	const oldSlugResult = await flexicms.find({
 		collection: 'pages', draft: true, where: { slug: { equals: 'old-slug' } },
 	});
-	assert.equal(oldSlugResult.totalDocs, 0, 'el slug antiguo ya no es el slug efectivo del draft');
+	assert.equal((oldSlugResult as any).totalDocs, 0, 'el slug antiguo ya no es el slug efectivo del draft');
 
 	const publicResult = await flexicms.find({
 		collection: 'pages', where: { slug: { equals: 'new-slug' } },
 	});
-	assert.equal(publicResult.totalDocs, 0, 'sin draft el slug nuevo no existe todavía');
+	assert.equal((publicResult as any).totalDocs, 0, 'sin draft el slug nuevo no existe todavía');
 });

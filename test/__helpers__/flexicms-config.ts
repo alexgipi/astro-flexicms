@@ -7,3 +7,8 @@ export function setFlexicmsConfig(config: FlexiCmsConfig | undefined): void {
 }
 
 export { flexicmsConfig as default };
+
+declare module '@flexicms/config' {
+	export const flexicmsConfig: FlexiCmsConfig | undefined;
+	export function setFlexicmsConfig(config: FlexiCmsConfig | undefined): void;
+}

@@ -23,6 +23,7 @@ function makeConfig(db: MemoryDatabase, jobs: JobsConfig = {}, schedulePublish: 
 		}],
 		globals: [{
 			slug: 'settings',
+			label: 'Settings',
 			fields: [{ name: 'title', type: 'text' }],
 			versions: { drafts: { schedulePublish } },
 		}],

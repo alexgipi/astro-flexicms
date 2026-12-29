@@ -1,6 +1,7 @@
 export type { CollectionIndex } from '@flexicms/core/flexi/types';
 export type {
 	DatabaseAdapter,
+	ExistingColumn,
 	FieldFilter,
 	FieldValue,
 	GeoBounds,

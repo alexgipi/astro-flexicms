@@ -15,11 +15,11 @@ import {
 setCoreConfig({
     collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }],
     globals: [],
-} as FlexiCmsConfig);
+} as unknown as FlexiCmsConfig);
 setFlexicmsConfig({
     collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text' }] }],
     globals: [],
-} as FlexiCmsConfig);
+} as unknown as FlexiCmsConfig);
 
 /**
  * spec `specs/live-preview/` Fase 0.5 — la preferencia de panel abierto se

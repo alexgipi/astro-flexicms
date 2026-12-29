@@ -1,9 +1,8 @@
 {
   "name": "@flexicms/db",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.0",
   "description": "FlexiCMS database adapters (Postgres + Mongo)",
   "type": "module",
-  "private": true,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -51,18 +50,101 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "migrate:timestamps": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-timestamps.ts",
-    "migrate:hasmany-arrays": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-hasmany-arrays.ts",
-    "migrate:point-geojson": "pnpm --dir ../.. exec tsx packages/db/scripts/migrate-point-geojson.ts"
+    "migrate:timestamps": "node ./dist/scripts/migrate-timestamps.js",
+    "migrate:hasmany-arrays": "node ./dist/scripts/migrate-hasmany-arrays.js",
+    "migrate:point-geojson": "node ./dist/scripts/migrate-point-geojson.js",
+    "build": "node ../../scripts/build-package.mjs",
+    "prepack": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
     "@flexicms/core": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "mongodb": "^7.6.0",
-    "pg": "^8.23.0"
+    "pg": "^8.23.0",
+    "tsx": "^4.23.13",
+    "@types/pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",
     "vitest": "^5.0.2"
+  },
+  "license": "MIT",
+  "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
+  "homepage": "https://flexicms.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexgipi/astro-flexicms.git",
+    "directory": "packages/db"
+  },
+  "bugs": {
+    "url": "https://github.com/alexgipi/astro-flexicms/issues"
+  },
+  "keywords": [
+    "flexicms",
+    "database",
+    "postgres",
+    "mongodb",
+    "adapter"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./capabilities": {
+        "types": "./dist/capabilities.d.ts",
+        "import": "./dist/capabilities.js",
+        "default": "./dist/capabilities.js"
+      },
+      "./mongo": {
+        "types": "./dist/mongo.d.ts",
+        "import": "./dist/mongo.js",
+        "default": "./dist/mongo.js"
+      },
+      "./postgres": {
+        "types": "./dist/postgres.d.ts",
+        "import": "./dist/postgres.js",
+        "default": "./dist/postgres.js"
+      },
+      "./migrate": {
+        "types": "./dist/migrate.d.ts",
+        "import": "./dist/migrate.js",
+        "default": "./dist/migrate.js"
+      },
+      "./schema-diff": {
+        "types": "./dist/schema-diff.d.ts",
+        "import": "./dist/schema-diff.js",
+        "default": "./dist/schema-diff.js"
+      },
+      "./conformance": {
+        "types": "./dist/conformance.d.ts",
+        "import": "./dist/conformance.js",
+        "default": "./dist/conformance.js"
+      },
+      "./errors": {
+        "types": "./dist/errors.d.ts",
+        "import": "./dist/errors.js",
+        "default": "./dist/errors.js"
+      }
+    }
+  },
+  "sideEffects": [
+    "./dist/scripts/**"
+  ],
+  "bin": {
+    "flexicms-db-migrate-timestamps": "./dist/scripts/migrate-timestamps.js",
+    "flexicms-db-migrate-hasmany-arrays": "./dist/scripts/migrate-hasmany-arrays.js",
+    "flexicms-db-migrate-point-geojson": "./dist/scripts/migrate-point-geojson.js"
   }
 }

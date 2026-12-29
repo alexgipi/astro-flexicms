@@ -25,3 +25,6 @@ pnpm-debug.log*
 
 # transcripts de los live evals del asistente (specs/ai/evals R2.6)
 test/ai/evals/transcripts/
+
+# local pack cache
+.packages/

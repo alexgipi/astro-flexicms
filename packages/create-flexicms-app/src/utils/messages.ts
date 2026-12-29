@@ -6,7 +6,7 @@ import terminalLink from 'terminal-link'
 import type { PackageManager, ProjectTemplate } from '../types.js'
 
 import { getValidTemplates } from '../lib/templates.js'
-import { DEFAULT_FLEXICMS_VERSION_TAG } from './resolvePackageVersion.js'
+import { DEFAULT_FLEXICMS_VERSION } from './resolvePackageVersion.js'
 
 const header = (message: string): string => chalk.bold(message)
 const spacer = ' '.repeat(8)
@@ -26,9 +26,10 @@ export function helpMessage(): void {
 
       -n, --name {underline project-name}       Set the project name
       -t, --template {underline template}        Choose a template
+          --branch {underline ref}               Git branch, tag or commit to download the template from (default: release tag)
       -d, --db {underline postgres|mongodb}      Select a database adapter
           --db-connection-string {underline url} Set the database connection string
-          --flexicms-version {underline value}   FlexiCMS version or npm dist-tag (default: ${DEFAULT_FLEXICMS_VERSION_TAG})
+          --flexicms-version {underline value}   FlexiCMS version or npm dist-tag (default: ${DEFAULT_FLEXICMS_VERSION})
           --no-deps                     Skip version resolution and dependency installation
           --no-git                      Skip Git initialization
           --use-npm                     Use npm to install dependencies

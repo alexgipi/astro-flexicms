@@ -1,9 +1,8 @@
 {
   "name": "@flexicms/plugin-ai",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.0",
   "description": "FlexiCMS configuration plugin for the admin AI chat assistant",
   "type": "module",
-  "private": true,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -15,7 +14,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "node ../../scripts/build-package.mjs",
+    "prepack": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
     "@flexicms/ai": "workspace:*",
@@ -26,5 +27,41 @@
     "ai": "7.1.16",
     "vitest": "^5.0.2",
     "zod": "^4.6.7"
-  }
+  },
+  "license": "MIT",
+  "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
+  "homepage": "https://flexicms.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexgipi/astro-flexicms.git",
+    "directory": "packages/plugin-ai"
+  },
+  "bugs": {
+    "url": "https://github.com/alexgipi/astro-flexicms/issues"
+  },
+  "keywords": [
+    "flexicms",
+    "plugin",
+    "ai",
+    "chat"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "sideEffects": false
 }

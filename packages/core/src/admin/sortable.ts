@@ -1,7 +1,15 @@
 import Sortable from 'sortablejs';
-import type { Action } from 'svelte/action';
 
 export type SortableEvent = Sortable.SortableEvent;
+
+/** Structural equivalent of Svelte's `Action<HTMLElement, SortableListOptions>`. */
+export type SortableListAction = (
+	node: HTMLElement,
+	initialOptions: SortableListOptions,
+) => {
+	update(next: SortableListOptions): void;
+	destroy(): void;
+};
 
 export type SortableListOptions = Pick<
 	Sortable.Options,
@@ -28,7 +36,7 @@ export function buildSortableOptions(
 }
 
 /** Svelte action wrapper that keeps SortableJS in sync with reactive options. */
-export const sortableList: Action<HTMLElement, SortableListOptions> = (node, initialOptions) => {
+export const sortableList: SortableListAction = (node, initialOptions) => {
 	let currentOptions = initialOptions;
 	const instance = Sortable.create(node, buildSortableOptions(
 		initialOptions,

@@ -4,6 +4,7 @@
 - **Ámbito:** Subsistema de email completo: contrato de config `email` (adapter), paquetes oficiales `@flexicms/email-nodemailer` y `@flexicms/email-resend` en monorepo pnpm (workspace locales, sin publicar a npm), y la integración con auth (verify / forgot-password, requisitos F1–F4 de `../authentication/spec.md`).
 - **Última actualización:** 2026-09-27
 - **Estado:** 100% implementado (contrato `email`, paquetes `@flexicms/email-nodemailer` y `@flexicms/email-resend`, integración con auth, typecheck en verde). Ver `plan.md` y `tasks.md`.
+- **Distribución:** los paquetes `@flexicms/email-nodemailer` y `@flexicms/email-resend` se publican en lockstep con el resto según [`../distribution/npm-packages/spec.md`](../distribution/npm-packages/spec.md).
 
 ## Requisitos
 

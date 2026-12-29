@@ -166,7 +166,7 @@ describe('transactions F2 — ventana de la Local API (R2)', () => {
 					slug: 'orders',
 					fields: [{ name: 'title', type: 'text' }],
 					hooks: {
-						afterChange: [async ({ req }) => {
+						afterChange: [async ({ req }: any) => {
 							await req.flexicms!.create({
 								collection: 'items',
 								data: { label: 'desde hook' },
@@ -179,7 +179,7 @@ describe('transactions F2 — ventana de la Local API (R2)', () => {
 					slug: 'items',
 					fields: [{ name: 'label', type: 'text' }],
 					hooks: {
-						beforeValidate: [async ({ req }) => {
+						beforeValidate: [async ({ req }: any) => {
 							seen.hookTx = req.transactionID;
 							const found = await req.flexicms!.find({
 								collection: 'orders',

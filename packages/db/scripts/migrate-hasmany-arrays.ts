@@ -1,9 +1,9 @@
+#!/usr/bin/env node
 import { Pool } from 'pg';
-import { pathToFileURL } from 'node:url';
-import path from 'node:path';
 import type { CollectionField } from '@flexicms/core/flexi';
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { legacyTextArray } from './migrate-hasmany-arrays-utils';
+import { loadProjectConfig } from './load-config';
 
 const URI = process.env.DATABASE_URL ?? 'postgres://postgres:Play69!!@127.0.0.1:5432/flexicms';
 
@@ -34,9 +34,7 @@ const jsonbToArray = (value: unknown): string[] | number[] | null => {
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 async function main(): Promise<void> {
-	const cfgPath = path.join(process.cwd(), 'flexicms.config.ts');
-	const mod = await import(pathToFileURL(cfgPath).href);
-	const flexicmsConfig = mod.default ?? mod;
+	const flexicmsConfig = await loadProjectConfig();
 	const pool = new Pool({ connectionString: URI });
 
 	const plans: {

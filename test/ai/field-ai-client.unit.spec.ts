@@ -178,7 +178,7 @@ describe('field-ai bridge: snapshot y aplicación al draft', () => {
 				'x'.repeat(30),
 				bodySnap.revision,
 			);
-			assert.equal(invalid.applied, false);
+			assert.equal((invalid as { applied?: boolean }).applied, false);
 			assert.match((invalid as { error: string }).error, /20|too long|length/i);
 			assert.equal(form.drafts.es.body, 'Cuerpo viejo');
 		} finally {
@@ -192,7 +192,7 @@ describe('field-ai bridge: snapshot y aplicación al draft', () => {
 			const titleEn = getFieldAiSnapshot('title', 'en')!;
 			assert.equal(titleEn.value, 'Old title');
 			assert.equal(
-				applyFieldAiValue('title', 'New title', titleEn.revision, 'en').applied,
+				(applyFieldAiValue('title', 'New title', titleEn.revision, 'en') as { applied?: boolean }).applied,
 				true,
 			);
 			assert.equal(form.drafts.en.title, 'New title');
@@ -204,7 +204,7 @@ describe('field-ai bridge: snapshot y aplicación al draft', () => {
 				'## Hola\n\nTexto **fuerte**',
 				richSnap.revision,
 			);
-			assert.equal(applied.applied, true);
+			assert.equal((applied as { applied?: boolean }).applied, true);
 			const doc = form.drafts.es.rich_body as any;
 			assert.equal(doc.type, 'doc');
 			assert.deepEqual(doc.content.map((node: any) => node.type), ['h2', 'paragraph']);
@@ -214,7 +214,7 @@ describe('field-ai bridge: snapshot y aplicación al draft', () => {
 				{ not: 'a doc' },
 				fieldAiRevision(form.drafts.es.rich_body),
 			);
-			assert.equal(invalidRich.applied, false);
+			assert.equal((invalidRich as { applied?: boolean }).applied, false);
 		} finally {
 			form.unregister();
 		}
@@ -222,12 +222,12 @@ describe('field-ai bridge: snapshot y aplicación al draft', () => {
 
 	it('devuelve null/false sin puente o path inválido', () => {
 		assert.equal(getFieldAiSnapshot('title'), null);
-		assert.equal(applyFieldAiValue('title', 'x', 'r').applied, false);
+		assert.equal((applyFieldAiValue('title', 'x', 'r') as { applied?: boolean }).applied, false);
 		const form = registerForm();
 		try {
 			assert.equal(getFieldAiSnapshot('missing'), null);
 			const bad = applyFieldAiValue('missing', 'x', 'r');
-			assert.equal(bad.applied, false);
+			assert.equal((bad as { applied?: boolean }).applied, false);
 			assert.match((bad as { error: string }).error, /Unknown form field path/);
 		} finally {
 			form.unregister();

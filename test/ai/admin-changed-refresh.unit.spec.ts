@@ -147,11 +147,11 @@ describe('señal flexicms-changed: refresco selectivo y dirty protegido', () => 
 		const calls: string[] = [];
 		const unregisterA = registerCollectionListBridge({
 			slug: 'products',
-			refresh: () => calls.push('products'),
+			refresh: () => { calls.push('products'); },
 		});
 		const unregisterB = registerCollectionListBridge({
 			slug: 'tags',
-			refresh: () => calls.push('tags'),
+			refresh: () => { calls.push('tags'); },
 		});
 		assert.equal(getCollectionListBridge('products')?.slug, 'products');
 		assert.equal(getCollectionListBridge('tags')?.slug, 'tags');

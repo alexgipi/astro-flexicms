@@ -109,7 +109,7 @@ describe('collection tree (spec admin-panel/collection-tree)', () => {
 			],
 			admin: { tree: { parentField: 'parent', sortField: 'order' } },
 		};
-		expect(resolveTreeField(base, ['id', 'title'])).toBe('id', 'sin field ni useAsTitle cae a la primera columna visible');
+		expect(resolveTreeField(base, ['id', 'title'])).toBe('id');
 		expect(resolveTreeField({ ...base, admin: { ...base.admin, useAsTitle: 'title' } }, ['id', 'title'])).toBe('title');
 		expect(resolveTreeField({ ...base, admin: { ...base.admin, tree: { parentField: 'parent', sortField: 'order', field: 'slug' } } })).toBe('slug');
 		expect(resolveTreeField({ ...base, admin: { useAsTitle: 'title' } })).toBeUndefined();

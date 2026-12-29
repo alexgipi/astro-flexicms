@@ -1,6 +1,7 @@
 import type arg from 'arg'
 
 export interface Args extends arg.Spec {
+  '--branch': StringConstructor
   '--db': StringConstructor
   '--db-accept-recommended': BooleanConstructor
   '--db-connection-string': StringConstructor
@@ -29,6 +30,7 @@ export interface ProjectTemplate {
   description?: string
   name: string
   type: 'starter'
+  url: string
 }
 
 export type PackageManager = 'bun' | 'npm' | 'pnpm' | 'yarn'

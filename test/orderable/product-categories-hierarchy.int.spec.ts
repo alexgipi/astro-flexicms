@@ -151,7 +151,7 @@ it('backfill legacy: documentos sin clave se re-clavan jerárquicamente antes de
 	// Legacy state: no keys at all, and the Admin sending an empty string.
 	const legacy = [clothing, tshirts, men, hats];
 	for (const [index, doc] of legacy.entries()) {
-		await db.update('product_categories', doc.id, { createdAt: new Date(Date.UTC(2026, 0, 1 + index)), order: null });
+		await db.update('product_categories', String(doc.id), { createdAt: new Date(Date.UTC(2026, 0, 1 + index)), order: null });
 	}
 
 	await create('Pants', { parent: clothing.id, order: '' });

@@ -1,9 +1,9 @@
+#!/usr/bin/env node
 import { MongoClient } from 'mongodb';
-import { pathToFileURL } from 'node:url';
-import path from 'node:path';
 
 import { flattenContainerFields } from '@flexicms/core/layout';
 import { pointValidatorSpec } from '@flexicms/db/mongo';
+import { loadProjectConfig } from './load-config';
 
 
 /**
@@ -26,9 +26,7 @@ const isLegacyArrayPoint = (value: unknown): boolean =>
 	value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 async function main(): Promise<void> {
-	const cfgPath = path.join(process.cwd(), 'flexicms.config.ts');
-	const mod = await import(pathToFileURL(cfgPath).href);
-	const config = mod.default ?? mod;
+	const config = await loadProjectConfig();
 	const client = new MongoClient(URI);
 	await client.connect();
 	try {

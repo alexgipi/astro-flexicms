@@ -100,7 +100,7 @@ it('localization F2: persistencia localized y round-trip por locale', async () =
 	firstPostId = created.id as string;
 	assert.equal(created.title, 'Hola', 'la respuesta se devuelve al locale activo');
 	assert.equal(created.body, 'cuerpo', 'los campos no localizados se escriben igual');
-	assert.equal(created.meta?.seo, 'busca', 'el group localizado se devuelve al locale activo');
+	assert.equal((created.meta as any)?.seo, 'busca', 'el group localizado se devuelve al locale activo');
 	const rawCreated = await adapter.get('posts', created.id as string);
 	assert.deepEqual(rawCreated?.title, { es: 'Hola' }, 'R5.3: el campo localized persiste como objeto por locale');
 	assert.equal(rawCreated?.body, 'cuerpo');

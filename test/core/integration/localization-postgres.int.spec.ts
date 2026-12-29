@@ -68,7 +68,7 @@ it.skipIf(!DATABASE_URL)('localization postgres: localized mapea a JSONB y round
 
 		const got = await adapter.get(slug, id);
 		assert.deepEqual(got?.title, { en: 'Hello', es: 'Hola' }, 'get devuelve el mapa por locale');
-		assert.deepEqual(got?.sections?.es, [], 'el array vacío del locale es se lee como []');
+		assert.deepEqual((got?.sections as any)?.es, [], 'el array vacío del locale es se lee como []');
 
 		const updated = await adapter.update(slug, id, { title: { en: 'Hello', es: 'Hola editado' }, views: { en: 4, es: 1 } });
 		assert.deepEqual(updated?.title, { en: 'Hello', es: 'Hola editado' }, 'update reemplaza el mapa completo');
@@ -78,7 +78,7 @@ it.skipIf(!DATABASE_URL)('localization postgres: localized mapea a JSONB y round
 		assert.deepEqual(listed[0]?.title, { en: 'Hello', es: 'Hola editado' });
 	} finally {
 		await adapter.dropTable?.(slug);
-		await adapter.pool?.end?.().catch(() => {});
+		await (adapter as any).pool?.end?.().catch(() => {});
 		await rawPool.end();
 	}
 });

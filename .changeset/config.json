@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [
+    [
+      "@flexicms/ai",
+      "@flexicms/ai-ui",
+      "@flexicms/astro",
+      "@flexicms/cli",
+      "@flexicms/core",
+      "@flexicms/db",
+      "@flexicms/email-nodemailer",
+      "@flexicms/email-resend",
+      "@flexicms/json-tree-viewer",
+      "@flexicms/live-preview",
+      "@flexicms/plugin-ai",
+      "@flexicms/plugin-stripe",
+      "@flexicms/richtext",
+      "@flexicms/storage-s3",
+      "@flexicms/translations",
+      "create-flexicms-app"
+    ]
+  ],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "master",
+  "updateInternalDependencies": "patch",
+  "ignore": []
+}

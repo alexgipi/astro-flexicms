@@ -1,4 +1,4 @@
-import type { APIContext } from 'astro';
+import type { FlexicmsAPIContext } from './context';
 import { getFlexicmsConfig } from '../collections';
 import { getFlexicms } from '../local-api';
 import { computePermissions } from '../access/permissions';
@@ -14,7 +14,7 @@ import { jsonResponse } from '../access/responses';
  * El middleware ya resolvió `ctx.locals.user` contra la colección admin, así
  * que no hay una segunda resolución de token aquí.
  */
-export async function accessOperation(ctx: APIContext): Promise<Response> {
+export async function accessOperation(ctx: FlexicmsAPIContext): Promise<Response> {
 	const permissions = await computePermissions({
 		config: getFlexicmsConfig(),
 		user: ctx.locals.user ?? null,

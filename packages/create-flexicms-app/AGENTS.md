@@ -13,6 +13,6 @@ CLI for scaffolding new standalone FlexiCMS projects built with Astro.
 ## Development
 
 - Source is TypeScript under `src/`; the CLI entry is `src/main.ts`.
-- Templates live at the repository root under `templates/` and are packaged for the CLI build.
+- Templates live at the repository root under `templates/` and are downloaded from GitHub at the CLI release tag (`v<version>`) by the published CLI; a local checkout under `templates/` is used as a development fallback.
 - Run `pnpm --filter create-flexicms-app test`, `pnpm --filter create-flexicms-app typecheck`, and `pnpm --filter create-flexicms-app build`.
 - The repository uses pnpm. On WSL, invoke scripts through `cmd.exe /c "pnpm ..."` because Windows Node binaries are not on the Linux PATH.

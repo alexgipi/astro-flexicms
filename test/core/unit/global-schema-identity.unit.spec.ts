@@ -27,7 +27,7 @@ describe('globalSchemaFields — identidad del global', () => {
 			required: true,
 		});
 		expect(fields.find((field) => field.name === 'id')).toBeUndefined();
-		expect(global.fields.map((field) => field.name)).toEqual(['company_name']);
+		expect(global.fields.map((field) => (field as any).name)).toEqual(['company_name']);
 	});
 
 	it('respeta un globalType declarado por el usuario', () => {

@@ -134,7 +134,7 @@ const validatedAutosave = await flexicms.update({
 	data: { title: '' },
 	autosave: true,
 });
-assert.equal(validatedAutosave._status, 'draft', 'autosave never applies field validation, even with drafts.validate: true');
+assert.equal((validatedAutosave as any)._status, 'draft', 'autosave never applies field validation, even with drafts.validate: true');
 await assert.rejects(
 	() => flexicms.update({ collection: 'validated-articles', id: validatedDraft.id as string, data: { title: '' }, draft: true }),
 	'explicit draft saves keep drafts.validate behavior',

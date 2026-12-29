@@ -12,8 +12,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "flexicms": "tsx packages/cli/src/cli.ts",
-    "db:migrate-timestamps": "pnpm --filter @flexicms/db run migrate:timestamps",
-    "db:migrate-hasmany-arrays": "pnpm --filter @flexicms/db run migrate:hasmany-arrays",
+    "db:migrate-timestamps": "tsx packages/db/scripts/migrate-timestamps.ts",
+    "db:migrate-hasmany-arrays": "tsx packages/db/scripts/migrate-hasmany-arrays.ts",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run test:suite",
     "test:suite": "pnpm --filter flexicms-test-suite test",
@@ -79,7 +79,17 @@
     "test:select": "pnpm --filter flexicms-test-suite exec vitest run core/unit/select-nested.unit.spec.ts",
     "test:rich-text": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts core/unit/richtext-validation.unit.spec.ts core/unit/richtext-editor-config.unit.spec.ts core/unit/richtext-block-errors.unit.spec.ts astro/ssr/richtext-field-check.spec.ts",
     "test:rich-text:local-api": "pnpm --filter flexicms-test-suite exec vitest run core/unit/richtext-field-local-api.unit.spec.ts",
-    "db:migrate-point-geojson": "pnpm --filter @flexicms/db run migrate:point-geojson"
+    "db:migrate-point-geojson": "tsx packages/db/scripts/migrate-point-geojson.ts",
+    "build:packages": "node scripts/build-packages.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "exports:map": "node scripts/sync-publish-config.mjs",
+    "validate:packages": "node scripts/validate-packages.mjs",
+    "audit:imports": "node scripts/audit-imports.mjs",
+    "smoke:packages": "node scripts/smoke-packages.mjs",
+    "smoke:app": "node scripts/smoke-app.mjs",
+    "publish:beta": "node scripts/publish-beta.mjs",
+    "test:packages": "pnpm -r --filter \"./packages/*\" --if-present test"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.5",
@@ -114,9 +124,11 @@
     "esbuild": true
   },
   "devDependencies": {
-    "@flexicms/astro": "workspace:*",
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@changesets/cli": "^3.2.0",
     "@flexicms/ai": "workspace:*",
     "@flexicms/ai-ui": "workspace:*",
+    "@flexicms/astro": "workspace:*",
     "@flexicms/cli": "workspace:*",
     "@flexicms/core": "workspace:*",
     "@flexicms/db": "workspace:*",
@@ -129,10 +141,13 @@
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",
     "@types/sortablejs": "^1.15.9",
+    "publint": "^0.3.25",
     "tsx": "^4.23.13",
+    "typescript": "6.0.3",
     "vitest": "^5.0.2"
   },
   "optionalDependencies": {
     "sharp": "^0.35.4"
-  }
+  },
+  "packageManager": "pnpm@11.1.3"
 }

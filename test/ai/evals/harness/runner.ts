@@ -88,7 +88,7 @@ async function runDeterministicScenarioWithFixture(
 ): Promise<ScenarioRunResult> {
   const seed =
     (await scenario.seed?.({ flexicms: fixture.flexicms, user: fixture.user })) ?? {};
-  const script = resolve(scenario.script, seed);
+  const script = resolve(scenario.script ?? [], seed);
   const model = scriptedModel(script);
   const transcript = await driveScenario({
     scenario,

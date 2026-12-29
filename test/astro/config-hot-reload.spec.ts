@@ -28,7 +28,7 @@ describe('FlexiCMS config hot reload', () => {
 			const updatedInstance = getFlexicms();
 			expect(updatedInstance).not.toBe(initialInstance);
 			expect(updatedInstance.config).toBe(updatedConfig);
-			expect(updatedInstance.config.collections[0].hooks?.beforeChange?.[0]()).toEqual({ holae: true });
+			expect(updatedInstance.config.collections[0].hooks?.beforeChange?.[0]({} as any)).toEqual({ holae: true });
 		} finally {
 			getFlexicms({ config: previousConfig });
 		}

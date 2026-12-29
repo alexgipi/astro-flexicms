@@ -6,6 +6,7 @@
 - **Estado:** implementación parcial. El contrato core, el storage local y `@flexicms/storage-s3` (AWS S3/S3-compatible, adapter directo y plugin `s3Storage` compatible con Payload) están implementados y probados. `get` devuelve un `ReadableStream`, pero `put` todavía recibe `UploadFileInput` con `Uint8Array`; los otros paquetes cloud siguen pendientes. `generateURL` se consume en runtime solo con `disableAccessControl: true` explícito; `signedDownloads` usa URLs firmadas opt-in tras el access check.
 - **Prerrequisitos:** [`../spec.md`](../spec.md) (Uploads), [`../../local-api/spec.md`](../../local-api/spec.md).
 - **Decisión:** adapters externos son paquetes opt-in. El storage local predeterminado forma parte del core y no requiere paquete.
+- **Distribución:** `@flexicms/storage-s3` (y los futuros adapters) se publican en lockstep con el resto según [`../../distribution/npm-packages/spec.md`](../../distribution/npm-packages/spec.md).
 
 ## Requisitos
 

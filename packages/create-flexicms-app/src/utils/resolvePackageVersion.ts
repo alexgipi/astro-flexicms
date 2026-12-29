@@ -10,16 +10,23 @@ const PRERELEASE_ID_PATTERN = /^\d+\.\d+\.\d+-([\da-z-]+)/i
 
 /**
  * Default npm dist-tag used by the create-flexicms-app CLI when no
- * `--flexicms-version` is provided.
+ * `--flexicms-version` is provided and the CLI version cannot be read.
  */
 export const DEFAULT_FLEXICMS_VERSION_TAG = resolveDefaultFlexiCMSTag()
+
+/**
+ * Version installed by default when no `--flexicms-version` is provided.
+ * Pinning to the CLI's own version keeps the template, the CLI and the
+ * generated app's FlexiCMS dependencies in lockstep.
+ */
+export const DEFAULT_FLEXICMS_VERSION = getOwnVersion() ?? DEFAULT_FLEXICMS_VERSION_TAG
 
 /**
  * Every package in the monorepo (this one included) is versioned and published in
  * lockstep, so the CLI's own prerelease id is the dist-tag it was installed under
  * (`create-flexicms-app@beta` -> `beta`). Stable builds resolve to `latest`.
  */
-export function resolveDefaultFlexiCMSTag(version: string | undefined = readOwnVersion()): string {
+export function resolveDefaultFlexiCMSTag(version: string | undefined = getOwnVersion()): string {
   return version?.match(PRERELEASE_ID_PATTERN)?.[1] ?? STABLE_TAG
 }
 
@@ -86,7 +93,7 @@ async function verifyVersionExists({
   }
 }
 
-function readOwnVersion(): string | undefined {
+export function getOwnVersion(): string | undefined {
   try {
     const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json')
     const { version } = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: unknown }

@@ -1,6 +1,6 @@
 {
   "name": "create-flexicms-app",
-  "version": "4.0.0-beta.6",
+  "version": "0.1.0-beta.0",
   "homepage": "https://flexicms.dev",
   "license": "MIT",
   "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
@@ -13,7 +13,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/alexg/astro-flexicms.git",
+    "url": "https://github.com/alexgipi/astro-flexicms.git",
     "directory": "packages/create-flexicms-app"
   },
   "bin": {
@@ -27,12 +27,13 @@
   "type": "module",
   "sideEffects": false,
   "scripts": {
-    "build": "pnpm clean && pnpm pack-template-files && pnpm typecheck && pnpm build:swc",
+    "build": "pnpm clean && pnpm typecheck && pnpm build:swc && pnpm build:types",
     "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths --ignore **/*.spec.ts --ignore **/scripts/**",
+    "build:types": "tsc --project tsconfig.build.json",
     "clean": "node --no-deprecation --import @swc-node/register/esm-register src/scripts/clean.ts",
-    "pack-template-files": "node --no-deprecation --import @swc-node/register/esm-register src/scripts/pack-template-files.ts",
     "test": "vitest --run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "pnpm build"
   },
   "dependencies": {
     "@clack/prompts": "^0.7.0",
@@ -41,6 +42,7 @@
     "chalk": "^4.1.0",
     "execa": "^5.0.0",
     "fs-extra": "^9.0.1",
+    "tar": "^8.2.3",
     "terminal-link": "^2.1.1"
   },
   "devDependencies": {
@@ -52,5 +54,27 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "bugs": {
+    "url": "https://github.com/alexgipi/astro-flexicms/issues"
+  },
+  "keywords": [
+    "flexicms",
+    "cms",
+    "create",
+    "astro",
+    "cli",
+    "scaffold"
+  ],
+  "description": "CLI for scaffolding a new standalone FlexiCMS project built with Astro",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   }
 }

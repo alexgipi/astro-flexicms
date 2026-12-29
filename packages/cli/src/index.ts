@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 import {
 	MIGRATIONS_TABLE,
 	appliedInBatch,
@@ -167,16 +168,22 @@ export const USAGE = [
 const CONFIG_FILES = ['flexicms.config.ts', 'flexicms.config.js'] as const;
 
 /**
- * Carga la config del proyecto (`flexicms.config.ts`, fallback `.js`), con el
- * mismo mecanismo que los scripts manuales: import dinámico del archivo en
- * `cwd` (requiere tsx en apps TS-source).
+ * Carga la config del proyecto (`flexicms.config.ts`, fallback `.js`) usando el
+ * loader de TypeScript incluido como dependencia (`tsx`), de modo que también
+ * resuelve los imports TS del proyecto en una app instalada.
  */
 export async function loadFlexicmsConfigFile(cwd = process.cwd()): Promise<FlexiCmsConfig> {
 	for (const file of CONFIG_FILES) {
 		const filePath = path.join(cwd, file);
 		if (!existsSync(filePath)) continue;
-		const mod = (await import(pathToFileURL(filePath).href)) as { default?: unknown };
-		const config = (mod.default ?? mod) as FlexiCmsConfig;
+		const mod = (await tsImport(pathToFileURL(filePath).href, {
+			parentURL: import.meta.url,
+		})) as { default?: unknown };
+		let config = (mod.default ?? mod) as FlexiCmsConfig;
+		// tsx may wrap the default export twice for configs outside a "type": "module" package.
+		if (config && typeof config === 'object' && 'default' in config && config.db === undefined) {
+			config = (config as { default?: unknown }).default as FlexiCmsConfig;
+		}
 		if (!config || typeof config !== 'object' || config.db === undefined) {
 			throw new Error(`"${file}" debe exportar el objeto de defineConfig() con la clave "db"`);
 		}

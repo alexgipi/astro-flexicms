@@ -22,6 +22,7 @@ export class Main {
     // @ts-expect-error bad typings
     this.args = arg(
       {
+        '--branch': String,
         '--db': String,
         '--db-accept-recommended': Boolean,
         '--db-connection-string': String,

@@ -104,7 +104,7 @@ describe('POST /api/admin/preview (R4)', () => {
 
 	it('devuelve url null sin romper si la función rechaza (R2.3/R4.4)', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const cfg = baseConfig(async () => { throw new Error('boom'); });
+		const cfg = baseConfig((async () => { throw new Error('boom'); }) as any);
 		getFlexicms({ config: cfg });
 		const response = await call({ collection: 'pages', doc: {} });
 		expect(response.status).toBe(200);

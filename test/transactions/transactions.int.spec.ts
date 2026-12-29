@@ -203,7 +203,7 @@ describe.skipIf(!DATABASE_URL)('transactions contra PostgreSQL (live)', () => {
 							{ name: 'order', type: 'relationship', relationTo: 'orders', required: true },
 						],
 						hooks: {
-							beforeValidate: [async ({ req }) => {
+							beforeValidate: [async ({ req }: any) => {
 								const found = await req.flexicms!.find({
 									collection: 'orders',
 									limit: 10,

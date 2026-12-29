@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/cli",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.0",
   "description": "FlexiCMS CLI (comandos de migración, spec specs/database/migrations R2)",
   "type": "module",
   "main": "./src/index.ts",
@@ -19,14 +19,63 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "node ../../scripts/build-package.mjs",
+    "prepack": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
     "@flexicms/core": "workspace:*",
-    "@flexicms/db": "workspace:*"
+    "@flexicms/db": "workspace:*",
+    "tsx": "^4.23.13"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",
     "vitest": "^5.0.2"
+  },
+  "license": "MIT",
+  "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
+  "homepage": "https://flexicms.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexgipi/astro-flexicms.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/alexgipi/astro-flexicms/issues"
+  },
+  "keywords": [
+    "flexicms",
+    "cli",
+    "cms",
+    "migrations"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./cli": {
+        "types": "./dist/cli.d.ts",
+        "import": "./dist/cli.js",
+        "default": "./dist/cli.js"
+      }
+    }
+  },
+  "sideEffects": [
+    "./dist/cli.js"
+  ],
+  "bin": {
+    "flexicms": "./dist/cli.js"
   }
 }

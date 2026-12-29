@@ -1,11 +1,10 @@
 {
   "name": "@flexicms/core",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.0",
   "description": "FlexiCMS core shared types and utilities",
   "type": "module",
   "files": [
-    "src/",
-    "scripts/"
+    "dist"
   ],
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -695,21 +694,745 @@
       "types": "./src/versions/store.ts",
       "import": "./src/versions/store.ts",
       "default": "./src/versions/store.ts"
-    },
-    "./website/catalog": {
-      "types": "./src/website/catalog.ts",
-      "import": "./src/website/catalog.ts",
-      "default": "./src/website/catalog.ts"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "generate-import-map": "tsx scripts/generate-import-map.ts"
+    "generate-import-map": "tsx scripts/generate-import-map.ts",
+    "build": "node ../../scripts/build-package.mjs",
+    "prepack": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
     "@flexicms/db": "workspace:*",
     "@flexicms/richtext": "workspace:*",
     "croner": "^11.1.0",
-    "json-schema-to-typescript": "^16.0.0"
-  }
+    "json-schema-to-typescript": "^16.0.0",
+    "bcryptjs": "^3.0.3",
+    "diff-match-patch-es": "^2.0.1",
+    "fractional-indexing": "^4.0.0",
+    "jose": "^6.2.12",
+    "qs": "^6.16.0",
+    "sortablejs": "^1.15.7",
+    "tsx": "^4.23.13",
+    "@types/sortablejs": "^1.15.9"
+  },
+  "license": "MIT",
+  "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
+  "homepage": "https://flexicms.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexgipi/astro-flexicms.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/alexgipi/astro-flexicms/issues"
+  },
+  "keywords": [
+    "flexicms",
+    "cms",
+    "types",
+    "utilities"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      "./package.json": "./package.json",
+      "./row-ids": {
+        "types": "./dist/row-ids.d.ts",
+        "import": "./dist/row-ids.js",
+        "default": "./dist/row-ids.js"
+      },
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./casting": {
+        "types": "./dist/casting.d.ts",
+        "import": "./dist/casting.js",
+        "default": "./dist/casting.js"
+      },
+      "./custom-id": {
+        "types": "./dist/custom-id.d.ts",
+        "import": "./dist/custom-id.js",
+        "default": "./dist/custom-id.js"
+      },
+      "./collections": {
+        "types": "./dist/collections.d.ts",
+        "import": "./dist/collections.js",
+        "default": "./dist/collections.js"
+      },
+      "./flexicms.config": {
+        "types": "./dist/flexicms.config.d.ts",
+        "import": "./dist/flexicms.config.js",
+        "default": "./dist/flexicms.config.js"
+      },
+      "./geo-where": {
+        "types": "./dist/geo-where.d.ts",
+        "import": "./dist/geo-where.js",
+        "default": "./dist/geo-where.js"
+      },
+      "./geo": {
+        "types": "./dist/geo.d.ts",
+        "import": "./dist/geo.js",
+        "default": "./dist/geo.js"
+      },
+      "./index": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./layout": {
+        "types": "./dist/layout.d.ts",
+        "import": "./dist/layout.js",
+        "default": "./dist/layout.js"
+      },
+      "./nested-where": {
+        "types": "./dist/nested-where.d.ts",
+        "import": "./dist/nested-where.js",
+        "default": "./dist/nested-where.js"
+      },
+      "./orderable": {
+        "types": "./dist/orderable.d.ts",
+        "import": "./dist/orderable.js",
+        "default": "./dist/orderable.js"
+      },
+      "./pagination": {
+        "types": "./dist/pagination.d.ts",
+        "import": "./dist/pagination.js",
+        "default": "./dist/pagination.js"
+      },
+      "./parse-joins": {
+        "types": "./dist/parse-joins.d.ts",
+        "import": "./dist/parse-joins.js",
+        "default": "./dist/parse-joins.js"
+      },
+      "./parse-sort": {
+        "types": "./dist/parse-sort.d.ts",
+        "import": "./dist/parse-sort.js",
+        "default": "./dist/parse-sort.js"
+      },
+      "./parse-where": {
+        "types": "./dist/parse-where.d.ts",
+        "import": "./dist/parse-where.js",
+        "default": "./dist/parse-where.js"
+      },
+      "./populate": {
+        "types": "./dist/populate.d.ts",
+        "import": "./dist/populate.js",
+        "default": "./dist/populate.js"
+      },
+      "./preferences": {
+        "types": "./dist/preferences.d.ts",
+        "import": "./dist/preferences.js",
+        "default": "./dist/preferences.js"
+      },
+      "./search": {
+        "types": "./dist/search.d.ts",
+        "import": "./dist/search.js",
+        "default": "./dist/search.js"
+      },
+      "./select": {
+        "types": "./dist/select.d.ts",
+        "import": "./dist/select.js",
+        "default": "./dist/select.js"
+      },
+      "./scripts/generate-import-map": {
+        "types": "./dist/scripts/generate-import-map.d.ts",
+        "import": "./dist/scripts/generate-import-map.js",
+        "default": "./dist/scripts/generate-import-map.js"
+      },
+      "./slug": {
+        "types": "./dist/slug.d.ts",
+        "import": "./dist/slug.js",
+        "default": "./dist/slug.js"
+      },
+      "./slugify": {
+        "types": "./dist/slugify.d.ts",
+        "import": "./dist/slugify.js",
+        "default": "./dist/slugify.js"
+      },
+      "./validation": {
+        "types": "./dist/validation.d.ts",
+        "import": "./dist/validation.js",
+        "default": "./dist/validation.js"
+      },
+      "./access": {
+        "types": "./dist/access/index.d.ts",
+        "import": "./dist/access/index.js",
+        "default": "./dist/access/index.js"
+      },
+      "./flexi": {
+        "types": "./dist/flexi/index.d.ts",
+        "import": "./dist/flexi/index.js",
+        "default": "./dist/flexi/index.js"
+      },
+      "./local-api": {
+        "types": "./dist/local-api/index.d.ts",
+        "import": "./dist/local-api/index.js",
+        "default": "./dist/local-api/index.js"
+      },
+      "./access/fields": {
+        "types": "./dist/access/fields.d.ts",
+        "import": "./dist/access/fields.js",
+        "default": "./dist/access/fields.js"
+      },
+      "./access/index": {
+        "types": "./dist/access/index.d.ts",
+        "import": "./dist/access/index.js",
+        "default": "./dist/access/index.js"
+      },
+      "./access/permissions": {
+        "types": "./dist/access/permissions.d.ts",
+        "import": "./dist/access/permissions.js",
+        "default": "./dist/access/permissions.js"
+      },
+      "./access/resolve-access": {
+        "types": "./dist/access/resolve-access.d.ts",
+        "import": "./dist/access/resolve-access.js",
+        "default": "./dist/access/resolve-access.js"
+      },
+      "./access/responses": {
+        "types": "./dist/access/responses.d.ts",
+        "import": "./dist/access/responses.js",
+        "default": "./dist/access/responses.js"
+      },
+      "./admin/collection-cell": {
+        "types": "./dist/admin/collection-cell.d.ts",
+        "import": "./dist/admin/collection-cell.js",
+        "default": "./dist/admin/collection-cell.js"
+      },
+      "./admin/collection-tree": {
+        "types": "./dist/admin/collection-tree.d.ts",
+        "import": "./dist/admin/collection-tree.js",
+        "default": "./dist/admin/collection-tree.js"
+      },
+      "./admin/document-title": {
+        "types": "./dist/admin/document-title.d.ts",
+        "import": "./dist/admin/document-title.js",
+        "default": "./dist/admin/document-title.js"
+      },
+      "./admin/relative-time": {
+        "types": "./dist/admin/relative-time.d.ts",
+        "import": "./dist/admin/relative-time.js",
+        "default": "./dist/admin/relative-time.js"
+      },
+      "./admin/field-access": {
+        "types": "./dist/admin/field-access.d.ts",
+        "import": "./dist/admin/field-access.js",
+        "default": "./dist/admin/field-access.js"
+      },
+      "./admin/field-ai-meta": {
+        "types": "./dist/admin/field-ai-meta.d.ts",
+        "import": "./dist/admin/field-ai-meta.js",
+        "default": "./dist/admin/field-ai-meta.js"
+      },
+      "./admin/field-errors": {
+        "types": "./dist/admin/field-errors.d.ts",
+        "import": "./dist/admin/field-errors.js",
+        "default": "./dist/admin/field-errors.js"
+      },
+      "./admin/field-form": {
+        "types": "./dist/admin/field-form.d.ts",
+        "import": "./dist/admin/field-form.js",
+        "default": "./dist/admin/field-form.js"
+      },
+      "./admin/form-drawer": {
+        "types": "./dist/admin/form-drawer.d.ts",
+        "import": "./dist/admin/form-drawer.js",
+        "default": "./dist/admin/form-drawer.js"
+      },
+      "./admin/form-meta": {
+        "types": "./dist/admin/form-meta.d.ts",
+        "import": "./dist/admin/form-meta.js",
+        "default": "./dist/admin/form-meta.js"
+      },
+      "./admin/join-create-prefill": {
+        "types": "./dist/admin/join-create-prefill.d.ts",
+        "import": "./dist/admin/join-create-prefill.js",
+        "default": "./dist/admin/join-create-prefill.js"
+      },
+      "./admin/localized-draft": {
+        "types": "./dist/admin/localized-draft.d.ts",
+        "import": "./dist/admin/localized-draft.js",
+        "default": "./dist/admin/localized-draft.js"
+      },
+      "./admin/path": {
+        "types": "./dist/admin/path.d.ts",
+        "import": "./dist/admin/path.js",
+        "default": "./dist/admin/path.js"
+      },
+      "./admin/sortable": {
+        "types": "./dist/admin/sortable.d.ts",
+        "import": "./dist/admin/sortable.js",
+        "default": "./dist/admin/sortable.js"
+      },
+      "./trash": {
+        "types": "./dist/trash.d.ts",
+        "import": "./dist/trash.js",
+        "default": "./dist/trash.js"
+      },
+      "./admin/trash": {
+        "types": "./dist/admin/trash.d.ts",
+        "import": "./dist/admin/trash.js",
+        "default": "./dist/admin/trash.js"
+      },
+      "./admin/ui-html": {
+        "types": "./dist/admin/ui-html.d.ts",
+        "import": "./dist/admin/ui-html.js",
+        "default": "./dist/admin/ui-html.js"
+      },
+      "./admin/ui-link": {
+        "types": "./dist/admin/ui-link.d.ts",
+        "import": "./dist/admin/ui-link.js",
+        "default": "./dist/admin/ui-link.js"
+      },
+      "./admin/upload-required-fields": {
+        "types": "./dist/admin/upload-required-fields.d.ts",
+        "import": "./dist/admin/upload-required-fields.js",
+        "default": "./dist/admin/upload-required-fields.js"
+      },
+      "./api/access": {
+        "types": "./dist/api/access.d.ts",
+        "import": "./dist/api/access.js",
+        "default": "./dist/api/access.js"
+      },
+      "./api/after-error": {
+        "types": "./dist/api/after-error.d.ts",
+        "import": "./dist/api/after-error.js",
+        "default": "./dist/api/after-error.js"
+      },
+      "./api/custom-endpoints": {
+        "types": "./dist/api/custom-endpoints.d.ts",
+        "import": "./dist/api/custom-endpoints.js",
+        "default": "./dist/api/custom-endpoints.js"
+      },
+      "./api/errors": {
+        "types": "./dist/api/errors.d.ts",
+        "import": "./dist/api/errors.js",
+        "default": "./dist/api/errors.js"
+      },
+      "./api/method-override": {
+        "types": "./dist/api/method-override.d.ts",
+        "import": "./dist/api/method-override.js",
+        "default": "./dist/api/method-override.js"
+      },
+      "./auth/api-keys": {
+        "types": "./dist/auth/api-keys.d.ts",
+        "import": "./dist/auth/api-keys.js",
+        "default": "./dist/auth/api-keys.js"
+      },
+      "./auth/cookies": {
+        "types": "./dist/auth/cookies.d.ts",
+        "import": "./dist/auth/cookies.js",
+        "default": "./dist/auth/cookies.js"
+      },
+      "./auth/email": {
+        "types": "./dist/auth/email.d.ts",
+        "import": "./dist/auth/email.js",
+        "default": "./dist/auth/email.js"
+      },
+      "./auth/fields": {
+        "types": "./dist/auth/fields.d.ts",
+        "import": "./dist/auth/fields.js",
+        "default": "./dist/auth/fields.js"
+      },
+      "./auth/first-user": {
+        "types": "./dist/auth/first-user.d.ts",
+        "import": "./dist/auth/first-user.js",
+        "default": "./dist/auth/first-user.js"
+      },
+      "./auth/jwt": {
+        "types": "./dist/auth/jwt.d.ts",
+        "import": "./dist/auth/jwt.js",
+        "default": "./dist/auth/jwt.js"
+      },
+      "./auth/operations": {
+        "types": "./dist/auth/operations.d.ts",
+        "import": "./dist/auth/operations.js",
+        "default": "./dist/auth/operations.js"
+      },
+      "./auth/password": {
+        "types": "./dist/auth/password.d.ts",
+        "import": "./dist/auth/password.js",
+        "default": "./dist/auth/password.js"
+      },
+      "./auth/sessions": {
+        "types": "./dist/auth/sessions.d.ts",
+        "import": "./dist/auth/sessions.js",
+        "default": "./dist/auth/sessions.js"
+      },
+      "./auth/strategies": {
+        "types": "./dist/auth/strategies.d.ts",
+        "import": "./dist/auth/strategies.js",
+        "default": "./dist/auth/strategies.js"
+      },
+      "./auth/token-data": {
+        "types": "./dist/auth/token-data.d.ts",
+        "import": "./dist/auth/token-data.js",
+        "default": "./dist/auth/token-data.js"
+      },
+      "./auth/usernames": {
+        "types": "./dist/auth/usernames.d.ts",
+        "import": "./dist/auth/usernames.js",
+        "default": "./dist/auth/usernames.js"
+      },
+      "./commerce/product-variations-migration": {
+        "types": "./dist/commerce/product-variations-migration.d.ts",
+        "import": "./dist/commerce/product-variations-migration.js",
+        "default": "./dist/commerce/product-variations-migration.js"
+      },
+      "./commerce/product-variations": {
+        "types": "./dist/commerce/product-variations.d.ts",
+        "import": "./dist/commerce/product-variations.js",
+        "default": "./dist/commerce/product-variations.js"
+      },
+      "./commerce/seed-jewelry-products": {
+        "types": "./dist/commerce/seed-jewelry-products.d.ts",
+        "import": "./dist/commerce/seed-jewelry-products.js",
+        "default": "./dist/commerce/seed-jewelry-products.js"
+      },
+      "./commerce/variant-option-groups": {
+        "types": "./dist/commerce/variant-option-groups.d.ts",
+        "import": "./dist/commerce/variant-option-groups.js",
+        "default": "./dist/commerce/variant-option-groups.js"
+      },
+      "./flexi/blocks-registry": {
+        "types": "./dist/flexi/blocks-registry.d.ts",
+        "import": "./dist/flexi/blocks-registry.js",
+        "default": "./dist/flexi/blocks-registry.js"
+      },
+      "./flexi/blocks": {
+        "types": "./dist/flexi/blocks.d.ts",
+        "import": "./dist/flexi/blocks.js",
+        "default": "./dist/flexi/blocks.js"
+      },
+      "./flexi/client-field": {
+        "types": "./dist/flexi/client-field.d.ts",
+        "import": "./dist/flexi/client-field.js",
+        "default": "./dist/flexi/client-field.js"
+      },
+      "./flexi/config-helpers": {
+        "types": "./dist/flexi/config-helpers.d.ts",
+        "import": "./dist/flexi/config-helpers.js",
+        "default": "./dist/flexi/config-helpers.js"
+      },
+      "./flexi/context": {
+        "types": "./dist/flexi/context.d.ts",
+        "import": "./dist/flexi/context.js",
+        "default": "./dist/flexi/context.js"
+      },
+      "./flexi/field-functions": {
+        "types": "./dist/flexi/field-functions.d.ts",
+        "import": "./dist/flexi/field-functions.js",
+        "default": "./dist/flexi/field-functions.js"
+      },
+      "./flexi/labels": {
+        "types": "./dist/flexi/labels.d.ts",
+        "import": "./dist/flexi/labels.js",
+        "default": "./dist/flexi/labels.js"
+      },
+      "./flexi/preview": {
+        "types": "./dist/flexi/preview.d.ts",
+        "import": "./dist/flexi/preview.js",
+        "default": "./dist/flexi/preview.js"
+      },
+      "./flexi/live-preview": {
+        "types": "./dist/flexi/live-preview.d.ts",
+        "import": "./dist/flexi/live-preview.js",
+        "default": "./dist/flexi/live-preview.js"
+      },
+      "./flexi/index": {
+        "types": "./dist/flexi/index.d.ts",
+        "import": "./dist/flexi/index.js",
+        "default": "./dist/flexi/index.js"
+      },
+      "./flexi/types": {
+        "types": "./dist/flexi/types.d.ts",
+        "import": "./dist/flexi/types.js",
+        "default": "./dist/flexi/types.js"
+      },
+      "./hooks/collections": {
+        "types": "./dist/hooks/collections.d.ts",
+        "import": "./dist/hooks/collections.js",
+        "default": "./dist/hooks/collections.js"
+      },
+      "./hooks/context": {
+        "types": "./dist/hooks/context.d.ts",
+        "import": "./dist/hooks/context.js",
+        "default": "./dist/hooks/context.js"
+      },
+      "./hooks/fields": {
+        "types": "./dist/hooks/fields.d.ts",
+        "import": "./dist/hooks/fields.js",
+        "default": "./dist/hooks/fields.js"
+      },
+      "./hooks/globals": {
+        "types": "./dist/hooks/globals.d.ts",
+        "import": "./dist/hooks/globals.js",
+        "default": "./dist/hooks/globals.js"
+      },
+      "./import-map/discover": {
+        "types": "./dist/import-map/discover.d.ts",
+        "import": "./dist/import-map/discover.js",
+        "default": "./dist/import-map/discover.js"
+      },
+      "./locks": {
+        "types": "./dist/locks.d.ts",
+        "import": "./dist/locks.js",
+        "default": "./dist/locks.js"
+      },
+      "./locks/table": {
+        "types": "./dist/locks/table.d.ts",
+        "import": "./dist/locks/table.js",
+        "default": "./dist/locks/table.js"
+      },
+      "./locks/config": {
+        "types": "./dist/locks/config.d.ts",
+        "import": "./dist/locks/config.js",
+        "default": "./dist/locks/config.js"
+      },
+      "./locks/rest": {
+        "types": "./dist/locks/rest.d.ts",
+        "import": "./dist/locks/rest.js",
+        "default": "./dist/locks/rest.js"
+      },
+      "./locks/endpoint": {
+        "types": "./dist/locks/endpoint.d.ts",
+        "import": "./dist/locks/endpoint.js",
+        "default": "./dist/locks/endpoint.js"
+      },
+      "./jobs/table": {
+        "types": "./dist/jobs/table.d.ts",
+        "import": "./dist/jobs/table.js",
+        "default": "./dist/jobs/table.js"
+      },
+      "./jobs/access": {
+        "types": "./dist/jobs/access.d.ts",
+        "import": "./dist/jobs/access.js",
+        "default": "./dist/jobs/access.js"
+      },
+      "./jobs/runner": {
+        "types": "./dist/jobs/runner.d.ts",
+        "import": "./dist/jobs/runner.js",
+        "default": "./dist/jobs/runner.js"
+      },
+      "./jobs/define": {
+        "types": "./dist/jobs/define.d.ts",
+        "import": "./dist/jobs/define.js",
+        "default": "./dist/jobs/define.js"
+      },
+      "./jobs/operations": {
+        "types": "./dist/jobs/operations.d.ts",
+        "import": "./dist/jobs/operations.js",
+        "default": "./dist/jobs/operations.js"
+      },
+      "./jobs/schema-types": {
+        "types": "./dist/jobs/schema-types.d.ts",
+        "import": "./dist/jobs/schema-types.js",
+        "default": "./dist/jobs/schema-types.js"
+      },
+      "./typescript": {
+        "types": "./dist/typescript/index.d.ts",
+        "import": "./dist/typescript/index.js",
+        "default": "./dist/typescript/index.js"
+      },
+      "./jobs/types": {
+        "types": "./dist/jobs/types.d.ts",
+        "import": "./dist/jobs/types.js",
+        "default": "./dist/jobs/types.js"
+      },
+      "./jobs/scheduler": {
+        "types": "./dist/jobs/scheduler.d.ts",
+        "import": "./dist/jobs/scheduler.js",
+        "default": "./dist/jobs/scheduler.js"
+      },
+      "./jobs/cron": {
+        "types": "./dist/jobs/cron.d.ts",
+        "import": "./dist/jobs/cron.js",
+        "default": "./dist/jobs/cron.js"
+      },
+      "./jobs/auto-run": {
+        "types": "./dist/jobs/auto-run.d.ts",
+        "import": "./dist/jobs/auto-run.js",
+        "default": "./dist/jobs/auto-run.js"
+      },
+      "./jobs/registry": {
+        "types": "./dist/jobs/registry.d.ts",
+        "import": "./dist/jobs/registry.js",
+        "default": "./dist/jobs/registry.js"
+      },
+      "./jobs/collection": {
+        "types": "./dist/jobs/collection.d.ts",
+        "import": "./dist/jobs/collection.js",
+        "default": "./dist/jobs/collection.js"
+      },
+      "./import-map/generate": {
+        "types": "./dist/import-map/generate.d.ts",
+        "import": "./dist/import-map/generate.js",
+        "default": "./dist/import-map/generate.js"
+      },
+      "./import-map/normalize": {
+        "types": "./dist/import-map/normalize.d.ts",
+        "import": "./dist/import-map/normalize.js",
+        "default": "./dist/import-map/normalize.js"
+      },
+      "./import-map/types": {
+        "types": "./dist/import-map/types.d.ts",
+        "import": "./dist/import-map/types.js",
+        "default": "./dist/import-map/types.js"
+      },
+      "./import-map/vite-plugin": {
+        "types": "./dist/import-map/vite-plugin.d.ts",
+        "import": "./dist/import-map/vite-plugin.js",
+        "default": "./dist/import-map/vite-plugin.js"
+      },
+      "./local-api/auth": {
+        "types": "./dist/local-api/auth.d.ts",
+        "import": "./dist/local-api/auth.js",
+        "default": "./dist/local-api/auth.js"
+      },
+      "./local-api/errors": {
+        "types": "./dist/local-api/errors.d.ts",
+        "import": "./dist/local-api/errors.js",
+        "default": "./dist/local-api/errors.js"
+      },
+      "./local-api/index": {
+        "types": "./dist/local-api/index.d.ts",
+        "import": "./dist/local-api/index.js",
+        "default": "./dist/local-api/index.js"
+      },
+      "./local-api/instance": {
+        "types": "./dist/local-api/instance.d.ts",
+        "import": "./dist/local-api/instance.js",
+        "default": "./dist/local-api/instance.js"
+      },
+      "./local-api/operations": {
+        "types": "./dist/local-api/operations.d.ts",
+        "import": "./dist/local-api/operations.js",
+        "default": "./dist/local-api/operations.js"
+      },
+      "./local-api/types": {
+        "types": "./dist/local-api/types.d.ts",
+        "import": "./dist/local-api/types.js",
+        "default": "./dist/local-api/types.js"
+      },
+      "./localization": {
+        "types": "./dist/localization/index.d.ts",
+        "import": "./dist/localization/index.js",
+        "default": "./dist/localization/index.js"
+      },
+      "./localization/fields": {
+        "types": "./dist/localization/fields.d.ts",
+        "import": "./dist/localization/fields.js",
+        "default": "./dist/localization/fields.js"
+      },
+      "./localization/resolve": {
+        "types": "./dist/localization/resolve.d.ts",
+        "import": "./dist/localization/resolve.js",
+        "default": "./dist/localization/resolve.js"
+      },
+      "./localization/rest": {
+        "types": "./dist/localization/rest.d.ts",
+        "import": "./dist/localization/rest.js",
+        "default": "./dist/localization/rest.js"
+      },
+      "./uploads/edits": {
+        "types": "./dist/uploads/edits.d.ts",
+        "import": "./dist/uploads/edits.js",
+        "default": "./dist/uploads/edits.js"
+      },
+      "./uploads/endpoint": {
+        "types": "./dist/uploads/endpoint.d.ts",
+        "import": "./dist/uploads/endpoint.js",
+        "default": "./dist/uploads/endpoint.js"
+      },
+      "./uploads/paste-url": {
+        "types": "./dist/uploads/paste-url.d.ts",
+        "import": "./dist/uploads/paste-url.js",
+        "default": "./dist/uploads/paste-url.js"
+      },
+      "./uploads/image-processing": {
+        "types": "./dist/uploads/image-processing.d.ts",
+        "import": "./dist/uploads/image-processing.js",
+        "default": "./dist/uploads/image-processing.js"
+      },
+      "./uploads/multipart": {
+        "types": "./dist/uploads/multipart.d.ts",
+        "import": "./dist/uploads/multipart.js",
+        "default": "./dist/uploads/multipart.js"
+      },
+      "./uploads/runtime": {
+        "types": "./dist/uploads/runtime.d.ts",
+        "import": "./dist/uploads/runtime.js",
+        "default": "./dist/uploads/runtime.js"
+      },
+      "./uploads/storage": {
+        "types": "./dist/uploads/storage.d.ts",
+        "import": "./dist/uploads/storage.js",
+        "default": "./dist/uploads/storage.js"
+      },
+      "./versions/access": {
+        "types": "./dist/versions/access.d.ts",
+        "import": "./dist/versions/access.js",
+        "default": "./dist/versions/access.js"
+      },
+      "./versions/admin-state": {
+        "types": "./dist/versions/admin-state.d.ts",
+        "import": "./dist/versions/admin-state.js",
+        "default": "./dist/versions/admin-state.js"
+      },
+      "./versions/compare": {
+        "types": "./dist/versions/compare.d.ts",
+        "import": "./dist/versions/compare.js",
+        "default": "./dist/versions/compare.js"
+      },
+      "./versions/config": {
+        "types": "./dist/versions/config.d.ts",
+        "import": "./dist/versions/config.js",
+        "default": "./dist/versions/config.js"
+      },
+      "./versions/line-diff": {
+        "types": "./dist/versions/line-diff.d.ts",
+        "import": "./dist/versions/line-diff.js",
+        "default": "./dist/versions/line-diff.js"
+      },
+      "./versions/operations": {
+        "types": "./dist/versions/operations.d.ts",
+        "import": "./dist/versions/operations.js",
+        "default": "./dist/versions/operations.js"
+      },
+      "./versions/rest": {
+        "types": "./dist/versions/rest.d.ts",
+        "import": "./dist/versions/rest.js",
+        "default": "./dist/versions/rest.js"
+      },
+      "./versions/status": {
+        "types": "./dist/versions/status.d.ts",
+        "import": "./dist/versions/status.js",
+        "default": "./dist/versions/status.js"
+      },
+      "./versions/scheduled-publish": {
+        "types": "./dist/versions/scheduled-publish.d.ts",
+        "import": "./dist/versions/scheduled-publish.js",
+        "default": "./dist/versions/scheduled-publish.js"
+      },
+      "./versions/store": {
+        "types": "./dist/versions/store.d.ts",
+        "import": "./dist/versions/store.js",
+        "default": "./dist/versions/store.js"
+      }
+    }
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.4"
+  },
+  "sideEffects": [
+    "./dist/scripts/**"
+  ]
 }

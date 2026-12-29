@@ -1,7 +1,7 @@
 import fs from 'fs-extra'
 import path from 'node:path'
 
-const GENERATED_PATH_SEGMENTS = new Set([
+const EXCLUDED_PATH_SEGMENTS = new Set([
   '.astro',
   '.git',
   '.turbo',
@@ -9,7 +9,23 @@ const GENERATED_PATH_SEGMENTS = new Set([
   'dist',
   'node_modules',
   'uploads',
+  'flexicms-types.ts',
 ])
+
+/** Whether a template-relative path must not be copied or extracted. */
+export function isExcludedTemplatePath(relativePath: string): boolean {
+  if (!relativePath) {
+    return false
+  }
+
+  const segments = relativePath.replaceAll('\\', '/').split('/').filter(Boolean)
+  if (segments.some((segment) => EXCLUDED_PATH_SEGMENTS.has(segment))) {
+    return true
+  }
+
+  const name = segments[segments.length - 1] ?? ''
+  return name.startsWith('.env') && name !== '.env.example'
+}
 
 /** Copy a starter project while excluding local secrets and generated files. */
 export async function copyTemplateFiles(sourceDir: string, destinationDir: string): Promise<void> {
@@ -18,25 +34,7 @@ export async function copyTemplateFiles(sourceDir: string, destinationDir: strin
   }
 
   await fs.copy(sourceDir, destinationDir, {
-    filter: (sourcePath) => shouldCopyTemplatePath(sourcePath, sourceDir),
+    filter: (sourcePath) =>
+      !isExcludedTemplatePath(path.relative(sourceDir, sourcePath)),
   })
-}
-
-function shouldCopyTemplatePath(sourcePath: string, sourceDir: string): boolean {
-  const relativePath = path.relative(sourceDir, sourcePath)
-  if (!relativePath) {
-    return true
-  }
-
-  const segments = relativePath.split(path.sep)
-  if (segments.some((segment) => GENERATED_PATH_SEGMENTS.has(segment))) {
-    return false
-  }
-
-  const name = path.basename(sourcePath)
-  if (name.startsWith('.env') && name !== '.env.example') {
-    return false
-  }
-
-  return true
 }

@@ -37,7 +37,7 @@ it('Admin de publicación programada: prop, control y compilación SSR', async (
 	assert(compiledGlobalView.length > 0);
 
 	const collection = { slug: 'posts', fields: [], versions: { drafts: { schedulePublish: true } } } as Collection;
-	const global = { slug: 'settings', fields: [], versions: { drafts: true } } as Global;
+	const global = { slug: 'settings', fields: [], versions: { drafts: true } } as unknown as Global;
 	assert.equal(normalizeVersionsConfig(collection, 'collection').drafts.schedulePublish, true);
 	assert.equal(normalizeVersionsConfig(global, 'global').drafts.schedulePublish, false, 'default sigue desactivado');
 });

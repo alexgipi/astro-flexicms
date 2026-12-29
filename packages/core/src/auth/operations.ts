@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { APIContext } from 'astro';
+import type { FlexicmsAPIContext } from '../api/context';
 import { getFlexicmsConfig } from '../collections';
 import type { Collection, CollectionAuthHookArgs, HookContext } from '../flexi/types';
 import { getDb } from '../collections';
@@ -68,7 +68,7 @@ export function missingAuthResponse(): Response {
  * D1 — POST /api/{col}/login: delega en `flexicms.login` (spec local-api L24) y
  * añade la parte HTTP (mensaje, cookie, `removeTokenFromResponses`).
  */
-export async function loginOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function loginOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, null, async (context) => {
 		const auth = normalizeAuth(collection.auth);
 
@@ -98,7 +98,7 @@ export async function loginOperation(ctx: APIContext, collection: Collection): P
 }
 
 /** D2 — POST /api/{col}/logout (sesiones/cookies; sin operación en la Local API). */
-export async function logoutOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function logoutOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, ctx.locals.user, async (context) => {
 		const db: DatabaseAdapter = getDb();
 		const auth = normalizeAuth(collection.auth);
@@ -127,7 +127,7 @@ export async function logoutOperation(ctx: APIContext, collection: Collection): 
 }
 
 /** D3 — POST /api/{col}/unlock: delega en `flexicms.unlock` (L26). */
-export async function unlockOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function unlockOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, ctx.locals.user, async (context) => {
 		if (!ctx.locals.user) return jsonError('Unauthorized', 401);
 
@@ -148,7 +148,7 @@ export async function unlockOperation(ctx: APIContext, collection: Collection): 
 }
 
 /** D4 — POST /api/{col}/refresh-token (sesiones/cookies; sin operación en la Local API). */
-export async function refreshOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function refreshOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, ctx.locals.user, async (context) => {
 		const db: DatabaseAdapter = getDb();
 		const auth = normalizeAuth(collection.auth);
@@ -221,7 +221,7 @@ export async function refreshOperation(ctx: APIContext, collection: Collection):
 }
 
 /** D5 — POST /api/{col}/verify/[token]: delega en `flexicms.verifyEmail` (L28). */
-export async function verifyOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function verifyOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	const flexicms = getFlexicms();
 	try {
 		await flexicms.verifyEmail({
@@ -236,7 +236,7 @@ export async function verifyOperation(ctx: APIContext, collection: Collection): 
 }
 
 /** D6 — GET /api/{col}/me (sesiones/cookies; sin operación en la Local API). */
-export async function meOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function meOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, ctx.locals.user, async (context) => {
 		const db: DatabaseAdapter = getDb();
 		const auth = normalizeAuth(collection.auth);
@@ -317,7 +317,7 @@ export async function meOperation(ctx: APIContext, collection: Collection): Prom
 }
 
 /** D7 — POST /api/{col}/forgot-password: delega en `flexicms.forgotPassword` (L25). */
-export async function forgotPasswordOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function forgotPasswordOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, ctx.locals.user, async (context) => {
 		const body = (await readBody(ctx.request)) ?? {};
 		const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -335,7 +335,7 @@ export async function forgotPasswordOperation(ctx: APIContext, collection: Colle
 }
 
 /** D8 — POST /api/{col}/reset-password: delega en `flexicms.resetPassword` (L26) y añade la cookie. */
-export async function resetPasswordOperation(ctx: APIContext, collection: Collection): Promise<Response> {
+export async function resetPasswordOperation(ctx: FlexicmsAPIContext, collection: Collection): Promise<Response> {
 	return withHookContext(collection, null, async (context) => {
 		const auth = normalizeAuth(collection.auth);
 		const body = (await readBody(ctx.request)) ?? {};

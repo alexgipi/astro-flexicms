@@ -1,9 +1,8 @@
 {
   "name": "@flexicms/json-tree-viewer",
-  "version": "0.0.1",
+  "version": "0.1.0-beta.0",
   "description": "Reusable JSON tree viewer component for FlexiCMS",
   "type": "module",
-  "private": true,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "svelte": "./src/index.ts",
@@ -17,12 +16,55 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "node ../../scripts/build-package.mjs",
+    "prepack": "node ../../scripts/build-package.mjs"
   },
   "peerDependencies": {
     "svelte": "^5"
   },
   "devDependencies": {
     "vitest": "^5.0.2"
-  }
+  },
+  "license": "MIT",
+  "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
+  "homepage": "https://flexicms.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexgipi/astro-flexicms.git",
+    "directory": "packages/json-tree-viewer"
+  },
+  "bugs": {
+    "url": "https://github.com/alexgipi/astro-flexicms/issues"
+  },
+  "keywords": [
+    "flexicms",
+    "svelte",
+    "json",
+    "tree-viewer",
+    "admin"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "svelte": "./dist/index.js",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "svelte": "./dist/index.js",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "sideEffects": [
+    "./dist/**/*.svelte"
+  ]
 }

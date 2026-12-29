@@ -11,9 +11,9 @@
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "tsc --noEmit",
-    "db:migrate-timestamps": "pnpm --filter @flexicms/db run migrate:timestamps",
-    "db:migrate-hasmany-arrays": "pnpm --filter @flexicms/db run migrate:hasmany-arrays",
-    "db:migrate-point-geojson": "pnpm --filter @flexicms/db run migrate:point-geojson"
+    "db:migrate-timestamps": "flexicms-db-migrate-timestamps",
+    "db:migrate-hasmany-arrays": "flexicms-db-migrate-hasmany-arrays",
+    "db:migrate-point-geojson": "flexicms-db-migrate-point-geojson"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.5",
@@ -61,5 +61,6 @@
   },
   "optionalDependencies": {
     "sharp": "^0.35.4"
-  }
+  },
+  "private": true
 }

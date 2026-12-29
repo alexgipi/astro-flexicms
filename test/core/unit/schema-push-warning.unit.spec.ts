@@ -74,7 +74,7 @@ describe('migrations F3 — push (ensureSchema/syncColumns) confirma antes de dr
 		await ensureSchema(makeConfig(db));
 
 		expect(db.dropped).toEqual([]);
-		const messages = errorSpy.mock.calls.map((call) => String(call[0]));
+		const messages: string[] = errorSpy.mock.calls.map((call: unknown[]) => String(call[0]));
 		expect(messages.some((m) => m.includes('Poda omitida en "categories"'))).toBe(true);
 		expect(messages.some((m) => m.includes('FLEXICMS_ACCEPT_DATA_LOSS'))).toBe(true);
 		expect(messages.some((m) => m.includes('legacyNote'))).toBe(true);
@@ -87,8 +87,8 @@ describe('migrations F3 — push (ensureSchema/syncColumns) confirma antes de dr
 		await ensureSchema(makeConfig(db));
 
 		expect(db.dropped).toEqual([{ table: 'categories', column: 'legacyNote' }]);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(true);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('2 rows with data'))).toBe(true);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(true);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('2 rows with data'))).toBe(true);
 	});
 
 	it('columna sin datos (0 filas, R4.2): dropea sin flag ni warning', async () => {
@@ -97,7 +97,7 @@ describe('migrations F3 — push (ensureSchema/syncColumns) confirma antes de dr
 		await ensureSchema(makeConfig(db));
 
 		expect(db.dropped).toEqual([{ table: 'categories', column: 'legacyNote' }]);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
 	});
 });
 
@@ -138,7 +138,7 @@ describe('migrations R4.5 — push detecta cambios de tipo (localized ↔ simple
 
 		// La columna no se convierte: sin confirmación no hay pérdida en silencio.
 		expect(db.dropped).toEqual([]);
-		const messages = errorSpy.mock.calls.map((call) => String(call[0]));
+		const messages: string[] = errorSpy.mock.calls.map((call: unknown[]) => String(call[0]));
 		expect(messages.some((m) => m.includes('DATA LOSS WARNING'))).toBe(true);
 		expect(messages.some((m) => m.includes('conversión simple → localized'))).toBe(true);
 		expect(messages.some((m) => m.includes('2 rows with data'))).toBe(true);
@@ -153,8 +153,8 @@ describe('migrations R4.5 — push detecta cambios de tipo (localized ↔ simple
 		await ensureSchema(makeLocalizedConfig(db));
 
 		expect(db.dropped).toEqual([{ table: 'categories', column: 'title' }]);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(true);
-		expect(infoSpy.mock.calls.some((call) => String(call[0]).includes('Cambios de tipo aplicados en "categories"'))).toBe(true);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(true);
+		expect(infoSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('Cambios de tipo aplicados en "categories"'))).toBe(true);
 	});
 
 	it('title sin datos (0 filas, R4.2): convierte sin flag ni warning', async () => {
@@ -163,7 +163,7 @@ describe('migrations R4.5 — push detecta cambios de tipo (localized ↔ simple
 		await ensureSchema(makeLocalizedConfig(db));
 
 		expect(db.dropped).toEqual([{ table: 'categories', column: 'title' }]);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
 	});
 
 	it('sin cambio de tipo no hay candidatos ni avisos', async () => {
@@ -173,8 +173,8 @@ describe('migrations R4.5 — push detecta cambios de tipo (localized ↔ simple
 		await ensureSchema(makeConfig(db));
 
 		expect(db.dropped).toEqual([]);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
-		expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('Cambios de tipo'))).toBe(false);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('DATA LOSS WARNING'))).toBe(false);
+		expect(errorSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('Cambios de tipo'))).toBe(false);
 	});
 });
 
@@ -191,7 +191,7 @@ describe('migrations R4.5 — el push de esquema corre al guardar la config en d
 		const root = JSON.parse(readFileSync('../package.json', 'utf8')) as { scripts: Record<string, string> };
 		expect(root.scripts.flexicms).toContain('tsx packages/cli/src/cli.ts');
 		const template = JSON.parse(readFileSync('../templates/basic/package.json', 'utf8')) as { scripts: Record<string, string> };
-		expect(template.scripts.flexicms).toContain('@flexicms/cli/src/cli.ts');
+		expect(template.scripts.flexicms).toBe('flexicms');
 	});
 });
 
@@ -202,7 +202,7 @@ describe('migrations F4 — anti-mix push/migraciones (R5.2)', () => {
 		await ensureSchema(makeConfig(db));
 
 		expect(await readSchemaPushMarker(db)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-		expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('R5.2'))).toBe(false);
+		expect(warnSpy.mock.calls.some((call: unknown[]) => String(call[0]).includes('R5.2'))).toBe(false);
 	});
 
 	it('el push con cambios sobre una DB con migraciones aplicadas avisa una vez', async () => {
@@ -213,7 +213,7 @@ describe('migrations F4 — anti-mix push/migraciones (R5.2)', () => {
 		await ensureSchema(makeConfig(db));
 		await ensureSchema(makeConfig(db));
 
-		const messages = warnSpy.mock.calls.map((call) => String(call[0]));
+		const messages: string[] = warnSpy.mock.calls.map((call: unknown[]) => String(call[0]));
 		expect(messages.filter((m) => m.includes('push y migrate no se usan de forma intercambiable'))).toHaveLength(1);
 		expect(messages.some((m) => m.includes('spec migrations R5.2'))).toBe(true);
 	});

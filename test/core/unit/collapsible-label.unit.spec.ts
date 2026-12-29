@@ -98,7 +98,7 @@ describe('collapsible label dinámico', () => {
 			fields: [
 				{
 					type: 'collapsible',
-					label: ({ data }) => data?.title || 'SEO',
+					label: ({ data }: { data?: Record<string, unknown> }) => data?.title || 'SEO',
 					fields: [{ name: 'title', type: 'text' }],
 				},
 			],
@@ -211,7 +211,7 @@ describe('collapsible label dinámico', () => {
 		const fields = await Promise.all([
 			toNestedFieldMeta({
 				type: 'collapsible',
-				label: ({ data }) => Object.keys(data).sort().join(',') || 'Vacío',
+				label: ({ data }: { data: Record<string, unknown> }) => Object.keys(data).sort().join(',') || 'Vacío',
 				fields: [{ name: 'title', type: 'text' }],
 			} as unknown as CollectionField),
 		]);

@@ -73,17 +73,20 @@ export default function flexicmsIntegration(options?: { config?: any }): AstroIn
             },
             // Monaco se carga en runtime con su loader AMD desde `min/vs`
             // servido por `/flexicms-assets/monaco/vs/*`; no pasa por Vite.
-            // live-preview / ai-ui: paquetes workspace con fuente .ts y .svelte
-            // (runes de Svelte). En dev SSR deben procesarlos Vite; si se
-            // externalizaran, Node cargaría los fuentes en crudo y fallaría.
+            // Paquetes con componentes Svelte (runes) o fuentes que Vite debe
+            // compilar en SSR; si se externalizaran, Node los cargaría en crudo.
             ssr: {
               noExternal: [
+                '@flexicms/astro',
+                '@flexicms/translations',
                 '@flexicms/live-preview',
                 '@flexicms/json-tree-viewer',
                 '@flexicms/ai',
                 '@flexicms/ai-ui',
                 '@flexicms/plugin-ai',
+                '@flexicms/richtext',
                 '@ai-sdk/svelte',
+                'svelte-sonner',
               ],
             },
           },
