@@ -19,6 +19,10 @@ Distribution contract: `specs/distribution/npm-packages/spec.md`. This document 
 
 All 16 packages share one exact version via the Changesets `fixed` group (`.changeset/config.json`). The initial public line is `0.1.0-beta.x`; pre-release mode is enabled with tag `beta` (`.changeset/pre.json`).
 
+Automated flow: run `pnpm changeset` for your changes and push/merge to `master`; the Release workflow opens the Version Packages PR, and merging it runs the version command and publishes.
+
+Manual equivalent:
+
 ```sh
 pnpm changeset                 # describe the change(s)
 pnpm changeset version         # bumps all 16 packages in lockstep, keeps beta prereleases
@@ -53,14 +57,25 @@ pnpm --dir templates/basic build
 
 ## Publishing
 
-Local authenticated release:
+### Automated release (normal flow)
+
+The **Release** workflow (`.github/workflows/release.yml`) runs on every push to `master` and on manual dispatch:
+
+1. If `.changeset/*.md` files exist, it runs `changesets/action/version`, which opens or updates the **Version Packages** PR with `pnpm version-packages` (lockstep bump of the 16 packages, changelogs and changeset removal). Merging that PR is the only manual step of a normal release.
+2. When there are no changesets and the current version is not yet on npm, it runs `pnpm publish:beta -- --tag beta`: gates, automatic `v<version>` tag, Q4 smoke and publication.
+3. When there are no changesets and the version is already published, it does nothing, so ordinary pushes stay cheap.
+4. If the `NPM_TOKEN` secret is missing, publication is skipped with a notice (the workflow does not fail). Once the secret is configured, trigger it once with `gh workflow run release.yml --ref master` (or the Actions UI).
+
+The repository setting `Actions > General > Allow GitHub Actions to create and approve pull requests` must be enabled so the version action can open the Version Packages PR.
+
+### Manual fallback
+
+The **Publish beta** workflow (`workflow_dispatch`) runs `pnpm publish:beta -- --tag beta` directly with the same gates and PostgreSQL service. Local authenticated release is also possible:
 
 ```sh
 pnpm publish:beta              # publishes all 16 at the lockstep version with --tag beta
 pnpm publish:beta -- --dry-run
 ```
-
-CI release: run the **Publish beta** workflow (`workflow_dispatch`) with the `NPM_TOKEN` repository secret configured; it runs `pnpm publish:beta -- --tag beta` with the same gates and PostgreSQL service.
 
 The wrapper:
 

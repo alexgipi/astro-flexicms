@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
+      SMOKE_DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Detect release state
+        id: state
+        shell: bash
+        run: |
+          version="$(node -p "require('./packages/create-flexicms-app/package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -n "$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' -print -quit)" ]; then
+            echo "has_changesets=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changesets=false" >> "$GITHUB_OUTPUT"
+          fi
+          if npm view "create-flexicms-app@$version" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create or update Version Packages PR
+        if: steps.state.outputs.has_changesets == 'true'
+        uses: changesets/action/version@v2.2.0
+        with:
+          script: pnpm version-packages
+          commit-message: 'chore: version packages'
+          pr-title: 'Version Packages'
+      - name: Nothing to publish
+        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'true'
+        run: echo "Version ${{ steps.state.outputs.version }} is already published; nothing to release."
+      - name: Skip publish without NPM_TOKEN
+        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'false' && env.NODE_AUTH_TOKEN == ''
+        run: echo "::notice::NPM_TOKEN secret is not configured; skipping publish of version ${{ steps.state.outputs.version }}."
+      - name: Publish release
+        if: steps.state.outputs.has_changesets == 'false' && steps.state.outputs.published == 'false' && env.NODE_AUTH_TOKEN != ''
+        run: pnpm publish:beta -- --tag beta
