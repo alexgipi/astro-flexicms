@@ -7,6 +7,8 @@ on:
 
 jobs:
   gates:
+    # The version PR only bumps versions/changelogs; CI runs on master after merge (and Release runs all gates).
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'changeset-release/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +39,7 @@ jobs:
         run: pnpm typecheck
 
   smoke-app:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'changeset-release/master'
     runs-on: ubuntu-latest
     services:
       postgres:

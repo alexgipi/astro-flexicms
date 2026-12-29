@@ -27,6 +27,22 @@ const targets = only.length ? only : PUBLISHABLE_PACKAGES;
 const CANONICAL_REPO = 'https://github.com/alexgipi/astro-flexicms.git';
 const ALLOWED_NON_DIST = /^(package\.json|README(\.md)?|LICENSE(\.md)?|bin\/.+)$/;
 
+// Lockstep: every publishable package must share the same semver version.
+const sourceVersions = PUBLISHABLE_PACKAGES.map((dirName) => {
+  const manifestPath = path.join(repoRoot, 'packages', dirName, 'package.json');
+  return JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version;
+});
+const uniqueVersions = [...new Set(sourceVersions)];
+if (uniqueVersions.length !== 1) {
+  console.error(`Lockstep version violated across publishable packages: ${uniqueVersions.join(', ')}`);
+  process.exit(1);
+}
+const expectedVersion = uniqueVersions[0];
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(expectedVersion)) {
+  console.error(`Invalid publishable package version: ${expectedVersion}`);
+  process.exit(1);
+}
+
 function fail(list, message) {
   list.push(message);
 }
@@ -40,7 +56,9 @@ function checkManifest(dirName, manifest, entries, extractedDir, errors) {
     if (manifest[field] === undefined) fail(errors, `missing manifest field "${field}"`);
   }
   if (manifest.private) fail(errors, 'manifest is private');
-  if (manifest.version !== '0.1.0-beta.0') fail(errors, `unexpected version ${manifest.version}`);
+  if (manifest.version !== expectedVersion) {
+    fail(errors, `unexpected version ${manifest.version} (expected lockstep version ${expectedVersion})`);
+  }
   if (manifest.license !== 'MIT') fail(errors, `license must be MIT`);
   if (manifest.type !== 'module') fail(errors, `type must be module`);
   if (!manifest.engines || manifest.engines.node !== '>=22.12.0') fail(errors, 'engines.node must be >=22.12.0');

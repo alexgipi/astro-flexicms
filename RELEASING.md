@@ -66,7 +66,7 @@ The **Release** workflow (`.github/workflows/release.yml`) runs on every push to
 3. When there are no changesets and the version is already published, it does nothing, so ordinary pushes stay cheap.
 4. If the `NPM_TOKEN` secret is missing, publication is skipped with a notice (the workflow does not fail). Once the secret is configured, trigger it once with `gh workflow run release.yml --ref master` (or the Actions UI).
 
-The repository setting `Actions > General > Allow GitHub Actions to create and approve pull requests` must be enabled so the version action can open the Version Packages PR.
+The repository setting `Actions > General > Allow GitHub Actions to create and approve pull requests` must be enabled so the version action can open the Version Packages PR. CI skips pull requests from `changeset-release/master` (the bot PR only bumps versions/changelogs; workflows from bot PRs may require manual approval, and full gates run on `master` after merge and in Release).
 
 ### Manual fallback
 
