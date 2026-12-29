@@ -1,50 +1,67 @@
-import type { ExecSyncOptions } from 'child_process'
-
-import { execSync } from 'child_process'
+import { execFileSync } from 'node:child_process'
 
 import { warning } from './log.js'
 
-export function tryInitRepoAndCommit(args: { cwd: string }): void {
-  const execOpts: ExecSyncOptions = { cwd: args.cwd, stdio: 'ignore' }
+function runGit(args: string[], cwd: string): string {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+}
+
+function isGitRepo(cwd: string): boolean {
   try {
-    // Check if git is available
-    execSync('git -v', execOpts)
+    return runGit(['rev-parse', '--is-inside-work-tree'], cwd).trim() === 'true'
+  } catch {
+    // Not a git repository (or git is unavailable): the caller handles the failure.
+  }
+  return false
+}
+
+function toText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Buffer.isBuffer(value)) return value.toString('utf8')
+  return ''
+}
+
+export function formatGitError(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const detail = err as { stderr?: unknown; stdout?: unknown; message?: unknown }
+    const output = (toText(detail.stderr) || toText(detail.stdout) || toText(detail.message)).trim()
+    if (output) {
+      const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      return lines.slice(-3).join(' | ')
+    }
+  } else if (typeof err === 'string') {
+    return err.trim()
+  }
+  return ''
+}
+
+export function tryInitRepoAndCommit(args: { cwd: string }): void {
+  const { cwd } = args
+  try {
+    runGit(['--version'], cwd)
 
     // Do nothing if already in a git repo
-    if (isGitRepo(execOpts)) {
+    if (isGitRepo(cwd)) {
       return
     }
 
-    // Initialize
-    execSync('git init', execOpts)
-    if (!ensureHasDefaultBranch(execOpts)) {
-      execSync('git checkout -b main', execOpts)
+    // Initialize on main; fall back to symbolic-ref for git versions without `init -b`.
+    try {
+      runGit(['init', '-b', 'main'], cwd)
+    } catch {
+      runGit(['init'], cwd)
+      runGit(['symbolic-ref', 'HEAD', 'refs/heads/main'], cwd)
     }
 
     // Add and commit files
-    execSync('git add -A', execOpts)
-    execSync('git commit -m "feat: initial commit"', execOpts)
-  } catch (_) {
-    warning('Failed to initialize git repository.')
+    runGit(['add', '-A'], cwd)
+    runGit(['commit', '-m', 'feat: initial commit'], cwd)
+  } catch (err) {
+    const detail = formatGitError(err)
+    warning(detail ? `Failed to initialize git repository: ${detail}` : 'Failed to initialize git repository.')
   }
-}
-
-function isGitRepo(opts: ExecSyncOptions): boolean {
-  try {
-    execSync('git rev-parse --is-inside-work-tree', opts)
-    return true
-  } catch (_) {
-    // Ignore errors
-  }
-  return false
-}
-
-function ensureHasDefaultBranch(opts: ExecSyncOptions): boolean {
-  try {
-    execSync(`git config init.defaultBranch`, opts)
-    return true
-  } catch (_) {
-    // Ignore errros
-  }
-  return false
 }

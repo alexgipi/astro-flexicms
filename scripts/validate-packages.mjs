@@ -37,6 +37,12 @@ if (uniqueVersions.length !== 1) {
   console.error(`Lockstep version violated across publishable packages: ${uniqueVersions.join(', ')}`);
   process.exit(1);
 }
+const rootManifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+const expectedNodeEngine = rootManifest.engines?.node;
+if (!expectedNodeEngine) {
+  console.error('Root package.json must declare engines.node');
+  process.exit(1);
+}
 const expectedVersion = uniqueVersions[0];
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(expectedVersion)) {
   console.error(`Invalid publishable package version: ${expectedVersion}`);
@@ -61,7 +67,9 @@ function checkManifest(dirName, manifest, entries, extractedDir, errors) {
   }
   if (manifest.license !== 'MIT') fail(errors, `license must be MIT`);
   if (manifest.type !== 'module') fail(errors, `type must be module`);
-  if (!manifest.engines || manifest.engines.node !== '>=22.12.0') fail(errors, 'engines.node must be >=22.12.0');
+  if (!manifest.engines || manifest.engines.node !== expectedNodeEngine) {
+    fail(errors, `engines.node must be ${expectedNodeEngine}`);
+  }
   if (!Array.isArray(manifest.files) || !manifest.files.includes('dist')) fail(errors, 'files must include dist');
   if (manifest.repository?.url !== CANONICAL_REPO) fail(errors, `repository.url must be ${CANONICAL_REPO}`);
   if (manifest.repository?.directory !== `packages/${dirName}`) {

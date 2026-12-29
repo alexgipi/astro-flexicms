@@ -97,20 +97,10 @@ for (const group of ['dependencies', 'devDependencies', 'optionalDependencies'])
 }
 fs.writeFileSync(appPkgPath, JSON.stringify(appPkg, null, 2) + '\n');
 // Redirect transitive @flexicms/* dependencies to local tarballs as a local registry substitute.
+// Everything else must resolve exactly as the published template declares: no version overrides here.
 fs.writeFileSync(
   path.join(appDir, 'pnpm-workspace.yaml'),
   'allowBuilds:\n  esbuild: true\n  sharp: true\n  "@swc/core": true\noverrides:\n' +
-    // Match the versions locked in the monorepo (the latest Astro requires a newer Node than CI/local).
-    "  'astro': '7.3.1'\n" +
-    "  '@astrojs/node': '11.1.5'\n" +
-    "  '@astrojs/svelte': '9.0.1'\n" +
-    "  '@tiptap/core': '3.31.3'\n" +
-    "  '@tiptap/pm': '3.31.3'\n" +
-    "  '@tiptap/starter-kit': '3.31.3'\n" +
-    "  '@tiptap/extension-heading': '3.31.3'\n" +
-    "  '@tiptap/extension-bubble-menu': '3.31.3'\n" +
-    "  '@tiptap/extension-drag-handle': '3.31.3'\n" +
-    "  '@tiptap/extension-placeholder': '3.31.3'\n" +
     fileSpecs.map(([name, spec]) => `  '${name}': '${spec}'`).join('\n') + '\n',
 );
 
@@ -120,8 +110,41 @@ if (serializedPkg.includes('workspace:')) {
   throw new Error('Generated package.json still contains workspace:');
 }
 
+// Versions coordinated with the Astro/Tiptap stack must be exact so the smoke installs
+// the same dependency graph that a real user gets from the published template.
+const pinnedDeps = [
+  'astro',
+  '@astrojs/node',
+  '@astrojs/svelte',
+  '@tiptap/core',
+  '@tiptap/pm',
+  '@tiptap/starter-kit',
+  '@tiptap/extension-heading',
+  '@tiptap/extension-bubble-menu',
+  '@tiptap/extension-drag-handle',
+  '@tiptap/extension-placeholder',
+];
+for (const name of pinnedDeps) {
+  const spec = appPkg.dependencies?.[name];
+  if (typeof spec !== 'string' || !/^\d+\.\d+\.\d+$/.test(spec)) {
+    throw new Error(`Template dependency ${name} must be pinned to an exact version, got ${spec}`);
+  }
+}
+
 console.log('[smoke-app] pnpm install (strict)');
 run('pnpm', ['install'], { cwd: appDir, stdio: 'inherit' });
+
+for (const name of pinnedDeps) {
+  const installedPkgPath = path.join(appDir, 'node_modules', ...name.split('/'), 'package.json');
+  const installedPkg = JSON.parse(fs.readFileSync(installedPkgPath, 'utf8'));
+  const expected = appPkg.dependencies[name];
+  if (installedPkg.version !== expected) {
+    throw new Error(
+      `Unexpected resolved version for ${name}: template pins ${expected}, installed ${installedPkg.version}`,
+    );
+  }
+}
+console.log(`[smoke-app] verified ${pinnedDeps.length} pinned dependencies match the template`);
 
 console.log('[smoke-app] pnpm build');
 run('pnpm', ['build'], { cwd: appDir, stdio: 'inherit' });

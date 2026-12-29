@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/astro",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "description": "Astro integration for FlexiCMS",
   "type": "module",
   "main": "./src/index.ts",
@@ -58,8 +58,8 @@
     "monaco-editor": "0.55.1",
     "@flexicms/db": "workspace:*",
     "@flexicms/richtext": "workspace:*",
-    "@tiptap/extension-heading": "^3.31.3",
-    "@tiptap/extension-placeholder": "^3.31.3",
+    "@tiptap/extension-heading": "3.31.3",
+    "@tiptap/extension-placeholder": "3.31.3",
     "svelte-sonner": "^1.2.1"
   },
   "peerDependencies": {

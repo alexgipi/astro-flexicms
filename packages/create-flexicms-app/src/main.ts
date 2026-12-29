@@ -14,6 +14,7 @@ import { selectDb } from './lib/select-db.js'
 import { getValidTemplates, validateTemplate } from './lib/templates.js'
 import { debug, error, info } from './utils/log.js'
 import { feedbackOutro, helpMessage, successMessage } from './utils/messages.js'
+import { assertSupportedNodeVersion } from './utils/node-version.js'
 
 export class Main {
   args: CliArgs
@@ -48,6 +49,8 @@ export class Main {
 
   async init(): Promise<void> {
     try {
+      assertSupportedNodeVersion()
+
       const debugFlag = this.args['--debug']
 
       if (debugFlag) {
