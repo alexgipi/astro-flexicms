@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/plugin-stripe",
-  "version": "0.1.0-beta.5",
+  "version": "0.1.0-beta.6",
   "description": "FlexiCMS Stripe plugin with Payload 3.x parity: webhooks, REST proxy, stripeProxy, and bidirectional sync",
   "type": "module",
   "main": "./src/index.ts",

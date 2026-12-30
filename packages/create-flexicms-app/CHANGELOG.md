@@ -1,5 +1,12 @@
 # create-flexicms-app
 
+## 0.1.0-beta.6
+
+### Patch Changes
+
+- 5703889: Show a dedicated progress spinner while `create-flexicms-app` installs dependencies. Previously the version-resolution spinner was reused without a message during installation; with `--no-deps` the CLI now reports with an info message instead of a dead spinner.
+- 5703889: Slim the `basic` and `blank` starter templates by removing redundant direct dependencies: Tiptap extensions, database drivers and auth/UI libraries already provided transitively by the FlexiCMS packages, plus optional `@flexicms/*` adapters/plugins that apps can add when needed. Newly generated apps install a much smaller dependency tree.
+
 ## 0.1.0-beta.5
 
 ### Patch Changes

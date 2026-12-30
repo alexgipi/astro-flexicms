@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/plugin-ai",
-  "version": "0.1.0-beta.5",
+  "version": "0.1.0-beta.6",
   "description": "FlexiCMS configuration plugin for the admin AI chat assistant",
   "type": "module",
   "main": "./src/index.ts",
