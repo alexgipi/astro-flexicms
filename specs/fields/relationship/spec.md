@@ -2,7 +2,7 @@
 
 - **Referencia:** `docs/fields/relationship.md` (Payload), adaptada a FlexiCMS.
 - **Ámbito:** referencias a documentos de otras colecciones, persistencia, validación, populate por profundidad y edición desde Admin.
-- **Última actualización:** 2026-10-19
+- **Última actualización:** 2026-12-29
 - **Estado:** implementado el field relationship simple y polimórfico, `hasMany`, validación de referencias y filtros, persistencia por adapter, populate con control de lectura y picker Admin con búsqueda, dropdown y tags arrastrables para collections y globals. Las selecciones ID-only del form de edición hidratan su título al montar sin cambiar el draft. Faltan pruebas HTTP/UI completas del picker y round-trip de persistencia contra PostgreSQL y MongoDB.
 - **Prerrequisitos:** `../common/spec.md` y `../../queries/depth/spec.md`.
 - **Relacionado:** la relación inversa `join` se documenta en `../join/`.
@@ -20,7 +20,7 @@ El discriminante vigente es `relationship`; el antiguo nombre `relation` no form
 ```ts
 interface RelationshipField extends FieldBase {
   type: 'relationship';
-  relationTo: string | string[];
+  relationTo: CollectionSlug | CollectionSlug[];
   hasMany?: boolean;
   maxDepth?: number;
   filterOptions?: Where | RelationshipFilterOptionsFunction;
@@ -29,7 +29,7 @@ interface RelationshipField extends FieldBase {
 }
 ```
 
-- **R1.1** `relationTo` es requerido. Un string identifica un destino simple; un array de slugs habilita destino polimórfico. Todos los destinos se validan contra las colecciones configuradas.
+- **R1.1** `relationTo` es requerido. Un string identifica un destino simple; un array de slugs habilita destino polimórfico. Todos los destinos se validan contra las colecciones configuradas (en runtime y, si `GeneratedTypes` está aumentado por `flexicms-types.ts`, también en compilación: un slug inexistente es error de tipo).
 - **R1.2** `hasMany` default `false`. Una referencia simple usa `string | null`; una relación simple multi usa `string[]`.
 - **R1.3** En una referencia polimórfica, cada elemento tiene forma `{ relationTo, value }`, donde `relationTo` debe estar entre los destinos configurados y `value` es un ID string. Con `hasMany`, el valor es un array de esas referencias.
 - **R1.4** `maxDepth: 0` desactiva el populate del field. Si se omite, el field utiliza la profundidad efectiva de la operación, limitada por el máximo global.
@@ -107,6 +107,7 @@ Un valor polimórfico single es `{ relationTo: 'images', value: 'document-id' }`
 ## Verificación y Definition of Done
 
 - [x] Tipos/configuración para relación simple y polimórfica, `hasMany`, filtros, orden y `admin.isSortable`.
+- [x] `relationTo` tipado con `CollectionSlug | CollectionSlug[]` cuando `GeneratedTypes` está aumentado (evidencia: `test/typescript/typed-local-api.check.ts`, `pnpm --dir templates/basic typecheck`).
 - [x] Casting y asignación de tipos PostgreSQL/MongoDB para relaciones simples y polimórficas.
 - [x] Validación de forma/cardinalidad, destinos/IDs existentes y campos anidados.
 - [x] `filterOptions` aplicado a la lista de candidatos y validado al escribir.

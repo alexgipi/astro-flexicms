@@ -243,6 +243,16 @@ const pages: Collection = {
         description: "This image will be used as the featured image for the page.",
       },
     },
+    {
+      name: "related_content",
+      type: "relationship",
+      label: "Related content",
+      relationTo: ["posts", "pages"],
+      hasMany: true,
+      admin: {
+        description: "Select related posts and pages to display on this page.",
+      },
+    }
   ],
 };
 

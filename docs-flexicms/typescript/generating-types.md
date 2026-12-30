@@ -95,6 +95,29 @@ await flexicms.create({ collection: 'posts', data: { title: { en: 'Hello' } } })
 Unknown slugs keep the old open `Record<string, unknown>` document shape, so
 existing untyped code is unaffected.
 
+### Typed `relationTo`
+
+Because `flexicms-types.ts` registers every collection slug, `relationTo` on
+`relationship` and `upload` fields is checked against those slugs at compile
+time (Payload-style, without a language-service plugin):
+
+```ts
+{
+  name: 'related_content',
+  type: 'relationship',
+  relationTo: ['posts', 'pages', 'caca'],
+  // ^^^^^^^^^^ error TS2322: Type '("pages" | "posts" | "caca")[]' is not
+  //            assignable to type 'CollectionSlug | CollectionSlug[]'.
+  //              Type '"caca"' is not assignable to type 'CollectionSlug'.
+}
+```
+
+The editor underlines `relationTo` while you type and the error message pinpoints
+the invalid slug (`'caca'`); `tsc` fails the build. Runtime validation still
+rejects unknown targets when the config is loaded. Regenerate types after
+adding or renaming a collection; without the generated file in your
+`tsconfig.json` (or with `declare: false`) the slug falls back to plain `string`.
+
 ## What is generated
 
 - **Collections** — every field type (23 in total), plus `id`, `createdAt` and

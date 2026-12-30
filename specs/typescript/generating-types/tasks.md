@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-12
-- **Estado:** ✅ Fases 1–6 completadas (2026-12-12). `pnpm test:types` 12/12 + tsc aislado; `pnpm test:cli` 45/45; corrida real idempotente en `templates/basic`.
+- **Última actualización:** 2026-12-29
+- **Estado:** ✅ Fases 1–6 completadas (2026-12-12) + R13 (2026-12-29). `pnpm test:types` 12/12 + tsc aislado; `pnpm test:cli` 45/45; corrida real idempotente en `templates/basic`.
 
 ## Fase 1 — Contrato y validación
 
@@ -37,6 +37,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 5 — Cableado Local API y cierre documental
 
 - [x] `declare module` + `GeneratedTypes extends Config` cableando el tipado de la Local API (R7); aserciones `@ts-expect-error` verificadas por `test/typescript/typed-local-api.check.ts` (`pnpm test:types` incluye `tsc -p test/typescript/tsconfig.json`).
+- [x] R13 (2026-12-29): `CollectionSlug` en `packages/core/src/flexi/types.ts` restringe `relationTo` de relationship/upload; aserciones compile-time en `test/typescript/typed-local-api.check.ts` (error real con `'caca'` demostrado en el template y corregido después; fixture `templates/basic/flexicms-types.ts` regenerado, segunda corrida byte-idéntica).
 - [x] `declare: false` produce fichero portable sin statement (test en `generate-types.unit.spec.ts`).
 - [x] User docs en `docs-flexicms/typescript/generating-types.md` (nomenclatura FlexiCMS, patrón plugins incluido) + enlace en `docs-flexicms/README.md`.
 - [x] Cierre en el mismo commit: `../../local-api/` (L36), `../../fields/common/` (R9), `specs/README.md` (área `typescript` + retirar brecha transversal).

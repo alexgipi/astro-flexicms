@@ -1,4 +1,14 @@
-import type { EmailMessage, FlexiCmsConfig, GeneratedTypes, HookContext, HookRequest, UploadFileInput } from '../flexi/types';
+import type {
+	CollectionSlug,
+	EmailMessage,
+	FlexiCmsConfig,
+	GeneratedCollections,
+	GeneratedGlobals,
+	GlobalSlug,
+	HookContext,
+	HookRequest,
+	UploadFileInput,
+} from '../flexi/types';
 import type { UploadEdits } from '../uploads/edits';
 import type {
 	CancelByIDJobOptions,
@@ -27,10 +37,7 @@ export type Document = Record<string, unknown>;
  * Sin `flexicms-types.ts`, `GeneratedTypes` está vacía: los slugs no están
  * registrados y las operaciones caen al `Document` abierto de siempre.
  */
-export type GeneratedCollections = GeneratedTypes extends { collections: infer C } ? C : Record<string, Document>;
-export type GeneratedGlobals = GeneratedTypes extends { globals: infer G } ? G : Record<string, Document>;
-export type CollectionSlug = Extract<keyof GeneratedCollections, string>;
-export type GlobalSlug = Extract<keyof GeneratedGlobals, string>;
+export type { CollectionSlug, GeneratedCollections, GeneratedGlobals, GlobalSlug } from '../flexi/types';
 export type CollectionDocument<C extends string> = C extends keyof GeneratedCollections ? GeneratedCollections[C] : Document;
 export type GlobalDocument<S extends string> = S extends keyof GeneratedGlobals ? GeneratedGlobals[S] : Document;
 /** Datos aceptados por `create`/`update`: claves conocidas tipadas, abierto a metadata extra. */

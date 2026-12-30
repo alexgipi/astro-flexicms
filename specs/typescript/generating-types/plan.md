@@ -2,8 +2,8 @@
 
 Análisis de brechas frente al contrato (`spec.md`) y enfoque.
 
-- **Última actualización:** 2026-12-12
-- **Estado:** ✅ Implementado (F1–F6, 2026-12-12). Desbloquea Local API L36, common R9 y el `.d.ts` de jobs-queue. Evidencia: `test/typescript/generate-types.unit.spec.ts`, `packages/cli/tests/generate-types.test.ts`, `test/typescript/typed-local-api.check.ts` + `pnpm test:types`, `templates/basic/flexicms-types.ts`.
+- **Última actualización:** 2026-12-29
+- **Estado:** ✅ Implementado (F1–F6, 2026-12-12) + R13 (2026-12-29: `relationTo` tipado contra `CollectionSlug`). Desbloquea Local API L36, common R9 y el `.d.ts` de jobs-queue. Evidencia: `test/typescript/generate-types.unit.spec.ts`, `packages/cli/tests/generate-types.test.ts`, `test/typescript/typed-local-api.check.ts` + `pnpm test:types`, `templates/basic/flexicms-types.ts`.
 - **Referencia:** `../../../docs/typescript/generating-types.mdx`
 - **Depende de:** `../../local-api/spec.md` (L36), `../../fields/common/spec.md` (R9), `../../plugins/spec.md` (P4.1), `../../jobs-queue/tasks|workflows/` (R10 de `spec.md`)
 

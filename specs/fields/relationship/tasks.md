@@ -2,13 +2,14 @@
 
 Checklist contrastado con la implementación actual. El contrato está en `spec.md`.
 
-- **Última actualización:** 2026-10-19
-- **Estado:** ✅ Picker Admin actualizado a tags con dropdown, creación/edición en pestaña nueva y drag-and-drop; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
+- **Última actualización:** 2026-12-29
+- **Estado:** ✅ Picker Admin actualizado a tags con dropdown, creación/edición en pestaña nueva y drag-and-drop; `relationTo` tipado con `CollectionSlug` (2026-12-29); pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
 
 ## Fase 1 — Tipo y configuración
 
 - [x] Usar `relationship` como discriminante vigente en tipos, configuración, casting, adapters, populate y Admin.
 - [x] Requerir `relationTo` y validar uno o varios slugs contra las colecciones configuradas.
+- [x] Tipar `relationTo` como `CollectionSlug | CollectionSlug[]` con `GeneratedTypes` aumentado (error compile-time en slug inexistente; `test/typescript/typed-local-api.check.ts`).
 - [x] Tipar/validar `hasMany`, `maxDepth`, `filterOptions`, `sortOptions` y `admin.isSortable`.
 - [x] Definir las formas de valor simple y polimórfica en los tipos/casting.
 

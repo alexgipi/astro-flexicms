@@ -4,6 +4,7 @@
  * comprueba los tipos y las aserciones `@ts-expect-error`.
  */
 import type { FlexiCms } from '@flexicms/core/flexi';
+import type { Collection, RelationshipFieldType, UploadFieldType } from '@flexicms/core/flexi/types';
 import type { Generated } from './fixtures/flexicms-types';
 import './fixtures/flexicms-types';
 
@@ -42,5 +43,40 @@ async function checkGlobalsAndJobs(): Promise<void> {
 	void invalid;
 }
 
+function checkRelationToTargets(): void {
+	const validSingle: RelationshipFieldType = { name: 'author', type: 'relationship', relationTo: 'posts' };
+	const validMany: RelationshipFieldType = {
+		name: 'related',
+		type: 'relationship',
+		relationTo: ['posts', 'users'],
+		hasMany: true,
+	};
+	const validUpload: UploadFieldType = { name: 'cover', type: 'upload', relationTo: 'posts' };
+	void validSingle;
+	void validMany;
+	void validUpload;
+
+	// @ts-expect-error `caca` no existe en las colecciones generadas
+	const invalidSingle: RelationshipFieldType = { name: 'related', type: 'relationship', relationTo: 'caca' };
+	// @ts-expect-error `caca` no existe en las colecciones generadas
+	const invalidMany: RelationshipFieldType = { name: 'related', type: 'relationship', relationTo: ['posts', 'caca'] };
+	// @ts-expect-error el destino de upload también debe ser una colección generada
+	const invalidUpload: UploadFieldType = { name: 'cover', type: 'upload', relationTo: ['users', 'caca'] };
+	void invalidSingle;
+	void invalidMany;
+	void invalidUpload;
+
+	const collection: Collection = {
+		slug: 'posts',
+		fields: [
+			{ name: 'related', type: 'relationship', relationTo: ['posts', 'users'] },
+			// @ts-expect-error `caca` no existe en las colecciones generadas
+			{ name: 'broken', type: 'relationship', relationTo: ['posts', 'caca'] },
+		],
+	};
+	void collection;
+}
+
 void checkCollections;
 void checkGlobalsAndJobs;
+void checkRelationToTargets;

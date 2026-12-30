@@ -2,13 +2,13 @@
 
 Auditoría de la implementación y brechas restantes frente a `spec.md`.
 
-- **Última actualización:** 2026-10-19
-- **Estado:** ✅ Picker Admin actualizado a tags con dropdown, creación/edición en pestaña nueva y drag-and-drop; pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
+- **Última actualización:** 2026-12-29
+- **Estado:** ✅ Picker Admin actualizado a tags con dropdown, creación/edición en pestaña nueva y drag-and-drop; `relationTo` tipado con `CollectionSlug` (2026-12-29); pendientes cobertura HTTP/UI completa, round-trip PostgreSQL/MongoDB y migración simple→polimórfica.
 - **Prerrequisitos:** campos comunes (`../common/`) y motor de depth (`../../queries/depth/`).
 
 ## Estado verificado
 
-- `RelationshipFieldType` usa `relationTo: string | string[]`, `hasMany`, `maxDepth`, `filterOptions`, `sortOptions` y `admin.isSortable`; `validateConfig` revisa tipos/opciones y existencia de destinos.
+- `RelationshipFieldType` usa `relationTo: CollectionSlug | CollectionSlug[]` (degrada a `string | string[]` sin tipos generados), `hasMany`, `maxDepth`, `filterOptions`, `sortOptions` y `admin.isSortable`; `validateConfig` revisa tipos/opciones y existencia de destinos.
 - Casting/DB mapping cubre referencias simples y polimórficas, single y multi: PostgreSQL usa `TEXT`, `TEXT[]` o `JSONB`; MongoDB conserva strings/arrays u objetos/arrays.
 - Local API valida forma/cardinalidad, destino e ID existente, recorre paths anidados y ejecuta `filterOptions` al escribir, también en `updateMany`.
 - Populate resuelve referencias simples/polimórficas con `depth`, `maxDepth` y select. Con `overrideAccess: false`, aplica el `access.read` del destino y omite documentos no legibles.

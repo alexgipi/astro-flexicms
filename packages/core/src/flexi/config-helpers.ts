@@ -1098,7 +1098,7 @@ export function validateFieldConfig(
 			errors.push(`${owner}.${field.name}: 'admin.isSortable' debe ser boolean`);
 		}
 	}
-	if (field.relationTo !== undefined && field.type !== 'relationship' && field.type !== 'upload') {
+	if ((field as { relationTo?: unknown }).relationTo !== undefined && field.type !== 'relationship' && field.type !== 'upload') {
 		errors.push(
 			`${owner}.${fieldName}: 'relationTo' solo es válido con type 'relationship'/'upload'`,
 		);

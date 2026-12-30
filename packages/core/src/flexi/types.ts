@@ -341,10 +341,10 @@ export interface GlobalHooks {
 
 /**
  * Opciones comunes a todos los data fields (R2). `name` es obligatorio en todos
- * los tipos de la unión. Las props condicionales (`relationTo`, `hasMany`,
- * `maxDepth`, `useAsSlug`, `slugify`) viven aquí como opcionales para que el
- * código genérico (adaptadores, casting) pueda accederlas; la validez por tipo
- * se verifica en `validateConfig` (runtime).
+ * los tipos de la unión. Las props condicionales (`hasMany`, `maxDepth`,
+ * `useAsSlug`, `slugify`) viven aquí como opcionales para que el código genérico
+ * (adaptadores, casting) pueda accederlas; la validez por tipo se verifica en
+ * `validateConfig` (runtime). `relationTo` vive solo en `relationship`/`upload`.
  */
 export interface FieldBase {
 	name: string;
@@ -385,8 +385,6 @@ export interface FieldBase {
 	validate?: (value: unknown, ctx: ValidateContext) => true | string;
 	/** Hooks per-field (R7.1; ejecución pendiente). */
 	hooks?: FieldHooks;
-	/** Colección destino de los campos relationship/upload. */
-	relationTo?: string;
 	/** Multi-valor (R1.4): `relationship`, `upload`, `select`, `number`. */
 	hasMany?: boolean;
 	/** Profundidad máxima de populate para `relationship`/`upload` (R1.4). */
@@ -443,9 +441,9 @@ export interface SlugFieldType extends FieldBase {
 }
 
 /** `type: 'upload'` — referencia a una colección upload (R1.3/R1.4, `../upload/`). */
-export interface UploadFieldType extends Omit<FieldBase, 'relationTo'> {
+export interface UploadFieldType extends FieldBase {
 	type: 'upload';
-	relationTo: string | string[];
+	relationTo: CollectionSlug | CollectionSlug[];
 	minRows?: number;
 	maxRows?: number;
 	filterOptions?: Where | UploadFilterOptionsFunction;
@@ -492,9 +490,9 @@ export interface DateFieldType extends FieldBase {
 }
 
 /** `type: 'relationship'` (R1.4, `../relationship/`). */
-export interface RelationshipFieldType extends Omit<FieldBase, 'relationTo'> {
+export interface RelationshipFieldType extends FieldBase {
 	type: 'relationship';
-	relationTo: string | string[];
+	relationTo: CollectionSlug | CollectionSlug[];
 	filterOptions?: Where | RelationshipFilterOptionsFunction;
 	sortOptions?: SortKey[] | RelationshipSortOptionsFunction;
 	admin?: AdminField & { isSortable?: boolean };
@@ -807,8 +805,14 @@ export type Field =
 	| UIFieldType
 	| JoinFieldType;
 
-/** Alias obsoleto del modelo plano (R1.1). Usar `Field`. */
-export type CollectionField = Field;
+/**
+ * Alias obsoleto del modelo plano (R1.1). Usar `Field`.
+ * Mantiene `relationTo` opcional para el código genérico interno que inspecciona
+ * cualquier field sin estrechar antes; la config de `Collection`/`Global` usa
+ * `Field[]`, donde `relationTo` solo existe (y está tipado con `CollectionSlug`)
+ * en `relationship`/`upload`.
+ */
+export type CollectionField = Field & { relationTo?: string | string[] };
 
 export interface CollectionAdmin extends AdminNavigationOptions {
 	useAsTitle?: string;
@@ -1551,6 +1555,20 @@ export interface GeneratedTypesConfig {
 
 /** Interfaz aumentable por los tipos generados; vacía hasta generarlos. */
 export interface GeneratedTypes {}
+
+/**
+ * Tipos derivados del fichero generado (`typescript/generating-types` R7/D1).
+ * Sin `flexicms-types.ts`, `GeneratedTypes` está vacía: los slugs no están
+ * registrados y degradan a `string` (sin validación estática).
+ */
+export type GeneratedCollections = GeneratedTypes extends { collections: infer C }
+	? C
+	: Record<string, Record<string, unknown>>;
+export type GeneratedGlobals = GeneratedTypes extends { globals: infer G }
+	? G
+	: Record<string, Record<string, unknown>>;
+export type CollectionSlug = Extract<keyof GeneratedCollections, string>;
+export type GlobalSlug = Extract<keyof GeneratedGlobals, string>;
 
 export interface FlexiCmsConfig {
 	name: string;

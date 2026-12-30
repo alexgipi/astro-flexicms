@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/typescript/generating-types.mdx` (Payload como inspiración, nomenclatura FlexiCMS); `docs/typescript/overview.mdx`.
 - **Ámbito:** Generación de interfaces TypeScript desde la config de FlexiCMS (`flexicms generate:types`): colecciones (incluidas auth), globals, `interfaceName` en campos estructurales, `$ref` externos, cableado `GeneratedTypes` a la Local API, acoplamiento de plugins y cierre del `.d.ts` de tasks/workflows (pendiente de `jobs-queue/`).
-- **Última actualización:** 2026-12-12
-- **Estado:** ✅ Fases 1–6 completadas e implementadas (2026-12-12). Desbloquea `../../local-api/` (L36), `../../fields/common/` (R9) y el `.d.ts` con `interfaceName` de `../../jobs-queue/tasks|workflows/`. Evidencia: `test/typescript/generate-types.unit.spec.ts` (12), `packages/cli/tests/generate-types.test.ts` (4), `test/typescript/typed-local-api.check.ts` verificado por `pnpm test:types` (tsc incluido), corrida real y idempotente en `templates/basic/flexicms-types.ts`, y user docs en `docs-flexicms/typescript/generating-types.md`.
+- **Última actualización:** 2026-12-29
+- **Estado:** ✅ Fases 1–6 completadas e implementadas (2026-12-12) + R13 (2026-12-29): `relationTo` de `relationship`/`upload` tipado con `CollectionSlug` derivado de `GeneratedTypes` (error compile-time en slugs inexistentes). Desbloquea `../../local-api/` (L36), `../../fields/common/` (R9) y el `.d.ts` con `interfaceName` de `../../jobs-queue/tasks|workflows/`. Evidencia: `test/typescript/generate-types.unit.spec.ts` (12), `packages/cli/tests/generate-types.test.ts` (4), `test/typescript/typed-local-api.check.ts` verificado por `pnpm test:types` (tsc incluido), corrida real y idempotente en `templates/basic/flexicms-types.ts`, y user docs en `docs-flexicms/typescript/generating-types.md`.
 - **Depende de:** `../../local-api/spec.md` (L36, consumo de `GeneratedTypes`), `../../fields/common/spec.md` (R9 fuera de scope → se trae aquí), `../../plugins/spec.md` (P4.1, plugins transforman la config), `../../jobs-queue/tasks/` + `../../jobs-queue/workflows/` (R9 `.d.ts`), `packages/cli/src/index.ts` (carga de config, L152–170).
 - **Nomenclatura:** CLI `flexicms generate:types`; fichero por defecto `flexicms-types.ts`; instancia siempre `flexicms` (nunca `payload`).
 
@@ -44,6 +44,7 @@
 
 - **R11 — Naming:** sanitización slug → PascalCase para nombres de interfaz y unicidad garantizada; colisión no resoluble → warning explícito en la generación (R5).
 - **R12 — Determinismo:** el output es idempotente (misma config → fichero byte-idéntico, sin timestamps ni rutas absolutas embebidas) para que sea diff-able y commiteable.
+- **R13 — Slugs tipados en `relationTo`:** con `GeneratedTypes` aumentado por `flexicms-types.ts`, `relationship.relationTo` y `upload.relationTo` se restringen a `CollectionSlug | CollectionSlug[]`; un slug inexistente produce error de compilación en la propia definición del campo. Sin tipos generados degradan a `string | string[]`.
 
 ## Definition of Done
 
@@ -58,6 +59,7 @@
 - [x] R9: nivel 1 (plugin inline en `test/typescript/generate-types.unit.spec.ts`) y nivel 2 (mutador inyectado en `typescript.schema`, definición no referenciada emitida con `unreachableDefinitions`) testeados y documentados en `docs-flexicms/typescript/generating-types.md`.
 - [x] R10: `SendEmailTask`/`SendEmailTaskOutput`/`WorkflowNightly` generadas desde `inputSchema`/`outputSchema` con `interfaceName` y default naming; specs de `jobs-queue/tasks|workflows/` actualizadas (pendiente `.d.ts` cerrado).
 - [x] R11/R12: PascalCase + colisiones con test; dos corridas byte-idénticas y diff vacío contra el fixture commiteado (también verificado en `templates/basic`, hash idéntico tras regenerar).
+- [x] R13: `relationTo` de `relationship`/`upload` restringido a `CollectionSlug | CollectionSlug[]` cuando `GeneratedTypes` está aumentado; aserciones `@ts-expect-error` en `test/typescript/typed-local-api.check.ts` (el error compile-time se demostró con un slug inexistente temporal en `templates/basic/src/collections/pages.ts`, corregido después a `['posts', 'pages']`; `pnpm --dir templates/basic typecheck` limpio y fixture `flexicms-types.ts` regenerado e idempotente).
 - [x] User docs publicadas en `docs-flexicms/typescript/generating-types.md` + enlace desde `docs-flexicms/README.md`.
 - [x] Cierre documental: `specs/README.md`, `../../local-api/` (L36), `../../fields/common/` (R9) y `../../jobs-queue/tasks|workflows/`.
 - [x] `pnpm test:types` (12 + tsc) y `pnpm test:cli` (45) en verde. `pnpm typecheck` mantiene los 43 errores **preexistentes** del árbol de trabajo (50 antes de este cambio; ninguno en archivos tocados por esta spec); la verificación nueva corre aislada en `test/typescript/tsconfig.json` y en `templates/basic` (`pnpm --dir templates/basic typecheck`, limpio).

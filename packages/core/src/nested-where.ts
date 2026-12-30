@@ -18,7 +18,7 @@ const CONTAINER_TYPES = new Set(['group', 'array', 'blocks']);
 
 function findRelation(collection: Collection, name: string): FlattenedField | undefined {
 	return flattenContainerFields(collection.fields).find(
-		(f) => f.name === name && f.type === 'relationship' && typeof f.relationTo === 'string' && f.relationTo !== '',
+		(f) => f.name === name && f.type === 'relationship' && typeof f.relationTo === 'string' && (f.relationTo as string) !== '',
 	);
 }
 

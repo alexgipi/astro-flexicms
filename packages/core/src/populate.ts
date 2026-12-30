@@ -249,7 +249,7 @@ async function resolveLevel(
 
 			if (field.type === 'upload') {
 				await Promise.all([...fieldRefs].map(async ([slug, ids]) => {
-					const allowedTargets = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
+					const allowedTargets: readonly string[] = Array.isArray(field.relationTo) ? field.relationTo : [field.relationTo];
 					if (!allowedTargets.includes(slug)) return;
 					const target = getCollection(slug, config);
 					if (!target?.upload) return;

@@ -49,6 +49,7 @@ export interface Users {
     postal_code?: number;
   };
   payment_methods?: {
+    id: string;
     provider?: string;
   }[];
   role?: "admin" | "customer";
@@ -56,6 +57,7 @@ export interface Users {
   emailChangeTokenHash?: string;
   emailChangeExpiresAt?: string;
   addresses?: {
+    id: string;
     label?: string;
     addressLine1: string;
     addressLine2?: string;
@@ -87,6 +89,27 @@ export interface Pages {
   rich_body?: unknown;
   compact?: boolean;
   sections?: (PagesSectionsRichContent | PagesSectionsImageBlock)[];
+  links?: {
+    id: string;
+    href: string;
+    label?: string;
+  }[];
+  aux_title?: string;
+  aux_note?: string;
+  enabled?: boolean;
+  type: "none" | "highImpact" | "mediumImpact" | "lowImpact";
+  category?: "news" | "guides" | "reviews";
+  tags?: ("guide" | "tutorial" | "reference")[];
+  metadata?: unknown;
+  snippet?: string;
+  featured_image?: string | Media;
+  related_content?: (
+    | string
+    | {
+        relationTo: "posts" | "pages";
+        value: Posts | Pages;
+      }
+  )[];
   _status?: {
     en?: "draft" | "published";
     es?: "draft" | "published";
@@ -111,11 +134,24 @@ export interface PagesSectionsRichContent {
  */
 export interface PagesSectionsImageBlock {
   id: string;
+  media_file_upload?: string | Media;
+  media_file_relationship?: string | Media;
   url: string;
   alt?: string;
   caption?: string;
   blockType: "imageBlock";
   blockName?: string;
+}
+/**
+ * This interface was referenced by `Generated`'s JSON-Schema
+ * via the `definition` "Media".
+ */
+export interface Media {
+  id: string;
+  alt: string;
+  caption?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 /**
  * This interface was referenced by `Generated`'s JSON-Schema
@@ -134,10 +170,10 @@ export interface Posts {
   zone: string;
   zone_2: string;
   row_note?: string;
-  aux_title?: string;
+  aux_title: string;
   aux_note?: string;
   seo?: {
-    seo_title?: string;
+    seo_title: string;
     seo_desc?: string;
   };
   prop_id?: string;
@@ -172,17 +208,7 @@ export interface Posts {
    * @maxItems 2
    */
   location?: [number, number];
-  createdAt: string;
-  updatedAt: string;
-}
-/**
- * This interface was referenced by `Generated`'s JSON-Schema
- * via the `definition` "Media".
- */
-export interface Media {
-  id: string;
-  alt: string;
-  caption?: string;
+  _status?: "draft" | "published";
   createdAt: string;
   updatedAt: string;
 }
@@ -216,7 +242,10 @@ export interface ProductCategories {
   id: string;
   title: string;
   slug: string;
+  parent?: string | ProductCategories;
+  order?: string;
   body?: string;
+  subcategories?: ProductCategories[];
   createdAt: string;
   updatedAt: string;
 }
