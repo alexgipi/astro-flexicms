@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-29
-- **Estado:** 🟡 En progreso — F0–F6 implementadas y verificadas localmente (2026-12-29); F7 pendiente de credenciales/scope npm
+- **Última actualización:** 2026-12-30
+- **Estado:** ✅ Completada — F0–F7 (2026-12-30): publicación beta real `0.1.0-beta.0` → `beta.5` verificada (dist-tag `beta`, 16 paquetes lockstep, smoke contra npm real en verde)
 
 ## Fase F0 — Higiene, alcance y versionado base (P1–P5, V1–V3, G1, G7–G11)
 
@@ -85,8 +85,10 @@ Evidencia F5 (2026-12-29): `scripts/publish-beta.mjs` + `RELEASING.md`, `pnpm pu
 Evidencia F6 (2026-12-29): `pnpm validate:packages` (16/16), `pnpm smoke:packages` (159 Node / 172 TS), `pnpm smoke:app`, `pnpm test:packages`, `pnpm typecheck`, `pnpm --dir templates/basic typecheck`, `pnpm --dir templates/basic build`.
 ## Fase F7 — Primera publicación beta y cierre (V2–V6, Q4–Q6, DoD)
 
-- [ ] Ejecutar publicación conjunta de los 16 paquetes en la versión `0.1.0-beta.0` con dist-tag `beta` usando el wrapper y credenciales npm verificadas (V2–V4).
-- [ ] Verificar en npm que los 16 existen con la misma versión, `beta` apunta a esa versión y `latest` no apunta a la prerelease (V1, V2, V4).
-- [ ] Ejecutar el smoke Q4 contra npm real: `npx create-flexicms-app@beta` (o `--flexicms-version beta`) → app limpia → install/build/dev/CLI, sin workarounds de monorepo (T4, Q4).
-- [ ] Cerrar DoD de `spec.md`, actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit; enlazar `specs/email/spec.md` y `specs/upload/storage-adapters/spec.md` a esta spec (V6, DoD).
-- [ ] No promover `latest`; dejar constancia de los pendientes post-beta (estabilidad, changelog, promoción de canal) (V2, Fuera de alcance).
+- [x] Ejecutar publicación conjunta de los 16 paquetes con dist-tag `beta` usando el wrapper y credenciales npm verificadas: `0.1.0-beta.0` (primera, 2026-12-29), `beta.1` (PR #36), `beta.2` (PR #37), `beta.3` (d2306a0), `beta.4` (80ddde3) y `beta.5` (3850274) vía workflow Release (V2–V4).
+- [x] Verificar en npm que los 16 existen con la misma versión y `beta` apunta a ella (`beta -> 0.1.0-beta.5` comprobado con `npm view`); `latest` quedó fijado por npm en `0.1.0-beta.0` en la primera publicación (comportamiento documentado en V2) y no se ha promocionado (V1, V2, V4).
+- [x] Ejecutar el smoke Q4 contra npm real: `npx --yes create-flexicms-app@beta` → app limpia (verificado en beta.3 y beta.5) → `pnpm install` → `pnpm dev` → `/api/flexicms/health` 200 + `/admin/login` 200, sin workarounds de monorepo; el smoke Q4 sobre tarballs corre además en el workflow Release antes de cada publicación (T4, Q4).
+- [x] Cerrar DoD de `spec.md`, actualizar `plan.md`, `tasks.md` y `specs/README.md` en el mismo commit; `specs/email/spec.md` y `specs/upload/storage-adapters/spec.md` ya enlazan a esta spec vía su línea **Distribución** (V6, DoD).
+- [x] No promover `latest`; pendientes post-beta registrados (estabilidad de la línea `0.1.x`, changelog orientado a usuarios, promoción explícita del canal) (V2, Fuera de alcance).
+
+Evidencia F7 (2026-12-29/30): workflow Release publica tras gates con wrapper idempotente (beta.3: 15 paquetes saltados por CI, `create-flexicms-app` publicado; dist-tags verificados con reintentos por propagación); scope `@flexicms` bajo `alexgipi` con `NPM_TOKEN` en CI; `npx create-flexicms-app@beta` (beta.3 y beta.5) → install/dev/health/admin contra registry real; CI y Release en verde en cada push a `master` (beta.4/beta.5). Detalle completo en `spec.md` § Evidencia F7.

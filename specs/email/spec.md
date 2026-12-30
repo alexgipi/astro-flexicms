@@ -1,8 +1,8 @@
 # Spec Email — FlexiCMS
 
 - **Referencia:** `docs/email/overview.md` (Payload): adapters `@payloadcms/email-nodemailer` y `@payloadcms/email-resend`, contrato de configuración, envío con adjuntos.
-- **Ámbito:** Subsistema de email completo: contrato de config `email` (adapter), paquetes oficiales `@flexicms/email-nodemailer` y `@flexicms/email-resend` en monorepo pnpm (workspace locales, sin publicar a npm), y la integración con auth (verify / forgot-password, requisitos F1–F4 de `../authentication/spec.md`).
-- **Última actualización:** 2026-09-27
+- **Ámbito:** Subsistema de email completo: contrato de config `email` (adapter), paquetes oficiales `@flexicms/email-nodemailer` y `@flexicms/email-resend` (workspace local, publicados en lockstep según la línea **Distribución**), y la integración con auth (verify / forgot-password, requisitos F1–F4 de `../authentication/spec.md`).
+- **Última actualización:** 2026-12-30
 - **Estado:** 100% implementado (contrato `email`, paquetes `@flexicms/email-nodemailer` y `@flexicms/email-resend`, integración con auth, typecheck en verde). Ver `plan.md` y `tasks.md`.
 - **Distribución:** los paquetes `@flexicms/email-nodemailer` y `@flexicms/email-resend` se publican en lockstep con el resto según [`../distribution/npm-packages/spec.md`](../distribution/npm-packages/spec.md).
 
@@ -56,7 +56,7 @@
 ### 5. Monorepo — estructura de paquetes
 
 - **E1** `pnpm-workspace.yaml` define `packages: ['packages/*']` (manteniendo `allowBuilds`).
-- **E2** Cada paquete (`packages/email-nodemailer/`, `packages/email-resend/`) es un package real: `package.json` con `name`, `version`, `type: module`, `exports` apuntando al TS fuente (`./src/index.ts`) y sus dependencias propias (`nodemailer` + `@types/nodemailer`; `resend`). No se publica a npm (`private: true` / sin `publishConfig` aún).
+- **E2** Cada paquete (`packages/email-nodemailer/`, `packages/email-resend/`) es un package real: `package.json` con `name`, `version`, `type: module`, `exports` apuntando al TS fuente (`./src/index.ts`) y sus dependencias propias (`nodemailer` + `@types/nodemailer`; `resend`). Originalmente `private: true` sin `publishConfig`; desde `../distribution/npm-packages/` (F0–F7) son publicables en lockstep con `publishConfig` a `dist`.
 - **E3** La app declara ambos como deps `workspace:*` y los consume por nombre (`import { nodemailerAdapter } from '@flexicms/email-nodemailer'`), idéntico al uso de paquetes publicados.
 - **E4** Los tipos de contrato (`EmailAdapter`, `EmailMessage`) se definen de forma autoritativa en `src/lib/flexi/types.ts` y se reflejan estructuralmente en cada paquete (sin dependencia runtime entre paquetes y la app). `spec.md` es la referencia de sincronía.
 - **E5** Cada paquete dispone de `tsconfig` y script `typecheck`; hay un `typecheck` raíz que cubre app + packages.
@@ -76,12 +76,12 @@
 - `flexicms.sendEmail(...)` (acceso programático global vía Local API) ya está implementado en `../local-api/`; su contrato pertenece a esa spec, no a esta.
 - Múltiples transportes simultáneos / envío masivo vía hook — se documenta como posible pero no se implementa (ver `docs/email/overview.md` § Using multiple mail providers).
 - Migración de los db adapters (`packages/db/src/postgres.ts`, `mongo.ts`) a packages — queda para un spec futuro de `@flexicms/db-*`.
-- Publicación real a npm (dist, `publishConfig`, changesets) — solo la estructura workspace local.
+- Publicación real a npm (dist, `publishConfig`, changesets) — fuera del alcance original de esta spec; ejecutada y verificada en `../distribution/npm-packages/` (F7).
 - GraphQL.
 
 ## Desviaciones del contrato
 
 - `config.email` con adapter (Payload 3) adoptado sobre el `config.sendEmail` que se elimina; Payload solo soporta adapter.
 - Dev default sin adapter: log a consola (consistente con el estado actual de F1). Payload logea un warning en startup y en cada intento; FlexiCMS logea solo en el envío.
-- Paquetes consumidos desde TS fuente (`exports → src/index.ts`) en lugar de `dist` compilado, mientras no se publiquen.
+- Paquetes consumidos en el workspace desde TS fuente (`exports → src/index.ts`); el tarball publicado apunta a `dist` (`../distribution/npm-packages/`).
 - Nombres FlexiCMS (`@flexicms/...`) vs `@payloadcms/...`.

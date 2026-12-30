@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/` (Payload como inspiración de distribución de paquetes), prácticas estándar de packaging ESM + TypeScript para Node/Astro/Svelte, y estado actual de `packages/*`, `templates/*` y `packages/create-flexicms-app`.
 - **Ámbito:** hacer publicables y publicar en npm los 16 paquetes de `packages/*` (15 paquetes `@flexicms/*` + `create-flexicms-app`): build y artefactos, manifiestos, `exports`/tipos, imports, dependencias y peers, CLI/scripts del template, versionado lockstep, tooling de release y verificación en un consumidor limpio. No cambia el comportamiento funcional del CMS.
-- **Última actualización:** 2026-12-29
-- **Estado:** 🟡 En progreso — F0–F6 implementadas y verificadas localmente (2026-12-29); F7 (publicación beta real) pendiente de credenciales/scope npm.
+- **Última actualización:** 2026-12-30
+- **Estado:** ✅ Completada (2026-12-30) — F0–F7: publicación beta real ejecutada y verificada (`0.1.0-beta.0` → `beta.5`, dist-tag `beta`, 16 paquetes lockstep), smoke de consumidor contra npm real en verde y CI/Release operativos.
 
 ## Requisitos
 
@@ -66,14 +66,14 @@
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] P1–P5: los 16 paquetes son publicables, templates/test/root son privados y fuera de la allowlist, metadatos/licencias/README completos, repo canónico unificado y scope `@flexicms`/acceso público verificados. *(P1–P4 implementados; P5 scope/credenciales npm pendientes de F7.)*
+- [x] P1–P5: los 16 paquetes son publicables, templates/test/root son privados y fuera de la allowlist, metadatos/licencias/README completos, repo canónico unificado y scope `@flexicms`/acceso público verificados (cuenta `alexgipi`; publicaciones beta.0–beta.5 con acceso público).
 - [x] B1–B5: `build:packages` genera `dist` ESM + `.d.ts` de los 16; los tarballs contienen solo lo permitido y están completos; `create-flexicms-app` empaqueta el template actualizado; dev/test del monorepo siguen resolviendo fuentes.
 - [x] I1–I5: el manifiesto empaquetado y los `.d.ts` resuelven todo a `dist` en Node ESM, TypeScript `NodeNext`/`Bundler` y `exports`; `@flexicms/astro` funciona en dev y build de producción desde el paquete instalado; no quedan `workspace:` ni alias workspace en tarballs.
 - [x] D1–D4: dependencias/peers/opcionales corregidos por paquete (incluidos `core`, `astro`, `richtext`, `storage-s3`, `ai`), sin imports no declarados, `sideEffects`/`files`/`engines` definidos.
 - [x] T1–T5: CLI con `bin`/config TS operativo, scripts de DB independientes del monorepo, template sin rutas internas, `create-flexicms-app` reescribe versiones exactas del canal beta y su template empaquetado está actualizado.
-- [ ] V1–V6: Changesets `fixed` para los 16, wrapper con allowlist y `pnpm publish`, versión lockstep, primera publicación en `beta` sin mover `latest`, orden/idempotencia y procedimiento de release documentados, CI de gates. *(Tooling, Changesets, wrapper, allowlist y documentación implementados; primera publicación no ejecutada — F7.)*
-- [ ] Q1–Q6: `validate:packages` (pack/publint/attw/auditoría de manifiestos), auditoría de imports, smoke de importación/tipos y smoke de app consumidora con pnpm estricto en verde; suites/typechecks/build del monorepo en verde; CI ejecutando los gates. *(Q1–Q5 en verde localmente 2026-12-29; Q6 workflow definido, pendiente de ejecución en CI/evidencia real F7.)*
-- [ ] Fase F7: publicación beta real desde npm verificada con `create-flexicms-app`/`@flexicms/core@beta` en una app limpia, con evidencia registrada y `specs/README.md` actualizado. *(Bloqueada: `npm whoami` devuelve 401/credenciales no disponibles en este entorno; scope `@flexicms` sin verificar.)*
+- [x] V1–V6: Changesets `fixed` para los 16, wrapper con allowlist y `pnpm publish`, versión lockstep, primera publicación en `beta` (`0.1.0-beta.0` → `beta.5`), orden/idempotencia (las versiones ya publicadas se saltan) y procedimiento de release documentados, CI de gates. `latest` quedó fijado por npm en `0.1.0-beta.0` en la primera publicación (comportamiento documentado en V2) y no se ha promocionado.
+- [x] Q1–Q6: `validate:packages` (pack/publint/attw/auditoría de manifiestos), auditoría de imports, smoke de importación/tipos y smoke de app consumidora con pnpm estricto en verde; suites/typechecks/build del monorepo en verde; CI ejecutando los gates (workflows CI y Release en verde en cada push a `master`; el smoke Q4 corre en Release antes de publicar).
+- [x] Fase F7: publicación beta real verificada — `0.1.0-beta.0`→`beta.5` publicadas con dist-tag `beta` (`beta -> 0.1.0-beta.5` en los 16), `npx create-flexicms-app@beta` genera apps limpias desde el registry real (install/dev/`/api/flexicms/health`/`/admin/login` en verde), evidencia registrada y `specs/README.md` actualizado.
 
 ### Evidencia F0–F6 (2026-12-29)
 
@@ -83,6 +83,15 @@
 - `pnpm smoke:app`: `create-flexicms-app` (tarball) → app `basic` → `pnpm install` → `pnpm build` → `pnpm flexicms generate:types` → `pnpm flexicms migrate:status` → `pnpm db:migrate-timestamps` → dev con `/api/flexicms/health` 200 y `/admin/login` 200 + assets Admin.
 - `pnpm test:packages`, `pnpm typecheck`, `pnpm --dir templates/basic typecheck`, `pnpm --dir templates/basic build`: en verde.
 - `pnpm publish:beta -- --dry-run --skip-gates`: wrapper con allowlist de 16, versión lockstep `0.1.0-beta.0` y `--tag beta` (sin publicar).
+
+### Evidencia F7 (2026-12-29/30)
+
+- Publicaciones con dist-tag `beta` vía workflow Release (gates + wrapper `publish:beta`): `0.1.0-beta.0` (primera, 2026-12-29), `beta.1` (PR #36), `beta.2` (PR #37), `beta.3` (d2306a0), `beta.4` (80ddde3) y `beta.5` (3850274); `npm view` verifica `beta -> 0.1.0-beta.5` en los 16 paquetes.
+- Idempotencia y orden (V4): la corrida de `beta.3` saltó los 15 paquetes `@flexicms/*` ya publicados por CI y publicó `create-flexicms-app`; el wrapper reintenta la verificación de dist-tags porque la propagación de npm es eventualmente consistente (la corrida de `beta.3` agotó el polling del dist-tag de `create-flexicms-app` pese a estar publicado; verificado después).
+- Scope/credenciales (P5): `npm whoami` → `alexgipi` (controla el scope `@flexicms`); `NPM_TOKEN` operativo en el workflow Release; acceso público confirmado en los paquetes publicados.
+- Smoke Q4 contra npm real (T4, Q4): `npx --yes create-flexicms-app@beta` → app limpia (verificado en `beta.3` con Node 22.22.3/Astro 7.3.1 y en `beta.5` con Node 22.23.4/Astro 7.5.4/Tiptap 3.35.3) → `pnpm install` → `pnpm dev` → `/api/flexicms/health` `{"ok":true}` y `/admin/login` 200, sin workarounds de monorepo.
+- CI/Release (Q6): workflows en verde en cada push a `master` (beta.4 y beta.5: CI + Release success), con `smoke:app` sobre tarballs antes de publicar.
+- `latest` sin promover: fijado por npm en `0.1.0-beta.0` en la primera publicación (comportamiento documentado en V2); ninguna promoción ejecutada.
 
 ## Fuera de alcance
 
