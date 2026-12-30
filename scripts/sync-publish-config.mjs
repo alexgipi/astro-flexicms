@@ -16,7 +16,7 @@ export const SCOPED_PACKAGES = [
   'ai', 'ai-ui', 'astro', 'cli', 'core', 'db',
   'email-nodemailer', 'email-resend', 'json-tree-viewer',
   'live-preview', 'plugin-ai', 'plugin-stripe', 'richtext',
-  'storage-s3', 'translations',
+  'storage-s3', 'translations', 'upgrade',
 ];
 
 function toDistTarget(target, kind) {

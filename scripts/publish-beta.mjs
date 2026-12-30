@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Release wrapper with an explicit allowlist of the 16 publishable packages.
+ * Release wrapper with an explicit allowlist of the 17 publishable packages.
  * Runs the gates, packs each package into a clean tarball (pnpm pack + publish
  * manifest cleanup), publishes with pnpm (never npm publish) and verifies the
  * registry dist-tags afterwards. Idempotent: skips versions that already exist
@@ -14,7 +14,7 @@ import { PUBLISHABLE_PACKAGES, packPackage, repoRoot, run } from './lib/packages
 import { ensureReleaseTag } from './lib/release-tag.mjs';
 
 const ALLOWED_DIRS = new Set(PUBLISHABLE_PACKAGES);
-const EXPECTED_COUNT = 16;
+const EXPECTED_COUNT = 17;
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');

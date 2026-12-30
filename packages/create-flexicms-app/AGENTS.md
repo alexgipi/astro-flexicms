@@ -9,6 +9,7 @@ CLI for scaffolding new standalone FlexiCMS projects built with Astro.
 - Replace monorepo-only workspace dependency versions before installation.
 - Install dependencies with the selected package manager and optionally initialize Git.
 - Do not add, detect, or modify FlexiCMS in an existing Astro application; that workflow belongs in the CMS documentation for now.
+- Upgrading an existing FlexiCMS project to a newer coordinated release is **not** this CLI's job: it lives in `@flexicms/upgrade` (`pnpm dlx @flexicms/upgrade@beta`, spec `specs/distribution/upgrade/`).
 
 ## Development
 

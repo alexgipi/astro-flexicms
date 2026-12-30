@@ -19,7 +19,7 @@ export const PUBLISHABLE_PACKAGES = [
   'ai', 'ai-ui', 'astro', 'cli', 'core', 'db',
   'email-nodemailer', 'email-resend', 'json-tree-viewer',
   'live-preview', 'plugin-ai', 'plugin-stripe', 'richtext',
-  'storage-s3', 'translations', 'create-flexicms-app',
+  'storage-s3', 'translations', 'upgrade', 'create-flexicms-app',
 ];
 
 const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);

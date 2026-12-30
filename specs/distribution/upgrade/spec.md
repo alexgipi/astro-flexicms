@@ -3,7 +3,7 @@
 - **Referencia:** modelo de `@astrojs/upgrade` (paquete dedicado ejecutado con `dlx`), convenciones de la spec hermana `specs/distribution/npm-packages/` y experiencia real de las releases `0.1.0-beta.3` → `beta.5` (stack coordinado Astro/adaptadores/Tiptap/`engines.node`).
 - **Ámbito:** paquete dedicado `@flexicms/upgrade` que actualiza proyectos FlexiCMS existentes (creados con `create-flexicms-app`, con cualquier template o a mano) al stack coordinado de una versión dada, modificando de forma selectiva el `package.json` del proyecto. Incluye su integración en la matriz de publicación lockstep (16 → 17 paquetes). No cambia el comportamiento funcional del CMS.
 - **Última actualización:** 2026-12-30
-- **Estado:** 📐 Propuesta — contrato y enfoque definidos; sin implementación.
+- **Estado:** 🚧 En implementación — F1–F5 completadas y verificadas (paquete `@flexicms/upgrade` con manifiesto seed beta.3–beta.5, transformación/testes Q1–Q2 en verde, upgrade real beta.3→beta.5 desde `dist` y vía `pnpm dlx` del tarball verificado con `pnpm dev` + health, y gates del monorepo con 17 paquetes); F6 (release `0.1.0-beta.6` + entrada del manifiesto) pendiente.
 
 ## Requisitos
 
@@ -46,7 +46,7 @@
 
 - **I1 — Matriz 16 → 17:** `upgrade` entra en `PUBLISHABLE_PACKAGES` (y listas equivalentes de build/audit/smoke), `EXPECTED_COUNT` pasa a 17, el grupo `fixed` de Changesets lo incluye y `RELEASING.md`/`specs/distribution/npm-packages/` reflejan la nueva matriz.
 - **I2 — Lockstep y canal:** `@flexicms/upgrade` comparte versión exacta y dist-tag con el resto de paquetes; la release que lo introduce es `0.1.0-beta.6`.
-- **I3 — Mantenimiento del manifiesto:** el procedimiento de release (checklist o script/gate) exige añadir la entrada de compatibilidad de la nueva versión en el mismo commit de versionado; sin entrada nueva, el gate correspondiente falla.
+- **I3 — Mantenimiento del manifiesto:** la entrada de compatibilidad de cada nueva versión se genera automáticamente durante el versionado (script encadenado a `version-packages` que deriva el stack del root `package.json` y appendea la entrada si falta, de forma idempotente) y queda en el mismo commit de versionado; el gate de `validate:packages` sigue fallando sin entrada nueva como red de seguridad.
 
 ### 7. Verificación (Q)
 
@@ -57,13 +57,13 @@
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] P1–P3: `@flexicms/upgrade` publicable con bin, invocable con `dlx`, export programático testeable y sin dependencia en las apps.
-- [ ] M1–M4: manifiesto de compatibilidad embebido, append-only, con seed beta.3–beta.6, notas opcionales y rechazo de targets sin entrada.
-- [ ] D1–D3: detección por dependencias `@flexicms/*` (sin asumir template), target por canal según prerelease/estable y flags documentados.
-- [ ] T1–T5: transformación selectiva, conservadora e idempotente del `package.json` del proyecto.
-- [ ] S1–S5: preflight de Node, diff+confirmación, allowlist de gestores, escritura atómica y ninguna modificación de fuentes.
-- [ ] I1–I3: matriz de publicación en 17 con lockstep, Changesets/gates/smoke/RELEASING/specs actualizados y procedimiento de release que mantiene el manifiesto.
-- [ ] Q1–Q4: tests unit+CLI en verde, upgrade real beta.3→beta.6 verificado (incluida app con deps extra del usuario), gates completos y publicación `0.1.0-beta.6` con `pnpm dlx @flexicms/upgrade@beta` funcionando.
+- [x] P1–P3: `@flexicms/upgrade` publicable con bin, invocable con `dlx`, export programático testeable y sin dependencia en las apps. Evidencia: `packages/upgrade/{package.json,src/index.ts,src/cli.ts}`, `pnpm --filter @flexicms/upgrade test` (55/55), tarball validado por `pnpm validate:packages` y flujo `pnpm dlx <tarball> --yes` real (Q3).
+- [x] M1–M4: manifiesto de compatibilidad embebido, append-only, con seed inicial `beta.3`–`beta.5` (la entrada `beta.6` se genera en el mismo commit de versionado de F6 por `scripts/sync-compatibility-manifest.mjs`, exigido por el gate I3), notas opcionales y rechazo de targets sin entrada. Evidencia: `packages/upgrade/src/compatibility.json`, `packages/upgrade/src/manifest.ts` + `tests/manifest.test.ts`, `scripts/sync-compatibility-manifest.mjs` + `tests/sync-manifest.test.ts`.
+- [x] D1–D3: detección por dependencias `@flexicms/*` (sin asumir template), target por canal según prerelease/estable y flags documentados. Evidencia: `packages/upgrade/src/{detect,registry}.ts`, `tests/cli.test.ts`, verificación real (registry `beta` → `0.1.0-beta.5`).
+- [x] T1–T5: transformación selectiva, conservadora e idempotente del `package.json` del proyecto. Evidencia: `packages/upgrade/src/transform.ts` + `tests/transform.test.ts`; idempotencia verificada en app real (segunda corrida: "nada que hacer").
+- [x] S1–S5: preflight de Node, diff+confirmación, allowlist de gestores, escritura atómica y ninguna modificación de fuentes. Evidencia: `packages/upgrade/src/{index,package-manager,format}.ts`, `tests/{cli,package-manager}.test.ts`, app real actualizada con formato preservado (2 espacios + newline).
+- [x] I1 e I3: matriz de publicación en 17 con lockstep, Changesets/gates/smoke/RELEASING/specs actualizados y procedimiento de release que mantiene el manifiesto (entrada sincronizada automáticamente en `version-packages` por `scripts/sync-compatibility-manifest.mjs`, idempotente y append-only). Evidencia: `scripts/{lib/packages,build-packages,audit-imports,smoke-packages,smoke-app,publish-beta,validate-packages,sync-publish-config,sync-compatibility-manifest}.mjs` (17; gate I3 verificado fallando sin entrada), `packages/upgrade/tests/sync-manifest.test.ts`, `package.json` (`version-packages`), `.changeset/config.json`, `RELEASING.md`, `specs/distribution/npm-packages/` a 17. **I2 pendiente (F6):** la release que introduce el paquete (`0.1.0-beta.6`, changeset ya encolado) con su entrada en el manifiesto.
+- [ ] Q1–Q4: tests unit+CLI en verde (55/55: transformación pura, manifiesto, versiones, gestor y CLI con fixtures), upgrade real beta.3→beta.5 verificado (incluida app con deps/scripts extra del usuario; `pnpm install` + `pnpm dev` + `/api/flexicms/health` 200) y gates completos del monorepo con 17 paquetes en verde (`typecheck`, `build:packages`, `validate:packages`, `smoke:packages`, `test:packages`, `smoke:app`, typecheck/build de `templates/basic`). **Pendiente (F6):** publicación `0.1.0-beta.6` (Q4) y prueba real `pnpm dlx @flexicms/upgrade@beta` beta.3 → beta.6 desde el registry.
 
 ## Fuera de alcance
 

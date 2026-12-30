@@ -556,6 +556,15 @@ importers:
         specifier: ^5.0.2
         version: 5.0.2(@types/node@26.4.1)(jsdom@30.1.1)(vite@8.4.6(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
 
+  packages/upgrade:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@26.4.1)(jsdom@30.1.1)(vite@8.4.6(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
+
   templates/basic:
     dependencies:
       '@astrojs/node':
@@ -585,9 +594,6 @@ importers:
       '@flexicms/email-nodemailer':
         specifier: workspace:*
         version: link:../../packages/email-nodemailer
-      '@flexicms/email-resend':
-        specifier: workspace:*
-        version: link:../../packages/email-resend
       '@flexicms/live-preview':
         specifier: workspace:*
         version: link:../../packages/live-preview
@@ -597,40 +603,16 @@ importers:
       '@flexicms/plugin-stripe':
         specifier: workspace:*
         version: link:../../packages/plugin-stripe
-      '@flexicms/richtext':
-        specifier: workspace:*
-        version: link:../../packages/richtext
-      '@flexicms/storage-s3':
-        specifier: workspace:*
-        version: link:../../packages/storage-s3
       '@flexicms/translations':
         specifier: workspace:*
         version: link:../../packages/translations
-      '@floating-ui/dom':
-        specifier: ^1.8.0
-        version: 1.8.0
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.4.6(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
       '@tiptap/core':
         specifier: 3.35.3
         version: 3.35.3(@tiptap/pm@3.35.3)
-      '@tiptap/extension-bubble-menu':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
-      '@tiptap/extension-drag-handle':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.0.9(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.0.9(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
-      '@tiptap/extension-heading':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
-      '@tiptap/extension-placeholder':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
       '@tiptap/pm':
-        specifier: 3.35.3
-        version: 3.35.3
-      '@tiptap/starter-kit':
         specifier: 3.35.3
         version: 3.35.3
       ai:
@@ -639,42 +621,9 @@ importers:
       astro:
         specifier: 7.5.4
         version: 7.5.4(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1)
-      bcryptjs:
-        specifier: ^3.0.3
-        version: 3.0.3
-      diff-match-patch-es:
-        specifier: ^2.0.1
-        version: 2.0.1
-      drizzle-orm:
-        specifier: ^0.45.2
-        version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)
-      fractional-indexing:
-        specifier: ^4.0.0
-        version: 4.0.0
-      jose:
-        specifier: ^6.2.12
-        version: 6.2.12
-      monaco-editor:
-        specifier: 0.55.1
-        version: 0.55.1
-      mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
-      pg:
-        specifier: ^8.23.0
-        version: 8.23.0
-      qs:
-        specifier: ^6.16.0
-        version: 6.16.0
-      sortablejs:
-        specifier: ^1.15.7
-        version: 1.15.7
       svelte:
         specifier: ^5.57.0
         version: 5.57.0
-      svelte-sonner:
-        specifier: ^1.2.1
-        version: 1.2.1(svelte@5.57.0)
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
@@ -685,15 +634,6 @@ importers:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      '@types/qs':
-        specifier: ^6.15.1
-        version: 6.15.1
-      '@types/sortablejs':
-        specifier: ^1.15.9
-        version: 1.15.9
       tsx:
         specifier: ^4.23.13
         version: 4.23.13
@@ -719,84 +659,21 @@ importers:
       '@flexicms/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@flexicms/email-nodemailer':
-        specifier: workspace:*
-        version: link:../../packages/email-nodemailer
-      '@flexicms/email-resend':
-        specifier: workspace:*
-        version: link:../../packages/email-resend
-      '@flexicms/plugin-stripe':
-        specifier: workspace:*
-        version: link:../../packages/plugin-stripe
-      '@flexicms/richtext':
-        specifier: workspace:*
-        version: link:../../packages/richtext
-      '@flexicms/storage-s3':
-        specifier: workspace:*
-        version: link:../../packages/storage-s3
-      '@floating-ui/dom':
-        specifier: ^1.8.0
-        version: 1.8.0
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.4.6(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
       '@tiptap/core':
         specifier: 3.35.3
         version: 3.35.3(@tiptap/pm@3.35.3)
-      '@tiptap/extension-bubble-menu':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
-      '@tiptap/extension-drag-handle':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/extension-collaboration@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.0.9(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@tiptap/y-tiptap@3.0.9(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
-      '@tiptap/extension-heading':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
-      '@tiptap/extension-placeholder':
-        specifier: 3.35.3
-        version: 3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
       '@tiptap/pm':
-        specifier: 3.35.3
-        version: 3.35.3
-      '@tiptap/starter-kit':
         specifier: 3.35.3
         version: 3.35.3
       astro:
         specifier: 7.5.4
         version: 7.5.4(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1)
-      bcryptjs:
-        specifier: ^3.0.3
-        version: 3.0.3
-      diff-match-patch-es:
-        specifier: ^2.0.1
-        version: 2.0.1
-      drizzle-orm:
-        specifier: ^0.45.2
-        version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)
-      fractional-indexing:
-        specifier: ^4.0.0
-        version: 4.0.0
-      jose:
-        specifier: ^6.2.12
-        version: 6.2.12
-      mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
-      pg:
-        specifier: ^8.23.0
-        version: 8.23.0
-      qs:
-        specifier: ^6.16.0
-        version: 6.16.0
-      sortablejs:
-        specifier: ^1.15.7
-        version: 1.15.7
       svelte:
         specifier: ^5.57.0
         version: 5.57.0
-      svelte-sonner:
-        specifier: ^1.2.1
-        version: 1.2.1(svelte@5.57.0)
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
@@ -804,15 +681,6 @@ importers:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      '@types/qs':
-        specifier: ^6.15.1
-        version: 6.15.1
-      '@types/sortablejs':
-        specifier: ^1.15.9
-        version: 1.15.9
       tsx:
         specifier: ^4.23.13
         version: 4.23.13

@@ -22,6 +22,7 @@ export const PUBLISHABLE_PACKAGES = [
   'db',
   'astro',
   'cli',
+  'upgrade',
   'create-flexicms-app',
 ];
 

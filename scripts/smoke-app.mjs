@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Q4: real consumer app smoke test with all 16 tarballs installed by pnpm (strict,
+ * Q4: real consumer app smoke test with all 17 tarballs installed by pnpm (strict,
  * no monorepo access). Generates the app with create-flexicms-app from its tarball,
  * installs, builds, starts dev, checks Admin + health API, runs the published CLI
  * (`generate:types`, `migrate:status`) and a DB maintenance command.
@@ -20,7 +20,7 @@ const { Client } = pg;
 const dirs = [
   'translations', 'email-nodemailer', 'email-resend', 'storage-s3', 'richtext',
   'live-preview', 'json-tree-viewer', 'ai', 'ai-ui', 'plugin-ai', 'plugin-stripe',
-  'core', 'db', 'astro', 'cli', 'create-flexicms-app',
+  'core', 'db', 'astro', 'cli', 'upgrade', 'create-flexicms-app',
 ];
 const tarballDir = process.env.SMOKE_TARBALL_DIR ?? path.join(os.tmpdir(), 'flexicms-validate');
 fs.mkdirSync(tarballDir, { recursive: true });
@@ -58,10 +58,18 @@ fs.writeFileSync(
   path.join(harnessDir, 'pnpm-workspace.yaml'),
   'allowBuilds:\n  esbuild: true\n  sharp: true\n',
 );
-console.log('[smoke-app] installing create-flexicms-app tarball in harness');
-run('pnpm', ['add', byName['create-flexicms-app']], { cwd: harnessDir, stdio: 'pipe' });
-
-const cliPath = path.join(harnessDir, 'node_modules', 'create-flexicms-app', 'bin', 'cli.js');
+// Dev mode: run the repository CLI checkout so create-flexicms-app resolves
+// templates/ from the local repository (resolveLocalTemplateDirectory) instead of
+// downloading from GitHub. Lets template changes be gated before pushing a branch.
+const useLocalTemplate = process.env.SMOKE_LOCAL_TEMPLATE === '1';
+let cliPath = path.join(harnessDir, 'node_modules', 'create-flexicms-app', 'bin', 'cli.js');
+if (useLocalTemplate) {
+  cliPath = path.join(repoRoot, 'packages', 'create-flexicms-app', 'bin', 'cli.js');
+  console.log('[smoke-app] SMOKE_LOCAL_TEMPLATE=1: using the local templates/ checkout');
+} else {
+  console.log('[smoke-app] installing create-flexicms-app tarball in harness');
+  run('pnpm', ['add', byName['create-flexicms-app']], { cwd: harnessDir, stdio: 'pipe' });
+}
 const appDir = path.join(harnessDir, 'smoke-app');
 const templateRef = process.env.SMOKE_TEMPLATE_REF;
 console.log(
@@ -112,17 +120,15 @@ if (serializedPkg.includes('workspace:')) {
 
 // Versions coordinated with the Astro/Tiptap stack must be exact so the smoke installs
 // the same dependency graph that a real user gets from the published template.
+// The template declares only the Tiptap peers (@tiptap/core/@tiptap/pm) and the Astro
+// stack: the editor extensions are regular dependencies of @flexicms/richtext and
+// @flexicms/astro, so they must resolve transitively in lockstep (coordinatedDeps).
 const pinnedDeps = [
   'astro',
   '@astrojs/node',
   '@astrojs/svelte',
   '@tiptap/core',
   '@tiptap/pm',
-  '@tiptap/starter-kit',
-  '@tiptap/extension-heading',
-  '@tiptap/extension-bubble-menu',
-  '@tiptap/extension-drag-handle',
-  '@tiptap/extension-placeholder',
 ];
 for (const name of pinnedDeps) {
   const spec = appPkg.dependencies?.[name];
@@ -130,6 +136,17 @@ for (const name of pinnedDeps) {
     throw new Error(`Template dependency ${name} must be pinned to an exact version, got ${spec}`);
   }
 }
+
+// Tiptap extensions encapsulated in the FlexiCMS packages: not declared by the
+// template anymore, but the generated lockfile must resolve them at the exact
+// version the template pins for @tiptap/core so the editor stack stays in lockstep.
+const coordinatedDeps = [
+  '@tiptap/starter-kit',
+  '@tiptap/extension-heading',
+  '@tiptap/extension-bubble-menu',
+  '@tiptap/extension-drag-handle',
+  '@tiptap/extension-placeholder',
+];
 
 console.log('[smoke-app] pnpm install (strict)');
 run('pnpm', ['install'], { cwd: appDir, stdio: 'inherit' });
@@ -145,6 +162,24 @@ for (const name of pinnedDeps) {
   }
 }
 console.log(`[smoke-app] verified ${pinnedDeps.length} pinned dependencies match the template`);
+
+const tiptapCoreVersion = appPkg.dependencies['@tiptap/core'];
+const lockfile = fs.readFileSync(path.join(appDir, 'pnpm-lock.yaml'), 'utf8');
+for (const name of coordinatedDeps) {
+  const pattern = new RegExp(`^\\s+'${name.replace(/\//g, '\\/')}@([^']+)'(\\s*:|$)`, 'gm');
+  const specs = [...lockfile.matchAll(pattern)].map((m) => m[1].split('(')[0]);
+  if (specs.length === 0) {
+    throw new Error(`Coordinated dependency ${name} is missing from the generated lockfile`);
+  }
+  for (const spec of specs) {
+    if (spec !== tiptapCoreVersion) {
+      throw new Error(
+        `Coordinated dependency ${name} resolved at ${spec}, expected ${tiptapCoreVersion} (lockstep with @tiptap/core)`,
+      );
+    }
+  }
+}
+console.log(`[smoke-app] verified ${coordinatedDeps.length} coordinated Tiptap extensions resolve in lockstep`);
 
 console.log('[smoke-app] pnpm build');
 run('pnpm', ['build'], { cwd: appDir, stdio: 'inherit' });

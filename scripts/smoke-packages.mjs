@@ -15,7 +15,7 @@ const tscBin = require.resolve('typescript/bin/tsc');
 const dirs = [
   'translations', 'email-nodemailer', 'email-resend', 'storage-s3', 'richtext',
   'live-preview', 'json-tree-viewer', 'ai', 'ai-ui', 'plugin-ai', 'plugin-stripe',
-  'core', 'db', 'astro', 'cli', 'create-flexicms-app',
+  'core', 'db', 'astro', 'cli', 'upgrade', 'create-flexicms-app',
 ];
 
 const tarballDir = process.env.SMOKE_TARBALL_DIR ?? path.join(os.tmpdir(), 'flexicms-validate');
@@ -61,7 +61,7 @@ fs.writeFileSync(path.join(projectDir, 'pnpm-workspace.yaml'), 'allowBuilds:\n  
     return `  '${pkg.name}': '${fileSpecs[i]}'`;
   }).join('\n') + '\n');
 
-console.log(`[smoke] installing 16 tarballs into ${projectDir}`);
+console.log(`[smoke] installing 17 tarballs into ${projectDir}`);
 run('pnpm', ['install'], { cwd: projectDir, stdio: 'inherit' });
 
 // --- Node imports of applicable server entrypoints ---

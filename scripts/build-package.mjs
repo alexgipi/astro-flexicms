@@ -17,7 +17,7 @@ const pkgDir = process.cwd();
 const pkgName = path.basename(pkgDir);
 const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
 
-const MIXED_PACKAGES = new Set(['ai-ui', 'json-tree-viewer', 'richtext', 'astro']);
+const MIXED_PACKAGES = new Set(['ai-ui', 'json-tree-viewer', 'richtext', 'astro', 'upgrade']);
 const ASSET_EXTENSIONS = new Set([
   '.svelte', '.astro', '.css',
   '.md', '.json', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp',
