@@ -1,5 +1,9 @@
 # create-flexicms-app
 
+## 0.1.0-beta.7
+
+No changes in this release.
+
 ## 0.1.0-beta.6
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/upgrade",
-  "version": "0.1.0-beta.6",
+  "version": "0.1.0-beta.7",
   "description": "FlexiCMS upgrade tool — bumps existing FlexiCMS projects to a coordinated release stack (run with pnpm dlx @flexicms/upgrade@beta)",
   "type": "module",
   "main": "./src/index.ts",

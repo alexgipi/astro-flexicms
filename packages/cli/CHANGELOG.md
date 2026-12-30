@@ -1,5 +1,14 @@
 # @flexicms/cli
 
+## 0.1.0-beta.7
+
+### Patch Changes
+
+- Updated dependencies [3ab8810]
+- Updated dependencies [d61ebdf]
+  - @flexicms/core@0.1.0-beta.7
+  - @flexicms/db@0.1.0-beta.7
+
 ## 0.1.0-beta.6
 
 ### Patch Changes
