@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-26
-- **Estado:** ✅ Implementada y verificada (2026-12-26): CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23), generación de tipos (L36) y parity HTTP de Versions verificada.
+- **Última actualización:** 2026-12-30
+- **Estado:** ✅ Implementada y verificada (2026-12-26): CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12), `overrideLock` (L13), `permissions` en `auth` (L23), `refreshToken` en `login` + `redeemRefreshToken` (L24/L42, 2026-12-30), generación de tipos (L36) y parity HTTP de Versions verificada.
 
 ## Corrección de `where` en lecturas draft (2026-12-15)
 
@@ -59,7 +59,7 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 ## Fase 4 — Auth ops (L23–L28)
 
 - [x] Refactorizar `src/lib/auth/operations.ts`: separar "devolver datos" de "escribir cookies/estrategia". Las ops locales devuelven `{ token, user, exp }`/datos; las rutas HTTP conservan cookies/sesión.
-- [x] `login`, `forgotPassword` (token), `resetPassword` (`{ token, user }`), `unlock`, `verifyEmail`, `auth` (desde `headers` → `{ user, responseHeaders }`).
+- [x] `login`, `forgotPassword` (token), `resetPassword` (`{ token, user }`), `unlock`, `verifyEmail`, `auth` (desde `headers` → `{ user, responseHeaders }`). `login` añade `refreshToken?` y `redeemRefreshToken` (L42, 2026-12-30, `../authentication/refresh-tokens/`).
 - [x] Mantener la ejecución de auth hooks (`beforeLogin`/`afterLogin`/`afterLogout`/`afterRefresh`/`afterMe`/`afterForgotPassword` y reemplazo `refresh`/`me`).
 
 ### Archivos relacionados
@@ -130,7 +130,8 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] L12 `locale`/`fallbackLocale` — implementado el 2026-11-27 por `../../configuration/localization/` F1–F3 (resolución única en `packages/core/src/localization/resolve.ts`, opciones en `packages/core/src/local-api/types.ts`); evidencia: `test/core/integration/localization-persistence.int.spec.ts`.
 - [x] L13 `overrideLock` — cerrado el 2026-12-12 con `../admin/locked-documents/` (`test/core/integration/locked-documents.int.spec.ts`).
-- [x] L23 `permissions` en `auth` (2026-12-16) — shape fijado: `{ canAccessAdmin, collections, globals }` con entradas `{ permission, where? }` vía `computePermissions`/`resolveAccess`; `AuthResult.permissions`, `GET /api/{col}/me` y `POST /api/access`. Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts`, `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions` 14/14).
+- [x] L23 `permissions` en `auth` (2026-12-16) - shape fijado: `{ canAccessAdmin, collections, globals }` con entradas `{ permission, where? }` vía `computePermissions`/`resolveAccess`; `AuthResult.permissions`, `GET /api/{col}/me` y `POST /api/access`. Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts`, `test/astro/integration/access-operation.int.spec.ts` (`pnpm test:permissions` 14/14).
+- [x] L24/L42 `refreshToken` en `login` y `redeemRefreshToken` (2026-12-30, `../authentication/refresh-tokens/`): `LoginResult.refreshToken?`, `flexicms.redeemRefreshToken({ collection, refreshToken })` → `{ collection, user, token, exp, refreshToken } | null`, sin cookies/hooks y sin `removeTokenFromResponses`. Evidencia: `test/core/unit/refresh-tokens.unit.spec.ts`.
 - [x] L36 generación de tipos por documento — cerrado el 2026-12-12 por `../../typescript/generating-types/` (`flexicms generate:types` + `GeneratedTypes` en la Local API); evidencia `test/typescript/typed-local-api.check.ts` y `test/typescript/generate-types.unit.spec.ts`.
 
 ## Fase 13 — `permissions` en `auth` (L23, 2026-12-16)

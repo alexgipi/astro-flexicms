@@ -27,6 +27,8 @@ export type {
 	RestoreGlobalVersionOptions,
 	LoginOptions,
 	LoginResult,
+	RedeemRefreshTokenOptions,
+	RedeemRefreshTokenResult,
 	ForgotPasswordOptions,
 	ForgotPasswordResult,
 	ResetPasswordOptions,

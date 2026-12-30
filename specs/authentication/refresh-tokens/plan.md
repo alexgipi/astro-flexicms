@@ -3,7 +3,7 @@
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para cubrir las brechas.
 
 - **Última actualización:** 2026-12-30
-- **Estado:** especificado — pendiente de implementación (Fases 1–8 de `tasks.md`).
+- **Estado:** implementado y verificado — Fases 1–8 completadas (2026-12-30).
 
 ## Estado actual (implementado, base sobre la que se construye)
 
@@ -94,6 +94,7 @@ Lo que hace Payload y cómo se mapea:
 
 ## Notas de verificación
 
+- **Cierre (2026-12-30):** `test/core/unit/refresh-tokens.unit.spec.ts` 21/21 y `test/core/integration/refresh-tokens.int.spec.ts` 3/3; typechecks `@flexicms/core` y `@flexicms/astro` en verde; regresión auth/local-api 93/93 (`admin-auth-options.unit.spec.ts`, `password-hashing.unit.spec.ts`, `admin-auto-auth.spec.ts`, `auth-hooks.int.spec.ts`, `local-api-test.int.spec.ts`). Implementación: `packages/core/src/auth/refresh-tokens.ts`, `sessions.ts`, `fields.ts`, `operations.ts`, `flexi/types.ts`, `flexi/config-helpers.ts`, `local-api/{auth,instance,types,index}.ts`, `core/src/index.ts`; guía `docs-flexicms/authentication/refresh-tokens.md`.
 - Unitarios (`test/core/unit/`): normalización/validación de `refreshTokens` (true/false/objeto, expiraciones inválidas, `useSessions:false`), cifrado/descifrado (roundtrip, manipulación, prefijo, secret distinto), rotación/gracia/reuso con reloj simulado (`vi.useFakeTimers` solo `Date`), default 30 días.
 - Integración REST/Local (`test/core/integration/` y `test/rest-api/`): login devuelve `refreshToken`; tras avanzar el reloj 3 h el access token viejo da `user: null` en `/me` y el refresh canjea 200 con tokens nuevos; reuso fuera de gracia ⇒ 403 y `/me` con el token nuevo da null; token de generación anterior justo tras dos canjes ⇒ 403; doble refresco concurrente (update retrasado) ⇒ ambos 200 y tokens válidos pasada la gracia; `refreshToken` de otra colección ⇒ 403; usuario no verificado/en papelera ⇒ 403; logout/allSessions/reset-password invalidan; `removeTokenFromResponses`; `useSessions:false` rechazado en config; secret rotado ⇒ 403; flujo por cookie/access token intacto y `autoRefresh` sin regresión (suite `test/astro/ssr/admin-auto-auth.spec.ts`); Local API `login` + `redeemRefreshToken`; `createAuthToken` con plugin sin flag.
 - Comandos: `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, suites vitest nuevas y existentes de auth (`test/core/unit/password-hashing.unit.spec.ts`, `test/astro/ssr/admin-auto-auth.spec.ts`, `test/rest-api/...`).

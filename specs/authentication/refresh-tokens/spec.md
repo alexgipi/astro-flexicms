@@ -3,7 +3,7 @@
 - **Referencia:** Payload 4 (`payloadcms/payload` PR [#19040](https://github.com/payloadcms/payload/pull/19040), mergeado 2026-11-02), `docs/authentication/overview.md#refresh-tokens`, `docs/authentication/operations.md#refresh` y `docs/migration-guide/v4.mdx#sessions-track-their-refreshes`. Discusiones originales: [#243](https://github.com/payloadcms/payload/discussions/243), [#2601](https://github.com/payloadcms/payload/discussions/2601).
 - **Ámbito:** Refresh tokens para clientes que no están siempre corriendo (apps móviles, CLIs, clientes MCP, scripts). Opción `auth.refreshTokens`, rotación con detección de reuso, ventana de gracia para refrescos concurrentes, canje en `POST /api/{col}/refresh-token` incluso con el access token expirado, revocación por sesión, Local API y exports para plugins. **Extiende** la spec padre `../spec.md` (B6, D1, D4, D8, G1–G3) y la Local API (`../../local-api/spec.md` L3, L24).
 - **Última actualización:** 2026-12-30
-- **Estado:** contrato especificado; pendiente de implementación. Ver `plan.md` y `tasks.md`.
+- **Estado:** implementado y verificado (2026-12-30). Ver `plan.md` y `tasks.md`; evidencia en `test/core/unit/refresh-tokens.unit.spec.ts`.
 
 ## Relación con la spec padre
 
@@ -150,16 +150,16 @@ El modelo es el de Payload 4: **un solo access token** (JWT) + **refresh token o
 
 ## Criterios de aceptación (Definition of Done)
 
-- [ ] RT1–RT4: config `refreshTokens` tipada, normalizada, validada (incl. `useSessions` obligatorio) y sin cambios con el flag apagado.
-- [ ] RT5–RT10: columnas de sesión con actualización idempotente, refresh token opaco cifrado `v1:` no persistido, duración deslizante y `sid` estable.
-- [ ] RT11–RT14: login REST y Local API devuelven `refreshToken` cuando aplica; `removeTokenFromResponses` y username/hooks respetados; no se emite en otros flujos.
-- [ ] RT15–RT22: `POST /refresh-token` con `refreshToken` funciona con access token expirado, rota con gracia 30 s, detecta reuso y revoca, soporta concurrencia y hooks; la ruta por access token sigue intacta.
-- [ ] RT23–RT25: logout/allSessions/reset/trash/expiración revocan; el refresh token solo sirve en el canje; rotación de secret invalida.
-- [ ] RT26–RT28: Local API (`login` + `redeemRefreshToken`) y exports `createAuthToken`/`redeemRefreshToken` para plugins, incluido uso sin flag activo y rechazo con `useSessions: false`.
-- [ ] RT29–RT30: docs de Payload actualizadas en `docs/authentication/overview.md` y `operations.md`, y guía `docs-flexicms/authentication/refresh-tokens.md`.
-- [ ] RT31–RT34: no regresión verificada con tests; esquema existente actualizado sin migración manual.
-- [ ] Evidencia de tests (vitest): unitarios de config/criptografía/rotación-gracia-reuso y de integración REST/Local API (login con refresh token tras expirar access token, reuso fuera de gracia, reuso de generación anterior, doble refresco concurrente, logout, reset-password, usuario no verificado/en papelera, colección incorrecta, `removeTokenFromResponses`, `useSessions:false`, secret rotado).
-- [ ] `specs/README.md` con fila `authentication/refresh-tokens` actualizada, y referencias en `../../local-api/` y `../../rest-api/` (R23) actualizadas al cerrar la implementación.
+- [x] RT1–RT4: config `refreshTokens` tipada, normalizada, validada (incl. `useSessions` obligatorio) y sin cambios con el flag apagado.
+- [x] RT5–RT10: columnas de sesión con actualización idempotente, refresh token opaco cifrado `v1:` no persistido, duración deslizante y `sid` estable.
+- [x] RT11–RT14: login REST y Local API devuelven `refreshToken` cuando aplica; `removeTokenFromResponses` y username/hooks respetados; no se emite en otros flujos.
+- [x] RT15–RT22: `POST /refresh-token` con `refreshToken` funciona con access token expirado, rota con gracia 30 s, detecta reuso y revoca, soporta concurrencia y hooks; la ruta por access token sigue intacta.
+- [x] RT23–RT25: logout/allSessions/reset/trash/expiración revocan; el refresh token solo sirve en el canje; rotación de secret invalida.
+- [x] RT26–RT28: Local API (`login` + `redeemRefreshToken`) y exports `createAuthToken`/`redeemRefreshToken` para plugins, incluido uso sin flag activo y rechazo con `useSessions: false`.
+- [x] RT29–RT30: docs de Payload actualizadas en `docs/authentication/overview.md` y `operations.md`, y guía `docs-flexicms/authentication/refresh-tokens.md`.
+- [x] RT31–RT34: no regresión verificada con tests; esquema existente actualizado sin migración manual.
+- [x] Evidencia de tests (vitest): `test/core/unit/refresh-tokens.unit.spec.ts` (21/21) y `test/core/integration/refresh-tokens.int.spec.ts` (3/3) cubren config/criptografía/rotación-gracia-reuso y REST/Local API (login con refresh token tras expirar access token, reuso fuera de gracia, reuso de generación anterior, doble refresco concurrente, logout/allSessions, reset-password, usuario no verificado/en papelera, colección incorrecta, `removeTokenFromResponses`, `useSessions:false`, secret rotado, auth token/cookie intacto y D4). Regresión: `admin-auth-options.unit.spec.ts`, `password-hashing.unit.spec.ts`, `admin-auto-auth.spec.ts`, `auth-hooks.int.spec.ts` y `local-api-test.int.spec.ts` en verde.
+- [x] `specs/README.md` con fila `authentication/refresh-tokens` actualizada, y referencias en `../../local-api/` y `../../rest-api/` (R23) actualizadas al cerrar la implementación.
 
 ## Fuera de alcance
 

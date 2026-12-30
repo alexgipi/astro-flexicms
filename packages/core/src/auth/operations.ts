@@ -7,6 +7,7 @@ import { normalizeAuth, stripHiddenFields } from './fields';
 import { signToken } from './jwt';
 import { setTokenCookie, clearTokenCookie } from './cookies';
 import { createSession, deleteSession, deleteSessionsForUser, extendSession } from './sessions';
+import { redeemRefreshToken } from './refresh-tokens';
 import { buildHookRequest, createHookContext, runHooks } from '../hooks/context';
 import { handleRestError } from '../api/after-error';
 import { jsonError } from '../api/errors';
@@ -90,6 +91,7 @@ export async function loginOperation(ctx: FlexicmsAPIContext, collection: Collec
 		if (!auth.removeTokenFromResponses) {
 			data.token = result.token;
 			data.exp = result.exp;
+			if (result.refreshToken !== undefined) data.refreshToken = result.refreshToken;
 		}
 		const res = json(data, 200);
 		setTokenCookie(res.headers, result.token, { maxAge: auth.tokenExpiration, ...auth.cookies });
@@ -152,6 +154,77 @@ export async function refreshOperation(ctx: FlexicmsAPIContext, collection: Coll
 	return withHookContext(collection, ctx.locals.user, async (context) => {
 		const db: DatabaseAdapter = getDb();
 		const auth = normalizeAuth(collection.auth);
+
+		// RT15: un `refreshToken` string no vacío en el body bifurca a la ruta de
+		// refresh tokens, que no depende del access token/cookie/locals.user.
+		const body = await readBody(ctx.request);
+		const bodyRefreshToken =
+			body && typeof body.refreshToken === 'string' && body.refreshToken.length > 0
+				? body.refreshToken
+				: null;
+		if (bodyRefreshToken) {
+			const redeemed = await redeemRefreshToken({
+				config: getFlexicmsConfig(),
+				collection,
+				refreshToken: bodyRefreshToken,
+				context,
+			});
+			if (!redeemed) return jsonError('Token refresh failed', 403);
+			const user = redeemed.user;
+
+			// RT20: hooks `refresh` tras validar/canjear y resolver el usuario.
+			if (collection.hooks?.refresh?.length) {
+				const refreshArgs: CollectionAuthHookArgs = {
+					collection,
+					req: authHookReq(collection, context, user),
+					context,
+					operation: 'refresh-token',
+					user,
+					args: { user },
+				};
+				for (const hook of collection.hooks.refresh) {
+					const maybe = await hook(refreshArgs);
+					if (maybe !== undefined) {
+						if (maybe instanceof Response) return maybe;
+						if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+							const value = { ...(maybe as Record<string, unknown>) };
+							if (value.refreshToken === undefined) value.refreshToken = redeemed.refreshToken;
+							return json(value, 200);
+						}
+						return json(maybe, 200);
+					}
+				}
+			}
+
+			const [visible] = stripHiddenFields([user], collection);
+			const data: Record<string, unknown> = {
+				message: 'Token refresh successful',
+				refreshedToken: redeemed.token,
+				exp: redeemed.exp,
+				refreshToken: redeemed.refreshToken,
+				user: { ...visible, collection: collection.slug },
+			};
+			if (auth.removeTokenFromResponses) {
+				delete data.refreshedToken;
+				delete data.exp;
+				delete data.refreshToken;
+			}
+			const res = json(data, 200);
+			setTokenCookie(res.headers, redeemed.token, {
+				maxAge: auth.tokenExpiration,
+				...auth.cookies,
+			});
+			await runHooks(collection.hooks?.afterRefresh, {
+				collection,
+				req: authHookReq(collection, context, user),
+				context,
+				operation: 'refresh-token',
+				token: redeemed.token,
+				exp: redeemed.exp,
+			});
+			return res;
+		}
+
 		const user = ctx.locals.user;
 		if (!user || ctx.locals.strategy !== 'local-jwt') {
 			return jsonError('Token refresh failed', 401);
@@ -175,6 +248,11 @@ export async function refreshOperation(ctx: FlexicmsAPIContext, collection: Coll
 			}
 		}
 
+		// RT8: con refreshTokens activo, el refresco por access token/cookie
+		// también extiende la sesión con `refreshTokens.expiration`.
+		const sessionExpiration = auth.refreshTokens
+			? auth.refreshTokens.expiration
+			: auth.tokenExpiration;
 		let sid = ctx.locals.sid ?? undefined;
 		if (auth.useSessions) {
 			if (sid) {
@@ -183,12 +261,12 @@ export async function refreshOperation(ctx: FlexicmsAPIContext, collection: Coll
 					db,
 					collection.slug,
 					sid,
-					new Date(Date.now() + auth.tokenExpiration * 1000),
+					new Date(Date.now() + sessionExpiration * 1000),
 					String(user.id),
 				);
 				if (!extended) return jsonError('Token refresh failed', 401);
 			} else {
-				sid = await createOrReuseSession(db, collection, user, auth.tokenExpiration);
+				sid = await createOrReuseSession(db, collection, user, sessionExpiration);
 			}
 		}
 

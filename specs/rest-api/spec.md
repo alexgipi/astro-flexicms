@@ -48,10 +48,10 @@ El contrato completo de archivos, Local API y storage está en `../upload/spec.m
 
 Endpoints habilitados para colecciones con auth. **No existe ningún soporte de auth** (ni config `auth` en colecciones, ni tipo de campo `password`, ni JWT, ni middleware). El sistema de auth completo está especificado en `../authentication/spec.md`. Los 8 endpoints siguientes están pendientes:
 
-- **R20** POST `/api/{users}/login`.
+- **R20** POST `/api/{users}/login`. Con `auth.refreshTokens` activo la respuesta 200 incluye `refreshToken` (salvo `removeTokenFromResponses`); ver `../authentication/refresh-tokens/spec.md` RT11–RT13.
 - **R21** POST `/api/{users}/logout`.
 - **R22** POST `/api/{users}/unlock`.
-- **R23** POST `/api/{users}/refresh-token`.
+- **R23** POST `/api/{users}/refresh-token`. Con body `{ refreshToken }` (string no vacío) sigue el contrato de refresh tokens de `../authentication/refresh-tokens/spec.md` RT15–RT22: no exige access token vigente, responde 200 `{ message, refreshedToken, exp, refreshToken, user }` o 403 genérico en token inválido/reuso, y `removeTokenFromResponses` elimina `refreshedToken`/`exp`/`refreshToken`. Sin `refreshToken` en el body conserva el flujo D4 actual (401 si el access token/cookie no es válido).
 - **R24** POST `/api/{users}/verify/{token}`.
 - **R25** GET `/api/{users}/me`.
 - **R26** POST `/api/{users}/forgot-password`.

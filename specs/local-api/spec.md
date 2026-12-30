@@ -2,8 +2,8 @@
 
 - **Referencia:** `docs/local-api/overview.md`, `docs/local-api/access-control.md`, `docs/local-api/outside-nextjs.md`, `docs/local-api/server-functions.md` (Payload)
 - **Ámbito:** capa de operaciones programáticas (Local API) ejecutables desde Node, sin pasar por HTTP; instancia `flexicms` y `getFlexicms()`; parity de pipeline con REST.
-- **Última actualización:** 2026-12-26
-- **Estado:** ✅ CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3), `overrideLock` (L13) y `permissions` en `auth` (L23) implementados; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Suites: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/core/integration/localization-persistence.int.spec.ts` y `test/core/integration/auth-permissions.int.spec.ts`. Parity HTTP de Versions verificada (2026-12-26) en `test/rest-api/versions-rest.int.spec.ts` contra handlers REST reales y Local API.
+- **Última actualización:** 2026-12-30
+- **Estado:** ✅ CRUD, `joins`, uploads, `duplicate`/`duplicateFromID`, `findDistinct`, Versions/Drafts/Autosave, `locale`/`fallbackLocale` (L12, vía `configuration/localization/` F1–F3), `overrideLock` (L13), `permissions` en `auth` (L23) y `login` con `refreshToken` + `redeemRefreshToken` (L24/L42, `../authentication/refresh-tokens/`) implementados; generación de tipos cerrada (2026-12-12, `../../typescript/generating-types/`). Suites: `test/core/integration/versions-api-test.int.spec.ts`, `test/core/integration/versions-drafts-test.int.spec.ts`, `test/core/integration/localization-persistence.int.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/core/unit/refresh-tokens.unit.spec.ts`. Parity HTTP de Versions verificada (2026-12-26) en `test/rest-api/versions-rest.int.spec.ts` contra handlers REST reales y Local API.
 - **Depende de:** `../access-control/spec.md`, `../hooks/{overview,context,collections,globals,fields}/spec.md`, `../queries/{depth,pagination,sort,where-operators,select}/spec.md`, `../authentication/spec.md`, `../rest-api/spec.md`, `../versions/spec.md`, `../fields/join/plan.md` (desbloqueado por esta spec). Uploads integra el contrato de archivo definido en `../upload/spec.md`.
 - **Nomenclatura:** la instancia se llama **`flexicms`** (nunca `payload`), incluso en referencias de Payload en `docs/`.
 
@@ -13,7 +13,7 @@
 
 - **L1** `getFlexicms()` — importable en cualquier lugar (`src/lib/flexi/index.ts`, junto a `defineConfig`). Devuelve una instancia singleton de la Local API. Sin argumentos, carga la config del proyecto (`flexicms.config.ts`); acepta `getFlexicms({ config })` opcional (scripts, tests, multi-config). Equivalente a `getPayload({ config })` de Payload.
 - **L2** `req.flexicms` — dentro de hooks, access, validación y (futuros) custom endpoints, `req.flexicms` es la instancia con las operaciones disponibles (`req.flexicms.find`, `req.flexicms.sendEmail`, …), tal como se documenta en `docs/local-api/overview.md`. Sustituye al actual `FlexiCmsRef` minimal `{ config }` de `src/lib/flexi/context.ts`.
-- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `duplicate`, `findGlobal`, `updateGlobal`, `auth`, `login`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`. Con Versions también expone las operaciones L37.
+- **L3** La instancia expone métodos con parity de nombres de Payload: `find`, `findByID`, `count`, `create`, `update`, `delete`, `duplicate`, `findGlobal`, `updateGlobal`, `auth`, `login`, `redeemRefreshToken`, `forgotPassword`, `resetPassword`, `unlock`, `verifyEmail`, `sendEmail`. FlexiCMS añade `removeUploadFile` para quitar un binario conservando el documento; ver L14.2 y `../upload/spec.md`. Con Versions también expone las operaciones L37. `redeemRefreshToken` es la adición L42 (refresh tokens).
 - **L4** Threading de `req` — las operaciones aceptan `req?: Request` opcional y lo propagan a `req.flexicms`/`req.context` de hooks y access (parity con `docs/local-api/overview.md` § Transactions). Sin `req` la operación funciona igual, con un contexto sintético.
 
 ### 2. Opciones comunes (tabla de `docs/local-api/overview.md`)
@@ -48,11 +48,12 @@
 ### 4. Operaciones de auth (colecciones con `auth: true`, ver `../authentication/spec.md`)
 
 - **L23** `auth` — equivalente a `/me`: a partir de `headers`, devuelve `{ user, permissions, responseHeaders }` y deja constancia del token/sesión vigentes. **`permissions` implementado (2026-12-16):** mapa completo calculado siempre con `resolveAccess` sobre todas las colecciones/globals de la config (excluidas las internas), con `canAccessAdmin`, `collections[slug].{create,read,update,delete}` (+ `admin`/`unlock`/`readVersions` cuando aplica) y `globals[slug].{read,update}` (+ `readVersions`). Cada entrada es `{ permission: boolean, where?: Where }`; los `Where` se reflejan como política, sin ejecutarlos contra documentos (`id`/`data`/`doc`/`siblingData` indefinidos, parity Access Operation de Payload). Sin sesión, `permissions: null`. Evidencia: `test/core/unit/auth-permissions.unit.spec.ts`, `test/core/integration/auth-permissions.int.spec.ts` y `test/astro/integration/access-operation.int.spec.ts` (`/api/{col}/me` y `POST /api/access`).
-- **L24** `login` — devuelve `{ token, user, exp }`, sin manipular cookies (eso es responsabilidad de la capa HTTP).
+- **L24** `login` — devuelve `{ token, user, exp }`, sin manipular cookies (eso es responsabilidad de la capa HTTP). Cuando la colección tiene `auth.refreshTokens` activo añade `refreshToken?: string` (RT11); la Local API lo expone aunque `removeTokenFromResponses` esté activo (RT13).
 - **L25** `forgotPassword` — devuelve el token de reset generado (y envía el email si hay adapter).
 - **L26** `resetPassword` — devuelve `{ token, user }` con la nueva sesión.
 - **L27** `unlock` — desbloquea el usuario; devuelve booleano de éxito.
 - **L28** `verifyEmail` — verifica con el token; devuelve booleano.
+- **L42** `redeemRefreshToken({ collection, refreshToken, context?, req? })` — valida y rota un refresh token con las mismas reglas que RT18–RT19 de `../authentication/refresh-tokens/spec.md` (incluida la revocación por reuso), sin manipular cookies ni ejecutar hooks `refresh`/`afterRefresh`, y sin aplicar `removeTokenFromResponses`. Devuelve `{ collection, user, token, exp, refreshToken }` o `null` si el token es inválido/reuso/sesión inválida; los errores de colección/configuración lanzan como el resto de la Local API. Funciona aunque `auth.refreshTokens` sea `false` si `useSessions` está activo (RT28); con `useSessions: false` devuelve `null`.
 
 ### 5. Globals
 
@@ -90,6 +91,7 @@
 - [x] L14.1/L19.1/L14.2: entrada, reemplazo y eliminación independiente del binario en colecciones upload, cubiertos por `../upload/tasks.md`.
 - [x] L14.3/L14.4: `duplicate` + `duplicateFromID` en la Local API, con la ruta REST delegando y los hooks con `operation: 'duplicate'`.
 - [x] L23–L28: operaciones de auth. L23 incluye el mapa `permissions` (shape fijado, reflexión de `Where` y `canAccessAdmin`), con `GET /api/{col}/me` y `POST /api/access` sirviendo el mismo mapa.
+- [x] L24/L42: `refreshToken` en `login` y `redeemRefreshToken` (2026-12-30, `../authentication/refresh-tokens/`); evidencia `test/core/unit/refresh-tokens.unit.spec.ts`.
 - [x] L29–L30: globals.
 - [x] L31–L33: parity de pipeline y refactor de REST para delegar (suite de REST sigue verde).
 - [x] L35: semántica de errores lanzados.
@@ -104,7 +106,7 @@
 - **Nomenclatura:** la instancia se llama `flexicms`, expuesta como `req.flexicms`, `flexicms.find/…` y `getFlexicms()`. Los nombres de opciones (`overrideAccess`, `disableErrors`, …) mantienen parity con Payload.
 - **`getFlexicms()` sin argumentos carga la config del proyecto**; `{ config }` es opcional (scripts/tests/multi-config). A diferencia de Payload (que exige config), FlexiCMS es un proyecto único que ya define `flexicms.config.ts` con `defineConfig`.
 - **Singleton por proceso.** Inicializa el adapter de DB y `ensureSchema` una sola vez; reentrante para hooks/access internos (no re-inicializar en cada operación).
-- **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout`/`refresh` no son operaciones de Local API porque solo modifican cookies/sesiones.
+- **`auth`/`login`/… no manipulan cookies ni sesiones HTTP**: devuelven datos (token, user, exp); la capa REST (`src/lib/auth/operations.ts`) conserva la parte de cookies/strategy. `logout` y el `refresh` clásico por access token no son operaciones de Local API porque solo modifican cookies/sesiones; el canje de refresh tokens sí se expone como `redeemRefreshToken` (L42) porque es una operación de credenciales reutilizable por servidor/plugins (sin cookies ni hooks).
 - **Errores:** la Local API lanza; REST envuelve en `{ errors: [{ message }] }` (`src/lib/api/errors.ts`).
 - **IDs y fechas:** `id` string (UUID) y `createdAt`/`updatedAt` camelCase, como el resto de FlexiCMS (`../rest-api/spec.md` § Desviaciones).
 - **`permissions` en `auth` (L23, 2026-12-16):** calculado siempre, como en el snippet de `docs/local-api/overview.md`. Las access fns se ejecutan sin documento; un `Where` se refleja en `where` con `permission: true` (es una política, no un check por doc). Se omiten las tablas/globales internos (`flexicms_sessions`, `flexicms_jobs`, `flexicms_jobs_stats`, `flexicms_locks`). No se refleja el mapa de **campos** (parte de la doc de Payload): los formularios del Admin ya evalúan field access por separado (`../../access-control/spec.md` E8); queda como seguimiento si se quiere paridad total. Sin sesión, la Local API devuelve `permissions: null` y el endpoint REST `/api/access` devuelve el mapa con todo denegado.

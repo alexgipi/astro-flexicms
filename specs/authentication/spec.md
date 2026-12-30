@@ -3,7 +3,7 @@
 - **Referencia:** `docs/authentication/` (Payload): `overview.md`, `operations.md`, `jwt.md`, `cookies.md`, `api-keys.md`, `email.md`, `token-data.md`, `custom-strategies.md`.
 - **Ámbito:** Subsistema de autenticación completo: config `auth` en colecciones, campos inyectados, estrategias (local, JWT, cookies, API keys, custom), operaciones REST, token data, emails, sesiones (`useSessions`) y opciones de autenticación del Admin (`admin.autoLogin`/`admin.autoRefresh`). Cubre los requisitos R20–R27 de `../rest-api/spec.md`.
 - **Última actualización:** 2026-12-30
-- **Estado:** 100% implementado y verificado (config `auth`, campos inyectados, estrategias, R20–R27, `saveToJWT`, emails, sesiones, política `passwordHashing` y `admin.autoLogin`/`admin.autoRefresh` I1–I6). Ver `plan.md` y `tasks.md`. Refresh tokens viven en la sub-spec `refresh-tokens/` (contrato especificado, pendiente de implementación); no forma parte de este 100%.
+- **Estado:** 100% implementado y verificado (config `auth`, campos inyectados, estrategias, R20–R27, `saveToJWT`, emails, sesiones, política `passwordHashing` y `admin.autoLogin`/`admin.autoRefresh` I1–I6). Ver `plan.md` y `tasks.md`. Refresh tokens viven en la sub-spec `refresh-tokens/` (RT1–RT34 implementados y verificados, ver `refresh-tokens/tasks.md`).
 
 ## Requisitos
 
@@ -37,7 +37,7 @@
 - **B3** `_verified` (boolean; `false` por defecto cuando `verify` está activo) y `_verificationToken` (hidden, token único para `verify`).
 - **B4** `loginAttempts` (número) y `lockUntil` (timestamp) para el bloqueo por intentos.
 - **B5** Con `useAPIKey`: `enableAPIKey` (boolean), `apiKey` (secreto, nunca devuelto) y `apiKeyIndex` (derivado hasheado para búsqueda). Desviación: Payload cifra la API key con el secret; FlexiCMS la hashea e indexa.
-- **B6** Con `useSessions`: tabla interna `flexicms_sessions` (no un documento de colección) con `id`, `user_id`, `collection`, `sid`, `expiration`, `createdAt`.
+- **B6** Con `useSessions`: tabla interna `flexicms_sessions` (no un documento de colección) con `id`, `user_id`, `collection`, `sid`, `expiration`, `refreshCount`, `refreshedAt`, `createdAt` (las dos últimas añadidas por `refresh-tokens/` RT5 con `ensureColumns`).
 - **B7** Write-protection: los campos internos (`password`, `loginAttempts`, `lockUntil`, `_verified`, `_verificationToken`, `enableAPIKey`, `apiKey`, `apiKeyIndex`) no se pueden setear libremente vía CRUD general; `password` solo se gestiona vía operaciones auth.
 - **B8** `saveToJWT: boolean | string` en `CollectionField` — controla qué campos viajan en el JWT (ver §5).
 
@@ -53,10 +53,10 @@
 
 ### 4. Operaciones REST (R20–R27)
 
-- **D1** POST `/api/{col}/login` (R20) — body `{ email, password }` (o `username`). Resp 200 `{ message: 'Auth Passed', user, token, exp }`. Errores: 401 credenciales inválidas, 423 usuario bloqueado (`lockUntil` vigente), 403 email sin verificar si `verify` está activo. Setea cookie.
+- **D1** POST `/api/{col}/login` (R20) - body `{ email, password }` (o `username`). Resp 200 `{ message: 'Auth Passed', user, token, exp }` (+ `refreshToken` con `auth.refreshTokens`, `refresh-tokens/` RT11). Errores: 401 credenciales inválidas, 423 usuario bloqueado (`lockUntil` vigente), 403 email sin verificar si `verify` está activo. Setea cookie.
 - **D2** POST `/api/{col}/logout` (R21) — `?allSessions=false`. Resp `{ message: 'You have been logged out successfully.' }`. Elimina cookie y la sesión actual (o todas con `allSessions: true`).
 - **D3** POST `/api/{col}/unlock` (R22) — body `{ email }`. Resp `{ message: 'Success' }`. Requiere autenticación (la función de access `unlock` queda diferida a la capa de access control). Consume el campo identificador accesible.
-- **D4** POST `/api/{col}/refresh-token` (R23) — requiere token/cookie **no expirado**. Resp `{ message: 'Token refresh successful', refreshedToken, exp, user }`. Renueva cookie y sesión. 401 si expirado/inválido.
+- **D4** POST `/api/{col}/refresh-token` (R23) - sin `refreshToken` en el body requiere token/cookie **no expirado**: resp `{ message: 'Token refresh successful', refreshedToken, exp, user }`, renueva cookie y sesión, 401 si expirado/inválido. Con `{ refreshToken }` en el body sigue `refresh-tokens/` RT15–RT22 (funciona con access token expirado, 200 con `refreshToken` siguiente, 403 en inválido/reuso).
 - **D5** POST `/api/{col}/verify/{token}` (R24) — valida `_verificationToken`, setea `_verified: true` y lo limpia. Resp `{ message: 'Email verified successfully.' }`. Solo activa con `auth.verify`. 400/404 si el token es inválido.
 - **D6** GET `/api/{col}/me` (R25) — con sesión: `{ user, collection, token, exp }` donde `user` incluye `_strategy`; sin sesión: `{ user: null }`. Re-firma el token (Payload lo regenera).
 - **D7** POST `/api/{col}/forgot-password` (R26) — body `{ email }`. Resp `{ message: 'Success' }` siempre (evita enumeración de emails). Genera token de reset con expiración y envía email.
@@ -77,9 +77,9 @@
 
 ### 7. Sesiones (`useSessions`)
 
-- **G1** Con `useSessions: true` (default): el JWT incluye `sid`; la sesión vive en `flexicms_sessions` con expiración = `tokenExpiration`; cada request valida existencia/revocación. Con `useSessions: false`: JWT stateless.
+- **G1** Con `useSessions: true` (default): el JWT incluye `sid`; la sesión vive en `flexicms_sessions` con expiración = `tokenExpiration` (o `refreshTokens.expiration` cuando `auth.refreshTokens` está activo, `refresh-tokens/` RT8); cada request valida existencia/revocación. Con `useSessions: false`: JWT stateless.
 - **G2** `logout` con `allSessions: true` elimina todas las sesiones del usuario; default, solo la actual.
-- **G3** `refresh-token` renueva/rota la sesión (nuevo `sid` o extensión de expiración).
+- **G3** `refresh-token` renueva/rota la sesión (nuevo `sid` o extensión de expiración); con refresh tokens, el `sid` se conserva y la sesión se extiende con `refreshTokens.expiration` (`refresh-tokens/` RT8–RT10).
 
 ### 8. Hashing de contraseñas (`passwordHashing`)
 

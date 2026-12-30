@@ -393,6 +393,22 @@ export interface LoginResult {
 	token: string;
 	user: Document;
 	exp: number;
+	/** Presente cuando `auth.refreshTokens` está activo (RT11). */
+	refreshToken?: string;
+}
+
+/** Opciones de `flexicms.redeemRefreshToken` (RT26). */
+export interface RedeemRefreshTokenOptions extends CommonOperationOptions {
+	collection: string;
+	refreshToken: string;
+}
+
+export interface RedeemRefreshTokenResult {
+	collection: string;
+	user: Document;
+	token: string;
+	exp: number;
+	refreshToken: string;
 }
 
 export interface ForgotPasswordOptions extends CommonOperationOptions {
@@ -477,6 +493,7 @@ export type OperationArgs = {
 	restoreGlobalVersion: RestoreGlobalVersionOptions;
 	auth: AuthOptions;
 	login: LoginOptions;
+	redeemRefreshToken: RedeemRefreshTokenOptions;
 	forgotPassword: ForgotPasswordOptions;
 	resetPassword: ResetPasswordOptions;
 	unlock: UnlockOptions;
@@ -544,6 +561,7 @@ export interface FlexiCms {
 	restoreGlobalVersion(args: RestoreGlobalVersionOptions): Promise<Document>;
 	auth(args: AuthOptions): Promise<AuthResult>;
 	login(args: LoginOptions): Promise<LoginResult>;
+	redeemRefreshToken(args: RedeemRefreshTokenOptions): Promise<RedeemRefreshTokenResult | null>;
 	forgotPassword(args: ForgotPasswordOptions): Promise<ForgotPasswordResult>;
 	resetPassword(args: ResetPasswordOptions): Promise<ResetPasswordResult>;
 	unlock(args: UnlockOptions): Promise<boolean>;

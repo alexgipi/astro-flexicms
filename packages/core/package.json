@@ -335,6 +335,11 @@
       "import": "./src/auth/password.ts",
       "default": "./src/auth/password.ts"
     },
+    "./auth/refresh-tokens": {
+      "types": "./src/auth/refresh-tokens.ts",
+      "import": "./src/auth/refresh-tokens.ts",
+      "default": "./src/auth/refresh-tokens.ts"
+    },
     "./auth/sessions": {
       "types": "./src/auth/sessions.ts",
       "import": "./src/auth/sessions.ts",
@@ -1072,6 +1077,11 @@
         "types": "./dist/auth/password.d.ts",
         "import": "./dist/auth/password.js",
         "default": "./dist/auth/password.js"
+      },
+      "./auth/refresh-tokens": {
+        "types": "./dist/auth/refresh-tokens.d.ts",
+        "import": "./dist/auth/refresh-tokens.js",
+        "default": "./dist/auth/refresh-tokens.js"
       },
       "./auth/sessions": {
         "types": "./dist/auth/sessions.d.ts",

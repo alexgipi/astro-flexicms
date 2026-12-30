@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-26
-- **Estado:** ✅ 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40–R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API y verificados por HTTP E2E (2026-12-26, `test/rest-api/versions-rest.int.spec.ts`).
+- **Última actualización:** 2026-12-30
+- **Estado:** ✅ 37/38 del contrato REST previo (R17/R18 cerrados el 2026-11-27 por `../configuration/localization/` F3); R40-R46 (Versions/Drafts/Autosave) implementados como adaptadores de Local API y verificados por HTTP E2E (2026-12-26, `test/rest-api/versions-rest.int.spec.ts`). R20/R23 ampliados con refresh tokens (2026-12-30, `../authentication/refresh-tokens/`, evidencia `test/core/unit/refresh-tokens.unit.spec.ts`).
 
 ## Corrección de middleware (2026-12-13)
 
@@ -58,7 +58,7 @@ Endpoints habilitados para colecciones con auth. Implementado en `specs/authenti
 - [x] POST `/api/{users}/login` — Login
 - [x] POST `/api/{users}/logout` — Logout
 - [x] POST `/api/{users}/unlock` — Unlock
-- [x] POST `/api/{users}/refresh-token` — Refresh
+- [x] POST `/api/{users}/refresh-token` - Refresh (body `{ refreshToken }` y `refreshToken` en login/refresh: `../authentication/refresh-tokens/`, 2026-12-30; evidencia `test/core/unit/refresh-tokens.unit.spec.ts`)
 - [x] POST `/api/{users}/verify/{token}` — Verify User
 - [x] GET `/api/{users}/me` — Current User
 - [x] POST `/api/{users}/forgot-password` — Forgot Password

@@ -19,6 +19,7 @@ import {
 } from '../auth/password';
 import { signResetToken, signToken, verifyResetToken } from '../auth/jwt';
 import { createSession, deleteSessionsForUser } from '../auth/sessions';
+import { createAuthToken, redeemRefreshToken } from '../auth/refresh-tokens';
 import { sendForgotPasswordEmail } from '../auth/email';
 import { resolveRequestUser } from '../auth/strategies';
 import { computePermissions } from '../access/permissions';
@@ -32,6 +33,8 @@ import type {
 	ForgotPasswordResult,
 	LoginOptions,
 	LoginResult,
+	RedeemRefreshTokenOptions,
+	RedeemRefreshTokenResult,
 	ResetPasswordOptions,
 	ResetPasswordResult,
 	UnlockOptions,
@@ -139,17 +142,14 @@ export async function localLogin(flexicms: FlexiCms, options: LoginOptions): Pro
 	await runTransformHooks(collection.hooks?.beforeLogin, beforeArgs, 'user');
 	if (beforeArgs.user) loginUser = beforeArgs.user;
 
-	const sid = auth.useSessions
-		? await createOrReuseSession(flexicms, collection, loginUser, auth.tokenExpiration)
-		: undefined;
-	const token = await signToken({
+	const { token, exp, refreshToken } = await createAuthToken({
 		collection,
 		user: loginUser,
-		tokenExpiration: auth.tokenExpiration,
-		sid,
+		shouldCreateRefreshToken: Boolean(auth.refreshTokens),
 		config,
+		req: options.req,
+		context,
 	});
-	const exp = Math.floor(Date.now() / 1000) + auth.tokenExpiration;
 	const [visible] = stripHiddenFields([loginUser], collection);
 
 	let responseUser: Record<string, unknown> = visible;
@@ -167,7 +167,39 @@ export async function localLogin(flexicms: FlexiCms, options: LoginOptions): Pro
 
 	// La Local API expone siempre el token (backchannel de servidor); la capa
 	// HTTP es la que deja de exponerlo con `removeTokenFromResponses` (L23).
-	return { token, user: responseUser, exp };
+	return {
+		token,
+		user: responseUser,
+		exp,
+		...(refreshToken !== undefined ? { refreshToken } : {}),
+	};
+}
+
+/**
+ * RT26 — canje de refresh token desde la Local API: mismas reglas que la ruta
+ * HTTP (incluida revocación por reuso) pero sin cookies ni hooks `refresh`.
+ */
+export async function localRedeemRefreshToken(
+	flexicms: FlexiCms,
+	options: RedeemRefreshTokenOptions,
+): Promise<RedeemRefreshTokenResult | null> {
+	const { config } = flexicms;
+	const collection = resolveAuthCollection(config, options.collection);
+	const result = await redeemRefreshToken({
+		config,
+		collection: collection.slug,
+		refreshToken: options.refreshToken,
+		context: options.context,
+		req: options.req,
+	});
+	if (!result) return null;
+	return {
+		collection: result.collection,
+		user: result.user,
+		token: result.token,
+		exp: result.exp,
+		refreshToken: result.refreshToken,
+	};
 }
 
 /** L24 (forgot password) — parity con D7: envía el email y devuelve el token. */

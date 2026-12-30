@@ -8,6 +8,7 @@ import type {
 	ForgotPasswordAuthConfig,
 	Global,
 	PasswordHashingConfig,
+	RefreshTokensAuthConfig,
 } from '../flexi/types';
 import { hashPassword, resolveCollectionPasswordHashing } from './password';
 import { isLayoutField, flattenContainerFields } from '../layout';
@@ -58,6 +59,8 @@ export interface NormalizedAuth {
 	strategies: AuthStrategy[];
 	useAPIKey: boolean;
 	useSessions: boolean;
+	/** Normalizado: `false` o `{ expiration }` en segundos (RT3). */
+	refreshTokens: false | { expiration: number };
 	passwordHashing: PasswordHashingConfig | undefined;
 	forgotPassword: {
 		expiration: number;
@@ -71,6 +74,39 @@ export const DEFAULT_MAX_LOGIN_ATTEMPTS = 5;
 export const DEFAULT_LOCK_TIME = 600_000;
 export const DEFAULT_AUTH_DEPTH = 0;
 export const DEFAULT_FORGOT_PASSWORD_EXPIRATION = 10 * 60 * 1000;
+/** 30 días en segundos (RT1). */
+export const DEFAULT_REFRESH_TOKEN_EXPIRATION = 2_592_000;
+
+/** Normaliza `auth.refreshTokens` (RT3): `false` o `{ expiration }`. */
+export function normalizeRefreshTokens(
+	value: boolean | RefreshTokensAuthConfig | undefined,
+): false | { expiration: number } {
+	if (value === true) return { expiration: DEFAULT_REFRESH_TOKEN_EXPIRATION };
+	if (value && typeof value === 'object' && !Array.isArray(value)) {
+		const expiration = (value as RefreshTokensAuthConfig).expiration;
+		return {
+			expiration:
+				typeof expiration === 'number' ? expiration : DEFAULT_REFRESH_TOKEN_EXPIRATION,
+		};
+	}
+	return false;
+}
+
+/** Expiración configurada de refresh tokens o default 30 días (RT1/RT8/RT28). */
+export function getRefreshTokenExpiration(
+	auth:
+		| Pick<NormalizedAuth, 'refreshTokens'>
+		| Collection['auth']
+		| undefined,
+): number {
+	if (!auth || typeof auth !== 'object') return DEFAULT_REFRESH_TOKEN_EXPIRATION;
+	const value = (auth as { refreshTokens?: unknown }).refreshTokens;
+	if (value && typeof value === 'object' && !Array.isArray(value)) {
+		const expiration = (value as { expiration?: unknown }).expiration;
+		if (typeof expiration === 'number') return expiration;
+	}
+	return DEFAULT_REFRESH_TOKEN_EXPIRATION;
+}
 
 export function hasAuth(collection: Collection | undefined): boolean {
 	return Boolean(collection?.auth);
@@ -107,6 +143,7 @@ export function normalizeAuth(auth: Collection['auth']): NormalizedAuth {
 		strategies: Array.isArray(raw.strategies) ? raw.strategies : [],
 		useAPIKey: raw.useAPIKey === true,
 		useSessions: raw.useSessions !== false,
+		refreshTokens: normalizeRefreshTokens(raw.refreshTokens),
 		passwordHashing: raw.passwordHashing,
 		forgotPassword: {
 			expiration:

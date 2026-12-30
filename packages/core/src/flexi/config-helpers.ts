@@ -833,6 +833,41 @@ function validateAuth(collection: Collection, errors: string[]): void {
 	if (!collection.auth) return;
 
 	const auth = normalizeAuth(collection.auth);
+	const rawAuth =
+		typeof collection.auth === 'object' && collection.auth !== null
+			? (collection.auth as Record<string, unknown>)
+			: {};
+	const rawRefreshTokens = rawAuth.refreshTokens;
+	const scope = `${collection.slug}.auth.refreshTokens`;
+	let refreshTokensActive = false;
+	if (rawRefreshTokens !== undefined && typeof rawRefreshTokens !== 'boolean') {
+		const plainObject =
+			typeof rawRefreshTokens === 'object' &&
+			rawRefreshTokens !== null &&
+			!Array.isArray(rawRefreshTokens) &&
+			(Object.getPrototypeOf(rawRefreshTokens) === Object.prototype ||
+				Object.getPrototypeOf(rawRefreshTokens) === null);
+		if (!plainObject) {
+			errors.push(`${scope} debe ser boolean o un objeto { expiration? }`);
+		} else {
+			refreshTokensActive = true;
+			const expiration = (rawRefreshTokens as Record<string, unknown>).expiration;
+			if (
+				expiration !== undefined &&
+				(typeof expiration !== 'number' ||
+					!Number.isFinite(expiration) ||
+					!Number.isInteger(expiration) ||
+					expiration <= 0)
+			) {
+				errors.push(`${scope}.expiration debe ser un entero > 0 (segundos)`);
+			}
+		}
+	} else if (rawRefreshTokens === true) {
+		refreshTokensActive = true;
+	}
+	if (refreshTokensActive && rawAuth.useSessions === false) {
+		errors.push(`${scope} requires useSessions`);
+	}
 	validatePasswordHashing(`${collection.slug}.auth.passwordHashing`, auth.passwordHashing, errors);
 
 	if (!Number.isInteger(auth.tokenExpiration) || auth.tokenExpiration <= 0) {

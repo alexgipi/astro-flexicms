@@ -943,6 +943,11 @@ export interface LoginWithUsernameConfig {
 	requireEmail?: boolean;
 }
 
+/** Opciones de `auth.refreshTokens` (RT1). `expiration` en segundos; default 30 días. */
+export interface RefreshTokensAuthConfig {
+	expiration?: number;
+}
+
 export interface AuthStrategyContext {
 	canSetHeaders: boolean;
 	headers: Headers;
@@ -1017,6 +1022,8 @@ export interface CollectionAuthConfig {
 	strategies?: AuthStrategy[];
 	useAPIKey?: boolean;
 	useSessions?: boolean;
+	/** Refresh tokens opacos con rotación (RT1–RT4). Requiere `useSessions !== false`. */
+	refreshTokens?: boolean | RefreshTokensAuthConfig;
 	forgotPassword?: ForgotPasswordAuthConfig;
 	/** Override de la política global `passwordHashing` para esta colección. */
 	passwordHashing?: PasswordHashingConfig;

@@ -27,6 +27,7 @@ import {
 } from '../versions/operations';
 import {
 	localLogin,
+	localRedeemRefreshToken,
 	localForgotPassword,
 	localResetPassword,
 	localUnlock,
@@ -180,6 +181,7 @@ export function createFlexicms(config: FlexiCmsConfig, eager = false): FlexiCms 
 		restoreGlobalVersion: run(restoreGlobalVersionOperation),
 		auth: run(localAuth),
 		login: run(localLogin),
+		redeemRefreshToken: run(localRedeemRefreshToken),
 		forgotPassword: run(localForgotPassword),
 		resetPassword: run(localResetPassword),
 		unlock: run(localUnlock),

@@ -126,7 +126,7 @@ Contratos inspirados en `docs/live-preview/` (Payload como referencia, nomenclat
 | --- | --- | --- | --- |
 | [authentication](authentication/) | ✅ 100% (config, campos, estrategias, R20–R27, sesiones, emails) + `passwordHashing` (bcrypt default, Argon2id/scrypt opt-in con override por colección y rehash al login) + `admin.autoLogin`/`admin.autoRefresh` (I1–I6: middleware y prefillOnly en login, `AutoRefresh.svelte` sin recarga, hardening de `refresh-token`/sesiones, validación y aviso de producción, docs `docs-flexicms/authentication/auto-login-auto-refresh.md`); refresh tokens en sub-spec `authentication/refresh-tokens/` (pendiente) | Gráfico GraphQL (fuera de scope) | `test/core/unit/admin-auth-options.unit.spec.ts` (7/7), `test/astro/ssr/admin-auto-auth.spec.ts` (12/12), `test/core/unit/password-hashing.unit.spec.ts` (18/18), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter @flexicms/astro typecheck`, rutas `src/pages/api/[col]/*` |
 | [authentication/username](authentication/username/) | ✅ Generación, deduplicación y backfill | — | `pnpm test:auth-hooks` |
-| [authentication/refresh-tokens](authentication/refresh-tokens/) | ⏳ Especificado (RT1–RT34); pendiente de implementación (Fases 1–8) | Implementación completa + tests + guía `docs-flexicms` | — |
+| [authentication/refresh-tokens](authentication/refresh-tokens/) | ✅ Implementado y verificado (2026-12-30, Fases 0–8): RT1–RT34; evidencia 	est/core/unit/refresh-tokens.unit.spec.ts (21/21) + 	est/core/integration/refresh-tokens.int.spec.ts (3/3) + regresión auth en verde | — | 	est/core/unit/refresh-tokens.unit.spec.ts, pnpm --filter @flexicms/core typecheck, pnpm --filter @flexicms/astro typecheck, docs-flexicms/authentication/refresh-tokens.md |
 
 ### database
 

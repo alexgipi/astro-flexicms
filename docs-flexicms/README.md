@@ -14,7 +14,8 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 ## Authentication
 
 - [Password hashing](authentication/password-hashing.md) — bcrypt default, Argon2id/scrypt opt-in, global policy + per-collection override, rehash on login and memory notes
-- [Auto-login and auto-refresh](authentication/auto-login-auto-refresh.md) — `admin.autoLogin` (full mode in middleware and `prefillOnly` on `/admin/login`) and `admin.autoRefresh` (silent background token refresh without page reload)
+- [Auto-login and auto-refresh](authentication/auto-login-auto-refresh.md) - `admin.autoLogin` (full mode in middleware and `prefillOnly` on `/admin/login`) and `admin.autoRefresh` (silent background token refresh without page reload)
+- [Refresh tokens](authentication/refresh-tokens.md) - `auth.refreshTokens`, rotation with reuse detection and 30 s grace window, secure storage, Local API/plugins and `removeTokenFromResponses`
 
 ## Live Preview
 
