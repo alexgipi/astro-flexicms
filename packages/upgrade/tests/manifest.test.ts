@@ -22,9 +22,10 @@ const FULL_STACK = {
 };
 
 describe('manifiesto de compatibilidad (M1–M4)', () => {
-	it('M2: carga el manifiesto embebido con el seed beta.3–beta.5', () => {
+	it('M2: carga el manifiesto embebido con el seed beta.3–beta.5 (y entradas posteriores)', () => {
 		const manifest = loadCompatibilityManifest();
-		expect(supportedVersions(manifest)).toEqual([
+		const versions = supportedVersions(manifest);
+		expect(versions.slice(0, 3)).toEqual([
 			'0.1.0-beta.3',
 			'0.1.0-beta.4',
 			'0.1.0-beta.5',
@@ -41,7 +42,7 @@ describe('manifiesto de compatibilidad (M1–M4)', () => {
 		expect(beta5.stack.node).toBe('>=22.23.4');
 		expect(beta5.stack.astro).toBe('7.5.4');
 		expect(beta5.stack.tiptap).toBe('3.35.3');
-		expect(latestCompatibilityEntry(manifest).version).toBe('0.1.0-beta.5');
+		expect(latestCompatibilityEntry(manifest).version).toBe(versions.at(-1));
 	});
 
 	it('M4: un target sin entrada falla con la lista de versiones soportadas', () => {
