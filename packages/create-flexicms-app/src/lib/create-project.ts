@@ -98,6 +98,28 @@ export async function installDeps(args: {
   }
 }
 
+/**
+ * Run the dependency installation behind a spinner so the CLI never looks
+ * frozen while the package manager works. Returns whether the install succeeded.
+ */
+export async function installDepsWithSpinner(args: {
+  cliArgs: CliArgs
+  packageManager: PackageManager
+  projectDir: string
+}): Promise<boolean> {
+  const { cliArgs, packageManager, projectDir } = args
+  const spinner = p.spinner()
+  spinner.start(`Installing dependencies with ${packageManager}...`)
+  try {
+    await installDeps({ cliArgs, packageManager, projectDir })
+    spinner.stop('Successfully installed FlexiCMS and dependencies')
+    return true
+  } catch {
+    spinner.stop('Could not install dependencies automatically', 1)
+    return false
+  }
+}
+
 type CreateProjectArgs = {
   cliArgs: CliArgs
   dbDetails: DbDetails
@@ -136,18 +158,17 @@ export async function createProject(args: CreateProjectArgs): Promise<void> {
   }
 
   const versionOrTag = cliArgs['--flexicms-version'] ?? DEFAULT_FLEXICMS_VERSION
-  const spinner = p.spinner()
-  spinner.start(`Resolving FlexiCMS version (${versionOrTag})...`)
+  const versionSpinner = p.spinner()
+  versionSpinner.start(`Resolving FlexiCMS version (${versionOrTag})...`)
 
   const flexicmsVersion = await resolveFlexicmsVersion(cliArgs)
   if (!cliArgs['--no-deps']) {
-    spinner.stop(`Using FlexiCMS version ${flexicmsVersion}`)
+    versionSpinner.stop(`Using FlexiCMS version ${flexicmsVersion}`)
   } else {
-    spinner.stop(`Skipping dependency installation (--no-deps); using ${flexicmsVersion}`)
+    versionSpinner.stop(`Skipping dependency installation (--no-deps); using ${flexicmsVersion}`)
   }
 
   await updatePackageJSON({ latestVersion: flexicmsVersion, projectDir, projectName })
-  spinner.message('Configuring FlexiCMS...')
 
   await manageEnvFiles({
     cliArgs,
@@ -158,13 +179,13 @@ export async function createProject(args: CreateProjectArgs): Promise<void> {
   })
 
   if (!cliArgs['--no-deps']) {
-    info(`Using ${packageManager}.\n`)
-    spinner.message('Installing dependencies...')
-    try {
-      await installDeps({ cliArgs, packageManager, projectDir })
-      spinner.stop('Successfully installed FlexiCMS and dependencies')
-    } catch {
-      spinner.stop('Could not install dependencies automatically', 1)
+    info(`Using ${packageManager}.`)
+    const installed = await installDepsWithSpinner({
+      cliArgs,
+      packageManager,
+      projectDir,
+    })
+    if (!installed) {
       warning(
         [
           'The project files were created, but dependencies could not be installed automatically.',
@@ -178,7 +199,7 @@ export async function createProject(args: CreateProjectArgs): Promise<void> {
       )
     }
   } else {
-    spinner.stop('Dependency installation skipped')
+    info('Dependency installation skipped (--no-deps).')
   }
 
   if (!cliArgs['--no-git']) {

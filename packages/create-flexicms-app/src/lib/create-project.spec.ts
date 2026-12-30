@@ -2,17 +2,31 @@ import fs from 'fs-extra'
 import os from 'node:os'
 import path from 'node:path'
 import execa from 'execa'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CliArgs } from '../types.js'
 
 import { DEFAULT_FLEXICMS_VERSION } from '../utils/resolvePackageVersion.js'
 import {
   installDeps,
+  installDepsWithSpinner,
   resolveFlexicmsVersion,
   updatePackageJSON,
   writePnpmWorkspaceConfig,
 } from './create-project.js'
+
+const { clackSpinner } = vi.hoisted(() => ({
+  clackSpinner: {
+    start: vi.fn(),
+    stop: vi.fn(),
+    message: vi.fn(),
+  },
+}))
+
+vi.mock('@clack/prompts', () => ({
+  spinner: vi.fn(() => clackSpinner),
+  log: { step: vi.fn(), message: vi.fn(), error: vi.fn(), warn: vi.fn() },
+}))
 
 vi.mock('execa', () => ({
   default: { command: vi.fn() },
@@ -123,5 +137,46 @@ describe('updatePackageJSON', () => {
         projectDir: '/tmp/flexicms-app',
       }),
     ).rejects.toThrow('Error installing dependencies')
+  })
+})
+
+describe('installDepsWithSpinner', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows a spinner while installing and reports success', async () => {
+    vi.mocked(execa.command).mockResolvedValueOnce({} as never)
+
+    await expect(
+      installDepsWithSpinner({
+        cliArgs: { '--no-deps': false } as CliArgs,
+        packageManager: 'pnpm',
+        projectDir: '/tmp/flexicms-app',
+      }),
+    ).resolves.toBe(true)
+
+    expect(clackSpinner.start).toHaveBeenCalledWith('Installing dependencies with pnpm...')
+    expect(clackSpinner.stop).toHaveBeenCalledWith(
+      'Successfully installed FlexiCMS and dependencies',
+    )
+  })
+
+  it('stops the spinner with an error and reports failure', async () => {
+    vi.mocked(execa.command).mockRejectedValueOnce(new Error('registry unavailable'))
+
+    await expect(
+      installDepsWithSpinner({
+        cliArgs: { '--no-deps': false } as CliArgs,
+        packageManager: 'pnpm',
+        projectDir: '/tmp/flexicms-app',
+      }),
+    ).resolves.toBe(false)
+
+    expect(clackSpinner.start).toHaveBeenCalledWith('Installing dependencies with pnpm...')
+    expect(clackSpinner.stop).toHaveBeenCalledWith(
+      'Could not install dependencies automatically',
+      1,
+    )
   })
 })
