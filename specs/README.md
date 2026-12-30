@@ -19,7 +19,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 
 ## Resumen por área
 
-97 specs en 26 áreas:
+98 specs en 26 áreas:
 
 | Área | Specs | Estado |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Los `Última actualización` de cada documento se Ponden al día cuando el estad
 | [admin](admin/) | 2 | ✅ `locked-documents` implementado y verificado (Fases 0–5; `lockDocuments`/`duration`, tabla interna `flexicms_locks`, ciclo Read-Only/Take Over/Return, `overrideLock` Local/REST — cierra la brecha transversal "Document locks" y Local API L13); ✅ `preview` implementado y verificado (Fases 0–4; tipos/validación, endpoint, botón SSR/re-evaluación, i18n, docs y ejemplo) |
 | [live-preview](live-preview/) | 1 | ✅ Spec completa implementada y verificada (2026-12-15; Fases 0–6): config con merge root→entity y validación, endpoint + inyección, toolbar funcional (breakpoints/Custom/zoom con floating-ui) y URL real compartida, emisores server/client con handshake robusto, popup sin huérfanos, paquete `@flexicms/live-preview`, docs y ejemplo con ambos modos — correcciones: sin reload forzado del iframe, form state vivo, cache de merges por suscripción y `where` sobre el snapshot en draft | `pnpm test:live-preview` (8 + 36), `pnpm test`, typechecks y `pnpm --dir templates/basic build` |
 | [testing](testing/) | 1 | ✅ Fases 1–6 completadas; suite central Vitest, aliases migrados y runners legacy retirados |
-| [distribution](distribution/) | 1 | 🟡 F0–F6 implementadas y verificadas localmente (2026-12-29): build `dist` de los 16, tarballs validados (publint/attw), Q2/Q3/Q4 en verde, CLI/template independientes del monorepo, Changesets lockstep, wrapper `publish:beta` y CI; F7 (publicación beta real) pendiente de credenciales/scope npm |
+| [distribution](distribution/) | 2 | 🟡 `npm-packages`: F0–F6 implementadas y verificadas localmente (2026-12-29): build `dist` de los 16, tarballs validados (publint/attw), Q2/Q3/Q4 en verde, CLI/template independientes del monorepo, Changesets lockstep, wrapper `publish:beta` y CI; F7 (publicación beta real) pendiente de credenciales/scope npm; 📐 `upgrade` (paquete `@flexicms/upgrade` de actualización de proyectos) propuesto sin implementar |
 | [access-control](access-control/) | 1 | ✅ Implementado y verificado (Fases 1–9 + F4 Access Operation 2026-12-16 vía `local-api/` L23) |
 | [admin-panel](admin-panel/) | 13 | ✅ 13 completadas (incluye `collection-tree`, `field-sidebar` y `form-drawer` con QA visual 2026-12-26) |
 | [authentication](authentication/) | 2 | ✅ 100% implementado |
@@ -272,6 +272,7 @@ Contratos inspirados en `docs/jobs-queue/` (Payload como referencia, nomenclatur
 | Spec | Estado | Pendiente clave | Verificación |
 | --- | --- | --- | --- |
 | [distribution/npm-packages](distribution/npm-packages/) | 🟡 F0–F6 implementadas y verificadas localmente (2026-12-29): `dist`, tarballs, CLI/template, lockstep Changesets, wrapper `publish:beta` y CI; F7 pendiente de credenciales/scope npm | Publicación beta real (F7) y verificación de scope `@flexicms` | `pnpm validate:packages`, `pnpm smoke:packages`, `pnpm smoke:app`, `pnpm typecheck`, `pnpm test:packages`, template typecheck/build |
+| [distribution/upgrade](distribution/upgrade/) | 📐 Propuesta (2026-12-30): paquete `@flexicms/upgrade` (bin `flexicms-upgrade`, `pnpm dlx @flexicms/upgrade@beta`) con manifiesto de compatibilidad embebido (versión → node/Astro/adaptadores/Tiptap), detección por deps `@flexicms/*` sin asumir template, transformación conservadora del `package.json`, preflight de Node y matriz de publicación 16 → 17 | Implementación completa (F1–F6, release `0.1.0-beta.6`) | (ninguna — propuesta) |
 
 ### typescript
 
