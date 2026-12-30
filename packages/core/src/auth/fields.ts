@@ -4,10 +4,12 @@ import type {
 	CollectionAuthConfig,
 	CollectionField,
 	CookieAuthConfig,
+	FlexiCmsConfig,
 	ForgotPasswordAuthConfig,
 	Global,
+	PasswordHashingConfig,
 } from '../flexi/types';
-import { hashPassword } from './password';
+import { hashPassword, resolveCollectionPasswordHashing } from './password';
 import { isLayoutField, flattenContainerFields } from '../layout';
 
 /** Campos internos que nunca se devuelven en ninguna respuesta de la API (B7). */
@@ -56,6 +58,7 @@ export interface NormalizedAuth {
 	strategies: AuthStrategy[];
 	useAPIKey: boolean;
 	useSessions: boolean;
+	passwordHashing: PasswordHashingConfig | undefined;
 	forgotPassword: {
 		expiration: number;
 		generateEmailHTML?: ForgotPasswordAuthConfig['generateEmailHTML'];
@@ -104,6 +107,7 @@ export function normalizeAuth(auth: Collection['auth']): NormalizedAuth {
 		strategies: Array.isArray(raw.strategies) ? raw.strategies : [],
 		useAPIKey: raw.useAPIKey === true,
 		useSessions: raw.useSessions !== false,
+		passwordHashing: raw.passwordHashing,
 		forgotPassword: {
 			expiration:
 				typeof raw.forgotPassword === 'object' && raw.forgotPassword.expiration !== undefined
@@ -276,6 +280,8 @@ export interface PrepareWriteOptions {
 	 * (envío de email posterior). Con colecciones `verify: true`.
 	 */
 	emailVerificationEnabled?: boolean;
+	/** Config activa para resolver `passwordHashing` (global + override de colección). */
+	config?: FlexiCmsConfig;
 }
 
 /**
@@ -304,10 +310,11 @@ export async function prepareAuthWriteData(
 	}
 
 	delete out.password;
+	const passwordHashing = resolveCollectionPasswordHashing(collection, options.config);
 	if (options.create) {
 		delete out.username;
 		if (typeof data.password === 'string' && data.password !== '') {
-			out.password = await hashPassword(data.password);
+			out.password = await hashPassword(data.password, passwordHashing);
 		}
 		out.loginAttempts = 0;
 		if (auth.verify) {
@@ -325,7 +332,7 @@ export async function prepareAuthWriteData(
 		delete out.apiKeyIndex;
 	} else {
 		if (typeof data.password === 'string' && data.password !== '') {
-			out.password = await hashPassword(data.password);
+			out.password = await hashPassword(data.password, passwordHashing);
 		}
 	}
 

@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-09-17
-- **Estado: 100% implementado**
+- **Última actualización:** 2026-12-30
+- **Estado:** 100% implementado — autenticación REST, middleware, sesiones, emails, operaciones R20–R27, política `passwordHashing` (bcrypt default, Argon2id/scrypt opt-in con override por colección) y `admin.autoRefresh`/`admin.autoLogin` (I1–I6) implementados y verificados.
 
 ## Fase 1 — Config y tipos (A1–A5)
 
@@ -72,6 +72,30 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 
 - [x] Marcar R20–R27 como implementadas en `specs/rest-api/tasks.md` (Fase 3)
 - [x] Actualizar la brecha G3 de `specs/rest-api/plan.md` apuntando a `specs/authentication`
+
+## Fase 9 — Hashing configurable (H1–H5)
+
+- [x] Tipos `PasswordHashingConfig`/`PasswordHashingAlgorithm` en `packages/core/src/flexi/types.ts`; `FlexiCmsConfig.passwordHashing` global y `CollectionAuthConfig.passwordHashing` override opcional
+- [x] `packages/core/src/auth/password.ts`: bcrypt default coste 12, Argon2id (`@node-rs/argon2`, default 19456 KiB / 2 / 1), scrypt (`node:crypto`, default N=32768/r=8/p=1) y formatos autodescriptivos en un único campo `password`
+- [x] `resolvePasswordHashing`/`resolveCollectionPasswordHashing` con merge global → override; `verifyPassword` multi-formato y `needsPasswordRehash`
+- [x] Rehash transparente al login correcto en `local-api/auth.ts` (también migra bcrypt coste 10) y hash con política efectiva en create/update/reset (`prepareAuthWriteData`, `localResetPassword`)
+- [x] Validación de `passwordHashing` global y por colección en `packages/core/src/flexi/config-helpers.ts`
+- [x] Evidencia: `test/core/unit/password-hashing.unit.spec.ts` (18/18), `pnpm --filter @flexicms/core typecheck`, `pnpm --filter flexicms-test-suite exec vitest run core/unit/password-hashing.unit.spec.ts`; docs `docs-flexicms/authentication/password-hashing.md`
+
+## Fase 10 — Auto-login y auto-refresh (I1–I6)
+
+- [x] Tipos `AdminAutoLoginConfig` + `AdminConfig.autoRefresh`/`autoLogin` en `packages/core/src/flexi/types.ts` y export en `@flexicms/core/flexi`; export `./auth/admin-auto` en `packages/core/package.json`
+- [x] Validación de `admin.autoRefresh` y `admin.autoLogin` en `packages/core/src/flexi/config-helpers.ts` (I5)
+- [x] Helpers `getAdminAutoLoginConfig`/`isAdminAutoLoginPrefillOnly`/`shouldWarnAdminAutoLoginInProduction`/`warnAdminAutoLoginInProduction` en `packages/core/src/auth/admin-auto.ts` (I6)
+- [x] `extendSession` devuelve `false` si falta la sesión o no coincide el usuario; `refreshOperation` responde 401 sin token/cookie si no puede extenderla (I3)
+- [x] `RequestUserResolution.exp`, `locals.exp` en `packages/astro/src/types.d.ts` y middleware (I3)
+- [x] `packages/astro/src/lib/admin-auto-refresh.ts` (margen/delay/exp/backoff) + `packages/astro/src/components/admin/AutoRefresh.svelte` (fetch same-origin, `visibilitychange`, reintentos, 401/403 → login, sin `location.reload()`) (I1–I2)
+- [x] `AdminLayout.astro` monta `AutoRefresh` solo con sesión `local-jwt` y `admin.autoRefresh` (I1)
+- [x] `packages/astro/src/lib/admin-auto-login.ts` + middleware: modo completo en `/admin/*` (exclusiones, destino seguro, cookie, 302) y aviso de producción (I4–I6)
+- [x] `login.astro` + `LoginForm.svelte`: prefill en `prefillOnly: true`, soporte username, `auth.username` en 4 idiomas; modo completo no envía credenciales al cliente (I4)
+- [x] Tests: `test/core/unit/admin-auth-options.unit.spec.ts` (7/7) y `test/astro/ssr/admin-auto-auth.spec.ts` (12/12)
+- [x] Docs `docs-flexicms/authentication/auto-login-auto-refresh.md` + índice `docs-flexicms/README.md` (ejemplo `process.env.NODE_ENV`, aviso de producción, refresco sin recarga)
+- [x] `specs/admin-panel/auth/` referencia a esta spec sin duplicar R11/R12; `specs/README.md` actualizado
 
 ## Notas de verificación
 

@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`).
 
-- **Última actualización:** 2026-09-19
-- **Estado:** 100% implementado — autenticación REST, middleware, sesiones, emails y operaciones R20–R27 están implementados y verificados.
+- **Última actualización:** 2026-12-30
+- **Estado:** 100% implementado — autenticación REST, middleware, sesiones, emails, operaciones R20–R27, política `passwordHashing` (bcrypt default, Argon2id/scrypt opt-in con override por colección) y `admin.autoRefresh`/`admin.autoLogin` (I1–I6) implementados y verificados.
 
 ## Estado actual (implementado)
 
@@ -12,16 +12,26 @@ Análisis de la implementación actual frente al contrato (`spec.md`).
 - JWT, cookies HTTP-only, API keys, CSRF, middleware y estrategias custom están implementados.
 - Las operaciones REST de login, logout, unlock, refresh, me, verify, forgot-password y reset-password están implementadas.
 - Las sesiones y el transporte de email configurable están implementados.
+- `passwordHashing` global (`FlexiCmsConfig.passwordHashing`) con override opcional `auth.passwordHashing` (H1–H5): hash autodescriptivo en un campo `password`, bcrypt coste 12 por defecto, Argon2id (`@node-rs/argon2`) y scrypt (`node:crypto`) opt-in, verificación multi-formato y rehash transparente al login correcto (`packages/core/src/auth/password.ts`, `test/core/unit/password-hashing.unit.spec.ts`).
+- `admin.autoRefresh` y `admin.autoLogin` (I1–I6): tipos/validación en core, `AutoRefresh.svelte` montado en `AdminLayout` (refresco silencioso sin recarga, visibilidad de pestaña, reintentos con backoff, redirección a login solo con 401/403), `exp` expuesto en `locals.exp`, hardening de sesiones en `refresh-token`, auto-login completo en middleware y `prefillOnly` en `LoginForm`, aviso de producción y docs. Evidencia: `test/core/unit/admin-auth-options.unit.spec.ts`, `test/astro/ssr/admin-auto-auth.spec.ts`.
 - Las limitaciones de access granular y Local API se documentan en sus specs correspondientes.
 
 ## Estado frente al contrato
 
 Las brechas G1–G9 están resueltas. La implementación de autenticación está verificada mediante typecheck, build y pruebas runtime del flujo completo. Las futuras extensiones, como Local API o access granular, se mantienen en sus specs específicas.
 
+### Fase 10 — Auto-login y auto-refresh (I1–I6)
+
+- **Tipos y validación**: `AdminAutoLoginConfig` y `admin.autoRefresh`/`admin.autoLogin` en `packages/core/src/flexi/types.ts`; validación en `packages/core/src/flexi/config-helpers.ts` (`validateAdminAutoOptions`); helpers en `packages/core/src/auth/admin-auto.ts` (config activa, `prefillOnly`, condición/aviso de producción).
+- **Auto-refresh**: `packages/astro/src/lib/admin-auto-refresh.ts` (margen `min(60 s, 10%)`, delay, exp derivado, backoff) y `packages/astro/src/components/admin/AutoRefresh.svelte` montado por `AdminLayout.astro` solo con sesión `local-jwt` y `admin.autoRefresh`. Llama a `POST /api/{adminCol}/refresh-token` same-origin sin recargar; pausa con pestaña oculta; redirige a `/admin/login?redirect=…` solo con 401/403. `RequestUserResolution.exp`/`locals.exp` exponen la caducidad del JWT.
+- **Hardening de refresh**: `extendSession` (`packages/core/src/auth/sessions.ts`) devuelve `false` si la sesión no existe o no pertenece al usuario; `refreshOperation` (`packages/core/src/auth/operations.ts`) responde 401 sin token ni cookie cuando no puede extenderla.
+- **Auto-login**: `packages/astro/src/lib/admin-auto-login.ts` (`attemptAdminAutoLogin`, `resolveAdminAutoLoginTarget`, `sanitizeAdminRedirect`, `isAdminAutoLoginPath`) y middleware; `login.astro` pasa `prefill` a `LoginForm.svelte` solo con `prefillOnly: true`; `auth.username` añadido a los 4 catálogos.
+- **Docs**: `docs-flexicms/authentication/auto-login-auto-refresh.md` con el ejemplo `process.env.NODE_ENV` y la explicación de que `autoRefresh` no recarga la página.
+
 ## Enfoque de implementación (por capas)
 
 1. **Capa config** — Tipos en `src/lib/flexi/types.ts`: `CollectionAuthConfig` (`tokenExpiration`, `verify`, `maxLoginAttempts`, `lockTime`, `cookies`, `depth`, `disableLocalStrategy`, `loginWithUsername`, `removeTokenFromResponses`, `strategies`, `useAPIKey`, `useSessions`, `forgotPassword`), `Collection.auth`, `CollectionField.saveToJWT`, y en `FlexiCmsConfig`: `secret`, `serverURL`, `csrf`, `cors`, `email`. Validación en `src/lib/flexi/config-helpers.ts` (A4). Normalización `resolveAuthFields` en `src/lib/auth/fields.ts` que inyecta B1–B5 en `collection.fields` en runtime (A5).
-2. **Capa credenciales** — `src/lib/auth/password.ts`: `hashPassword`/`verifyPassword` con `bcryptjs`; gestión de `loginAttempts`/`lockUntil`. Aplicar hash automático en create/update de usuarios y ocultar `password`/`apiKey`/=` de las respuestas (B7).
+2. **Capa credenciales** — `packages/core/src/auth/password.ts`: `hashPassword`/`verifyPassword` con bcryptjs (default, coste 12), Argon2id (`@node-rs/argon2`) y scrypt (`node:crypto`) opt-in vía `passwordHashing` global + `auth.passwordHashing`; `resolvePasswordHashing`/`needsPasswordRehash` y rehash al login; gestión de `loginAttempts`/`lockUntil`. Aplicar hash automático en create/update de usuarios con la política efectiva y ocultar `password`/`apiKey`/=` de las respuestas (B7, H1–H5).
 3. **Capa tokens** — `src/lib/auth/jwt.ts` con `jose` (HS256): procesado del secret (SHA-256 → hex → primeros 32 chars), `signToken`/`verifyToken`, claims `{ id, email, collection, iat, exp }` + `saveToJWT`. Recolección de token data en `src/lib/auth/token-data.ts` (E1–E2).
 4. **Capa request** — `src/middleware.ts`: para rutas de colecciones con auth, resolver `locals.user`/`locals.strategy` desde cookie (`src/lib/auth/cookies.ts`, `flexicms-token`), cabecera `Authorization: JWT <token>`, o API key (`src/lib/auth/api-keys.ts`, hash + índice + cabecera `<slug> API-Key <key>`). Las estrategias custom (`auth.strategies`) se ejecutan en orden tras las built-in; sus `responseHeaders` se aplican mutando el `Response` devuelto por `next()` en el middleware. Chequeo CSRF (`csrf[]` + Origin) para autenticación por cookie.
 5. **Capa operaciones** — rutas `src/pages/api/[col]/login.ts`, `logout.ts`, `unlock.ts`, `refresh-token.ts`, `me.ts`, `forgot-password.ts`, `reset-password.ts`, `verify/[token].ts`; cada una valida `collection.auth` → 404 si no (D9) y responde con los contratos de `docs/rest-api/overview.mdx`. Errores: 400/401/403/423 según D1–D8.

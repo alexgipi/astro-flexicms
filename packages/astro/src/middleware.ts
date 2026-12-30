@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro/middleware';
 import { getAdminUserCollection, getCollection, getDb } from '@flexicms/core/collections';
 import { resolveRequestUser } from '@flexicms/core/auth/strategies';
+import { getAdminAutoLoginConfig, warnAdminAutoLoginInProduction } from '@flexicms/core/auth/admin-auto';
 import { buildAccessRequest, resolveAccess } from '@flexicms/core/access';
 import { createHookContext } from '@flexicms/core/hooks/context';
 import { forbiddenResponse, jsonError } from '@flexicms/core/api/errors';
@@ -9,6 +10,12 @@ import type { FlexiCmsConfig } from '@flexicms/core/flexi/types';
 import { getRuntimeFlexicmsConfig } from './runtime-config';
 import { isHiddenAdminResourcePath } from './lib/admin-navigation';
 import { compressResponse } from './lib/http-compression';
+import {
+	attemptAdminAutoLogin,
+	isAdminAutoLoginPath,
+	resolveAdminAutoLoginTarget,
+	sanitizeAdminRedirect,
+} from './lib/admin-auto-login';
 
 function applyCors(response: Response, request: Request, config: FlexiCmsConfig): Response {
 	const origin = request.headers.get('origin');
@@ -78,12 +85,26 @@ const handleRequest = defineMiddleware(async (context, next) => {
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
+		context.locals.exp = resolution.exp ?? null;
 
 		if (
 			isHiddenAdminResourcePath(config, pathname, context.locals.user ?? null, context.locals) &&
 			!isCollectionListPath(pathname)
 		) {
 			return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+		}
+
+		// spec authentication I4/I6: auto-login completo (no `prefillOnly`) en
+		// middleware; si falla, se sigue el flujo normal hacia el login.
+		warnAdminAutoLoginInProduction(config);
+		if (!resolution.user && getAdminAutoLoginConfig(config) && isAdminAutoLoginPath(pathname)) {
+			const autoLoginResponse = await attemptAdminAutoLogin({
+				config,
+				collection: adminCol,
+				request: context.request,
+				target: resolveAdminAutoLoginTarget(pathname, context.url.search, context.url.searchParams),
+			});
+			if (autoLoginResponse) return autoLoginResponse;
 		}
 
 		// `/admin/create-first-user` es público mientras la colección de auth del
@@ -101,10 +122,11 @@ const handleRequest = defineMiddleware(async (context, next) => {
 					req: buildAccessRequest(adminCol, resolution.user, config),
 				});
 				if (adminAccess === true) {
-					const url = new URL('/admin', context.url);
-					const redirect = context.url.searchParams.get('redirect');
-					if (redirect && redirect.startsWith('/')) url.pathname = redirect;
-					return context.redirect(url.pathname + url.search);
+					const target = sanitizeAdminRedirect(
+						context.url.searchParams.get('redirect'),
+						'/admin',
+					);
+					return context.redirect(target);
 				}
 			}
 			return next();
@@ -154,6 +176,7 @@ const handleRequest = defineMiddleware(async (context, next) => {
 		context.locals.user = resolution.user;
 		context.locals.strategy = resolution.strategy;
 		context.locals.sid = resolution.sid ?? null;
+		context.locals.exp = resolution.exp ?? null;
 		if (resolution.blocked) return applyCors(jsonError(resolution.blocked.message, resolution.blocked.status), context.request, config);
 	}
 

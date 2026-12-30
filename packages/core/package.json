@@ -290,6 +290,11 @@
       "import": "./src/api/method-override.ts",
       "default": "./src/api/method-override.ts"
     },
+    "./auth/admin-auto": {
+      "types": "./src/auth/admin-auto.ts",
+      "import": "./src/auth/admin-auto.ts",
+      "default": "./src/auth/admin-auto.ts"
+    },
     "./auth/api-keys": {
       "types": "./src/auth/api-keys.ts",
       "import": "./src/auth/api-keys.ts",
@@ -705,16 +710,17 @@
   "dependencies": {
     "@flexicms/db": "workspace:*",
     "@flexicms/richtext": "workspace:*",
-    "croner": "^11.1.0",
-    "json-schema-to-typescript": "^16.0.0",
+    "@node-rs/argon2": "^2.2.2",
+    "@types/sortablejs": "^1.15.9",
     "bcryptjs": "^3.0.3",
+    "croner": "^11.1.0",
     "diff-match-patch-es": "^2.0.1",
     "fractional-indexing": "^4.0.0",
     "jose": "^6.2.12",
+    "json-schema-to-typescript": "^16.0.0",
     "qs": "^6.16.0",
     "sortablejs": "^1.15.7",
-    "tsx": "^4.23.13",
-    "@types/sortablejs": "^1.15.9"
+    "tsx": "^4.23.13"
   },
   "license": "MIT",
   "author": "FlexiCMS <dev@flexicms.dev> (https://flexicms.dev)",
@@ -1021,6 +1027,11 @@
         "types": "./dist/api/method-override.d.ts",
         "import": "./dist/api/method-override.js",
         "default": "./dist/api/method-override.js"
+      },
+      "./auth/admin-auto": {
+        "types": "./dist/auth/admin-auto.d.ts",
+        "import": "./dist/auth/admin-auto.js",
+        "default": "./dist/auth/admin-auto.js"
       },
       "./auth/api-keys": {
         "types": "./dist/auth/api-keys.d.ts",

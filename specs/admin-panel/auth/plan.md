@@ -2,8 +2,8 @@
 
 Análisis de la implementación actual frente al contrato (`spec.md`) y enfoque para completar las brechas.
 
-- **Última actualización:** 2026-12-09
-- **Estado:** completado (Fases 1–7).
+- **Última actualización:** 2026-12-30
+- **Estado:** completado (Fases 1–7). `admin.autoLogin`/`admin.autoRefresh` fuera de alcance: contrato en `specs/authentication/` §9 (I1–I6), sin R11/R12 locales.
 
 ## Estado actual (implementado)
 

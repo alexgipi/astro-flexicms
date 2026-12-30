@@ -9,7 +9,14 @@ import {
 	stripHiddenFields,
 	prepareAuthWriteData,
 } from '../auth/fields';
-import { computeLockUntil, hashPassword, isLocked, verifyPassword } from '../auth/password';
+import {
+	computeLockUntil,
+	hashPassword,
+	isLocked,
+	needsPasswordRehash,
+	resolveCollectionPasswordHashing,
+	verifyPassword,
+} from '../auth/password';
 import { signResetToken, signToken, verifyResetToken } from '../auth/jwt';
 import { createSession, deleteSessionsForUser } from '../auth/sessions';
 import { sendForgotPasswordEmail } from '../auth/email';
@@ -69,6 +76,7 @@ export async function localLogin(flexicms: FlexiCms, options: LoginOptions): Pro
 	const { config } = flexicms;
 	const collection = resolveAuthCollection(config, options.collection);
 	const auth = normalizeAuth(collection.auth);
+	const passwordHashing = resolveCollectionPasswordHashing(collection, config);
 	if (auth.disableLocalStrategy) {
 		throw new APIError('Local authentication is disabled for this collection.', 401);
 	}
@@ -98,7 +106,8 @@ export async function localLogin(flexicms: FlexiCms, options: LoginOptions): Pro
 	if (isLocked(user.lockUntil)) throw new APIError('Account locked. Too many login attempts.', 423);
 	if (auth.verify && !user._verified) throw new APIError('Email not verified.', 403);
 
-	const match = await verifyPassword(typeof password === 'string' ? password : '', user.password as string | null);
+	const passwordValue = typeof password === 'string' ? password : '';
+	const match = await verifyPassword(passwordValue, user.password as string | null);
 	if (!match) {
 		const attempts = Number(user.loginAttempts ?? 0) + 1;
 		const lock = computeLockUntil(auth.maxLoginAttempts, auth.lockTime, attempts);
@@ -110,7 +119,13 @@ export async function localLogin(flexicms: FlexiCms, options: LoginOptions): Pro
 		throw new APIError('Invalid Credentials', 401);
 	}
 
-	await config.db.update(collection.slug, String(user.id), { loginAttempts: 0, lockUntil: null });
+	const authUpdates: Record<string, unknown> = { loginAttempts: 0, lockUntil: null };
+	if (needsPasswordRehash(user.password as string | null | undefined, passwordHashing)) {
+		const upgraded = await hashPassword(passwordValue, passwordHashing);
+		authUpdates.password = upgraded;
+		user = { ...user, password: upgraded };
+	}
+	await config.db.update(collection.slug, String(user.id), authUpdates);
 
 	const context = createHookContext(options.context);
 	let loginUser = user;
@@ -212,7 +227,7 @@ export async function localResetPassword(
 	const row = await config.db.get(collection.slug, claims.id);
 	if (!row) throw new APIError('Reset password token invalid or expired', 400);
 
-	const hashed = await hashPassword(password);
+	const hashed = await hashPassword(password, resolveCollectionPasswordHashing(collection, config));
 	await config.db.update(collection.slug, String(claims.id), { password: hashed });
 
 	if (auth.useSessions) await deleteSessionsForUser(config.db, collection.slug, String(claims.id));

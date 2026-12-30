@@ -1,9 +1,9 @@
 # Spec Autenticación del Admin Panel — FlexiCMS
 
 - **Referencia:** autenticación del Admin Panel de Payload CMS (login, logout, forgot/reset password, verify email y protección de `/admin`).
-- **Ámbito:** UI de autenticación del Admin Panel: página de login, logout, forgot-password, reset-password y verify, menú de usuario en el header, y guarda de las rutas `/admin/*`. Incluye la opción de config `admin.user` para designar la colección de autenticación del panel.
-- **Última actualización:** 2026-12-09
-- **Dependencias:** `specs/authentication` (endpoints REST de auth ya implementados y verificados) y `specs/admin-panel/dashboard` (shell del admin: `AdminLayout`, `Sidebar`, `Dashboard`).
+- **Ámbito:** UI de autenticación del Admin Panel: página de login, logout, forgot-password, reset-password y verify, menú de usuario en el header, y guarda de las rutas `/admin/*`. Incluye la opción de config `admin.user` para designar la colección de autenticación del panel. **`admin.autoLogin` y `admin.autoRefresh` quedan fuera de este contrato**: se rigen por `specs/authentication/` (§9, I1–I6) y esta spec no duplica requisitos (no hay R11/R12 propios); `login.astro`/`LoginForm` solo consumen el `prefill` y `AdminLayout` monta el componente cliente de refresco.
+- **Última actualización:** 2026-12-30
+- **Dependencias:** `specs/authentication` (endpoints REST de auth, `admin.autoLogin`/`admin.autoRefresh` y hardening de sesiones) y `specs/admin-panel/dashboard` (shell del admin: `AdminLayout`, `Sidebar`, `Dashboard`).
 
 ## Contexto
 
@@ -100,7 +100,8 @@ Los emails por defecto ya enlazan a `/admin/verify/{token}` y `/admin/reset/{tok
 - Access control del CRUD REST: la guarda protege la UI, no la API (brecha aparte).
 - Endurecer `/api/admin/preferences` con sesión.
 - i18n general del Admin, transporte SMTP real y 2FA/TOTP.
-- Login con `username` (la config `loginWithUsername` existe, pero el formulario de esta spec es email/password).
+- Login con `username` como flujo general del Admin (la config `loginWithUsername` existe, pero el formulario de esta spec es email/password; el soporte de `username` en `LoginForm` solo existe para el prefill de `admin.autoLogin`, definido en `specs/authentication/` §9).
+- `admin.autoLogin` y `admin.autoRefresh` (contrato en `specs/authentication/` §9, I1–I6; ver `docs-flexicms/authentication/auto-login-auto-refresh.md`).
 
 ## Desviaciones del contrato
 

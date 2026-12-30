@@ -75,6 +75,7 @@ const fr = {
 	},
 	auth: {
 		email: 'E-mail',
+		username: 'Nom d’utilisateur',
 		password: 'Mot de passe',
 		logIn: 'Se connecter',
 		logInTitle: 'Se connecter',

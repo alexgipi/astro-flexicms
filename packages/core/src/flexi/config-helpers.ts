@@ -183,6 +183,53 @@ function validateLivePreview(config: FlexiCmsConfig, collections: Set<string>, g
 	}
 }
 
+/** spec authentication I1–I6: validación de `admin.autoRefresh` y `admin.autoLogin`. */
+function validateAdminAutoOptions(config: FlexiCmsConfig, errors: string[]): void {
+	if (config.admin?.autoRefresh !== undefined && typeof config.admin.autoRefresh !== 'boolean') {
+		errors.push('admin.autoRefresh debe ser boolean');
+	}
+
+	const autoLogin = config.admin?.autoLogin;
+	if (autoLogin === undefined || autoLogin === false) return;
+	if (autoLogin === null || typeof autoLogin !== 'object' || Array.isArray(autoLogin)) {
+		errors.push('admin.autoLogin debe ser false o un objeto { email?, username?, password?, prefillOnly? }');
+		return;
+	}
+
+	const options = autoLogin as unknown as Record<string, unknown>;
+	let hasEmail = false;
+	let hasUsername = false;
+
+	if (options.email !== undefined) {
+		if (typeof options.email !== 'string' || options.email.trim() === '') {
+			errors.push('admin.autoLogin.email debe ser un string no vacío');
+		} else {
+			hasEmail = true;
+		}
+	}
+	if (options.username !== undefined) {
+		if (typeof options.username !== 'string' || options.username.trim() === '') {
+			errors.push('admin.autoLogin.username debe ser un string no vacío');
+		} else {
+			hasUsername = true;
+		}
+	}
+	if (!hasEmail && !hasUsername) {
+		errors.push("admin.autoLogin requiere 'email' o 'username'");
+	}
+	if (options.prefillOnly !== undefined && typeof options.prefillOnly !== 'boolean') {
+		errors.push('admin.autoLogin.prefillOnly debe ser boolean');
+	}
+	if (options.password !== undefined && typeof options.password !== 'string') {
+		errors.push('admin.autoLogin.password debe ser un string');
+	} else if (
+		options.prefillOnly !== true &&
+		(typeof options.password !== 'string' || options.password === '')
+	) {
+		errors.push("admin.autoLogin.password es obligatorio cuando 'prefillOnly' no es true");
+	}
+}
+
 export function validateConfig(config: FlexiCmsConfig): string[] {
 	const errors: string[] = [];
 	const collections = new Set(config.collections.map((c) => c.slug));
@@ -201,6 +248,8 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 			);
 		}
 	}
+
+	validatePasswordHashing('passwordHashing', config.passwordHashing, errors);
 
 	validateGlobalUploadConfig(config, errors);
 	validateLivePreview(config, collections, globalSlugs, errors);
@@ -225,6 +274,8 @@ export function validateConfig(config: FlexiCmsConfig): string[] {
 			errors.push(`admin.user: la colección '${config.admin.user}' debe tener 'auth' habilitado`);
 		}
 	}
+
+	validateAdminAutoOptions(config, errors);
 
 	const validateEndpoints = (scope: string, endpoints: Endpoint[] | undefined) => {
 		for (const ep of endpoints ?? []) {
@@ -697,10 +748,92 @@ function validateCollectionUploadConfig(collection: Collection, errors: string[]
 	}
 }
 
+function validatePasswordHashing(scope: string, value: unknown, errors: string[]): void {
+	if (value === undefined) return;
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		errors.push(`${scope} debe ser un objeto`);
+		return;
+	}
+	const cfg = value as Record<string, unknown>;
+	if (
+		cfg.algorithm !== undefined &&
+		cfg.algorithm !== 'bcrypt' &&
+		cfg.algorithm !== 'argon2id' &&
+		cfg.algorithm !== 'scrypt'
+	) {
+		errors.push(`${scope}.algorithm debe ser uno de: bcrypt, argon2id, scrypt`);
+	}
+
+	if (cfg.bcrypt !== undefined) {
+		const section = cfg.bcrypt;
+		if (typeof section !== 'object' || section === null || Array.isArray(section)) {
+			errors.push(`${scope}.bcrypt debe ser un objeto`);
+		} else {
+			const cost = (section as Record<string, unknown>).cost;
+			if (cost !== undefined && (!Number.isInteger(cost) || (cost as number) < 4 || (cost as number) > 31)) {
+				errors.push(`${scope}.bcrypt.cost debe ser un entero entre 4 y 31`);
+			}
+		}
+	}
+
+	if (cfg.argon2id !== undefined) {
+		const section = cfg.argon2id;
+		if (typeof section !== 'object' || section === null || Array.isArray(section)) {
+			errors.push(`${scope}.argon2id debe ser un objeto`);
+		} else {
+			const { memoryCost, timeCost, parallelism } = section as Record<string, unknown>;
+			if (memoryCost !== undefined && (!Number.isInteger(memoryCost) || (memoryCost as number) < 1024 || (memoryCost as number) > 4_194_304)) {
+				errors.push(`${scope}.argon2id.memoryCost debe ser un entero entre 1024 y 4194304 (KiB)`);
+			}
+			if (timeCost !== undefined && (!Number.isInteger(timeCost) || (timeCost as number) < 1 || (timeCost as number) > 1000)) {
+				errors.push(`${scope}.argon2id.timeCost debe ser un entero entre 1 y 1000`);
+			}
+			if (parallelism !== undefined && (!Number.isInteger(parallelism) || (parallelism as number) < 1 || (parallelism as number) > 64)) {
+				errors.push(`${scope}.argon2id.parallelism debe ser un entero entre 1 y 64`);
+			}
+		}
+	}
+
+	if (cfg.scrypt !== undefined) {
+		const section = cfg.scrypt;
+		if (typeof section !== 'object' || section === null || Array.isArray(section)) {
+			errors.push(`${scope}.scrypt debe ser un objeto`);
+		} else {
+			const { cost, blockSize, parallelism, maxmem } = section as Record<string, unknown>;
+			if (
+				cost !== undefined &&
+				(!Number.isInteger(cost) ||
+					(cost as number) < 1024 ||
+					(cost as number) > 1_048_576 ||
+					((cost as number) & ((cost as number) - 1)) !== 0)
+			) {
+				errors.push(`${scope}.scrypt.cost debe ser una potencia de 2 entre 1024 y 1048576 (N)`);
+			}
+			if (blockSize !== undefined && (!Number.isInteger(blockSize) || (blockSize as number) < 1 || (blockSize as number) > 64)) {
+				errors.push(`${scope}.scrypt.blockSize debe ser un entero entre 1 y 64 (r)`);
+			}
+			if (parallelism !== undefined && (!Number.isInteger(parallelism) || (parallelism as number) < 1 || (parallelism as number) > 64)) {
+				errors.push(`${scope}.scrypt.parallelism debe ser un entero entre 1 y 64 (p)`);
+			}
+			if (maxmem !== undefined && (!Number.isInteger(maxmem) || (maxmem as number) < 1024)) {
+				errors.push(`${scope}.scrypt.maxmem debe ser un entero >= 1024 (bytes)`);
+			} else if (maxmem !== undefined) {
+				const effectiveCost = typeof cost === 'number' ? cost : 32768;
+				const effectiveBlockSize = typeof blockSize === 'number' ? blockSize : 8;
+				const required = 128 * effectiveCost * effectiveBlockSize;
+				if ((maxmem as number) < required) {
+					errors.push(`${scope}.scrypt.maxmem debe ser >= 128 * cost * blockSize (${required} bytes)`);
+				}
+			}
+		}
+	}
+}
+
 function validateAuth(collection: Collection, errors: string[]): void {
 	if (!collection.auth) return;
 
 	const auth = normalizeAuth(collection.auth);
+	validatePasswordHashing(`${collection.slug}.auth.passwordHashing`, auth.passwordHashing, errors);
 
 	if (!Number.isInteger(auth.tokenExpiration) || auth.tokenExpiration <= 0) {
 		errors.push(`${collection.slug}.auth.tokenExpiration debe ser un entero > 0 (segundos)`);

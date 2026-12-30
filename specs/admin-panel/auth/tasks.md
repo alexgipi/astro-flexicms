@@ -2,8 +2,8 @@
 
 Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contrato.
 
-- **Última actualización:** 2026-12-09
-- **Estado:** completado (Fases 1–7).
+- **Última actualización:** 2026-12-30
+- **Estado:** completado (Fases 1–7). `admin.autoLogin`/`admin.autoRefresh` fuera de alcance: contrato en `specs/authentication/` §9 (I1–I6), sin R11/R12 locales.
 
 ## Fase 0 — Docs de la spec ✅
 
@@ -57,6 +57,10 @@ Checklist de ejecución. Ver `plan.md` para el enfoque y `spec.md` para el contr
 - [x] Header muestra el usuario; el footer del sidebar incluye enlace de logout y el selector de idioma está en `/admin/account`
 - [x] `/api/*` sin regresión (login/me/logout/reset/forgot por API funcionando)
 - [x] `pnpm astro build` y `pnpm exec tsc --noEmit` limpios
+
+## Alcance posterior (no forma parte de esta spec)
+
+- `admin.autoRefresh` y `admin.autoLogin` (incluido `prefillOnly` en `LoginForm`) se implementan y verifican bajo `specs/authentication/` §9 (I1–I6): `test/core/unit/admin-auth-options.unit.spec.ts`, `test/astro/ssr/admin-auto-auth.spec.ts`, `docs-flexicms/authentication/auto-login-auto-refresh.md`.
 
 ## Notas de verificación
 

@@ -178,7 +178,15 @@ export async function refreshOperation(ctx: FlexicmsAPIContext, collection: Coll
 		let sid = ctx.locals.sid ?? undefined;
 		if (auth.useSessions) {
 			if (sid) {
-				await extendSession(db, collection.slug, sid, new Date(Date.now() + auth.tokenExpiration * 1000));
+				// I3: no se emite un token nuevo si la sesión ya no existe/coincide.
+				const extended = await extendSession(
+					db,
+					collection.slug,
+					sid,
+					new Date(Date.now() + auth.tokenExpiration * 1000),
+					String(user.id),
+				);
+				if (!extended) return jsonError('Token refresh failed', 401);
 			} else {
 				sid = await createOrReuseSession(db, collection, user, auth.tokenExpiration);
 			}

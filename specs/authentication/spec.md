@@ -1,9 +1,9 @@
 # Spec Authentication — FlexiCMS
 
 - **Referencia:** `docs/authentication/` (Payload): `overview.md`, `operations.md`, `jwt.md`, `cookies.md`, `api-keys.md`, `email.md`, `token-data.md`, `custom-strategies.md`.
-- **Ámbito:** Subsistema de autenticación completo: config `auth` en colecciones, campos inyectados, estrategias (local, JWT, cookies, API keys, custom), operaciones REST, token data, emails y sesiones (`useSessions`). Cubre los requisitos R20–R27 de `../rest-api/spec.md`.
-- **Última actualización:** 2026-09-27
-- **Estado:** 100% implementado y verificado (config `auth`, campos inyectados, estrategias, R20–R27, `saveToJWT`, emails y sesiones). Ver `plan.md` y `tasks.md`.
+- **Ámbito:** Subsistema de autenticación completo: config `auth` en colecciones, campos inyectados, estrategias (local, JWT, cookies, API keys, custom), operaciones REST, token data, emails, sesiones (`useSessions`) y opciones de autenticación del Admin (`admin.autoLogin`/`admin.autoRefresh`). Cubre los requisitos R20–R27 de `../rest-api/spec.md`.
+- **Última actualización:** 2026-12-30
+- **Estado:** 100% implementado y verificado (config `auth`, campos inyectados, estrategias, R20–R27, `saveToJWT`, emails, sesiones, política `passwordHashing` y `admin.autoLogin`/`admin.autoRefresh` I1–I6). Ver `plan.md` y `tasks.md`. Refresh tokens viven en la sub-spec `refresh-tokens/` (contrato especificado, pendiente de implementación); no forma parte de este 100%.
 
 ## Requisitos
 
@@ -24,14 +24,16 @@
   - `useAPIKey` (default `false`) — habilita API keys por usuario.
   - `useSessions` (default `true`) — `false` = JWT stateless.
   - `forgotPassword` (`{ expiration?, generateEmailHTML?, generateEmailSubject? }`) — flujo de reset.
-- **A3** Base config (`FlexiCmsConfig`): `secret` (string; obligatorio si alguna colección tiene `auth`; último recurso env `FLEXICMS_SECRET`), `serverURL`, `csrf[]` (whitelist de dominios para cookie auth; `serverURL` se añade por defecto), `cors[]`.
-- **A4** Validación de config: `auth` requiere `secret`; `loginWithUsername` requiere campo `username`; `verify` sin campo `email` inválido; opciones numéricas con tipos válidos.
+  - `passwordHashing` (opcional) — override de la política global de hashing para esta colección (H1–H5).
+  - `refreshTokens` (default `false`) — refresh tokens para clientes headless; contrato completo en `refresh-tokens/spec.md` (RT1–RT4). Requiere `useSessions`.
+- **A3** Base config (`FlexiCmsConfig`): `secret` (string; obligatorio si alguna colección tiene `auth`; último recurso env `FLEXICMS_SECRET`), `serverURL`, `csrf[]` (whitelist de dominios para cookie auth; `serverURL` se añade por defecto), `cors[]`, `passwordHashing` (política global opcional).
+- **A4** Validación de config: `auth` requiere `secret`; `loginWithUsername` requiere campo `username`; `verify` sin campo `email` inválido; opciones numéricas con tipos válidos; `passwordHashing` (global y override) con algoritmo y parámetros validados (H4).
 - **A5** Normalización: los campos inyectados (B1–B6) se añaden a `Collection.fields` en runtime (no en la config declarada), de modo que casting, schema y queries los traten como columnas, con acceso protegido. `knownColumns` los incluye, pero se ocultan de respuestas (B7).
 
 ### 2. Campos inyectados
 
 - **B1** `email` — texto único e indexado, validado como email, normalizado a minúsculas. Requerido salvo `loginWithUsername.requireEmail: false`.
-- **B2** `password` — nunca se devuelve en ninguna respuesta de la API; se persiste como hash bcryptjs autodescriptivo (`$2b$...`, sal embebida). Desviación: Payload separa `hash`/`salt`.
+- **B2** `password` — nunca se devuelve en ninguna respuesta de la API; se persiste como hash autodescriptivo en un único campo con sal embebida: bcrypt por defecto (`$2b$...`), o Argon2id (`$argon2id$...`) / scrypt (`scrypt$...`) si la política lo indica (H1–H5). Desviación: Payload separa `hash`/`salt`.
 - **B3** `_verified` (boolean; `false` por defecto cuando `verify` está activo) y `_verificationToken` (hidden, token único para `verify`).
 - **B4** `loginAttempts` (número) y `lockUntil` (timestamp) para el bloqueo por intentos.
 - **B5** Con `useAPIKey`: `enableAPIKey` (boolean), `apiKey` (secreto, nunca devuelto) y `apiKeyIndex` (derivado hasheado para búsqueda). Desviación: Payload cifra la API key con el secret; FlexiCMS la hashea e indexa.
@@ -79,6 +81,25 @@
 - **G2** `logout` con `allSessions: true` elimina todas las sesiones del usuario; default, solo la actual.
 - **G3** `refresh-token` renueva/rota la sesión (nuevo `sid` o extensión de expiración).
 
+### 8. Hashing de contraseñas (`passwordHashing`)
+
+- **H1** Política en base config `FlexiCmsConfig.passwordHashing` con override opcional en `CollectionAuthConfig.passwordHashing`. `algorithm`: `'bcrypt'` (default) | `'argon2id'` | `'scrypt'`. Opciones anidadas por algoritmo (`bcrypt`, `argon2id`, `scrypt`); el override de colección pisa solo las opciones indicadas y hereda el resto de la política global.
+- **H2** Defaults: bcrypt `cost: 12` (`$2b$12$...`); Argon2id `memoryCost: 19456` KiB, `timeCost: 2`, `parallelism: 1` (`$argon2id$v=19$m=19456,t=2,p=1$...`); scrypt `cost: 32768`, `blockSize: 8`, `parallelism: 1` (`scrypt$32768$8$1$<sal>$<hash>`, `maxmem` calculado si se omite). Un solo campo `password` autodescriptivo, sin columnas `hash`/`salt`.
+- **H3** Verificación polivalente por prefijo (`$2a$`/`$2b$`/`$2y$`, `$argon2id$`, `scrypt$`). Tras login correcto, si el hash almacenado no coincide con algoritmo/parámetros vigentes se rehashea con la política activa y se persiste; un login fallido no rehashea. Create/update de usuarios y reset-password hashean con la política efectiva de la colección.
+- **H4** Validación: `algorithm` en el enum; bcrypt `cost` entero 4–31; Argon2id `memoryCost` 1024–4194304 KiB, `timeCost` 1–1000, `parallelism` 1–64; scrypt `cost` potencia de 2 1024–1048576, `blockSize` 1–64, `parallelism` 1–64, `maxmem` entero ≥ `128 * cost * blockSize`; errores con scope `passwordHashing.*` o `<slug>.auth.passwordHashing.*`.
+- **H5** Rehash transparente del legado bcrypt coste 10 al coste vigente (u otra KDF) en el primer login correcto; no exige reseteo de contraseña.
+
+### 9. Auto-login y auto-refresh (`admin`)
+
+- **I1** `admin.autoRefresh?: boolean` (default `false`). Con `true` y sesión admin activa `local-jwt`, `AdminLayout` monta un componente cliente (`AutoRefresh.svelte`) que programa el refresco antes de `exp` y ejecuta `POST /api/{adminCol}/refresh-token` en segundo plano (fetch same-origin; la cookie HttpOnly viaja y el `Set-Cookie` actualiza `flexicms-token`). **No recarga ni navega la página** en el caso normal: se conserva el estado de edición. Solo navega a `/admin/login?redirect=<ruta>` si el refresco responde 401/403 (sesión inválida/revocada). No se monta con estrategias que no sean `local-jwt` (API key/custom), donde `refresh-token` no aplica.
+- **I2** Ciclo de `autoRefresh`: margen de refresco = `min(60 s, 10% de tokenExpiration)` (mínimo 1 s); tras `200` usa `exp` de la respuesta o, si `removeTokenFromResponses` lo omite, `now + tokenExpiration`, y reprograma; con la pestaña oculta pausa el temporizador y al volver a visible refresca de inmediato si ya toca o redirige si la sesión caducó; los fallos de red/5xx reintentan con backoff exponencial acotado (5 s → 300 s); 401/403 redirigen a login; no se usa `location.reload()`.
+- **I3** Endurecimiento de `refresh-token`/sesiones: la resolución de usuario expone `exp` (claim del JWT) en `locals.exp` para que el Admin conozca la caducidad real sin leer la cookie HttpOnly; con `useSessions`, `refreshOperation` comprueba que la sesión existe y pertenece al usuario antes de extenderla (`extendSession` devuelve `false` si falta o no coincide) y responde 401 sin emitir token ni cookie; sesiones revocadas/eliminadas dejan de refrescar.
+- **I4** `admin.autoLogin?: false | { email?: string; username?: string; password?: string; prefillOnly?: boolean }` (default `false`).
+  - Modo completo (`prefillOnly` ausente/`false`): el middleware de `/admin/*` intenta iniciar sesión con las credenciales configuradas cuando no hay sesión (en servidor; la contraseña no se serializa al cliente), setea la cookie `flexicms-token` (con atributos de `auth.cookies`) y redirige 302 al destino solicitado (en `/admin/login`, al `redirect` seguro o `/admin`). Nunca actúa en `/admin/logout`, `/admin/forgot-password`, `/admin/reset/*`, `/admin/verify/*`, `/admin/create-first-user` ni `/admin/unauthorized`; si falla, continúa al login sin bucle.
+  - Modo `prefillOnly: true`: `/admin/login` pasa email/username/password al `LoginForm` como valores iniciales sin auto-autenticar; el usuario pulsa Login. En este modo `password` es opcional.
+- **I5** Validación en `validateConfig`: `admin.autoRefresh` booleano; `admin.autoLogin` `false` o objeto con al menos `email` o `username` no vacíos, `prefillOnly` booleano si existe y `password` string no vacío obligatorio cuando `prefillOnly` no es `true`; errores con scope `admin.autoRefresh` / `admin.autoLogin.*`.
+- **I6** Seguridad: `autoLogin` se recomienda condicionarlo a `process.env.NODE_ENV === 'development'` (ejemplo en `docs-flexicms/authentication/auto-login-auto-refresh.md`); si está activo en producción, el middleware emite un aviso de seguridad una vez por proceso. Solo en `prefillOnly` las credenciales llegan al formulario de login; en modo completo no se envían al cliente.
+
 ## Criterios de aceptación (Definition of Done)
 
 - [x] A1–A5: Config `auth`, base config y validación.
@@ -88,20 +109,27 @@
 - [x] E1–E2: `saveToJWT` y token data.
 - [x] F1–F4: Emails de verify y forgot-password.
 - [x] G1–G3: Sesiones (`useSessions`).
+- [x] H1–H5: `passwordHashing` (bcrypt default, Argon2id/scrypt opt-in, override por colección, rehash al login y validación).
+- [x] I1–I6: `admin.autoRefresh`/`admin.autoLogin` (validación, componente cliente sin recarga, prefillOnly/login y middleware, hardening de `refresh-token`/sesiones, aviso en producción y docs).
 - [x] R20–R27 marcadas como implementadas en `../rest-api/tasks.md`.
+
+## Sub-specs
+
+- [`username/`](username/spec.md) — `username` auto-generado en colecciones con auth (`plan.md`, `tasks.md` propios).
+- [`refresh-tokens/`](refresh-tokens/spec.md) — refresh tokens con rotación y detección de reuso (`plan.md`, `tasks.md` propios). Extiende B6 (columnas `refreshCount`/`refreshedAt` en `flexicms_sessions`), D1 (login devuelve `refreshToken`), D4 (`refresh-token` acepta `{ refreshToken }` sin access token vigente) y G1–G3 (sesión deslizante con `refreshTokens.expiration`). Contrato en `refresh-tokens/spec.md` (RT1–RT34).
 
 ## Fuera de alcance
 
 - GraphQL. Las operaciones de auth **sí** están expuestas en la Local API (`flexicms.login/logout/auth/me/...`, ver `../local-api/`), pero su contrato pertenece a esa spec.
 - Access control granular (funciones `access` por colección/campo): implementado en `../access-control/` (enforcement server-side); este spec solo plumb-ea `locals.user`.
 - El argumento `payload` de las estrategias custom depende de la capa Local API (hasta que exista, se expone un contexto propio — ver desviaciones).
-- UI del Admin Panel (login, página de reset) — regida por las specs de `specs/admin-panel`.
+- UI del Admin Panel (login, página de reset) — regida por las specs de `specs/admin-panel`, salvo el prefill de `LoginForm` (`prefillOnly`) y el componente cliente de `autoRefresh` montado en `AdminLayout`, cuyo contrato vive aquí (§9).
 - Transporte de email real (SMTP, etc.) — se define solo el contrato plugable.
-- Refresh token OAuth-style (access + refresh separados) — **decisión**: se sigue el modelo fiel de Payload (token único re-emitido via `refresh-token` + sesiones opcionales).
+- Refresh tokens: fuera del contrato base; ver sub-spec [`refresh-tokens/`](refresh-tokens/spec.md). El modelo base de un único token re-emitido por `refresh-token` con sesiones opcionales se mantiene como comportamiento por defecto cuando `auth.refreshTokens` está desactivado.
 
 ## Desviaciones del contrato
 
-- `hash`/`salt` de Payload → `password` con hash bcryptjs autodescriptivo.
+- `hash`/`salt` de Payload → `password` con hash autodescriptivo en un solo campo (bcrypt default; Argon2id/scrypt opt-in; sal embebida).
 - Cookie `payload-token` → `flexicms-token`.
 - Env `PAYLOAD_SECRET` → `FLEXICMS_SECRET` (o `secret` en config).
 - API keys cifradas con secret → hasheadas + `apiKeyIndex`.

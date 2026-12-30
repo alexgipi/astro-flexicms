@@ -103,6 +103,7 @@ export default defineConfig({
   name: "FlexiCMS",
   admin: {
     user: "users",
+    autoRefresh: true,
     i18n: {
       fallbackLanguage: "en",
       supportedLanguages: { en, es, ca },

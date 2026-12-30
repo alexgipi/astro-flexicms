@@ -1470,6 +1470,7 @@ export async function createOperation(flexicms: FlexiCms, options: CreateOptions
 	const data = await prepareAuthWriteData(collection, record, {
 		create: true,
 		emailVerificationEnabled: hasVerify,
+		config,
 	});
 	if (hasAuth(collection) && (data.username === undefined || data.username === null || data.username === '')) {
 		data.username = await generateUsername(db, collection.slug, data.email);
@@ -2250,7 +2251,7 @@ async function updateByIdOperation(
 	});
 	if (validationErrors.length > 0) throw new ValidationError(validationErrors);
 
-	const data = await prepareAuthWriteData(collection, patchData);
+	const data = await prepareAuthWriteData(collection, patchData, { config });
 	const validationData = localization
 		? resolveLocalizedDoc(collection, data, validationLocaleView(localization), config)
 		: data;
@@ -2640,7 +2641,7 @@ async function updateManyOperation(flexicms: FlexiCms, options: UpdateOptions): 
 					errors.push(`${prefix}${uploadErrors.map((v) => `${v.field}: ${v.message}`).join('; ')}`);
 					continue;
 				}
-				const data = await prepareAuthWriteData(collection, perRow);
+				const data = await prepareAuthWriteData(collection, perRow, { config });
 				await applyStatusAllLocales(collection, 'collection', data, rawRow, options, config, localization);
 				const persistRow = mergeLocalizedWrite(collection, rawRow, data, localization, config);
 				// R6.4–R6.6/V4.5: igual que el update por id, el `_status: 'draft'`

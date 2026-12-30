@@ -11,6 +11,11 @@ User documentation for FlexiCMS, the Astro-native headless CMS.
 
 - [Preview](admin/preview.md) — direct link to the front-end from the Edit View, URL resolution and Draft Preview (co-located / separate app)
 
+## Authentication
+
+- [Password hashing](authentication/password-hashing.md) — bcrypt default, Argon2id/scrypt opt-in, global policy + per-collection override, rehash on login and memory notes
+- [Auto-login and auto-refresh](authentication/auto-login-auto-refresh.md) — `admin.autoLogin` (full mode in middleware and `prefillOnly` on `/admin/login`) and `admin.autoRefresh` (silent background token refresh without page reload)
+
 ## Live Preview
 
 - [Overview](live-preview/overview.md) — configuration, root→entity merge, toolbar, breakpoints and popup mode

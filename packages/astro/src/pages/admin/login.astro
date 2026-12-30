@@ -20,6 +20,20 @@ const validRedirect =
 		: null;
 const redirect = validRedirect ?? "/admin";
 
+// spec authentication I4: `autoLogin.prefillOnly` rellena el formulario de
+// login sin autenticar; las credenciales solo se pasan a esta página.
+const autoLoginValue = flexicmsConfig.admin?.autoLogin;
+const autoLogin =
+	autoLoginValue && typeof autoLoginValue === "object" ? autoLoginValue : null;
+const loginPrefill =
+	autoLogin?.prefillOnly === true
+		? {
+				...(autoLogin.email ? { email: autoLogin.email } : {}),
+				...(autoLogin.username ? { username: autoLogin.username } : {}),
+				...(autoLogin.password ? { password: autoLogin.password } : {}),
+			}
+		: undefined;
+
 // first-user-setup R2.1: con la colección de auth del Admin vacía, el login
 // redirige al alta inicial conservando un `?redirect=` válido. La guarda del
 // middleware sigue llevando cualquier acceso protegido aquí, así que ninguna
@@ -36,7 +50,7 @@ if (adminCollection) {
 
 <AuthLayout titleKey="auth.logInTitle">
 	{adminCollection ? (
-		<LoginForm client:load collection={adminCollection.slug} redirect={redirect} i18n={adminI18nClientConfig} graphicsLogo={flexicmsConfig.admin?.components?.graphics?.Logo} beforeLogin={flexicmsConfig.admin?.components?.beforeLogin} afterLogin={flexicmsConfig.admin?.components?.afterLogin} />
+		<LoginForm client:load collection={adminCollection.slug} redirect={redirect} i18n={adminI18nClientConfig} graphicsLogo={flexicmsConfig.admin?.components?.graphics?.Logo} beforeLogin={flexicmsConfig.admin?.components?.beforeLogin} afterLogin={flexicmsConfig.admin?.components?.afterLogin} prefill={loginPrefill} />
 	) : (
 		<p class="admin-auth-note" {...getAdminI18nTextAttributes("admin.authCollectionMissing")}>
 			{t("admin.authCollectionMissing")}

@@ -33,6 +33,9 @@ import { visibleGlobals } from "../lib/admin-navigation";
 import { SIDEBAR_KEY, NAV_OPEN_KEY, CHAT_OPEN_KEY } from "@flexicms/core/preferences";
 import { resolveAdminThemeFromRequest } from "../lib/admin-theme";
 import AdminThemeInit from "../components/admin/AdminThemeInit.astro";
+import AutoRefresh from "../components/admin/AutoRefresh.svelte";
+import { getAdminUserCollection } from "@flexicms/core/collections";
+import { tokenExpirationSeconds } from "@flexicms/core/auth/jwt";
 import "../styles/admin.css";
 import GraphicsIcon from "../components/graphics/GraphicsIcon.svelte";
 
@@ -138,6 +141,18 @@ const chatDescriptor = isCompatibleAdminChatDescriptor(rawChatDescriptor)
 // R8.2–R8.4: solo se monta con sesión admin y descriptor compatible; sin
 // cookie el chat está cerrado por defecto.
 const chatEnabled = Boolean(currentUser && chatDescriptor);
+// spec authentication I1–I3: refresco silencioso del token en clientes admin.
+const autoRefreshCollection =
+    currentUser &&
+    Astro.locals.strategy === "local-jwt" &&
+    flexicmsConfig.admin?.autoRefresh
+        ? getAdminUserCollection(flexicmsConfig)
+        : undefined;
+const autoRefreshExp =
+    typeof Astro.locals.exp === "number" ? Astro.locals.exp : null;
+const autoRefreshTokenExpiration = autoRefreshCollection
+    ? tokenExpirationSeconds(autoRefreshCollection)
+    : 0;
 const chatOpenRaw = Astro.cookies.get(CHAT_OPEN_KEY)?.value;
 let initialChatOpen = false;
 if (chatEnabled && chatOpenRaw !== undefined) {
@@ -429,6 +444,14 @@ const pageTitle = visibleTitle
                 </aside>
             )}
         </div>
+        {autoRefreshCollection ? (
+            <AutoRefresh
+                client:load
+                collection={autoRefreshCollection.slug}
+                initialExp={autoRefreshExp}
+                tokenExpiration={autoRefreshTokenExpiration}
+            />
+        ) : null}
     </body>
 </html>
 

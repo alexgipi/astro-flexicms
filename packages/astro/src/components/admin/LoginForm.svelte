@@ -3,10 +3,12 @@
 	import type { AdminI18nClientConfig } from '../../i18n';
 	import GraphicsLogo from '../graphics/GraphicsLogo.svelte';
 	import { importMap } from '@flexicms/import-map';
-	let { collection, redirect, i18n, graphicsLogo = undefined, beforeLogin = undefined, afterLogin = undefined }: { collection: string; redirect: string; i18n: AdminI18nClientConfig; graphicsLogo?: string; beforeLogin?: string | string[]; afterLogin?: string | string[] } = $props();
+	let { collection, redirect, i18n, graphicsLogo = undefined, beforeLogin = undefined, afterLogin = undefined, prefill = undefined }: { collection: string; redirect: string; i18n: AdminI18nClientConfig; graphicsLogo?: string; beforeLogin?: string | string[]; afterLogin?: string | string[]; prefill?: { email?: string; username?: string; password?: string } } = $props();
 	const { t } = provideTranslation(i18n);
-	let email = $state('');
-	let password = $state('');
+	const usernameMode = prefill !== undefined && !prefill.email && Boolean(prefill.username);
+	let email = $state(prefill?.email ?? '');
+	let username = $state(prefill?.username ?? '');
+	let password = $state(prefill?.password ?? '');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
@@ -23,10 +25,11 @@
 		error = null;
 		busy = true;
 		try {
+			const credentials = usernameMode ? { username, password } : { email, password };
 			const res = await fetch(`/api/${collection}/login`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ email, password }),
+				body: JSON.stringify(credentials),
 			});
 			if (res.ok) {
 				window.location.assign(redirect);
@@ -61,10 +64,17 @@
 
 <form class="admin-auth-form form login-form" onsubmit={onSubmit}>
 	<div class="form__fields">
-		<label class="admin-auth-field">
-			<span>{t('auth.email')}<span class="required">*</span></span>
-			<input type="email" name="email" autocomplete="username" required bind:value={email} />
-		</label>
+		{#if usernameMode}
+			<label class="admin-auth-field">
+				<span>{t('auth.username')}<span class="required">*</span></span>
+				<input type="text" name="username" autocomplete="username" required bind:value={username} />
+			</label>
+		{:else}
+			<label class="admin-auth-field">
+				<span>{t('auth.email')}<span class="required">*</span></span>
+				<input type="email" name="email" autocomplete="username" required bind:value={email} />
+			</label>
+		{/if}
 
 		<label class="admin-auth-field">
 			<span>{t('auth.password')}<span class="required">*</span></span>

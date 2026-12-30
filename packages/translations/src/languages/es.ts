@@ -85,6 +85,7 @@ const es = {
 	},
 	auth: {
 		email: 'Correo electrónico',
+		username: 'Nombre de usuario',
 		password: 'Contraseña',
 		logIn: 'Iniciar sesión',
 		logInTitle: 'Iniciar sesión',

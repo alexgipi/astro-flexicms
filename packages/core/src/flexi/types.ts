@@ -964,6 +964,46 @@ export interface AuthStrategy {
 	authenticate: (args: AuthStrategyContext) => Promise<AuthStrategyResult>;
 }
 
+export type PasswordHashingAlgorithm = 'bcrypt' | 'argon2id' | 'scrypt';
+
+export interface BcryptPasswordHashingOptions {
+	/** Coste (rounds) de bcrypt. Default 12; rango 4–31. */
+	cost?: number;
+}
+
+export interface Argon2idPasswordHashingOptions {
+	/** Memoria en KiB por hash. Default 19456 (19 MiB), mínimo OWASP. */
+	memoryCost?: number;
+	/** Pasadas (iteraciones). Default 2. */
+	timeCost?: number;
+	/** Hilos/paralelismo. Default 1. */
+	parallelism?: number;
+}
+
+export interface ScryptPasswordHashingOptions {
+	/** Coste N (potencia de 2). Default 32768 (2^15). */
+	cost?: number;
+	/** Tamaño de bloque r. Default 8. */
+	blockSize?: number;
+	/** Paralelismo p. Default 1. */
+	parallelism?: number;
+	/** Límite de memoria de Node (bytes). Por defecto se calcula a partir de N y r. */
+	maxmem?: number;
+}
+
+/**
+ * Política de hashing de contraseñas. `algorithm` elige la KDF; las opciones de
+ * cada algoritmo se anidan por nombre para permitir configuración global +
+ * override parcial por colección (`auth.passwordHashing`).
+ */
+export interface PasswordHashingConfig {
+	/** Default `'bcrypt'`. */
+	algorithm?: PasswordHashingAlgorithm;
+	bcrypt?: BcryptPasswordHashingOptions;
+	argon2id?: Argon2idPasswordHashingOptions;
+	scrypt?: ScryptPasswordHashingOptions;
+}
+
 export interface CollectionAuthConfig {
 	tokenExpiration?: number;
 	verify?: boolean | VerifyAuthConfig;
@@ -978,6 +1018,8 @@ export interface CollectionAuthConfig {
 	useAPIKey?: boolean;
 	useSessions?: boolean;
 	forgotPassword?: ForgotPasswordAuthConfig;
+	/** Override de la política global `passwordHashing` para esta colección. */
+	passwordHashing?: PasswordHashingConfig;
 }
 
 /** Verbos HTTP soportados por un custom endpoint (R31). */
@@ -1241,9 +1283,32 @@ export interface AdminRootComponents {
 	// `views` se difiere a una spec específica y no se declara aquí.
 }
 
+/** Opciones de `admin.autoLogin` (spec authentication I4–I6). */
+export interface AdminAutoLoginConfig {
+	/** Email del usuario con el que iniciar sesión automáticamente. */
+	email?: string;
+	/** Username del usuario con el que iniciar sesión automáticamente. */
+	username?: string;
+	/** Contraseña del usuario. Obligatoria si `prefillOnly` no es `true`. */
+	password?: string;
+	/** Si es `true`, solo rellena el formulario de login sin iniciar sesión automáticamente. */
+	prefillOnly?: boolean;
+}
+
 export interface AdminConfig {
 	/** Slug de la colección con `auth` que autentica el Admin Panel. */
 	user?: string;
+	/**
+	 * Renueva el token de sesión en segundo plano antes de que expire (spec
+	 * authentication I1–I3). No recarga la página. Default `false`.
+	 */
+	autoRefresh?: boolean;
+	/**
+	 * Inicio de sesión automático para desarrollo/demos (spec authentication
+	 * I4–I6). `false` o ausente lo desactiva. Recomendado condicionarlo a
+	 * `process.env.NODE_ENV === 'development'`.
+	 */
+	autoLogin?: false | AdminAutoLoginConfig;
 	/** Internacionalización de la interfaz Admin. */
 	i18n?: AdminI18nConfig;
 	/** Componentes custom a nivel raíz del Admin Panel. */
@@ -1586,6 +1651,8 @@ export interface FlexiCmsConfig {
 	typescript?: TypeScriptConfig;
 	defaultDepth?: number;
 	upload?: UploadGlobalLimits;
+	/** Política global de hashing de contraseñas (default bcrypt). */
+	passwordHashing?: PasswordHashingConfig;
 	secret?: string;
 	serverURL?: string;
 	csrf?: string[];

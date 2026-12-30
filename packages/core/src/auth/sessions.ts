@@ -62,15 +62,27 @@ export async function findSession(db: DatabaseAdapter, collection: string, sid: 
 	return row;
 }
 
-export async function extendSession(db: DatabaseAdapter, collection: string, sid: string, expiration: Date): Promise<void> {
+/**
+ * Extiende la expiración de una sesión existente. Devuelve `false` si la sesión
+ * no existe o no pertenece al usuario indicado (hardening de refresh-token,
+ * spec authentication I3): nunca se extiende una sesión revocada/ausente.
+ */
+export async function extendSession(
+	db: DatabaseAdapter,
+	collection: string,
+	sid: string,
+	expiration: Date,
+	userId?: string,
+): Promise<boolean> {
 	const rows = await db.list(SESSIONS_TABLE, {
 		where: { collection, sid },
 		limit: 1,
 	});
-	const row = rows[0];
-	if (row?.id) {
-		await db.update(SESSIONS_TABLE, String(row.id), { expiration });
-	}
+	const row = rows[0] as unknown as { id?: unknown; user_id?: unknown } | undefined;
+	if (!row?.id) return false;
+	if (userId !== undefined && String(row.user_id) !== String(userId)) return false;
+	await db.update(SESSIONS_TABLE, String(row.id), { expiration });
+	return true;
 }
 
 export async function deleteSession(db: DatabaseAdapter, collection: string, sid: string): Promise<void> {

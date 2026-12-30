@@ -84,6 +84,7 @@ const en = {
 	},
 	auth: {
 		email: 'Email',
+		username: 'Username',
 		password: 'Password',
 		logIn: 'Login',
 		logInTitle: 'Login',

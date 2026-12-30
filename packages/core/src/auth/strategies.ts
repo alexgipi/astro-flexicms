@@ -11,6 +11,8 @@ export interface RequestUserResolution {
 	user: Record<string, unknown> | null;
 	strategy: AuthStrategyName | null;
 	sid?: string | null;
+	/** `exp` (segundos Unix) de las claims del JWT cuando la auth fue `local-jwt`. */
+	exp?: number | null;
 	responseHeaders?: Headers;
 	fromCookie: boolean;
 	blocked?: { message: string; status: number };
@@ -47,7 +49,7 @@ export async function resolveRequestUser(
 	config: FlexiCmsConfig,
 	db: DatabaseAdapter,
 ): Promise<RequestUserResolution> {
-	if (!collection.auth) return { user: null, strategy: null, fromCookie: false };
+	if (!collection.auth) return { user: null, strategy: null, exp: null, fromCookie: false };
 
 	const auth = normalizeAuth(collection.auth);
 	const authorization = request.headers.get('authorization');
@@ -60,6 +62,7 @@ export async function resolveRequestUser(
 	let user: Record<string, unknown> | null = null;
 	let strategy: AuthStrategyName | null = null;
 	let sid: string | null | undefined;
+	let exp: number | null = null;
 
 	if (token) {
 		const resolved = await resolveUserFromToken(token, collection, config, db);
@@ -82,6 +85,7 @@ export async function resolveRequestUser(
 			user = resolved.user;
 			strategy = 'local-jwt';
 			sid = resolved.claims.sid ?? null;
+			exp = typeof resolved.claims.exp === 'number' ? resolved.claims.exp : null;
 		}
 	}
 
@@ -113,6 +117,7 @@ export async function resolveRequestUser(
 						user,
 						strategy,
 						sid,
+						exp: null,
 						responseHeaders: result.responseHeaders,
 						fromCookie: false,
 					};
@@ -122,5 +127,5 @@ export async function resolveRequestUser(
 		}
 	}
 
-	return { user, strategy, sid, fromCookie };
+	return { user, strategy, sid, exp, fromCookie };
 }

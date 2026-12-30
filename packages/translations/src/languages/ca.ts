@@ -75,6 +75,7 @@ const ca = {
 	},
 	auth: {
 		email: 'Correu electrònic',
+		username: 'Nom d’usuari',
 		password: 'Contrasenya',
 		logIn: 'Inicia la sessió',
 		logInTitle: 'Inicia la sessió',
