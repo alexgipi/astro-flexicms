@@ -1,6 +1,6 @@
 {
   "name": "@flexicms/core",
-  "version": "0.1.0-beta.5",
+  "version": "0.1.0-beta.6",
   "description": "FlexiCMS core shared types and utilities",
   "type": "module",
   "files": [

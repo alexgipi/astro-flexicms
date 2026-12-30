@@ -1,5 +1,12 @@
 # @flexicms/db
 
+## 0.1.0-beta.6
+
+### Patch Changes
+
+- Updated dependencies [5703889]
+  - @flexicms/core@0.1.0-beta.6
+
 ## 0.1.0-beta.5
 
 ### Patch Changes
